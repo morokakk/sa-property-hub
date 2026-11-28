@@ -82,6 +82,45 @@ describe('Root Welcome Landing Page (/) & /welcome Redirect', () => {
     expect(html).not.toContain('href="/about"');
   });
 
+  it('renders the How It Works 3-step strip between the Goal Switcher and Built for South Africa', () => {
+    const html = renderToString(<WelcomePage />);
+
+    expect(html).toContain('data-testid="how-it-works-plan"');
+    expect(html).toContain('HOW IT WORKS');
+    expect(html).toContain('Start with demo deals or your own numbers.');
+
+    // Step numbers, headings, and verbatim body copy
+    expect(html).toContain('01');
+    expect(html).toContain('Open straight into the workspace');
+    expect(html).toContain(
+      'No sign-up wall. Explore pre-loaded South African demo deals immediately, or clear them in one click to enter your own.'
+    );
+
+    expect(html).toContain('02');
+    expect(html).toContain('Run the real South African math');
+    expect(html).toContain(
+      'Enter a purchase price, rehab budget, or monthly rent. Transfer duty, conveyancing fees, and Section 118 arrears calculate automatically.'
+    );
+
+    expect(html).toContain('03');
+    expect(html).toContain('Track the site and send the pitch');
+    expect(html).toContain(
+      'Log contractor draws or tenant rent from your phone, then copy a WhatsApp summary or print a 1-page PDF for partners.'
+    );
+
+    // Ordering check
+    const switcherIdx = html.indexOf('data-testid="life-goal-switcher"');
+    const howIdx = html.indexOf('data-testid="how-it-works-plan"');
+    const builtForSaIdx = html.indexOf('Built for South Africa');
+    expect(switcherIdx).toBeGreaterThan(-1);
+    expect(howIdx).toBeGreaterThan(switcherIdx);
+    expect(builtForSaIdx).toBeGreaterThan(howIdx);
+
+    // Zero em dashes inside the How It Works section
+    const howSectionSlice = html.slice(howIdx, builtForSaIdx);
+    expect(howSectionSlice).not.toContain('—');
+  });
+
   it('redirects /welcome cleanly to / for backward compatibility', () => {
     WelcomeRedirectPage();
     expect(redirect).toHaveBeenCalledWith('/');

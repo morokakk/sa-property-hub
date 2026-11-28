@@ -67,6 +67,30 @@ const LIFE_GOALS: LifeGoalOption[] = [
   },
 ];
 
+interface HowItWorksStep {
+  number: string;
+  title: string;
+  body: string;
+}
+
+const HOW_IT_WORKS_STEPS: HowItWorksStep[] = [
+  {
+    number: '01',
+    title: 'Open straight into the workspace',
+    body: 'No sign-up wall. Explore pre-loaded South African demo deals immediately, or clear them in one click to enter your own.',
+  },
+  {
+    number: '02',
+    title: 'Run the real South African math',
+    body: 'Enter a purchase price, rehab budget, or monthly rent. Transfer duty, conveyancing fees, and Section 118 arrears calculate automatically.',
+  },
+  {
+    number: '03',
+    title: 'Track the site and send the pitch',
+    body: 'Log contractor draws or tenant rent from your phone, then copy a WhatsApp summary or print a 1-page PDF for partners.',
+  },
+];
+
 export default function WelcomePage() {
   const [selectedGoalId, setSelectedGoalId] = useState<string>('cashflow');
   const activeGoal = LIFE_GOALS.find((g) => g.id === selectedGoalId) || LIFE_GOALS[0];
@@ -229,6 +253,32 @@ export default function WelcomePage() {
               </div>
             </div>
           </div>
+        </section>
+
+        {/* ======================================================================= */}
+        {/* HOW IT WORKS 3-STEP STRIP                                               */}
+        {/* ======================================================================= */}
+        <section data-testid="how-it-works-plan" className="space-y-6">
+          <div className="text-center max-w-2xl mx-auto space-y-1.5">
+            <span className="text-xs font-bold tracking-wider uppercase text-emerald-700">
+              HOW IT WORKS
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+              Start with demo deals or your own numbers.
+            </h2>
+          </div>
+
+          <ol className="bg-white border border-slate-200 rounded-xl shadow-2xs grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+            {HOW_IT_WORKS_STEPS.map((step) => (
+              <li key={step.number} className="p-5 sm:p-6">
+                <span className="block tabular-nums text-xs font-bold tracking-wider text-emerald-700">
+                  {step.number}
+                </span>
+                <h3 className="text-sm font-bold text-slate-900 mt-1.5">{step.title}</h3>
+                <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">{step.body}</p>
+              </li>
+            ))}
+          </ol>
         </section>
 
         {/* ======================================================================= */}
