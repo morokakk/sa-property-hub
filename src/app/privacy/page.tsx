@@ -92,7 +92,7 @@ export default function PrivacyNoticePage() {
               <span>POPIA &amp; Statutory Compliance Framework</span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white print:text-slate-950">
+            <h1 className="font-heading text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white print:text-slate-950">
               Privacy Notice &amp; Legal Disclaimers
             </h1>
 

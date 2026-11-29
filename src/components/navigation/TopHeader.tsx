@@ -222,7 +222,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
         {/* Row 1 on mobile / Left on desktop: Page Title + Net Equity Pill (on mobile) */}
         <div className="flex items-center justify-between gap-3 w-full md:w-auto">
           <div className="min-w-0">
-            <h1 className="text-base sm:text-xl font-bold text-slate-900 tracking-tight truncate">{title}</h1>
+            <h1 className="font-heading text-base sm:text-xl font-bold text-slate-900 tracking-tight truncate">{title}</h1>
             {subtitle && <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 line-clamp-1 sm:line-clamp-none">{subtitle}</p>}
           </div>
 

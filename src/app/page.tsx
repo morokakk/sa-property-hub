@@ -147,7 +147,7 @@ export default function WelcomePage() {
               <span>MOREMELA — &ldquo;THE ONE WHO CLEARS THE WAY&rdquo;</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 leading-tight">
+            <h1 className="font-heading text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 leading-tight">
               Build Your Foundation. One Property at a Time.
             </h1>
 
@@ -184,7 +184,7 @@ export default function WelcomePage() {
               <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 block mb-1">
                 Start With Your Goal
               </span>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+              <h2 className="font-heading text-base sm:text-lg font-bold text-slate-900">
                 &ldquo;What is your next property meant to do for your life?&rdquo;
               </h2>
             </div>
@@ -263,7 +263,7 @@ export default function WelcomePage() {
             <span className="text-xs font-bold tracking-wider uppercase text-emerald-700">
               HOW IT WORKS
             </span>
-            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            <h2 className="font-heading text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
               Start with demo deals or your own numbers.
             </h2>
           </div>
@@ -289,7 +289,7 @@ export default function WelcomePage() {
             <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
               Built for South Africa
             </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+            <h2 className="font-heading text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
               Guard the Kraal. Grow the Baobab.
             </h2>
             <p className="text-xs sm:text-sm text-slate-500">

@@ -72,7 +72,7 @@ export default function AboutPage() {
 
           {/* Founder Story Container */}
           <div data-testid="about-founder-story" className="space-y-6 text-slate-700 leading-relaxed text-sm sm:text-base">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 leading-snug">
+            <h1 className="font-heading text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 leading-snug">
               Build Your Family’s Legacy. Build South Africa. One Property at a Time.
             </h1>
 
@@ -85,7 +85,7 @@ export default function AboutPage() {
             </p>
 
             <div className="space-y-2.5 pt-2">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">How This Started</h2>
+              <h2 className="font-heading text-lg sm:text-xl font-bold text-slate-900 tracking-tight">How This Started</h2>
               <p>
                 I didn’t start building Moremela Properties as a tech company. I started building it for a friend who
                 was trying to grow a property portfolio on his own. When we looked at the tools available in South
@@ -98,7 +98,7 @@ export default function AboutPage() {
             </div>
 
             <div className="space-y-2.5 pt-2">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+              <h2 className="font-heading text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
                 Why We Are Called &lsquo;Moremela&rsquo;
               </h2>
               <p>
@@ -114,7 +114,7 @@ export default function AboutPage() {
             </div>
 
             <div className="space-y-3 pt-2">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Our Vision</h2>
+              <h2 className="font-heading text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Our Vision</h2>
               <ul className="space-y-3 pl-1">
                 <li className="flex items-start gap-2.5">
                   <div className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-2 shrink-0" />

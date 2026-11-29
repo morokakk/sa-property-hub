@@ -1612,7 +1612,7 @@ function ProposalGeneratorContent() {
                     </span>
                   )}
                 </div>
-                <h1 className="text-2xl md:text-3xl font-black tracking-tight text-slate-900">
+                <h1 className="font-heading text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">
                   {deal.title}
                 </h1>
                 <p className="text-xs text-slate-500 mt-1 font-medium">

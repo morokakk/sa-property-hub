@@ -223,7 +223,7 @@ export default function DealRoomViewer({ dealRoomData, token }: DealRoomViewerPr
 
             <div className="flex items-center gap-2.5">
               <HardHat className="w-5 h-5 text-amber-400 shrink-0" />
-              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white truncate">
+              <h1 className="font-heading text-lg sm:text-xl font-bold tracking-tight text-white truncate">
                 {effectiveDevelopment.title}
               </h1>
             </div>

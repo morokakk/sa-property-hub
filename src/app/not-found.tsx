@@ -8,7 +8,7 @@ export default function NotFound() {
         <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-100">
           <AlertCircle className="w-8 h-8" />
         </div>
-        <h1 className="text-2xl font-black text-slate-900">404 - Not Found</h1>
+        <h1 className="font-heading text-2xl font-extrabold text-slate-900">404 - Not Found</h1>
         <p className="text-sm text-slate-500">
           The requested tenant statement or document could not be found. The link may be invalid or the lease record does not exist.
         </p>
