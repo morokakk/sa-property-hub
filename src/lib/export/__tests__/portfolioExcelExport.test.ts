@@ -100,6 +100,7 @@ describe('Portfolio Multi-Tab Excel Workbook Export', () => {
     // Every sheet tab name <= 31 Excel limit
     wb.SheetNames.forEach((name) => expect(name.length).toBeLessThanOrEqual(31));
     expect(wb.SheetNames).toEqual([
+      'Assumptions & Guide',
       'Summary',
       'Rentals',
       'Buy & Flips',
@@ -274,6 +275,176 @@ describe('Portfolio Multi-Tab Excel Workbook Export', () => {
     expect(cocSupplierRow).toBeDefined();
     expect(cocSupplierRow![8]).toBe('Yes');
     expect(cocSupplierRow![9]).toBe(5);
+  });
+
+  it('builds Tab 1 "Assumptions & Guide" with plain-English SA baselines, raw numeric cells, and zero jargon or Excel errors', () => {
+    const customProfile = {
+      ...INITIAL_INVESTOR_PROFILE,
+      tradingAs: 'Moremela Syndicate Holdings',
+      defaultTaxEntityType: 'Company (27%)' as const,
+      marginalTaxRatePercent: 36.0,
+      defaultPrimeRatePercent: 11.25,
+      defaultAgentCommissionPercent: 6.0,
+      vatExemptAgent: false,
+      defaultBondCancellationFeeZAR: 6500,
+      minNetYieldPercent: 9.5,
+      minMonthlyCashflowZAR: 2500,
+      minFlipRoiPercent: 22.0,
+      maxDay1CashZAR: 750_000,
+      minDevPocPercent: 24.0,
+      defaultHardBuildRatePerSqmZAR: 10_500,
+    };
+
+    const summary = computePortfolioSummary({
+      rentals: INITIAL_RENTALS,
+      flips: INITIAL_FLIPS,
+      developments: INITIAL_DEVELOPMENTS,
+      opportunities: INITIAL_OPPORTUNITIES,
+      funding: INITIAL_FUNDING,
+      liquidCapitalReserve: 500_000,
+      investorProfile: customProfile,
+    });
+
+    const wb = buildPortfolioWorkbook(XLSX, {
+      rentals: INITIAL_RENTALS,
+      flips: INITIAL_FLIPS,
+      developments: INITIAL_DEVELOPMENTS,
+      opportunities: INITIAL_OPPORTUNITIES,
+      funding: INITIAL_FUNDING,
+      suppliers: INITIAL_SUPPLIERS,
+      summary,
+      investorProfile: customProfile,
+    });
+
+    expect(wb.SheetNames[0]).toBe('Assumptions & Guide');
+    const wsGuide = wb.Sheets['Assumptions & Guide'];
+    expect(wsGuide).toBeDefined();
+    expect(wsGuide['!cols']).toEqual([{ wch: 44 }, { wch: 30 }, { wch: 76 }]);
+
+    const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wsGuide, { header: 1 });
+    const getRow = (label: string) => {
+      const idx = rows.findIndex((r) => r[0] === label);
+      expect(idx, `Missing cover row: ${label}`).toBeGreaterThan(-1);
+      const cellAddr = XLSX.utils.encode_cell({ r: idx, c: 1 });
+      return { row: rows[idx], cell: wsGuide[cellAddr] as XLSX.CellObject | undefined };
+    };
+
+    // Section 1: Metadata & Active Module Counts
+    expect(getRow('Investor / Entity Name').row[1]).toBe('Moremela Syndicate Holdings');
+    expect(String(getRow('Export Date').row[1])).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const rentalsCount = getRow('Active Rental Properties');
+    expect(rentalsCount.cell?.t).toBe('n');
+    expect(rentalsCount.cell?.v).toBe(summary.activeRentalsCount);
+    expect(rentalsCount.cell?.z).toBe('#,##0');
+
+    // Section 2: Active SA Baselines (true Excel decimals + ZAR formats)
+    expect(getRow('Tax Entity Type').row[1]).toBe('Company / Pty Ltd (27%)');
+    const effTax = getRow('Effective Tax Rate');
+    expect(effTax.cell?.t).toBe('n');
+    expect(effTax.cell?.v).toBeCloseTo(0.27, 6);
+    expect(effTax.cell?.z).toBe('0.0%');
+
+    const marginalFallback = getRow('Individual Marginal Tax Rate (Rental Fallback)');
+    expect(marginalFallback.cell?.t).toBe('n');
+    expect(marginalFallback.cell?.v).toBeCloseTo(0.36, 6);
+    expect(marginalFallback.cell?.z).toBe('0.0%');
+
+    const primeRate = getRow('Default Prime / Bond Interest Rate');
+    expect(primeRate.cell?.t).toBe('n');
+    expect(primeRate.cell?.v).toBeCloseTo(0.1125, 6);
+    expect(primeRate.cell?.z).toBe('0.00%');
+
+    const vatRate = getRow('Standard SARS VAT Rate');
+    expect(vatRate.cell?.t).toBe('n');
+    expect(vatRate.cell?.v).toBeCloseTo(0.15, 6);
+    expect(vatRate.cell?.z).toBe('0.0%');
+
+    const agentComm = getRow('Default Exit Agent Sales Commission');
+    expect(agentComm.cell?.t).toBe('n');
+    expect(agentComm.cell?.v).toBeCloseTo(0.06, 6);
+    expect(agentComm.cell?.z).toBe('0.00%');
+    expect(String(agentComm.row[2])).toContain('6.90%');
+
+    const bondCancel = getRow('Default Bond Cancellation Legal Fee');
+    expect(bondCancel.cell?.t).toBe('n');
+    expect(bondCancel.cell?.v).toBe(6500);
+    expect(bondCancel.cell?.z).toBe('"R" #,##0');
+
+    expect(getRow('Buy Box: Minimum Net Rental Yield').cell?.v).toBeCloseTo(0.095, 6);
+    expect(getRow('Buy Box: Minimum Monthly Rental Cashflow').cell?.v).toBe(2500);
+    expect(getRow('Buy Box: Minimum Flip ROI Hurdle').cell?.v).toBeCloseTo(0.22, 6);
+    expect(getRow('Buy Box: Maximum Day-1 Cash Outlay').cell?.v).toBe(750_000);
+    expect(getRow('Development Hurdle: Minimum Profit on Cost (POC)').cell?.v).toBeCloseTo(0.24, 6);
+    expect(getRow('Development Baseline: Hard Build Cost per m²').cell?.v).toBe(10_500);
+
+    // Section 3: Every generated sheet name is documented in the Tab Guide
+    const tabGuideRows = rows.filter((r) =>
+      ['Overview', 'Active Portfolio', 'Growth & Capital'].includes(String(r[1]))
+    );
+    expect(tabGuideRows.map((r) => r[0])).toEqual(
+      expect.arrayContaining(wb.SheetNames)
+    );
+    expect(tabGuideRows).toHaveLength(wb.SheetNames.length);
+
+    // Section 4: Key Drivers & 3 Safety Bullets
+    expect(rows.some((r) => r[0] === 'Purchase Price & Deposit / LTV')).toBe(true);
+    expect(rows.some((r) => r[0] === 'Levies, Rates & Agency Fee (+15% VAT)')).toBe(true);
+    expect(rows.some((r) => String(r[0]).startsWith('1. All Rand (R) and percentage (%) cells'))).toBe(true);
+    expect(rows.some((r) => String(r[0]).startsWith('2. Upfront acquisition & renovation costs'))).toBe(true);
+    expect(rows.some((r) => String(r[0]).startsWith('3. This workbook is a reporting export'))).toBe(true);
+
+    // Guardrail: No corporate-finance jargon on cover tab & no Excel error strings anywhere in workbook
+    const coverText = rows.flat().join(' ');
+    expect(coverText).not.toMatch(/\b(WACC|CAPM|Beta)\b/i);
+
+    const excelErrors = ['#REF!', '#DIV/0!', '#VALUE!', '#N/A', '#NAME?'];
+    for (const sheetName of wb.SheetNames) {
+      const sheetRows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets[sheetName], { header: 1 });
+      for (const cellVal of sheetRows.flat()) {
+        for (const err of excelErrors) {
+          expect(String(cellVal)).not.toContain(err);
+        }
+      }
+    }
+  });
+
+  it('degrades gracefully to South African defaults when investorProfile is omitted', () => {
+    const summary = computePortfolioSummary({
+      rentals: INITIAL_RENTALS,
+      flips: INITIAL_FLIPS,
+      developments: INITIAL_DEVELOPMENTS,
+      opportunities: INITIAL_OPPORTUNITIES,
+      funding: INITIAL_FUNDING,
+      liquidCapitalReserve: 500_000,
+    });
+
+    const wb = buildPortfolioWorkbook(XLSX, {
+      rentals: INITIAL_RENTALS,
+      flips: INITIAL_FLIPS,
+      developments: INITIAL_DEVELOPMENTS,
+      opportunities: INITIAL_OPPORTUNITIES,
+      funding: INITIAL_FUNDING,
+      suppliers: INITIAL_SUPPLIERS,
+      summary,
+    });
+
+    expect(wb.SheetNames[0]).toBe('Assumptions & Guide');
+    const wsGuide = wb.Sheets['Assumptions & Guide'];
+    const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wsGuide, { header: 1 });
+    const getVal = (label: string) => rows.find((r) => r[0] === label)?.[1];
+    const getCell = (label: string) => {
+      const idx = rows.findIndex((r) => r[0] === label);
+      return wsGuide[XLSX.utils.encode_cell({ r: idx, c: 1 })] as XLSX.CellObject | undefined;
+    };
+
+    expect(getVal('Investor / Entity Name')).toBe('Portfolio Owner');
+    expect(getVal('Tax Entity Type')).toBe('Individual (Marginal Rate)');
+    expect(getCell('Effective Tax Rate')?.t).toBe('n');
+    expect(getCell('Effective Tax Rate')?.v).toBeCloseTo(0.31, 6);
+    expect(rows.some((r) => r[0] === 'Individual Marginal Tax Rate (Rental Fallback)')).toBe(false);
+    expect(getCell('Default Prime / Bond Interest Rate')?.v).toBeCloseTo(0.1075, 6);
+    expect(getCell('Standard SARS VAT Rate')?.v).toBeCloseTo(0.15, 6);
+    expect(getCell('Default Bond Cancellation Legal Fee')?.v).toBe(5200);
   });
 
   it('builds RFC 4180 escaped Suppliers CSV and triggers UTF-8 BOM download', () => {

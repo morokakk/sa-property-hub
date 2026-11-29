@@ -35,7 +35,298 @@ export interface ExportPortfolioData {
   funding: FundingSource[];
   suppliers?: LocalSupplier[];
   summary: PortfolioSummary;
-  investorProfile: InvestorProfile;
+  investorProfile?: InvestorProfile;
+}
+
+type ExcelCellObject = {
+  t: 'n' | 's';
+  v: number | string;
+  z?: string;
+};
+
+type SheetCellValue = string | number | ExcelCellObject;
+
+function numCell(v: number, z: string): ExcelCellObject {
+  return { t: 'n', v, z };
+}
+
+function zarCell(v: number): ExcelCellObject {
+  return numCell(v, '"R" #,##0');
+}
+
+function countCell(v: number): ExcelCellObject {
+  return numCell(v, '#,##0');
+}
+
+function pctCell(percentValue: number, decimals: 1 | 2 = 1): ExcelCellObject {
+  return numCell(
+    Number((percentValue / 100).toFixed(6)),
+    decimals === 2 ? '0.00%' : '0.0%'
+  );
+}
+
+/**
+ * Pure builder for Tab 1 ("Assumptions & Guide") of the Master Portfolio Excel Workbook.
+ * Plain-English South African baselines and workbook navigation for accountants, JV partners, and private lenders.
+ */
+export function buildAssumptionsAndGuideSheet(
+  XLSX: typeof import('xlsx'),
+  data: ExportPortfolioData
+) {
+  const {
+    rentals,
+    flips,
+    developments = [],
+    opportunities,
+    funding,
+    suppliers = [],
+    summary,
+    investorProfile,
+  } = data;
+
+  const investorName =
+    investorProfile?.tradingAs?.trim() ||
+    investorProfile?.entityName?.trim() ||
+    'Portfolio Owner';
+  const exportDate = formatLocalExportDate();
+
+  const primeRatePct = investorProfile?.defaultPrimeRatePercent ?? 10.75;
+  const marginalRatePct = investorProfile?.marginalTaxRatePercent ?? 31.0;
+  const rawTaxEntity = investorProfile?.defaultTaxEntityType;
+
+  let taxEntityLabel: string;
+  let effectiveTaxRatePct: number;
+  let showMarginalFallbackRow = false;
+
+  if (rawTaxEntity === 'Company (27%)') {
+    taxEntityLabel = 'Company / Pty Ltd (27%)';
+    effectiveTaxRatePct = 27.0;
+    showMarginalFallbackRow = true;
+  } else if (rawTaxEntity === 'Individual (45%)') {
+    taxEntityLabel = 'Individual (45% Top Marginal)';
+    effectiveTaxRatePct = 45.0;
+  } else if (rawTaxEntity === 'Pre-Tax') {
+    taxEntityLabel = 'Pre-Tax (Gross Analysis)';
+    effectiveTaxRatePct = 0.0;
+    showMarginalFallbackRow = true;
+  } else {
+    taxEntityLabel = 'Individual (Marginal Rate)';
+    effectiveTaxRatePct = marginalRatePct;
+  }
+
+  const agentCommPct = investorProfile?.defaultAgentCommissionPercent ?? 5.0;
+  const vatExemptAgent = investorProfile?.vatExemptAgent ?? false;
+  const effectiveAgentCommPct = vatExemptAgent
+    ? agentCommPct
+    : Number((agentCommPct * 1.15).toFixed(2));
+  const bondCancelFeeZAR = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
+  const minNetYieldPct = investorProfile?.minNetYieldPercent ?? 8.0;
+  const minMonthlyCashflowZAR = investorProfile?.minMonthlyCashflowZAR ?? 1500;
+  const minFlipRoiPct = investorProfile?.minFlipRoiPercent ?? 18.0;
+  const maxDay1CashZAR = investorProfile?.maxDay1CashZAR ?? 500000;
+  const minDevPocPct =
+    investorProfile?.minDevPocPercent ??
+    investorProfile?.minDevelopmentPocPercent ??
+    20.0;
+  const hardBuildRateZAR = investorProfile?.defaultHardBuildRatePerSqmZAR ?? 9800;
+
+  const activeRentals = summary.activeRentalsCount;
+  const activeFlips = summary.activeFlipsCount;
+  const activeDevs =
+    summary.activeDevelopmentsCount ??
+    developments.filter((d) => d.currentPhase !== 'Completed').length;
+  const pipelineDeals = summary.pendingOpportunitiesCount;
+  const activeFunding = funding.filter(
+    (f) => f.status === 'Active' || f.status === 'Accruing'
+  ).length;
+  const suppliersCount = suppliers.length;
+
+  const rentalsNote =
+    rentals.length !== activeRentals
+      ? `${rentals.length} total rows on Rentals tab (incl. sold/exited)`
+      : 'Active units on Rentals tab';
+  const flipsNote =
+    flips.length !== activeFlips
+      ? `${flips.length} total rows on Buy & Flips tab (incl. completed)`
+      : 'Active projects on Buy & Flips tab';
+  const devsNote =
+    developments.length !== activeDevs
+      ? `${developments.length} total rows on Developments tab (incl. completed)`
+      : 'Active projects on Developments tab';
+  const fundingNote =
+    funding.length !== activeFunding
+      ? `${funding.length} total facilities on Private Funding tab`
+      : 'Facilities on Private Funding tab';
+
+  const rows: SheetCellValue[][] = [
+    ['MOREMELA PROPERTY INVESTMENT HUB — ASSUMPTIONS & WORKBOOK GUIDE'],
+    ['Plain-English reference for accountants, JV partners, and private lenders'],
+    [],
+    ['1. PORTFOLIO SNAPSHOT & EXPORT METADATA', 'Value', 'Notes'],
+    ['Investor / Entity Name', investorName, 'Trading or registered entity name'],
+    ['Export Date', exportDate, 'YYYY-MM-DD'],
+    ['Active Rental Properties', countCell(activeRentals), rentalsNote],
+    ['Active Buy & Flip Projects', countCell(activeFlips), flipsNote],
+    ['Active Developments', countCell(activeDevs), devsNote],
+    [
+      'Pipeline Deals',
+      countCell(pipelineDeals),
+      `${opportunities.length} total deals on Pipeline Deals tab`,
+    ],
+    ['Active Private Funding Facilities', countCell(activeFunding), fundingNote],
+    ['Suppliers & Contractors', countCell(suppliersCount), 'Entries on Suppliers tab'],
+    [],
+    ['2. ACTIVE SOUTH AFRICAN BASELINES (FROM SETTINGS)', 'Active Baseline', 'Notes'],
+    ['Tax Entity Type', taxEntityLabel, 'Default SARS tax profile used across underwriting'],
+    ['Effective Tax Rate', pctCell(effectiveTaxRatePct, 1), 'Applied to taxable flip/rental profits unless overridden per asset'],
+    ...(showMarginalFallbackRow
+      ? [
+          [
+            'Individual Marginal Tax Rate (Rental Fallback)',
+            pctCell(marginalRatePct, 1),
+            'Applied when an individual marginal rate override is used on a rental property',
+          ],
+        ]
+      : []),
+    [
+      'Default Prime / Bond Interest Rate',
+      pctCell(primeRatePct, 2),
+      'Baseline South African prime lending rate',
+    ],
+    [
+      'Standard SARS VAT Rate',
+      pctCell(15.0, 1),
+      'Applied to managing agency fees and VAT-registered developer sales; residential rent is VAT-exempt',
+    ],
+    [
+      'Default Exit Agent Sales Commission',
+      pctCell(agentCommPct, 2),
+      vatExemptAgent
+        ? 'VAT-exempt agent configured (no 15% VAT added)'
+        : `Plus 15% SARS VAT (effective ${effectiveAgentCommPct.toFixed(2)}%)`,
+    ],
+    [
+      'Default Bond Cancellation Legal Fee',
+      zarCell(bondCancelFeeZAR),
+      'Conveyancing fee assumed when cancelling an active mortgage bond on exit',
+    ],
+    [
+      'Buy Box: Minimum Net Rental Yield',
+      pctCell(minNetYieldPct, 1),
+      'Minimum net yield hurdle for rental / BRRRR deal screening',
+    ],
+    [
+      'Buy Box: Minimum Monthly Rental Cashflow',
+      zarCell(minMonthlyCashflowZAR),
+      'Minimum net monthly rental surplus after bond and running costs',
+    ],
+    [
+      'Buy Box: Minimum Flip ROI Hurdle',
+      pctCell(minFlipRoiPct, 1),
+      'Minimum net return hurdle for buy-and-flip projects',
+    ],
+    [
+      'Buy Box: Maximum Day-1 Cash Outlay',
+      zarCell(maxDay1CashZAR),
+      'Target cap on upfront deposit, transfer duty, legal fees, and initial rehab',
+    ],
+    [
+      'Development Hurdle: Minimum Profit on Cost (POC)',
+      pctCell(minDevPocPct, 1),
+      'Minimum pre-tax profit margin over Total Development Cost',
+    ],
+    [
+      'Development Baseline: Hard Build Cost per m²',
+      zarCell(hardBuildRateZAR),
+      'Default SA construction cost benchmark per square metre',
+    ],
+    [],
+    ['3. WORKBOOK TAB GUIDE (WHAT LIVES WHERE)'],
+    ['Tab Name', 'Category', 'What It Covers'],
+    [
+      'Assumptions & Guide',
+      'Overview',
+      'This cover sheet: portfolio snapshot, active SA baselines, tab index, and spreadsheet guide',
+    ],
+    [
+      'Summary',
+      'Overview',
+      'Portfolio net equity, gross asset values, debt totals, cashflow, and active project counts',
+    ],
+    [
+      'Rentals',
+      'Active Portfolio',
+      'Rental properties, valuations, bonds, tenant leases, deposits, running costs, and net monthly cashflow',
+    ],
+    [
+      'Buy & Flips',
+      'Active Portfolio',
+      'Active and completed flip projects, purchase/rehab/holding costs, exit prices, and net profit',
+    ],
+    [
+      'Renovation BOQ',
+      'Active Portfolio',
+      'Line-by-line renovation Bills of Quantities (baseline vs actual spend, variance, retention, invoices)',
+    ],
+    [
+      'Developments',
+      'Active Portfolio',
+      'Ground-up & infill developments, unit counts, TDC, GDV, senior facility draws, and bank readiness',
+    ],
+    [
+      'Suppliers',
+      'Active Portfolio',
+      'Trusted building merchants, contractors, CoC/NHBRC accreditation, and trade discount terms',
+    ],
+    [
+      'Pipeline Deals',
+      'Growth & Capital',
+      'Screened acquisition opportunities, Day-1 cash required, yields, flip profits, and pass/promote status',
+    ],
+    [
+      'Private Funding',
+      'Growth & Capital',
+      'JV partners and private lenders: principal facilities, drawn vs undrawn standby, interest paid, and maturity',
+    ],
+    [],
+    ['4. KEY DRIVERS & SPREADSHEET GUIDE (FOR ACCOUNTANTS & JV PARTNERS)'],
+    ['Key Input', 'What It Affects'],
+    [
+      'Purchase Price & Deposit / LTV',
+      'Bond repayment, SARS transfer duty, and Day-1 cash required',
+    ],
+    [
+      'Interest Rate',
+      'Monthly bond installment, Flip holding burn, and rental cashflow',
+    ],
+    [
+      'Gross Rent & Vacancy',
+      'Net Operating Income (NOI), gross/net yield, and monthly cashflow',
+    ],
+    [
+      'Levies, Rates & Agency Fee (+15% VAT)',
+      'Monthly running costs (note: Freehold houses carry R0 Body Corporate levies)',
+    ],
+    [
+      'Renovation BOQ & Holding Months',
+      'Total flip/development cost and net profit margin',
+    ],
+    [],
+    ['How to Use This File Safely'],
+    [
+      '1. All Rand (R) and percentage (%) cells are exported as live raw numbers so you can run SUM, AVERAGE, and custom ratios immediately.',
+    ],
+    [
+      '2. Upfront acquisition & renovation costs (Day-1 Capital) are tracked separately from monthly running expenses (OpEx) so cashflow and payback stay clear.',
+    ],
+    [
+      '3. This workbook is a reporting export — do not delete tabs or shift header rows when sharing. Use JSON Backup for full portfolio restores, or module Import Templates / CSVs for bulk imports.',
+    ],
+  ];
+
+  const wsGuide = XLSX.utils.aoa_to_sheet(rows);
+  wsGuide['!cols'] = [{ wch: 44 }, { wch: 30 }, { wch: 76 }];
+  return wsGuide;
 }
 
 /**
@@ -57,6 +348,12 @@ export function buildPortfolioWorkbook(
   } = data;
   const wb = XLSX.utils.book_new();
 
+  // -------------------------------------------------------------
+  // Sheet 1: Assumptions & Guide (Cover Tab)
+  // -------------------------------------------------------------
+  const wsGuide = buildAssumptionsAndGuideSheet(XLSX, data);
+  XLSX.utils.book_append_sheet(wb, wsGuide, 'Assumptions & Guide');
+
   const unlinkedDevDebt = Math.max(
     0,
     (summary.totalFundingLiabilities || 0) -
@@ -65,13 +362,13 @@ export function buildPortfolioWorkbook(
   );
 
   // -------------------------------------------------------------
-  // Sheet 1: Executive Summary
+  // Sheet 2: Executive Summary
   // -------------------------------------------------------------
   const summaryRows = [
     ['MOREMELA PROPERTY INVESTMENT HUB - EXECUTIVE PORTFOLIO SUMMARY'],
     ['Generated On', new Date().toLocaleString('en-ZA')],
-    ['Investor / Entity', investorProfile.tradingAs || investorProfile.entityName || 'Sole Proprietor'],
-    ['Registration / ID', investorProfile.registrationOrId || 'N/A'],
+    ['Investor / Entity', investorProfile?.tradingAs || investorProfile?.entityName || 'Sole Proprietor'],
+    ['Registration / ID', investorProfile?.registrationOrId || 'N/A'],
     [''],
     ['PORTFOLIO KPI', 'VALUE (ZAR / COUNT)'],
     ['Net Equity', summary.netEquity],
@@ -267,7 +564,7 @@ export function buildPortfolioWorkbook(
   ];
 
   const flipsData = flips.map((f) => {
-    const defaultBondFee = investorProfile.defaultBondCancellationFeeZAR ?? 5200;
+    const defaultBondFee = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
     const fin = calculateFlipFinancials(f, defaultBondFee);
     const arch = calculateArchivedFlipFinancials(f, defaultBondFee);
     const renoCost = fin.effectiveRenoCostZAR;
