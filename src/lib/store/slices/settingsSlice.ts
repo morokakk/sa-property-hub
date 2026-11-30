@@ -118,6 +118,13 @@ export const createSettingsSlice: StateCreator<
           nextEntry.executiveSummary = patch.executiveSummary;
         }
       }
+      if ('dealThesisQuote' in patch) {
+        if (patch.dealThesisQuote === undefined) {
+          delete nextEntry.dealThesisQuote;
+        } else {
+          nextEntry.dealThesisQuote = patch.dealThesisQuote;
+        }
+      }
       if ('sponsorMandate' in patch) {
         if (patch.sponsorMandate === undefined) {
           delete nextEntry.sponsorMandate;

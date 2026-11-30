@@ -198,25 +198,65 @@ describe('Proposal Copy Overrides (Store + Helpers + WhatsApp)', () => {
     });
 
     expect(pruneProposalCopyOverrides({ customConditionsNote: '   ' })).toBeUndefined();
+    expect(pruneProposalCopyOverrides({ dealThesisQuote: '   ' })).toBeUndefined();
     expect(sanitizeProposalOverridesMap(null)).toEqual({});
     expect(sanitizeProposalOverridesMap(['bad'])).toEqual({});
     expect(
       sanitizeProposalOverridesMap({
         'deal-a': {
           executiveSummary: 'Valid',
+          dealThesisQuote: 'Custom highlight quote',
           customStrengths: ['One: Two', 123],
           strategyIntro: { flip: 'Flip copy', invalidKey: 'ignored' },
         },
-        'deal-empty': { customConditionsNote: '' },
+        'deal-empty': { customConditionsNote: '', dealThesisQuote: '  ' },
       })
     ).toEqual({
       'deal-a': {
         executiveSummary: 'Valid',
+        dealThesisQuote: 'Custom highlight quote',
         customStrengths: ['One: Two'],
         strategyIntro: { flip: 'Flip copy' },
         updatedAt: expect.any(String),
       },
     });
+  });
+
+  it('supports dealThesisQuote override count, per-field reset, and WhatsApp Value-Add Thesis propagation', () => {
+    usePortfolioStore.getState().setProposalCopyOverride('deal-thesis-1', {
+      executiveSummary: 'Custom exec',
+      dealThesisQuote: 'Turnkey Heritage Victorian upgrade.',
+    });
+
+    let entry = usePortfolioStore.getState().proposalOverridesByDealId['deal-thesis-1'];
+    expect(countProposalOverrides(entry)).toBe(2);
+    expect(entry.dealThesisQuote).toBe('Turnkey Heritage Victorian upgrade.');
+
+    const whatsappText = formatProposalPitchForWhatsApp({
+      deal: {
+        id: 'deal-thesis-1',
+        title: 'Heritage Loft',
+        address: '74 Kloof Street',
+        city: 'Cape Town',
+        purchasePrice: 3_800_000,
+        acquisitionCosts: 315_000,
+        renovationBudget: 750_000,
+        targetExitPrice: 5_650_000,
+        notes: 'Internal deal notes',
+      },
+      strategy: 'Flip',
+      capitalRequested: 1_800_000,
+      fundingOfferType: 'Fixed Interest',
+      offeredRate: 14,
+      securityType: '2nd Mortgage Bond',
+      notes: entry.dealThesisQuote,
+    });
+    expect(whatsappText).toContain('Value-Add Thesis: "Turnkey Heritage Victorian upgrade."');
+
+    usePortfolioStore.getState().resetProposalCopyField('deal-thesis-1', 'dealThesisQuote');
+    entry = usePortfolioStore.getState().proposalOverridesByDealId['deal-thesis-1'];
+    expect(entry.dealThesisQuote).toBeUndefined();
+    expect(countProposalOverrides(entry)).toBe(1);
   });
 
   it('appends SPECIAL CONDITIONS / COVENANTS to WhatsApp pitch only when customConditionsNote is set', () => {

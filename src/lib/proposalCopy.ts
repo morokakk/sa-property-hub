@@ -29,6 +29,12 @@ export function countProposalOverrides(overrides?: ProposalCopyOverrides | null)
   if (!overrides) return 0;
   let count = 0;
   if (typeof overrides.executiveSummary === 'string') count += 1;
+  if (
+    typeof overrides.dealThesisQuote === 'string' &&
+    overrides.dealThesisQuote.trim().length > 0
+  ) {
+    count += 1;
+  }
   if (typeof overrides.sponsorMandate === 'string') count += 1;
   if (Array.isArray(overrides.customStrengths)) count += 1;
   if (Array.isArray(overrides.customMitigants)) count += 1;
@@ -65,6 +71,12 @@ export function pruneProposalCopyOverrides(
 
   if (typeof overrides.executiveSummary === 'string') {
     cleaned.executiveSummary = overrides.executiveSummary;
+  }
+  if (
+    typeof overrides.dealThesisQuote === 'string' &&
+    overrides.dealThesisQuote.trim().length > 0
+  ) {
+    cleaned.dealThesisQuote = overrides.dealThesisQuote;
   }
   if (typeof overrides.sponsorMandate === 'string') {
     cleaned.sponsorMandate = overrides.sponsorMandate;
@@ -122,6 +134,9 @@ export function sanitizeProposalOverridesMap(
     const candidate: ProposalCopyOverrides = {};
     if (typeof entry.executiveSummary === 'string') {
       candidate.executiveSummary = entry.executiveSummary;
+    }
+    if (typeof entry.dealThesisQuote === 'string') {
+      candidate.dealThesisQuote = entry.dealThesisQuote;
     }
     if (typeof entry.sponsorMandate === 'string') {
       candidate.sponsorMandate = entry.sponsorMandate;

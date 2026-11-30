@@ -642,6 +642,10 @@ function ProposalGeneratorContent() {
     setFocusedDraft(null);
   }, [pitchStrategy]);
 
+  const activeOverrides = deal ? proposalOverridesByDealId[deal.id] : undefined;
+  const defaultDealThesisQuote = deal?.notes || '';
+  const resolvedDealThesisQuote = activeOverrides?.dealThesisQuote ?? defaultDealThesisQuote;
+
   const isFlip = pitchStrategy === 'Flip';
 
   const projectionData = useMemo(() => {
@@ -742,7 +746,6 @@ function ProposalGeneratorContent() {
   const [capitalRequested, setCapitalRequested] = useState<number>(
     deal ? Math.round((deal.purchasePrice + deal.acquisitionCosts + deal.renovationBudget) * 0.7) : 1000000
   );
-  const [pitchNotes, setPitchNotes] = useState<string>(() => deal?.notes || '');
   const [isSavedFeedback, setIsSavedFeedback] = useState(false);
   const [isAddFundingModalOpen, setIsAddFundingModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -805,7 +808,6 @@ function ProposalGeneratorContent() {
       setFundingOfferType(defaultOfferType);
       setOfferedRate(defaultRate);
       setSecurityType(defaultSec);
-      setPitchNotes(deal.notes || '');
     }
   }, [selectedDealId]);
 
@@ -818,7 +820,6 @@ function ProposalGeneratorContent() {
         promisedReturnType: fundingOfferType,
         promisedReturnRatePercent: offeredRate,
         securityOffered: securityType,
-        notes: pitchNotes,
       });
     } else if (deal.type === 'opportunity') {
       updateOpportunity(deal.id, {
@@ -827,11 +828,9 @@ function ProposalGeneratorContent() {
         promisedReturnType: fundingOfferType,
         promisedReturnRatePercent: offeredRate,
         securityOffered: securityType,
-        notes: pitchNotes,
       });
     } else if (deal.type === 'rental') {
       updateRental(deal.id, {
-        notes: pitchNotes,
         fundingRequiredZAR: capitalRequested,
         promisedReturnType: fundingOfferType,
         promisedReturnRatePercent: offeredRate,
@@ -839,7 +838,6 @@ function ProposalGeneratorContent() {
       });
     } else if (deal.type === 'development') {
       updateDevelopment(deal.id, {
-        notes: pitchNotes,
         developmentFacilityLimitZAR: capitalRequested,
       });
     }
@@ -863,7 +861,7 @@ function ProposalGeneratorContent() {
         : 'At Exit (Maturity)',
     notes: [
       securityType ? `Security: ${securityType}` : '',
-      pitchNotes ? `Thesis: ${pitchNotes}` : '',
+      resolvedDealThesisQuote ? `Thesis: ${resolvedDealThesisQuote}` : '',
     ]
       .filter(Boolean)
       .join(' • '),
@@ -1131,7 +1129,6 @@ function ProposalGeneratorContent() {
     setSecurityType(preset.securityOffered);
   };
 
-  const activeOverrides = deal ? proposalOverridesByDealId[deal.id] : undefined;
   const overrideCount = countProposalOverrides(activeOverrides);
   const activeStrategyKey = toProposalStrategyKey(pitchStrategy, isDevelopment);
 
@@ -1250,7 +1247,7 @@ function ProposalGeneratorContent() {
 
   const handleRequiredFieldChange = (
     fieldKey: string,
-    field: 'executiveSummary' | 'sponsorMandate' | 'strategyIntro',
+    field: 'executiveSummary' | 'dealThesisQuote' | 'sponsorMandate' | 'strategyIntro',
     nextVal: string,
     defaultText: string
   ) => {
@@ -1279,7 +1276,7 @@ function ProposalGeneratorContent() {
   };
 
   const handleRequiredFieldBlur = (
-    field: 'executiveSummary' | 'sponsorMandate' | 'strategyIntro',
+    field: 'executiveSummary' | 'dealThesisQuote' | 'sponsorMandate' | 'strategyIntro',
     val: string,
     defaultText: string
   ) => {
@@ -1316,11 +1313,11 @@ function ProposalGeneratorContent() {
       fundingOfferType,
       offeredRate,
       securityType,
-      notes: pitchNotes,
+      notes: resolvedDealThesisQuote,
       customConditionsNote: activeOverrides?.customConditionsNote,
       investorProfile,
     });
-  }, [deal, pitchStrategy, capitalRequested, fundingOfferType, offeredRate, securityType, pitchNotes, activeOverrides?.customConditionsNote, investorProfile, auctioneerCommission, municipalArrears, exitCommissionPercent]);
+  }, [deal, pitchStrategy, capitalRequested, fundingOfferType, offeredRate, securityType, resolvedDealThesisQuote, activeOverrides?.customConditionsNote, investorProfile, auctioneerCommission, municipalArrears, exitCommissionPercent]);
 
   const handleCopyPitchWhatsApp = async () => {
     if (!pitchWhatsAppText) return;
@@ -1435,7 +1432,7 @@ function ProposalGeneratorContent() {
 
       <main className="flex-1 p-4 sm:p-6 space-y-6 max-w-5xl w-full mx-auto">
         {/* Deal Selector & Terms Customizer (Hidden on Print) */}
-        <div id="proposal-deal-selector" className="scroll-mt-20 no-print bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+        <div id="proposal-deal-selector" className="scroll-mt-20 no-print bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="font-bold text-sm text-slate-900">Select Deal & Tailor Pitch Terms</h3>
@@ -1679,27 +1676,8 @@ function ProposalGeneratorContent() {
             </div>
           )}
 
-          <div className="pt-3 border-t border-slate-100 text-xs">
-            <label htmlFor="pitch-notes-input" className="block text-[11px] font-semibold text-slate-600 mb-1">
-              Executive Deal Thesis / Renovation Scope (Pitch Highlight Quote)
-            </label>
-            <textarea
-              id="pitch-notes-input"
-              name="pitchNotes"
-              rows={2}
-              autoComplete="off"
-              value={pitchNotes}
-              onChange={(e) => setPitchNotes(e.target.value)}
-              placeholder="e.g., Restoring historic Victorian facade while introducing open-plan modern Scandinavian interior."
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 text-xs italic focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 resize-y"
-            />
-            <p className="text-[10px] text-slate-400 mt-1">
-              Appears live as the highlighted thesis quote on Section 1 below and in the WhatsApp pitch memorandum. Click &ldquo;Save Terms to Deal&rdquo; to persist changes to the deal.
-            </p>
-          </div>
-
           {/* Strategy Selector */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pt-3 border-t border-slate-100">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pt-2.5 border-t border-slate-100">
             <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
               <span className="text-xs font-semibold text-slate-700 shrink-0">Pitch Strategy:</span>
               <div className="grid grid-cols-2 sm:flex p-0.5 bg-slate-100 rounded-lg border border-slate-200 w-full sm:w-auto">
@@ -2292,9 +2270,62 @@ function ProposalGeneratorContent() {
                 </div>
               )}
 
-              {pitchNotes && (
-                <div className="p-3 rounded-lg bg-slate-50 border-l-4 border-emerald-600 text-xs text-slate-700 font-medium italic">
-                  &ldquo;{pitchNotes}&rdquo;
+              {(isEditCopyMode || Boolean(resolvedDealThesisQuote.trim())) && (
+                <div
+                  data-testid="proposal-deal-thesis-section"
+                  className={!resolvedDealThesisQuote.trim() ? 'no-print print:hidden' : ''}
+                >
+                  <EditableNarrativeBlock
+                    isEditMode={isEditCopyMode}
+                    isCustomized={
+                      typeof activeOverrides?.dealThesisQuote === 'string' &&
+                      activeOverrides.dealThesisQuote.trim().length > 0
+                    }
+                    value={getEditableTextValue(
+                      `thesis-${deal.id}`,
+                      activeOverrides?.dealThesisQuote,
+                      defaultDealThesisQuote
+                    )}
+                    customText={activeOverrides?.dealThesisQuote}
+                    label="Executive Deal Thesis / Highlight Quote"
+                    placeholder="e.g., Restoring historic Victorian facade while introducing open-plan modern Scandinavian interior."
+                    testId="deal-thesis-quote"
+                    onFocusDraft={() =>
+                      setFocusedDraft({
+                        fieldKey: `thesis-${deal.id}`,
+                        value: activeOverrides?.dealThesisQuote ?? defaultDealThesisQuote,
+                      })
+                    }
+                    onChange={(val) =>
+                      handleRequiredFieldChange(
+                        `thesis-${deal.id}`,
+                        'dealThesisQuote',
+                        val,
+                        defaultDealThesisQuote
+                      )
+                    }
+                    onBlurDraft={(val) =>
+                      handleRequiredFieldBlur(
+                        'dealThesisQuote',
+                        val,
+                        defaultDealThesisQuote
+                      )
+                    }
+                    onReset={() => {
+                      resetProposalCopyField(deal.id, 'dealThesisQuote');
+                      setFocusedDraft(null);
+                    }}
+                    renderDefaultPreview={() => (
+                      <div className="p-3 rounded-lg bg-slate-50 border-l-4 border-emerald-600 text-xs text-slate-700 font-medium italic">
+                        &ldquo;{defaultDealThesisQuote}&rdquo;
+                      </div>
+                    )}
+                    renderCustomPreview={(text) => (
+                      <div className="p-3 rounded-lg bg-slate-50 border-l-4 border-emerald-600 text-xs text-slate-700 font-medium italic whitespace-pre-line">
+                        &ldquo;{text}&rdquo;
+                      </div>
+                    )}
+                  />
                 </div>
               )}
               {(isEditCopyMode ||

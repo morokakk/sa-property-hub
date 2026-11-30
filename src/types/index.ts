@@ -1441,6 +1441,7 @@ export type ProposalStrategyKey = 'flip' | 'rental' | 'brrrr' | 'development';
 
 export interface ProposalCopyOverrides {
   executiveSummary?: string;
+  dealThesisQuote?: string;
   sponsorMandate?: string;
   strategyIntro?: Partial<Record<ProposalStrategyKey, string>>;
   customStrengths?: string[];
