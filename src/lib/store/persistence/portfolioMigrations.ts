@@ -6,7 +6,9 @@ import {
   AiSettings,
   AnalyzerSectionId,
   DevelopmentProject,
+  ProposalCopyOverrides,
 } from '@/types';
+import { sanitizeProposalOverridesMap } from '@/lib/proposalCopy';
 import { normalizeAiModel } from '@/lib/ai/modelConfig';
 import { DEFAULT_AI_SETTINGS } from '../initialData';
 import { migrateNegativeArrearsToRental } from '@/lib/calculations/arrears';
@@ -173,6 +175,7 @@ export function mergePortfolioPersistedState<T extends {
   analyzerSectionOrder?: AnalyzerSectionId[];
   hiddenAnalyzerSections?: AnalyzerSectionId[];
   developments?: DevelopmentProject[];
+  proposalOverridesByDealId?: Record<string, ProposalCopyOverrides>;
 }>(
   persistedState: unknown,
   currentState: T
@@ -221,6 +224,9 @@ export function mergePortfolioPersistedState<T extends {
     ),
     hiddenAnalyzerSections: sanitizeHiddenAnalyzerSections(
       (pState as any).hiddenAnalyzerSections ?? (currentState as any).hiddenAnalyzerSections
+    ),
+    proposalOverridesByDealId: sanitizeProposalOverridesMap(
+      (pState as any).proposalOverridesByDealId ?? (currentState as any).proposalOverridesByDealId
     ),
   };
 }

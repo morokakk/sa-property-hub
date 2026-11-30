@@ -30,6 +30,8 @@ import {
   DevelopmentProject,
   DevelopmentUnit,
   DealStrategy,
+  ProposalCopyOverrides,
+  ProposalStrategyKey,
 } from '@/types';
 import type { PortfolioStateSnapshot } from '@/lib/db/mergePortfolioState';
 
@@ -235,6 +237,7 @@ export interface SettingsSliceState {
   completedGuideSteps: string[];
   analyzerSectionOrder: AnalyzerSectionId[];
   hiddenAnalyzerSections: AnalyzerSectionId[];
+  proposalOverridesByDealId: Record<string, ProposalCopyOverrides>;
 }
 export interface SettingsSliceActions {
   updateLiquidReserve: (amount: number) => void;
@@ -247,6 +250,14 @@ export interface SettingsSliceActions {
   toggleAnalyzerSectionVisibility: (id: AnalyzerSectionId) => void;
   moveAnalyzerSection: (id: AnalyzerSectionId, direction: 'up' | 'down') => void;
   applyAnalyzerLayoutPreset: (preset: AnalyzerLayoutPreset, strategy?: DealStrategy) => void;
+  setProposalCopyOverride: (dealId: string, patch: Partial<ProposalCopyOverrides>) => void;
+  resetProposalCopyField: (
+    dealId: string,
+    field: keyof Omit<ProposalCopyOverrides, 'updatedAt'>,
+    strategyKey?: ProposalStrategyKey
+  ) => void;
+  resetProposalCopyOverrides: (dealId: string) => void;
+  restoreProposalCopyOverrides: (dealId: string, snapshot: ProposalCopyOverrides) => void;
 }
 export type SettingsSlice = SettingsSliceState & SettingsSliceActions;
 

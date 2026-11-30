@@ -1298,5 +1298,34 @@ describe('migrateToCloud Execution Engine', () => {
       expect(errRes.success).toBe(false);
       expect(errRes.error).toContain('Developments sync failed: Developments constraint violation');
     });
+
+    it('maps proposalOverridesByDealId into profile and marks state as non-stock-demo', () => {
+      const overrides = {
+        'flip-custom-1': {
+          executiveSummary: 'Custom pitch executive summary',
+          updatedAt: '2026-11-30T10:00:00.000Z',
+        },
+      };
+
+      const profileInsert = mapProfile(
+        INITIAL_INVESTOR_PROFILE,
+        { proposalOverridesByDealId: overrides },
+        TEST_USER_ID,
+        'investor@test.co.za'
+      );
+      expect(profileInsert.proposal_copy_overrides).toEqual(overrides);
+
+      const defaultProfileInsert = mapProfile(INITIAL_INVESTOR_PROFILE, {}, TEST_USER_ID, 'investor@test.co.za');
+      expect(defaultProfileInsert.proposal_copy_overrides).toEqual({});
+
+      expect(
+        isStockDemoState({
+          rentals: INITIAL_RENTALS,
+          flips: INITIAL_FLIPS,
+          investorProfile: INITIAL_INVESTOR_PROFILE,
+          proposalOverridesByDealId: overrides,
+        })
+      ).toBe(false);
+    });
   });
 });

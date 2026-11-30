@@ -10,7 +10,9 @@ import type {
   AnalyzerDraft,
   AiSettings,
   AnalyzerSectionId,
+  ProposalCopyOverrides,
 } from '@/types';
+import { sanitizeProposalOverridesMap } from '@/lib/proposalCopy';
 import {
   INITIAL_ANALYZER_DRAFT,
   EMPTY_ANALYZER_DRAFT,
@@ -61,6 +63,7 @@ export interface PortfolioStateSnapshot {
   analyzerDraft?: AnalyzerDraft;
   analyzerSectionOrder?: AnalyzerSectionId[];
   hiddenAnalyzerSections?: AnalyzerSectionId[];
+  proposalOverridesByDealId?: Record<string, ProposalCopyOverrides>;
 }
 
 export interface MergeResult {
@@ -304,6 +307,32 @@ export function mergePortfolioState(
     ? localState.analyzerDraft
     : (cloudState.analyzerDraft || localState.analyzerDraft);
 
+  // 8. Merge Proposal Copy Overrides at dealId key level (cloud wins on same dealId)
+  const mergedDealIds = new Set<string>([
+    ...mergedRentals.map((r) => r.id),
+    ...mergedFlips.map((f) => f.id),
+    ...mergedDevelopments.map((d) => d.id),
+    ...mergedOpps.map((o) => o.id),
+  ]);
+  const cloudOverrides = sanitizeProposalOverridesMap(cloudState.proposalOverridesByDealId);
+  const localOverrides = sanitizeProposalOverridesMap(localState.proposalOverridesByDealId);
+  const mergedProposalOverrides: Record<string, ProposalCopyOverrides> = { ...cloudOverrides };
+
+  for (const [dealId, localOverride] of Object.entries(localOverrides)) {
+    const isStockDemoDealId =
+      DEMO_RENTAL_IDS.has(dealId) ||
+      DEMO_FLIP_IDS.has(dealId) ||
+      DEMO_DEV_IDS.has(dealId) ||
+      DEMO_OPP_IDS.has(dealId);
+    if (isStockDemoDealId && !mergedDealIds.has(dealId)) {
+      continue;
+    }
+    if (!(dealId in cloudOverrides)) {
+      mergedProposalOverrides[dealId] = localOverride;
+      hasNewLocalItems = true;
+    }
+  }
+
   return {
     mergedState: {
       rentals: mergedRentals.map(migrateNegativeArrearsToRental),
@@ -322,6 +351,7 @@ export function mergePortfolioState(
         cloudState.analyzerSectionOrder || localState.analyzerSectionOrder,
       hiddenAnalyzerSections:
         cloudState.hiddenAnalyzerSections || localState.hiddenAnalyzerSections,
+      proposalOverridesByDealId: mergedProposalOverrides,
     },
     hasNewLocalItems,
   };

@@ -16,8 +16,17 @@ import { formatProposalPitchForWhatsApp } from '@/lib/whatsappFormatter';
 import LongTermProjectionChart from '@/components/analytics/LongTermProjectionChart';
 import RateShockStrip from '@/components/analytics/RateShockStrip';
 import AddFundingModal from '@/components/funding/AddFundingModal';
-import { DealStrategy, DealSource, OccupantRiskProfile, ReturnTermType, FundingSource } from '@/types';
+import { DealStrategy, DealSource, OccupantRiskProfile, ReturnTermType, FundingSource, ProposalCopyOverrides } from '@/types';
 import { DevelopmentFeasibilitySection, mapDevelopmentToProposalDeal } from '@/components/proposal/DevelopmentFeasibilitySection';
+import { EditableNarrativeBlock, EditableBulletListEditor } from '@/components/proposal/EditableProposalBlocks';
+import {
+  buildDefaultExecutiveSummaryText,
+  buildDefaultStrategyIntroText,
+  countProposalOverrides,
+  formatSynthesizedMitigantsToStrings,
+  formatSynthesizedStrengthsToStrings,
+  toProposalStrategyKey,
+} from '@/lib/proposalCopy';
 import {
   Plus,
   Printer,
@@ -50,6 +59,8 @@ import {
   FileText,
   Briefcase,
   Handshake,
+  Pencil,
+  RotateCcw,
 } from 'lucide-react';
 import {
   calculateRentalHoldingCosts,
@@ -213,8 +224,26 @@ function ProposalGeneratorContent() {
   const updateOpportunity = usePortfolioStore((state) => state.updateOpportunity);
   const developments = usePortfolioStore((state) => state.developments);
   const updateDevelopment = usePortfolioStore((state) => state.updateDevelopment);
+  const proposalOverridesByDealId = usePortfolioStore((state) => state.proposalOverridesByDealId);
+  const setProposalCopyOverride = usePortfolioStore((state) => state.setProposalCopyOverride);
+  const resetProposalCopyField = usePortfolioStore((state) => state.resetProposalCopyField);
+  const resetProposalCopyOverrides = usePortfolioStore((state) => state.resetProposalCopyOverrides);
+  const restoreProposalCopyOverrides = usePortfolioStore((state) => state.restoreProposalCopyOverrides);
 
   const [showTenantNames, setShowTenantNames] = useState<boolean>(false);
+  const [isEditCopyMode, setIsEditCopyMode] = useState<boolean>(false);
+  const [hasEditedCopyInSession, setHasEditedCopyInSession] = useState<boolean>(false);
+  const [focusedDraft, setFocusedDraft] = useState<{ fieldKey: string; value: string } | null>(null);
+  const [undoResetState, setUndoResetState] = useState<{
+    dealId: string;
+    snapshot: ProposalCopyOverrides;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!undoResetState) return;
+    const timer = setTimeout(() => setUndoResetState(null), 5000);
+    return () => clearTimeout(timer);
+  }, [undoResetState]);
 
   // Combine Flips, Opportunities, and Active Rentals as pitch candidates
   const allDeals = useMemo(() => [
@@ -603,6 +632,15 @@ function ProposalGeneratorContent() {
       ? 'Development'
       : deal?.strategy ?? ((deal as any)?.type === 'flip' ? 'Flip' : 'Rental')
   );
+
+  useEffect(() => {
+    setFocusedDraft(null);
+    setHasEditedCopyInSession(false);
+  }, [selectedDealId]);
+
+  useEffect(() => {
+    setFocusedDraft(null);
+  }, [pitchStrategy]);
 
   const isFlip = pitchStrategy === 'Flip';
 
@@ -1093,6 +1131,168 @@ function ProposalGeneratorContent() {
     setSecurityType(preset.securityOffered);
   };
 
+  const activeOverrides = deal ? proposalOverridesByDealId[deal.id] : undefined;
+  const overrideCount = countProposalOverrides(activeOverrides);
+  const activeStrategyKey = toProposalStrategyKey(pitchStrategy, isDevelopment);
+
+  useEffect(() => {
+    if (overrideCount === 0 && hasEditedCopyInSession) {
+      setHasEditedCopyInSession(false);
+    }
+  }, [overrideCount, hasEditedCopyInSession]);
+
+  const handleToggleEditCopyMode = () => {
+    if (!isEditCopyMode) {
+      setIsEditCopyMode(true);
+      setHasEditedCopyInSession(false);
+      return;
+    }
+    const shouldConfirmSave = hasEditedCopyInSession;
+    setFocusedDraft(null);
+    setIsEditCopyMode(false);
+    setHasEditedCopyInSession(false);
+    if (shouldConfirmSave) {
+      setToastMessage('Proposal copy saved');
+    }
+  };
+
+  const defaultExecutiveSummaryText = useMemo(() => {
+    if (!deal) return '';
+    return buildDefaultExecutiveSummaryText({
+      address: deal.address,
+      city: deal.city,
+      source: deal.source,
+      type: deal.type,
+    });
+  }, [deal]);
+
+  const defaultSponsorMandateText = investorProfile.bioSummary || '';
+
+  const defaultStrategyIntroText = useMemo(() => {
+    if (!deal) return '';
+    return buildDefaultStrategyIntroText({
+      strategyKey: activeStrategyKey,
+      isEviction,
+      totalHoldingDurationMonths,
+      holdingDuration,
+      totalHoldingReserve,
+      evictionDelayDays,
+      evictionDelayMonths,
+      evictionDelayBurn,
+      monthlySiteSecurityZAR: deal.occupantRisk?.monthlySiteSecurityZAR || 0,
+      worksHoldingReserve,
+      projectionYears: projectionData.length,
+      devDetails:
+        isDevelopment && activeDevelopment && devFin
+          ? {
+              totalCarryingCostZAR: devFin.totalCarryingCostZAR,
+              preApprovalMonths: activeDevelopment.preApprovalMonths,
+              monthlyPreApprovalHoldingBurnZAR: activeDevelopment.monthlyPreApprovalHoldingBurnZAR,
+              totalPreApprovalCarryingCostZAR: devFin.totalPreApprovalCarryingCostZAR,
+              constructionMonths: activeDevelopment.constructionMonths,
+              monthlyConstructionHoldingBurnZAR: activeDevelopment.monthlyConstructionHoldingBurnZAR,
+              totalConstructionCarryingCostZAR: devFin.totalConstructionCarryingCostZAR,
+            }
+          : undefined,
+    });
+  }, [
+    deal,
+    activeStrategyKey,
+    isEviction,
+    totalHoldingDurationMonths,
+    holdingDuration,
+    totalHoldingReserve,
+    evictionDelayDays,
+    evictionDelayMonths,
+    evictionDelayBurn,
+    worksHoldingReserve,
+    projectionData.length,
+    isDevelopment,
+    activeDevelopment,
+    devFin,
+  ]);
+
+  const defaultStrengthStrings = useMemo(() => {
+    if (!strengthsAndMitigants) return [];
+    return formatSynthesizedStrengthsToStrings(strengthsAndMitigants.strengths);
+  }, [strengthsAndMitigants]);
+
+  const defaultMitigantStrings = useMemo(() => {
+    if (!strengthsAndMitigants) return [];
+    return formatSynthesizedMitigantsToStrings(strengthsAndMitigants.riskMitigants);
+  }, [strengthsAndMitigants]);
+
+  const handleResetAllProposalCopy = () => {
+    if (!deal || !activeOverrides) return;
+    const snapshot = JSON.parse(JSON.stringify(activeOverrides)) as ProposalCopyOverrides;
+    setUndoResetState({ dealId: deal.id, snapshot });
+    resetProposalCopyOverrides(deal.id);
+    setFocusedDraft(null);
+    setHasEditedCopyInSession(false);
+  };
+
+  const handleUndoResetAllProposalCopy = () => {
+    if (!undoResetState) return;
+    restoreProposalCopyOverrides(undoResetState.dealId, undoResetState.snapshot);
+    setUndoResetState(null);
+  };
+
+  const getEditableTextValue = (
+    fieldKey: string,
+    overrideValue: string | undefined,
+    defaultText: string
+  ) => {
+    if (focusedDraft && focusedDraft.fieldKey === fieldKey) {
+      return focusedDraft.value;
+    }
+    return overrideValue ?? defaultText;
+  };
+
+  const handleRequiredFieldChange = (
+    fieldKey: string,
+    field: 'executiveSummary' | 'sponsorMandate' | 'strategyIntro',
+    nextVal: string,
+    defaultText: string
+  ) => {
+    if (!deal) return;
+    setFocusedDraft({ fieldKey, value: nextVal });
+    if (nextVal.trim() === defaultText.trim()) {
+      resetProposalCopyField(
+        deal.id,
+        field,
+        field === 'strategyIntro' ? activeStrategyKey : undefined
+      );
+      return;
+    }
+    if (nextVal.trim().length > 0) {
+      if (field === 'strategyIntro') {
+        setProposalCopyOverride(deal.id, {
+          strategyIntro: { [activeStrategyKey]: nextVal },
+        });
+      } else {
+        setProposalCopyOverride(deal.id, { [field]: nextVal });
+      }
+      if (isEditCopyMode) {
+        setHasEditedCopyInSession(true);
+      }
+    }
+  };
+
+  const handleRequiredFieldBlur = (
+    field: 'executiveSummary' | 'sponsorMandate' | 'strategyIntro',
+    val: string,
+    defaultText: string
+  ) => {
+    if (deal && (val.trim().length === 0 || val.trim() === defaultText.trim())) {
+      resetProposalCopyField(
+        deal.id,
+        field,
+        field === 'strategyIntro' ? activeStrategyKey : undefined
+      );
+    }
+    setFocusedDraft(null);
+  };
+
   const [copiedPitchWhatsApp, setCopiedPitchWhatsApp] = useState(false);
 
   const pitchWhatsAppText = useMemo(() => {
@@ -1117,9 +1317,10 @@ function ProposalGeneratorContent() {
       offeredRate,
       securityType,
       notes: pitchNotes,
+      customConditionsNote: activeOverrides?.customConditionsNote,
       investorProfile,
     });
-  }, [deal, pitchStrategy, capitalRequested, fundingOfferType, offeredRate, securityType, pitchNotes, investorProfile, auctioneerCommission, municipalArrears, exitCommissionPercent]);
+  }, [deal, pitchStrategy, capitalRequested, fundingOfferType, offeredRate, securityType, pitchNotes, activeOverrides?.customConditionsNote, investorProfile, auctioneerCommission, municipalArrears, exitCommissionPercent]);
 
   const handleCopyPitchWhatsApp = async () => {
     if (!pitchWhatsAppText) return;
@@ -1159,6 +1360,44 @@ function ProposalGeneratorContent() {
               <span className="hidden sm:inline">Show tenant names (NDA Signed)</span>
               <span className="sm:hidden">NDA Names</span>
             </label>
+
+            <button
+              type="button"
+              data-testid="toggle-edit-copy-mode"
+              aria-pressed={isEditCopyMode}
+              onClick={handleToggleEditCopyMode}
+              className={`no-print print:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                !isEditCopyMode
+                  ? 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                  : hasEditedCopyInSession
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+                  : 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'
+              }`}
+              title={
+                !isEditCopyMode
+                  ? 'Edit proposal narrative copy inline'
+                  : hasEditedCopyInSession
+                  ? 'Save copy changes and return to preview'
+                  : 'Exit inline copy editing'
+              }
+            >
+              {!isEditCopyMode ? (
+                <>
+                  <Pencil className="w-3.5 h-3.5 shrink-0" />
+                  <span>Edit Copy</span>
+                </>
+              ) : hasEditedCopyInSession ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>Save Copy</span>
+                </>
+              ) : (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>Done Editing</span>
+                </>
+              )}
+            </button>
 
             <button
               onClick={handleCopyPitchWhatsApp}
@@ -1566,6 +1805,60 @@ function ProposalGeneratorContent() {
           </div>
         </div>
 
+        {/* Slim Customization / Edit Mode Banner (Hidden on Print) */}
+        {deal && (isEditCopyMode || overrideCount >= 1) && (
+          <div
+            data-testid="proposal-customization-banner"
+            className="no-print print:hidden flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-2 text-xs text-amber-950 shadow-2xs"
+          >
+            <div className="flex flex-wrap items-center gap-2 font-semibold">
+              <Pencil className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+              {overrideCount >= 1 ? (
+                <>
+                  <span>{overrideCount} section(s) customized</span>
+                  <span className="text-amber-500">&middot;</span>
+                  <button
+                    type="button"
+                    data-testid="reset-all-proposal-copy-btn"
+                    onClick={handleResetAllProposalCopy}
+                    className="inline-flex items-center gap-1 font-bold text-amber-900 underline decoration-amber-400 underline-offset-2 hover:text-amber-700 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset Proposal to Default</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>Inline Edit Mode active</span>
+                  <span className="text-amber-500">&middot;</span>
+                  <span className="font-normal text-amber-800">
+                    Financial figures remain locked to live deal underwriting.
+                  </span>
+                </>
+              )}
+            </div>
+            {isEditCopyMode ? (
+              <button
+                type="button"
+                data-testid="banner-save-or-done-copy-btn"
+                onClick={handleToggleEditCopyMode}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold border transition-colors cursor-pointer ${
+                  hasEditedCopyInSession
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+                    : 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'
+                }`}
+              >
+                <Check className="w-3 h-3 shrink-0" />
+                <span>{hasEditedCopyInSession ? 'Save Copy' : 'Done'}</span>
+              </button>
+            ) : (
+              <span className="text-[11px] text-amber-800">
+                Financial figures remain locked to live deal underwriting.
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Printable Executive Pitch Proposal Tear-Sheet */}
         {deal && (
           <div
@@ -1899,21 +2192,60 @@ function ProposalGeneratorContent() {
                 </div>
               </div>
 
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {deal.source === 'High-Street Auction' ? (
-                  <>The sponsor has secured competitive bidding position for <strong>{deal.address}, {deal.city}</strong> on auction block at a significant discount below open market valuation. Private equity / bridge funding will secure the mandatory 10% fall-of-hammer cash deposit and 21-day balance guarantees, unlocking rapid capital uplift through targeted value-add renovations.</>
-                ) : deal.source === 'Distressed Sale / Repo' ? (
-                  <>The sponsor has negotiated an urgent distressed acquisition for <strong>{deal.address}, {deal.city}</strong> under bank foreclosure / distressed liquidation terms. All municipal Section 118 clearance arrears have been factored into the project outlay, creating substantial built-in equity from day one.</>
-                ) : deal.source === 'iGrow Rentals' ? (
-                  <>The sponsor is acquiring brand-new turnkey sectional title development stock at <strong>{deal.address}, {deal.city}</strong>. Sourced directly via iGrow, this asset incurs <strong>R0 SARS Transfer Duty</strong> (VAT inclusive in developer price), qualifies for accelerated <strong>Section 13sex tax write-offs</strong>, and benefits from professional managing agent placement.</>
-                ) : deal.source === 'Direct Owner' ? (
-                  <>The sponsor has proprietary off-market access to <strong>{deal.address}, {deal.city}</strong> through direct seller negotiation. Eliminating traditional estate agency commission overhead allows for deep pricing discounts and clean transactional settlement terms.</>
-                ) : deal.type === 'rental' ? (
-                  <>The sponsor is pitching the seasoned, cash-flowing stabilized rental asset located at <strong>{deal.address}, {deal.city}</strong>. The property maintains strong in-place tenancy, generating predictable monthly yields with established municipal and body corporate records.</>
-                ) : (
-                  <>The sponsor has secured the high-value property located at <strong>{deal.address}, {deal.city}</strong> below market value via registered estate agent mandate. The asset presents an immediate opportunity to create substantial capital value through strategic modernization, leveraging verified trade suppliers (Builders Warehouse, Plumblink, Tile Africa) and experienced master contractors.</>
+              <EditableNarrativeBlock
+                isEditMode={isEditCopyMode}
+                isCustomized={typeof activeOverrides?.executiveSummary === 'string'}
+                value={getEditableTextValue(
+                  `exec-${deal.id}`,
+                  activeOverrides?.executiveSummary,
+                  defaultExecutiveSummaryText
                 )}
-              </p>
+                customText={activeOverrides?.executiveSummary}
+                label="Executive Opportunity Summary"
+                testId="executive-summary"
+                onFocusDraft={() =>
+                  setFocusedDraft({
+                    fieldKey: `exec-${deal.id}`,
+                    value: activeOverrides?.executiveSummary ?? defaultExecutiveSummaryText,
+                  })
+                }
+                onChange={(val) =>
+                  handleRequiredFieldChange(
+                    `exec-${deal.id}`,
+                    'executiveSummary',
+                    val,
+                    defaultExecutiveSummaryText
+                  )
+                }
+                onBlurDraft={(val) =>
+                  handleRequiredFieldBlur(
+                    'executiveSummary',
+                    val,
+                    defaultExecutiveSummaryText
+                  )
+                }
+                onReset={() => {
+                  resetProposalCopyField(deal.id, 'executiveSummary');
+                  setFocusedDraft(null);
+                }}
+                renderDefaultPreview={() => (
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {deal.source === 'High-Street Auction' ? (
+                      <>The sponsor has secured competitive bidding position for <strong>{deal.address}, {deal.city}</strong> on auction block at a significant discount below open market valuation. Private equity / bridge funding will secure the mandatory 10% fall-of-hammer cash deposit and 21-day balance guarantees, unlocking rapid capital uplift through targeted value-add renovations.</>
+                    ) : deal.source === 'Distressed Sale / Repo' ? (
+                      <>The sponsor has negotiated an urgent distressed acquisition for <strong>{deal.address}, {deal.city}</strong> under bank foreclosure / distressed liquidation terms. All municipal Section 118 clearance arrears have been factored into the project outlay, creating substantial built-in equity from day one.</>
+                    ) : deal.source === 'iGrow Rentals' ? (
+                      <>The sponsor is acquiring brand-new turnkey sectional title development stock at <strong>{deal.address}, {deal.city}</strong>. Sourced directly via iGrow, this asset incurs <strong>R0 SARS Transfer Duty</strong> (VAT inclusive in developer price), qualifies for accelerated <strong>Section 13sex tax write-offs</strong>, and benefits from professional managing agent placement.</>
+                    ) : deal.source === 'Direct Owner' ? (
+                      <>The sponsor has proprietary off-market access to <strong>{deal.address}, {deal.city}</strong> through direct seller negotiation. Eliminating traditional estate agency commission overhead allows for deep pricing discounts and clean transactional settlement terms.</>
+                    ) : deal.type === 'rental' ? (
+                      <>The sponsor is pitching the seasoned, cash-flowing stabilized rental asset located at <strong>{deal.address}, {deal.city}</strong>. The property maintains strong in-place tenancy, generating predictable monthly yields with established municipal and body corporate records.</>
+                    ) : (
+                      <>The sponsor has secured the high-value property located at <strong>{deal.address}, {deal.city}</strong> below market value via registered estate agent mandate. The asset presents an immediate opportunity to create substantial capital value through strategic modernization, leveraging verified trade suppliers (Builders Warehouse, Plumblink, Tile Africa) and experienced master contractors.</>
+                    )}
+                  </p>
+                )}
+              />
 
               {/* Qualitative Location & Amenity Scorecard */}
               {deal.amenityScorecard && (
@@ -1965,13 +2297,57 @@ function ProposalGeneratorContent() {
                   &ldquo;{pitchNotes}&rdquo;
                 </div>
               )}
-              {investorProfile.bioSummary && (
+              {(isEditCopyMode ||
+                typeof activeOverrides?.sponsorMandate === 'string' ||
+                Boolean(investorProfile.bioSummary)) && (
                 <div className="p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80 text-xs text-slate-700 leading-relaxed space-y-1">
                   <div className="font-bold text-emerald-950 uppercase text-[10px] tracking-wider flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
                     Sponsor Background & Investment Mandate ({investorProfile.entityName})
                   </div>
-                  <p className="text-slate-600">{investorProfile.bioSummary}</p>
+                  <EditableNarrativeBlock
+                    isEditMode={isEditCopyMode}
+                    isCustomized={typeof activeOverrides?.sponsorMandate === 'string'}
+                    value={getEditableTextValue(
+                      `mandate-${deal.id}`,
+                      activeOverrides?.sponsorMandate,
+                      defaultSponsorMandateText
+                    )}
+                    customText={activeOverrides?.sponsorMandate}
+                    placeholder="Summarize sponsor track record, execution mandate, and governance..."
+                    testId="sponsor-mandate"
+                    onFocusDraft={() =>
+                      setFocusedDraft({
+                        fieldKey: `mandate-${deal.id}`,
+                        value: activeOverrides?.sponsorMandate ?? defaultSponsorMandateText,
+                      })
+                    }
+                    onChange={(val) =>
+                      handleRequiredFieldChange(
+                        `mandate-${deal.id}`,
+                        'sponsorMandate',
+                        val,
+                        defaultSponsorMandateText
+                      )
+                    }
+                    onBlurDraft={(val) =>
+                      handleRequiredFieldBlur(
+                        'sponsorMandate',
+                        val,
+                        defaultSponsorMandateText
+                      )
+                    }
+                    onReset={() => {
+                      resetProposalCopyField(deal.id, 'sponsorMandate');
+                      setFocusedDraft(null);
+                    }}
+                    renderDefaultPreview={() => (
+                      <p className="text-slate-600">{investorProfile.bioSummary}</p>
+                    )}
+                    renderCustomPreview={(text) => (
+                      <p className="text-slate-600 whitespace-pre-line">{text}</p>
+                    )}
+                  />
                 </div>
               )}
 
@@ -1996,64 +2372,102 @@ function ProposalGeneratorContent() {
                     <div className="rounded-lg border border-slate-300 bg-slate-50/60 p-3 space-y-2">
                       <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-900">
-                          Key Deal Strengths ({strengthsAndMitigants.strengths.length})
+                          Key Deal Strengths ({Array.isArray(activeOverrides?.customStrengths)
+                            ? activeOverrides.customStrengths.filter((s) => s.trim().length > 0).length
+                            : strengthsAndMitigants.strengths.length})
                         </span>
                         <span className="px-1.5 py-0.5 rounded border border-emerald-300 bg-emerald-50 text-[9px] font-bold text-emerald-900">
                           Upside &amp; Coverage
                         </span>
                       </div>
-                      <ul className="space-y-2">
-                        {strengthsAndMitigants.strengths.map((item) => (
-                          <li key={item.id} className="space-y-0.5">
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="font-bold text-slate-900 text-[11px] flex items-center gap-1">
-                                <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                                {item.title}
-                              </span>
-                              {item.metricBadge && (
-                                <span className="shrink-0 px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-bold font-mono text-emerald-900">
-                                  {item.metricBadge}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] text-slate-600 leading-snug pl-4">
-                              {item.detail}
-                            </p>
-                          </li>
-                        ))}
-                      </ul>
+                      <EditableBulletListEditor
+                        isEditMode={isEditCopyMode}
+                        isCustomized={Array.isArray(activeOverrides?.customStrengths)}
+                        items={activeOverrides?.customStrengths ?? defaultStrengthStrings}
+                        iconType="strength"
+                        testId="custom-strengths"
+                        addButtonLabel="Add Strength"
+                        onChangeItems={(nextItems) => {
+                          setProposalCopyOverride(deal.id, { customStrengths: nextItems });
+                          if (isEditCopyMode) {
+                            setHasEditedCopyInSession(true);
+                          }
+                        }}
+                        onReset={() => resetProposalCopyField(deal.id, 'customStrengths')}
+                        renderDefaultList={() => (
+                          <ul className="space-y-2">
+                            {strengthsAndMitigants.strengths.map((item) => (
+                              <li key={item.id} className="space-y-0.5">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="font-bold text-slate-900 text-[11px] flex items-center gap-1">
+                                    <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                                    {item.title}
+                                  </span>
+                                  {item.metricBadge && (
+                                    <span className="shrink-0 px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-bold font-mono text-emerald-900">
+                                      {item.metricBadge}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-slate-600 leading-snug pl-4">
+                                  {item.detail}
+                                </p>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      />
                     </div>
 
                     {/* Right Column: Identified Risks & Sponsor Mitigants */}
                     <div className="rounded-lg border border-slate-300 bg-slate-50/60 p-3 space-y-2">
                       <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-900">
-                          Identified Risks &amp; Active Mitigants ({strengthsAndMitigants.riskMitigants.length})
+                          Identified Risks &amp; Active Mitigants ({Array.isArray(activeOverrides?.customMitigants)
+                            ? activeOverrides.customMitigants.filter((s) => s.trim().length > 0).length
+                            : strengthsAndMitigants.riskMitigants.length})
                         </span>
                         <span className="px-1.5 py-0.5 rounded border border-amber-300 bg-amber-50 text-[9px] font-bold text-amber-900">
                           Downside Protection
                         </span>
                       </div>
-                      <ul className="space-y-2">
-                        {strengthsAndMitigants.riskMitigants.map((item) => (
-                          <li key={item.id} className="space-y-0.5">
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="font-bold text-slate-900 text-[11px] flex items-center gap-1">
-                                <ShieldAlert className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                                {item.riskTitle}
-                              </span>
-                              {item.exposureBadge && (
-                                <span className="shrink-0 px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-bold font-mono text-slate-900">
-                                  {item.exposureBadge}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] text-slate-600 leading-snug pl-4">
-                              {item.mitigationDetail}
-                            </p>
-                          </li>
-                        ))}
-                      </ul>
+                      <EditableBulletListEditor
+                        isEditMode={isEditCopyMode}
+                        isCustomized={Array.isArray(activeOverrides?.customMitigants)}
+                        items={activeOverrides?.customMitigants ?? defaultMitigantStrings}
+                        iconType="mitigant"
+                        testId="custom-mitigants"
+                        addButtonLabel="Add Risk Mitigant"
+                        onChangeItems={(nextItems) => {
+                          setProposalCopyOverride(deal.id, { customMitigants: nextItems });
+                          if (isEditCopyMode) {
+                            setHasEditedCopyInSession(true);
+                          }
+                        }}
+                        onReset={() => resetProposalCopyField(deal.id, 'customMitigants')}
+                        renderDefaultList={() => (
+                          <ul className="space-y-2">
+                            {strengthsAndMitigants.riskMitigants.map((item) => (
+                              <li key={item.id} className="space-y-0.5">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="font-bold text-slate-900 text-[11px] flex items-center gap-1">
+                                    <ShieldAlert className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                                    {item.riskTitle}
+                                  </span>
+                                  {item.exposureBadge && (
+                                    <span className="shrink-0 px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-bold font-mono text-slate-900">
+                                      {item.exposureBadge}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-slate-600 leading-snug pl-4">
+                                  {item.mitigationDetail}
+                                </p>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      />
                     </div>
                   </div>
                 </div>
@@ -2774,21 +3188,62 @@ function ProposalGeneratorContent() {
                   </span>
                 </div>
 
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {isDevelopment && activeDevelopment && devFin ? (
-                    <>
-                      During municipal rezoning, SPLUMA approvals, and wet works construction, the site generates zero revenue. To eliminate insolvency and completion risk, the project capitalizes a two-stage carrying cost escrow of <strong>{formatZAR(devFin.totalCarryingCostZAR)}</strong> across <strong>{totalHoldingDurationMonths} months</strong>: <strong>Stage 1 (Pre-Approval &amp; Rezoning: {activeDevelopment.preApprovalMonths} Months @ {formatZAR(activeDevelopment.monthlyPreApprovalHoldingBurnZAR)}/mo)</strong> carrying burn of <strong>{formatZAR(devFin.totalPreApprovalCarryingCostZAR)}</strong>, followed by <strong>Stage 2 (Wet Works Construction: {activeDevelopment.constructionMonths} Months @ {formatZAR(activeDevelopment.monthlyConstructionHoldingBurnZAR)}/mo)</strong> carrying burn of <strong>{formatZAR(devFin.totalConstructionCarryingCostZAR)}</strong>.
-                    </>
-                  ) : isEviction ? (
-                    <>
-                      During legal eviction and construction cycles, the property generates zero revenue. To eliminate insolvency and completion risk, the project capitalizes an itemized carrying cost escrow of <strong>{formatZAR(totalHoldingReserve)}</strong> spanning a compounded <strong>{totalHoldingDurationMonths}-month horizon</strong>: <strong>Stage 1 (Legal Eviction Delay: ~{evictionDelayDays} days / {evictionDelayMonths} mos)</strong> carrying burn of <strong>{formatZAR(evictionDelayBurn)}</strong> (including {formatZAR(deal.occupantRisk?.monthlySiteSecurityZAR || 0)}/mo armed site security), followed by <strong>Stage 2 (Renovation &amp; Fit-Out: {holdingDuration} mos)</strong> carrying burn of <strong>{formatZAR(worksHoldingReserve)}</strong>.
-                    </>
-                  ) : (
-                    <>
-                      During the active stripout, construction, and staging cycle, the property generates zero tenant revenue. To eliminate insolvency and completion risk, the project capitalizes an itemized carrying cost escrow of <strong>{formatZAR(totalHoldingReserve)}</strong> covering debt service, municipal rates, body corporate levies, and on-site builder risk insurance for the full {holdingDuration}-month flip horizon.
-                    </>
+                <EditableNarrativeBlock
+                  isEditMode={isEditCopyMode}
+                  isCustomized={typeof activeOverrides?.strategyIntro?.[activeStrategyKey] === 'string'}
+                  value={getEditableTextValue(
+                    `strategy-${deal.id}-${activeStrategyKey}`,
+                    activeOverrides?.strategyIntro?.[activeStrategyKey],
+                    defaultStrategyIntroText
                   )}
-                </p>
+                  customText={activeOverrides?.strategyIntro?.[activeStrategyKey]}
+                  label="Strategy Rationale Intro"
+                  testId={`strategy-intro-${activeStrategyKey}`}
+                  onFocusDraft={() =>
+                    setFocusedDraft({
+                      fieldKey: `strategy-${deal.id}-${activeStrategyKey}`,
+                      value:
+                        activeOverrides?.strategyIntro?.[activeStrategyKey] ??
+                        defaultStrategyIntroText,
+                    })
+                  }
+                  onChange={(val) =>
+                    handleRequiredFieldChange(
+                      `strategy-${deal.id}-${activeStrategyKey}`,
+                      'strategyIntro',
+                      val,
+                      defaultStrategyIntroText
+                    )
+                  }
+                  onBlurDraft={(val) =>
+                    handleRequiredFieldBlur(
+                      'strategyIntro',
+                      val,
+                      defaultStrategyIntroText
+                    )
+                  }
+                  onReset={() => {
+                    resetProposalCopyField(deal.id, 'strategyIntro', activeStrategyKey);
+                    setFocusedDraft(null);
+                  }}
+                  renderDefaultPreview={() => (
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {isDevelopment && activeDevelopment && devFin ? (
+                        <>
+                          During municipal rezoning, SPLUMA approvals, and wet works construction, the site generates zero revenue. To eliminate insolvency and completion risk, the project capitalizes a two-stage carrying cost escrow of <strong>{formatZAR(devFin.totalCarryingCostZAR)}</strong> across <strong>{totalHoldingDurationMonths} months</strong>: <strong>Stage 1 (Pre-Approval &amp; Rezoning: {activeDevelopment.preApprovalMonths} Months @ {formatZAR(activeDevelopment.monthlyPreApprovalHoldingBurnZAR)}/mo)</strong> carrying burn of <strong>{formatZAR(devFin.totalPreApprovalCarryingCostZAR)}</strong>, followed by <strong>Stage 2 (Wet Works Construction: {activeDevelopment.constructionMonths} Months @ {formatZAR(activeDevelopment.monthlyConstructionHoldingBurnZAR)}/mo)</strong> carrying burn of <strong>{formatZAR(devFin.totalConstructionCarryingCostZAR)}</strong>.
+                        </>
+                      ) : isEviction ? (
+                        <>
+                          During legal eviction and construction cycles, the property generates zero revenue. To eliminate insolvency and completion risk, the project capitalizes an itemized carrying cost escrow of <strong>{formatZAR(totalHoldingReserve)}</strong> spanning a compounded <strong>{totalHoldingDurationMonths}-month horizon</strong>: <strong>Stage 1 (Legal Eviction Delay: ~{evictionDelayDays} days / {evictionDelayMonths} mos)</strong> carrying burn of <strong>{formatZAR(evictionDelayBurn)}</strong> (including {formatZAR(deal.occupantRisk?.monthlySiteSecurityZAR || 0)}/mo armed site security), followed by <strong>Stage 2 (Renovation &amp; Fit-Out: {holdingDuration} mos)</strong> carrying burn of <strong>{formatZAR(worksHoldingReserve)}</strong>.
+                        </>
+                      ) : (
+                        <>
+                          During the active stripout, construction, and staging cycle, the property generates zero tenant revenue. To eliminate insolvency and completion risk, the project capitalizes an itemized carrying cost escrow of <strong>{formatZAR(totalHoldingReserve)}</strong> covering debt service, municipal rates, body corporate levies, and on-site builder risk insurance for the full {holdingDuration}-month flip horizon.
+                        </>
+                      )}
+                    </p>
+                  )}
+                />
 
                 {/* 4 Summary Highlight Cards */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -2991,9 +3446,50 @@ function ProposalGeneratorContent() {
                   </span>
                 </div>
 
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  The BRRRR (Buy, Rehab, Rent, Refinance, Repeat) strategy forces substantial capital appreciation through cosmetic and structural modernization. Upon tenant stabilization, a Tier-1 South African commercial bank issues a new long-term mortgage bond against the higher After-Repair Value (ARV). The cash proceeds from the bank bond are utilized to repay private investor capital in full, allowing the sponsor to retain the asset indefinitely with minimal to zero net equity trapped.
-                </p>
+                <EditableNarrativeBlock
+                  isEditMode={isEditCopyMode}
+                  isCustomized={typeof activeOverrides?.strategyIntro?.[activeStrategyKey] === 'string'}
+                  value={getEditableTextValue(
+                    `strategy-${deal.id}-${activeStrategyKey}`,
+                    activeOverrides?.strategyIntro?.[activeStrategyKey],
+                    defaultStrategyIntroText
+                  )}
+                  customText={activeOverrides?.strategyIntro?.[activeStrategyKey]}
+                  label="Strategy Rationale Intro"
+                  testId={`strategy-intro-${activeStrategyKey}`}
+                  onFocusDraft={() =>
+                    setFocusedDraft({
+                      fieldKey: `strategy-${deal.id}-${activeStrategyKey}`,
+                      value:
+                        activeOverrides?.strategyIntro?.[activeStrategyKey] ??
+                        defaultStrategyIntroText,
+                    })
+                  }
+                  onChange={(val) =>
+                    handleRequiredFieldChange(
+                      `strategy-${deal.id}-${activeStrategyKey}`,
+                      'strategyIntro',
+                      val,
+                      defaultStrategyIntroText
+                    )
+                  }
+                  onBlurDraft={(val) =>
+                    handleRequiredFieldBlur(
+                      'strategyIntro',
+                      val,
+                      defaultStrategyIntroText
+                    )
+                  }
+                  onReset={() => {
+                    resetProposalCopyField(deal.id, 'strategyIntro', activeStrategyKey);
+                    setFocusedDraft(null);
+                  }}
+                  renderDefaultPreview={() => (
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      The BRRRR (Buy, Rehab, Rent, Refinance, Repeat) strategy forces substantial capital appreciation through cosmetic and structural modernization. Upon tenant stabilization, a Tier-1 South African commercial bank issues a new long-term mortgage bond against the higher After-Repair Value (ARV). The cash proceeds from the bank bond are utilized to repay private investor capital in full, allowing the sponsor to retain the asset indefinitely with minimal to zero net equity trapped.
+                    </p>
+                  )}
+                />
 
                 {/* 4-Step Process Pipeline */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
@@ -3132,9 +3628,50 @@ function ProposalGeneratorContent() {
                     Assumptions: {deal.annualCapitalGrowthPercent ?? 5}% Capital • {deal.annualRentalEscalationPercent ?? 6}% Rent Escalation
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Projected asset valuation, net equity accumulation, and mortgage debt amortization schedule over a {projectionData.length}-year holding horizon. Compounding rental income covers operating expenses and amortizes the outstanding mortgage bond principal to zero.
-                </p>
+                <EditableNarrativeBlock
+                  isEditMode={isEditCopyMode}
+                  isCustomized={typeof activeOverrides?.strategyIntro?.[activeStrategyKey] === 'string'}
+                  value={getEditableTextValue(
+                    `strategy-${deal.id}-${activeStrategyKey}`,
+                    activeOverrides?.strategyIntro?.[activeStrategyKey],
+                    defaultStrategyIntroText
+                  )}
+                  customText={activeOverrides?.strategyIntro?.[activeStrategyKey]}
+                  label="Strategy Rationale Intro"
+                  testId={`strategy-intro-${activeStrategyKey}`}
+                  onFocusDraft={() =>
+                    setFocusedDraft({
+                      fieldKey: `strategy-${deal.id}-${activeStrategyKey}`,
+                      value:
+                        activeOverrides?.strategyIntro?.[activeStrategyKey] ??
+                        defaultStrategyIntroText,
+                    })
+                  }
+                  onChange={(val) =>
+                    handleRequiredFieldChange(
+                      `strategy-${deal.id}-${activeStrategyKey}`,
+                      'strategyIntro',
+                      val,
+                      defaultStrategyIntroText
+                    )
+                  }
+                  onBlurDraft={(val) =>
+                    handleRequiredFieldBlur(
+                      'strategyIntro',
+                      val,
+                      defaultStrategyIntroText
+                    )
+                  }
+                  onReset={() => {
+                    resetProposalCopyField(deal.id, 'strategyIntro', activeStrategyKey);
+                    setFocusedDraft(null);
+                  }}
+                  renderDefaultPreview={() => (
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Projected asset valuation, net equity accumulation, and mortgage debt amortization schedule over a {projectionData.length}-year holding horizon. Compounding rental income covers operating expenses and amortizes the outstanding mortgage bond principal to zero.
+                    </p>
+                  )}
+                />
 
                 {/* Custom SVG Trend Chart */}
                 <div className="print:border print:border-slate-300 rounded-xl overflow-hidden">
@@ -3325,6 +3862,53 @@ function ProposalGeneratorContent() {
               )}
             </div>
 
+            {/* Optional Custom Deal Conditions / Covenants Note */}
+            {(isEditCopyMode ||
+              (typeof activeOverrides?.customConditionsNote === 'string' &&
+                activeOverrides.customConditionsNote.trim().length > 0)) && (
+              <div
+                data-testid="proposal-custom-conditions-section"
+                className={`space-y-2 print:break-inside-avoid ${
+                  !activeOverrides?.customConditionsNote?.trim() ? 'no-print print:hidden' : ''
+                }`}
+              >
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-700">
+                    Special Conditions &amp; Investor Covenants
+                  </div>
+                  <EditableNarrativeBlock
+                    isEditMode={isEditCopyMode}
+                    isCustomized={
+                      typeof activeOverrides?.customConditionsNote === 'string' &&
+                      activeOverrides.customConditionsNote.trim().length > 0
+                    }
+                    value={activeOverrides?.customConditionsNote ?? ''}
+                    customText={activeOverrides?.customConditionsNote}
+                    label="Optional Deal Conditions / Covenants"
+                    placeholder="Optional: Add bespoke conditions precedent, drawdown milestones, suretyships, or exclusivity timelines..."
+                    testId="custom-conditions-note"
+                    onChange={(val) => {
+                      if (val.trim().length === 0) {
+                        resetProposalCopyField(deal.id, 'customConditionsNote');
+                      } else {
+                        setProposalCopyOverride(deal.id, { customConditionsNote: val });
+                        if (isEditCopyMode) {
+                          setHasEditedCopyInSession(true);
+                        }
+                      }
+                    }}
+                    onReset={() => resetProposalCopyField(deal.id, 'customConditionsNote')}
+                    renderDefaultPreview={() => null}
+                    renderCustomPreview={(text) => (
+                      <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                        {text}
+                      </p>
+                    )}
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Sign-off / Confidentiality Notice */}
             <div className="pt-6 border-t-2 border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-[10px] text-slate-500">
               <div className="space-y-0.5">
@@ -3362,9 +3946,28 @@ function ProposalGeneratorContent() {
 
         {/* Toast Notification */}
         {toastMessage && (
-          <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-xs font-semibold border border-slate-700 animate-in fade-in slide-in-from-bottom-2 duration-200">
+          <div className="no-print print:hidden fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-xs font-semibold border border-slate-700 animate-in fade-in slide-in-from-bottom-2 duration-200">
             <Check className="w-4 h-4 text-emerald-400" />
             <span>{toastMessage}</span>
+          </div>
+        )}
+
+        {/* 5-Second Undo Toast after Full Proposal Reset */}
+        {undoResetState && (
+          <div
+            data-testid="proposal-undo-reset-toast"
+            className="no-print print:hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-3 text-xs font-semibold border border-slate-700"
+          >
+            <RotateCcw className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>Proposal copy reset to default.</span>
+            <button
+              type="button"
+              data-testid="undo-proposal-reset-btn"
+              onClick={handleUndoResetAllProposalCopy}
+              className="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition-colors cursor-pointer"
+            >
+              Undo
+            </button>
           </div>
         )}
       </main>

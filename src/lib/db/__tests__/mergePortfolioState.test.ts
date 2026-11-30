@@ -439,4 +439,57 @@ describe('mergePortfolioState Engine', () => {
     expect(result.mergedState.tasks).toHaveLength(2);
     expect(result.hasNewLocalItems).toBe(true);
   });
+
+  it('merges proposalOverridesByDealId at dealId level with cloud precedence and discards orphaned demo overrides', () => {
+    const cloudState: PortfolioStateSnapshot = {
+      rentals: [mockCloudRental],
+      flips: [mockCloudFlip],
+      funding: [],
+      opportunities: [],
+      suppliers: [],
+      tasks: [],
+      proposalOverridesByDealId: {
+        [mockCloudRental.id]: {
+          executiveSummary: 'Cloud summary wins',
+          updatedAt: '2026-11-30T09:00:00Z',
+        },
+      },
+    };
+
+    const localState: PortfolioStateSnapshot = {
+      rentals: [
+        ...INITIAL_RENTALS,
+        { ...mockCloudRental, id: 'rental-local-user-1', title: 'Local User Asset', address: '99 Local Rd' },
+      ],
+      flips: [],
+      funding: [],
+      opportunities: [],
+      suppliers: [],
+      tasks: [],
+      proposalOverridesByDealId: {
+        [mockCloudRental.id]: {
+          executiveSummary: 'Stale local summary',
+          updatedAt: '2026-11-30T08:00:00Z',
+        },
+        'rental-local-user-1': {
+          customConditionsNote: 'Local user condition',
+          updatedAt: '2026-11-30T10:00:00Z',
+        },
+        [INITIAL_RENTALS[0].id]: {
+          executiveSummary: 'Orphaned stock demo edit',
+        },
+      },
+    };
+
+    const result = mergePortfolioState(cloudState, localState);
+
+    expect(result.mergedState.proposalOverridesByDealId?.[mockCloudRental.id]?.executiveSummary).toBe(
+      'Cloud summary wins'
+    );
+    expect(result.mergedState.proposalOverridesByDealId?.['rental-local-user-1']?.customConditionsNote).toBe(
+      'Local user condition'
+    );
+    expect(result.mergedState.proposalOverridesByDealId?.[INITIAL_RENTALS[0].id]).toBeUndefined();
+    expect(result.hasNewLocalItems).toBe(true);
+  });
 });

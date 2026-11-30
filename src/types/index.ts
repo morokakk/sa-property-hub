@@ -1436,3 +1436,15 @@ export interface DevelopmentProject {
   notes?: string;
   createdAt?: string;
 }
+
+export type ProposalStrategyKey = 'flip' | 'rental' | 'brrrr' | 'development';
+
+export interface ProposalCopyOverrides {
+  executiveSummary?: string;
+  sponsorMandate?: string;
+  strategyIntro?: Partial<Record<ProposalStrategyKey, string>>;
+  customStrengths?: string[];
+  customMitigants?: string[];
+  customConditionsNote?: string;
+  updatedAt?: string;
+}

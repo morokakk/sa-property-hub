@@ -20,6 +20,7 @@ import {
   INITIAL_DEVELOPMENTS,
 } from '../initialData';
 import { sanitizePersistedDevelopments } from '../hydrationHelpers';
+import { sanitizeProposalOverridesMap } from '@/lib/proposalCopy';
 
 export const createSystemSlice: StateCreator<
   RootStoreState,
@@ -58,6 +59,10 @@ export const createSystemSlice: StateCreator<
         snapshot.analyzerSectionOrder ?? state.analyzerSectionOrder,
       hiddenAnalyzerSections:
         snapshot.hiddenAnalyzerSections ?? state.hiddenAnalyzerSections,
+      proposalOverridesByDealId:
+        snapshot.proposalOverridesByDealId !== undefined
+          ? sanitizeProposalOverridesMap(snapshot.proposalOverridesByDealId)
+          : state.proposalOverridesByDealId,
     })),
 
   resetToDemoData: () => {
@@ -85,6 +90,7 @@ export const createSystemSlice: StateCreator<
       rentalForecastView: 'wealth-only',
       analyzerSectionOrder: [...DEFAULT_ANALYZER_SECTION_ORDER],
       hiddenAnalyzerSections: [],
+      proposalOverridesByDealId: {},
     });
   },
 
@@ -99,6 +105,7 @@ export const createSystemSlice: StateCreator<
       municipalDirectory: INITIAL_MUNICIPAL_DIRECTORY,
       liquidCapitalReserve: 0,
       analyzerDraft: EMPTY_ANALYZER_DRAFT,
+      proposalOverridesByDealId: {},
       // Preserve South African trade suppliers directory for immediate BOQ contractor selection
       suppliers: state.suppliers.length > 0 ? state.suppliers : INITIAL_SUPPLIERS,
     })),
@@ -118,6 +125,7 @@ export const createSystemSlice: StateCreator<
           municipalDirectory: parsed.municipalDirectory || INITIAL_MUNICIPAL_DIRECTORY,
           liquidCapitalReserve: parsed.liquidCapitalReserve || 0,
           investorProfile: parsed.investorProfile || INITIAL_INVESTOR_PROFILE,
+          proposalOverridesByDealId: sanitizeProposalOverridesMap(parsed.proposalOverridesByDealId),
         });
         return true;
       }

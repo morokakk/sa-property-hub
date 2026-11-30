@@ -12,6 +12,7 @@ import {
   __resetAutoCloudSyncForTests,
   SYNC_DEBOUNCE_MS,
   VISIBILITY_HYDRATE_STALE_MS,
+  SYNCED_SLICE_KEYS,
   startPortfolioMutationListener,
   startMultiTabSyncListeners,
 } from '../useAutoCloudSync';
@@ -283,6 +284,39 @@ describe('useAutoCloudSync & useCloudSyncStore', () => {
       cleanup();
       rehydrateSpy.mockRestore();
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('watches proposalOverridesByDealId in SYNCED_SLICE_KEYS and debounces push on override edit', async () => {
+    expect(SYNCED_SLICE_KEYS).toContain('proposalOverridesByDealId');
+
+    vi.mocked(hydrateFromCloud).mockResolvedValueOnce({ success: true, hydrated: true });
+    await hydrateNow();
+
+    vi.mocked(migrateToCloud).mockResolvedValueOnce({
+      success: true,
+      counts: {
+        profile: 1,
+        properties: 0,
+        flips: 0,
+        developments: 0,
+        boqItems: 0,
+        fundingSources: 0,
+        opportunities: 0,
+        tasks: 0,
+        suppliers: 0,
+      },
+    });
+
+    const unsub = startPortfolioMutationListener();
+    try {
+      usePortfolioStore.getState().setProposalCopyOverride('deal-sync-1', {
+        executiveSummary: 'Synced executive copy',
+      });
+      await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+      expect(migrateToCloud).toHaveBeenCalledTimes(1);
+    } finally {
+      unsub();
     }
   });
 });

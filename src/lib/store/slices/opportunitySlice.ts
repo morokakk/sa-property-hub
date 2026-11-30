@@ -12,6 +12,7 @@ import { syncAgmReminderTask } from '../utils/taskSync';
 import { calculateMonthlyBondRepayment } from '@/lib/calculations/propertyMetrics';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { getNodeComplianceProfile } from '@/lib/constants/investmentNodes';
+import { cloneDealOverride, omitDealOverride } from '@/lib/proposalCopy';
 
 export const createOpportunitySlice: StateCreator<
   RootStoreState,
@@ -75,6 +76,7 @@ export const createOpportunitySlice: StateCreator<
   deleteOpportunity: (id) =>
     set((state) => ({
       opportunities: state.opportunities.filter((o) => o.id !== id),
+      proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
     })),
 
   passOpportunity: (id, reason, notes) =>
@@ -305,6 +307,11 @@ export const createOpportunitySlice: StateCreator<
           o.id === oppId ? { ...o, status: 'Promoted to Flip' } : o
         ),
         tasks: updatedTasks,
+        proposalOverridesByDealId: cloneDealOverride(
+          state.proposalOverridesByDealId,
+          oppId,
+          newFlip.id
+        ),
       };
     });
   },
@@ -449,6 +456,11 @@ export const createOpportunitySlice: StateCreator<
           o.id === oppId ? { ...o, status: 'Promoted to Rental' } : o
         ),
         tasks: updatedTasks,
+        proposalOverridesByDealId: cloneDealOverride(
+          state.proposalOverridesByDealId,
+          oppId,
+          newRental.id
+        ),
       };
     });
   },

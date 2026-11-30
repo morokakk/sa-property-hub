@@ -12,6 +12,7 @@ import { syncAgmReminderTask, syncLeaseExpiryTasks } from '../utils/taskSync';
 import { calculateFlipFinancials } from '@/lib/calculations/flips';
 import { calculateAgencyCommission, reconcilePropertyStatus } from '@/lib/calculations/rentals';
 import { calculateBondPrincipalFromRepayment } from '@/lib/calculations/propertyMetrics';
+import { omitDealOverride } from '@/lib/proposalCopy';
 
 function buildGraduatedLeases(opts: {
   startUnitIndex: number;
@@ -147,6 +148,7 @@ export const createFlipSlice: StateCreator<
   deleteFlip: (id) =>
     set((state) => ({
       flips: state.flips.filter((f) => f.id !== id),
+      proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
     })),
 
   addBOQItem: (flipId, item) =>

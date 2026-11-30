@@ -17,6 +17,7 @@ import {
 } from '@/lib/calculations/propertyMetrics';
 import { calculateZoningEnvelope } from '@/lib/calculations/zoning';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
+import { cloneDealOverride, omitDealOverride } from '@/lib/proposalCopy';
 
 export const createDevelopmentSlice: StateCreator<
   RootStoreState,
@@ -100,6 +101,7 @@ export const createDevelopmentSlice: StateCreator<
             (t.id.startsWith('task-dev-approval-') || t.id.startsWith('task-dev-comment-'))
           )
       ),
+      proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
     })),
 
   sellDevelopmentUnit: (devId, unitId, buyerName, salePriceZAR, conveyancerRef) =>
@@ -499,6 +501,11 @@ export const createDevelopmentSlice: StateCreator<
           : f
       ),
       tasks: [onboardingTask, ...state.tasks],
+      proposalOverridesByDealId: cloneDealOverride(
+        state.proposalOverridesByDealId,
+        oppId,
+        newDev.id
+      ),
     }));
 
     trackPrivacySafeEvent('development_promoted_from_analyzer', {

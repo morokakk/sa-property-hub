@@ -13,7 +13,9 @@ import type {
   CustomNodeBenchmarkOverride,
   AnalyzerDraft,
   AiSettings,
+  ProposalCopyOverrides,
 } from '@/types';
+import { sanitizeProposalOverridesMap } from '@/lib/proposalCopy';
 import {
   mergePortfolioState,
   PortfolioStateSnapshot,
@@ -81,6 +83,7 @@ export function unmapProfile(row?: Database['public']['Tables']['profiles']['Row
   rentalForecastView?: 'wealth-only' | 'cashflow-only';
   aiSettings?: AiSettings;
   analyzerDraft?: AnalyzerDraft;
+  proposalOverridesByDealId?: Record<string, ProposalCopyOverrides>;
 } {
   if (!row) return {};
   const profile: InvestorProfile = {
@@ -127,6 +130,9 @@ export function unmapProfile(row?: Database['public']['Tables']['profiles']['Row
     rentalForecastView: (row.rental_forecast_view as any) || 'wealth-only',
     aiSettings: parseJson<AiSettings | undefined>(row.ai_settings, undefined),
     analyzerDraft: parseJson<AnalyzerDraft | undefined>(row.analyzer_draft, undefined),
+    proposalOverridesByDealId: sanitizeProposalOverridesMap(
+      parseJson((row as any).proposal_copy_overrides, {})
+    ),
   };
 }
 
@@ -740,6 +746,7 @@ export async function hydrateFromCloud(): Promise<HydrationResult> {
         rentalForecastView,
         aiSettings,
         analyzerDraft,
+        proposalOverridesByDealId,
       } = unmapProfile(profileRow);
 
       const cloudSnapshot: PortfolioStateSnapshot = {
@@ -755,6 +762,7 @@ export async function hydrateFromCloud(): Promise<HydrationResult> {
         rentalForecastView,
         aiSettings,
         analyzerDraft,
+        proposalOverridesByDealId,
       };
 
       // 3. Cross-User State Contamination Guard (DBSYNC-02)

@@ -780,6 +780,7 @@ export type Database = {
           min_net_roi_percent: number | null
           min_net_yield_percent: number | null
           physical_address: string | null
+          proposal_copy_overrides: Json | null
           registration_or_id: string | null
           remittance_instructions: string | null
           rental_forecast_view: string | null
@@ -824,6 +825,7 @@ export type Database = {
           min_net_roi_percent?: number | null
           min_net_yield_percent?: number | null
           physical_address?: string | null
+          proposal_copy_overrides?: Json | null
           registration_or_id?: string | null
           remittance_instructions?: string | null
           rental_forecast_view?: string | null
@@ -868,6 +870,7 @@ export type Database = {
           min_net_roi_percent?: number | null
           min_net_yield_percent?: number | null
           physical_address?: string | null
+          proposal_copy_overrides?: Json | null
           registration_or_id?: string | null
           remittance_instructions?: string | null
           rental_forecast_view?: string | null
@@ -1286,6 +1289,7 @@ export type Database = {
           min_net_roi_percent: number | null
           min_net_yield_percent: number | null
           physical_address: string | null
+          proposal_copy_overrides: Json | null
           registration_or_id: string | null
           remittance_instructions: string | null
           rental_forecast_view: string | null
@@ -1330,6 +1334,7 @@ export type Database = {
           min_net_roi_percent?: number | null
           min_net_yield_percent?: number | null
           physical_address?: string | null
+          proposal_copy_overrides?: Json | null
           registration_or_id?: string | null
           remittance_instructions?: string | null
           rental_forecast_view?: string | null
@@ -1374,6 +1379,7 @@ export type Database = {
           min_net_roi_percent?: number | null
           min_net_yield_percent?: number | null
           physical_address?: string | null
+          proposal_copy_overrides?: Json | null
           registration_or_id?: string | null
           remittance_instructions?: string | null
           rental_forecast_view?: string | null

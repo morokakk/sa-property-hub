@@ -1,5 +1,12 @@
 import { StateCreator } from 'zustand';
-import { InvestorProfile, AnalyzerDraft, AiSettings, DealStrategy } from '@/types';
+import {
+  InvestorProfile,
+  AnalyzerDraft,
+  AiSettings,
+  DealStrategy,
+  ProposalCopyOverrides,
+  ProposalStrategyKey,
+} from '@/types';
 import { RootStoreState, SettingsSlice } from '../types';
 import {
   INITIAL_INVESTOR_PROFILE,
@@ -9,6 +16,10 @@ import {
   NAPKIN_VISIBLE_ANALYZER_SECTIONS,
   STRATEGY_NAPKIN_VISIBLE_SECTIONS,
 } from '../initialData';
+import {
+  pruneProposalCopyOverrides,
+  sanitizeProposalOverridesMap,
+} from '@/lib/proposalCopy';
 
 export const createSettingsSlice: StateCreator<
   RootStoreState,
@@ -24,6 +35,7 @@ export const createSettingsSlice: StateCreator<
   completedGuideSteps: [],
   analyzerSectionOrder: [...DEFAULT_ANALYZER_SECTION_ORDER],
   hiddenAnalyzerSections: [],
+  proposalOverridesByDealId: {},
 
   toggleGuideStep: (stepId) => {
     if (typeof stepId !== 'string' || stepId.trim().length === 0) return;
@@ -90,6 +102,136 @@ export const createSettingsSlice: StateCreator<
       return {
         analyzerSectionOrder: [...DEFAULT_ANALYZER_SECTION_ORDER],
         hiddenAnalyzerSections: [],
+      };
+    }),
+
+  setProposalCopyOverride: (dealId, patch) =>
+    set((state) => {
+      if (!dealId || !patch) return state;
+      const existing = state.proposalOverridesByDealId[dealId] || {};
+      const nextEntry: ProposalCopyOverrides = { ...existing };
+
+      if ('executiveSummary' in patch) {
+        if (patch.executiveSummary === undefined) {
+          delete nextEntry.executiveSummary;
+        } else {
+          nextEntry.executiveSummary = patch.executiveSummary;
+        }
+      }
+      if ('sponsorMandate' in patch) {
+        if (patch.sponsorMandate === undefined) {
+          delete nextEntry.sponsorMandate;
+        } else {
+          nextEntry.sponsorMandate = patch.sponsorMandate;
+        }
+      }
+      if ('customStrengths' in patch) {
+        if (patch.customStrengths === undefined) {
+          delete nextEntry.customStrengths;
+        } else {
+          nextEntry.customStrengths = [...patch.customStrengths];
+        }
+      }
+      if ('customMitigants' in patch) {
+        if (patch.customMitigants === undefined) {
+          delete nextEntry.customMitigants;
+        } else {
+          nextEntry.customMitigants = [...patch.customMitigants];
+        }
+      }
+      if ('customConditionsNote' in patch) {
+        if (patch.customConditionsNote === undefined) {
+          delete nextEntry.customConditionsNote;
+        } else {
+          nextEntry.customConditionsNote = patch.customConditionsNote;
+        }
+      }
+      if ('strategyIntro' in patch) {
+        if (patch.strategyIntro === undefined) {
+          delete nextEntry.strategyIntro;
+        } else {
+          const mergedIntro: Partial<Record<ProposalStrategyKey, string>> = {
+            ...(existing.strategyIntro || {}),
+          };
+          for (const [key, val] of Object.entries(patch.strategyIntro)) {
+            const stratKey = key as ProposalStrategyKey;
+            if (val === undefined) {
+              delete mergedIntro[stratKey];
+            } else {
+              mergedIntro[stratKey] = val;
+            }
+          }
+          if (Object.keys(mergedIntro).length > 0) {
+            nextEntry.strategyIntro = mergedIntro;
+          } else {
+            delete nextEntry.strategyIntro;
+          }
+        }
+      }
+
+      nextEntry.updatedAt = new Date().toISOString();
+      const pruned = pruneProposalCopyOverrides(nextEntry);
+      const nextMap = { ...state.proposalOverridesByDealId };
+      if (!pruned) {
+        if (!(dealId in nextMap)) return state;
+        delete nextMap[dealId];
+      } else {
+        nextMap[dealId] = pruned;
+      }
+      return { proposalOverridesByDealId: nextMap };
+    }),
+
+  resetProposalCopyField: (dealId, field, strategyKey) =>
+    set((state) => {
+      const existing = state.proposalOverridesByDealId[dealId];
+      if (!existing) return state;
+
+      const nextEntry: ProposalCopyOverrides = { ...existing };
+      if (field === 'strategyIntro' && strategyKey) {
+        if (existing.strategyIntro) {
+          const nextIntro = { ...existing.strategyIntro };
+          delete nextIntro[strategyKey];
+          if (Object.keys(nextIntro).length > 0) {
+            nextEntry.strategyIntro = nextIntro;
+          } else {
+            delete nextEntry.strategyIntro;
+          }
+        }
+      } else {
+        delete nextEntry[field];
+      }
+
+      nextEntry.updatedAt = new Date().toISOString();
+      const pruned = pruneProposalCopyOverrides(nextEntry);
+      const nextMap = { ...state.proposalOverridesByDealId };
+      if (!pruned) {
+        delete nextMap[dealId];
+      } else {
+        nextMap[dealId] = pruned;
+      }
+      return { proposalOverridesByDealId: nextMap };
+    }),
+
+  resetProposalCopyOverrides: (dealId) =>
+    set((state) => {
+      if (!(dealId in state.proposalOverridesByDealId)) return state;
+      const nextMap = { ...state.proposalOverridesByDealId };
+      delete nextMap[dealId];
+      return { proposalOverridesByDealId: nextMap };
+    }),
+
+  restoreProposalCopyOverrides: (dealId, snapshot) =>
+    set((state) => {
+      if (!dealId || !snapshot) return state;
+      const cloned = sanitizeProposalOverridesMap({
+        [dealId]: JSON.parse(JSON.stringify(snapshot)),
+      })[dealId];
+      if (!cloned) return state;
+      return {
+        proposalOverridesByDealId: {
+          ...state.proposalOverridesByDealId,
+          [dealId]: cloned,
+        },
       };
     }),
 });

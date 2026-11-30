@@ -71,6 +71,7 @@ export interface ProposalPitchParams {
   offeredRate: number;
   securityType: string;
   notes?: string;
+  customConditionsNote?: string;
   investorProfile?: InvestorProfile;
 }
 
@@ -703,6 +704,11 @@ export function formatProposalPitchForWhatsApp(
     text += `• Lender Capital Exit: Phase 2 Bank Refinance @ Month 6 (100% Principal Repaid to Investor)\n`;
   }
   text += `• Projected Total Payout: ${projectedPayoutDetails}\n`;
+
+  if (params.customConditionsNote && params.customConditionsNote.trim()) {
+    text += `\n*SPECIAL CONDITIONS / COVENANTS*\n`;
+    text += `• ${params.customConditionsNote.trim()}\n`;
+  }
 
   if (investorProfile) {
     text += `\n• Contact Sponsor: ${investorProfile.contactNumber} | Email: ${investorProfile.email}\n`;

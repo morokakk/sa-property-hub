@@ -42,6 +42,7 @@ export const SYNCED_SLICE_KEYS = [
   'rentalForecastView',
   'aiSettings',
   'analyzerDraft',
+  'proposalOverridesByDealId',
 ] as const satisfies readonly (keyof RootStoreState)[];
 
 /** Shared (non-persisted) sync status consumed by the TopHeader pill. */

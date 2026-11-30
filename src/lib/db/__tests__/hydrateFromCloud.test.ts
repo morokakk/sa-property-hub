@@ -701,4 +701,34 @@ describe('hydrateFromCloud Execution Engine', () => {
     expect(unmapped[1].hasCoC).toBe(true);
     expect(unmapped[1].rating).toBe(5);
   });
+
+  it('unmapProfile unmaps proposal_copy_overrides and defaults safely on null', () => {
+    const mapped = unmapProfile({
+      id: 'usr-1',
+      user_id: 'usr-1',
+      entity_name: 'Moremela Capital',
+      proposal_copy_overrides: {
+        'deal-1': {
+          executiveSummary: 'Cloud summary',
+          strategyIntro: { flip: 'Cloud flip intro' },
+        },
+      },
+    } as any);
+
+    expect(mapped.proposalOverridesByDealId).toEqual({
+      'deal-1': {
+        executiveSummary: 'Cloud summary',
+        strategyIntro: { flip: 'Cloud flip intro' },
+        updatedAt: expect.any(String),
+      },
+    });
+
+    const nullMapped = unmapProfile({
+      id: 'usr-1',
+      user_id: 'usr-1',
+      entity_name: 'Moremela Capital',
+      proposal_copy_overrides: null,
+    } as any);
+    expect(nullMapped.proposalOverridesByDealId).toEqual({});
+  });
 });

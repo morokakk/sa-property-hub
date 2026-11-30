@@ -11,6 +11,7 @@ import type {
   InvestorProfile,
   AnalyzerDraft,
   AiSettings,
+  ProposalCopyOverrides,
 } from '@/types';
 import {
   DEMO_RENTAL_IDS,
@@ -89,6 +90,10 @@ export function isStockDemoState(state?: PortfolioMigrationPayload | null): bool
     state.investorProfile.entityName !== INITIAL_INVESTOR_PROFILE.entityName &&
     state.investorProfile.entityName !== 'Portfolio Owner'
   ) {
+    return false;
+  }
+
+  if (Object.keys(state.proposalOverridesByDealId || {}).length > 0) {
     return false;
   }
 
@@ -178,6 +183,7 @@ export interface PortfolioMigrationPayload {
   analyzerDraft?: AnalyzerDraft;
   aiSettings?: AiSettings;
   rentalForecastView?: 'wealth-only' | 'cashflow-only';
+  proposalOverridesByDealId?: Record<string, ProposalCopyOverrides>;
 }
 
 export interface MigrationCounts {
@@ -267,6 +273,7 @@ export function mapProfile(
     rentalForecastView?: 'wealth-only' | 'cashflow-only';
     aiSettings?: AiSettings;
     analyzerDraft?: AnalyzerDraft;
+    proposalOverridesByDealId?: Record<string, ProposalCopyOverrides>;
   },
   userId: string,
   userEmail?: string
@@ -308,6 +315,7 @@ export function mapProfile(
       ? { provider: extra.aiSettings.provider, model: extra.aiSettings.model, apiKey: '' }
       : null,
     analyzer_draft: (extra.analyzerDraft as any) || null,
+    proposal_copy_overrides: (extra.proposalOverridesByDealId || {}) as any,
     bank_name: profile.bankName || null,
     account_holder: profile.accountHolder || null,
     account_number: profile.accountNumber || null,
@@ -897,6 +905,7 @@ export async function migrateToCloud(options?: {
         rentalForecastView: state.rentalForecastView,
         aiSettings: state.aiSettings,
         analyzerDraft: state.analyzerDraft,
+        proposalOverridesByDealId: state.proposalOverridesByDealId,
       },
       userId,
       user.email

@@ -12,6 +12,7 @@ import { INITIAL_RENTALS } from '../initialData';
 import { syncAgmReminderTask, syncLeaseExpiryTasks } from '../utils/taskSync';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { reconcilePropertyStatus } from '@/lib/calculations/rentals';
+import { omitDealOverride } from '@/lib/proposalCopy';
 
 function computeActiveGrossRentZAR(leases: Lease[]): number {
   return leases
@@ -328,6 +329,7 @@ export const createRentalSlice: StateCreator<
             (t.id.startsWith('task-lease-expiry-') || t.id.startsWith('task-agm-'))
           )
       ),
+      proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
     })),
 
   addMaintenanceLog: (rentalId, log) =>
