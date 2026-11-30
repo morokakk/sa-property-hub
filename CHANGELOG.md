@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Inline Proposal Copy Editing, Mobile Bottom-Sheet UX, Excel Guide & UI Polish] - 2026-11-25 to 2026-11-30
+
+### Added
+- **Option A Inline Proposal Copy Editing, 2-Level Rollback & Cross-Device Sync ([`src/app/proposal/page.tsx`](src/app/proposal/page.tsx), [`EditableProposalBlocks.tsx`](src/components/proposal/EditableProposalBlocks.tsx), [`proposalCopy.ts`](src/lib/proposalCopy.ts)) (`931b340`, `420190c`)**:
+  - Added `ProposalCopyOverrides` (including consolidated `dealThesisQuote`) and `proposalOverridesByDealId` persisted in `settingsSlice.ts`, alongside atomic actions (`setProposalCopyOverride`, `resetProposalCopyField`, `resetProposalCopyOverrides`, `restoreProposalCopyOverrides`), deal-deletion cleanup across rental/flip/opportunity/development slices, override cloning on opportunity promotions, and sign-out purge (`resetToDemoData` / `clearAllData`).
+  - Added 3-state `Edit Copy` → `Done Editing` / `Save Copy` toolbar toggle (`data-testid="toggle-edit-copy-mode"`) plus matching banner completion button above the tear-sheet; removed the duplicate `Executive Deal Thesis` textarea from the top Pitch Structurer card so the Section 1 highlight quote edits directly inline and syncs live to WhatsApp pitches.
+  - Enabled math-locked inline editing for Executive Summary, Deal Thesis Highlight Quote, Sponsor Mandate, Section 1B Strengths & Mitigants, Strategy Rationale intro, and Footer Special Conditions (`print:hidden` edit chrome), with per-field `↺ Reset`, full-document rollback + 5-second Undo toast, and automatic cross-device sync via `supabase/migrations/20261130_proposal_copy_overrides.sql` (`profiles.proposal_copy_overrides`), `migrateToCloud.ts`, `hydrateFromCloud.ts`, `mergePortfolioState.ts`, and `useAutoCloudSync.ts`.
+- **Plain-English Excel `"Assumptions & Guide"` Cover Tab (`src/lib/export/excelExport.ts`) (`80b3eec`)**:
+  - Added an introductory `"Assumptions & Guide"` cover worksheet to `buildPortfolioWorkbook` (expanding the portfolio workbook to 9 tabs), documenting SA baselines, tax rules, and formulas in plain language alongside raw numeric cells.
+- **Mobile Bottom-Sheet Drag-to-Dismiss & Landing *How It Works* Strip (`5197395`, `858ebaf`, `dd5152f`, `73345c7`)**:
+  - Added pointer-based drag-to-dismiss ([`useBottomSheetDragToDismiss.ts`](src/hooks/useBottomSheetDragToDismiss.ts)) and mobile viewport sizing fixes across bottom-sheet modals.
+  - Added a compact 3-step *How It Works* strip on the root landing page (`/`) and integrated Plus Jakarta Sans for page-level and display headings.
+
+### Changed
+- **Semantic UI Discipline, Icon Audit & Dependency Updates (`85ad3a0`, `6a0fd82`, `23c3b1c`, `2e9256e`, `2d2047b`, `4d55fcc`, `af3bec9`)**:
+  - Completed a codebase-wide icon and emoji standardization pass and enforced 4-tone semantic colour discipline across sidebar pills, `/flips`, `/developments`, and `/proposal`.
+  - Removed the decorative SARS sidebar widget and decorative status dots / `animate-pulse` fake-live indicators (`noFakeStatusDots.test.ts`), and added LSSA statutory provenance in `/settings`.
+  - Removed deprecated `@types/html2pdf.js` in favor of bundled types, synced `package-lock.json`, and updated dependencies via `npm update` (`@supabase/supabase-js` `2.120.0`, `posthog-js` `1.456.2`, `lucide-react` `1.84.0`, `resend` `6.41.0`, `postcss` `8.5.34`, `@types/node` `26.6.11`, `fast-check` `4.11.0`).
+
+### Fixed
+- **Tenant Statement Header Overlap & Mobile Dispute Banner (`fa6713a`, `844c2e8`)**:
+  - Eliminated `Verified Portal` badge overlap in `TenantStatementViewer` headers and stacked active municipal dispute banner actions cleanly on mobile viewports.
+
+### Verified
+- Zero TypeScript compile errors (`npx tsc --noEmit`).
+- All 131 test files (1,494 tests) passing with 100% success rate (`vitest run`).
+- Production Next.js build (`next build`, Next.js `16.4.6` Turbopack) passing across all 19 routes (`18/18` static pages generated).
+
 ## [Developments Atomic Unit Sales, Shared Supplier Book & Full Import/Export Parity] - 2026-11-24
 
 ### Added

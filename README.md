@@ -9,7 +9,7 @@
 [![React](https://img.shields.io/badge/React-19.3-blue.svg)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4.3-38bdf8.svg)](https://tailwindcss.com/)
 [![Zustand](https://img.shields.io/badge/Zustand-v5.1-orange.svg)](https://github.com/pmndrs/zustand)
-[![Tests](https://img.shields.io/badge/Vitest-1400%20Passed%20(119%20Files)-brightgreen.svg)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Vitest-1494%20Passed%20(131%20Files)-brightgreen.svg)](https://vitest.dev/)
 [![E2E](https://img.shields.io/badge/Playwright-Multi--Device-purple.svg)](https://playwright.dev/)
 [![Compliance](https://img.shields.io/badge/SARS%20%2F%20LPC%20%2F%20RHA-2026%20Compliant-emerald.svg)](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/sarsTax.ts)
 
@@ -85,8 +85,8 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
   6. *Hybrid Split-Exit Summary:* Split between units sold to extinguish senior debt and units retained for long-term rental cashflow.
 * **6-Card Paper Rights Compliance Gatekeeper ([`DevelopmentApprovalsTab.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/developments/DevelopmentApprovalsTab.tsx)):** Visual status gatekeeper for 6 statutory milestones (SPLUMA Rezoning/Subdivision, SG Diagram Approval, Municipal Building Plans, NHBRC Enrolment, Sectional Title Register, Occupancy Certificate) with target dates and automated 14-day advance calendar warning tasks (`taskSync.ts`).
 * **S-Curve Senior Debt Wipeout Waterfall ([`DevelopmentFinanceTab.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/developments/DevelopmentFinanceTab.tsx)):** Models senior construction debt facilities, S-Curve monthly interest burn, drawdowns, repayments, and closed-form debt wipeout math ($\lceil \text{Facility Limit} / \text{Avg Unit Price} \rceil$).
-* **Unit Inventory & Hybrid Split-Exit Table ([`DevelopmentUnitInventoryTab.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/developments/DevelopmentUnitInventoryTab.tsx)):** Unit-by-unit inventory (`Available`, `Reserved`, `Bond Approved`, `Sold & Transferred`, `Retained for Rental`), 1-click **"Mark Sold & Pay Down Debt"** action applying net sales proceeds directly to senior bank facilities, and 1-click **"Graduate Retained Units to Rentals"** CTA.
-* **SPLUMA Sec 42 Municipal Bulk Services & Professional Team Schedule ([`DevelopmentCostStackTab.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/developments/DevelopmentCostStackTab.tsx)):** Models professional team fees (Town Planner, Architect, Engineer, QS, NHBRC), SPLUMA Section 42 municipal bulk services contributions (water, sewer, electricity), and 10-trade construction BOQ.
+* **Unit Inventory & Hybrid Split-Exit Table ([`DevelopmentUnitInventoryTab.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/developments/DevelopmentUnitInventoryTab.tsx)):** Unit-by-unit inventory (`Available`, `Reserved`, `Bond Approved`, `Sold & Transferred`, `Retained for Rental`), unified Add/Edit unit modal (auto-promoting `Available` units to `Reserved (OTP Signed)` when buyer/conveyancer details are saved), `"Sold & Transferred"` status-dropdown interception & post-transfer lock, atomic `sellDevelopmentUnit` debt paydown with `conveyancerRef`, and 1-click **"Graduate Retained Units to Rentals"** CTA.
+* **SPLUMA Sec 42 Municipal Bulk Services & Professional Team Schedule ([`DevelopmentCostStackTab.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/developments/DevelopmentCostStackTab.tsx)):** Models professional team fees (Town Planner, Architect, Engineer, QS, NHBRC), SPLUMA Section 42 municipal bulk services contributions (water, sewer, electricity), 10-trade construction BOQ, and shared supplier book autocomplete via [`SupplierDirectoryModal.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/common/SupplierDirectoryModal.tsx).
 * **Cross-Module Bridges:**
   - `promoteOpportunityToDevelopment`: Promotes screened deals from `/analyzer` directly into developments with land price, zoning rights, and build costs carried over.
   - `graduateRetainedUnitsToRental`: Auto-scaffolds a multi-unit property in `/rentals` with prepaid sub-meter leases, transfers residual debt balance, and activates SARS Section 13sex 55% tax deductions when retaining $\ge 5$ new residential units.
@@ -94,14 +94,14 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 
 ### 2.5 Rental Portfolio Manager (`/rentals`)
 * **Live Route:** [`src/app/rentals/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/rentals/page.tsx)
-* **Multi-Let Lease Architecture:** Canonical `leases[]` array supporting single residential units, dual-living configurations, block-of-flats, and student communes without flat-field anti-patterns.
+* **Multi-Let Lease Architecture:** Canonical `leases[]` array supporting single residential units, dual-living configurations, block-of-flats, and student communes without flat-field anti-patterns, paired with conditional multi-unit municipal zoning presets and density guardrails ([`rentalZoning.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/rentalZoning.ts)).
 * **8-Point Property Inspection & Deposit Deduction Engine ([`inspections.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/inspections.ts)):** Fully compliant with **Section 5(3)(e)–(k) of the South African Rental Housing Act (Act 50 of 1999)**:
   - **Onboarding ([`LeaseInspectionDrawer.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/rentals/modals/LeaseInspectionDrawer.tsx)):** 15-second mobile "Tap-Only-What's-Broken" 8-category checklist (`Walls, Paint & Ceilings`, `Floors, Tiles & Skirting`, `Doors, Locks, Keys & Remotes`, `Windows, Glass & Blinds`, `Plumbing, Taps & Geyser`, `Electrical, Lights & Plugs`, `Kitchen Stove, Oven & Cupboards`, `Meters, Exterior & Parking`), Cloud Photo Vault URL attachment, and 1-click WhatsApp inspection delivery for electronic tenant acknowledgement.
   - **Move-Out & Settlement ([`TenantNoticeModal.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/rentals/modals/TenantNoticeModal.tsx)):** Side-by-side Ingoing vs. Exit condition diffing, automated degraded-item detection (`Good`/`Fair` ingoing degraded to `Defective` exit), itemized contractor repair deductions, live `netDepositRefundableZAR` auto-sync, excess damage shortfall alerts (`excessDamageShortfallZAR`), and 5-year statutory audit trail retention on `ArchivedLease`.
   - **Public Tenant Portal ([`TenantStatementViewer.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/statements/TenantStatementViewer.tsx)):** Secure tokenized viewer with a dual-tab switcher (`Monthly Statement Ledger` | `Inspection & Condition Report` via `?tab=inspection`) featuring itemized defect photos and a 1-click **"Confirm & Agree via WhatsApp"** digital handshake for statutory compliance.
 * **Lean Maintenance Ticketing & Work Order Lifecycle ([`MaintenanceModal.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/rentals/modals/MaintenanceModal.tsx)):**
   - **3-Stage Lifecycle:** Color-coded status badges (**Amber** `Open`, **Blue** `In Progress`, **Emerald** `Resolved`) with 1-click status cycling and inline cost updates via `InlineEditableAmount`.
-  - **Supplier Directory Dispatch:** 1-click **"Dispatch to Contractor (WhatsApp)"** action linking to local service suppliers with clean, emoji-free work order dispatch templates.
+  - **Supplier Directory Dispatch:** 1-click **"Dispatch to Contractor (WhatsApp)"** action linking to the shared mobile-first [`SupplierDirectoryModal.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/common/SupplierDirectoryModal.tsx) (`Manage Suppliers`) with clean, emoji-free work order dispatch templates.
   - **Interactive Final Resolution Flow:** Clicking **"Mark Resolved"** opens an inline input strip for **Final Invoice Amount (R)** and optional **Invoice #**, ensuring realized cash-flow only deducts actual incurred expenses.
   - **Automated Cloud & Server Check:** Opening the modal triggers `checkCloudAndTenantTickets()`, automatically syncing new tenant reports from Supabase or server memory into the landlord's Zustand store.
 * **Tenant Maintenance Intake Portal & Direct Database Persistence ([`submitTenantMaintenanceTicket.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/actions/submitTenantMaintenanceTicket.ts)):**
@@ -118,21 +118,22 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 ### 2.6 Proposal Generator & Universal Financial Exports (`/proposal`)
 * **Live Route:** [`src/app/proposal/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/proposal/page.tsx)
 * **Deterministic Funding Structurer ([`proposalIntelligence.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/proposalIntelligence.ts)):** Recommends optimal capital stack structures (Private Lender Fixed Coupon, Syndicate JV Profit Split, Bullet Maturity, or Hybrid Bank + Mezzanine) calibrated to the deal's cashflow coverage, holding duration, and sponsor equity margin.
+* **Inline Proposal Copy Editing & 2-Level Rollback ([`EditableProposalBlocks.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/proposal/EditableProposalBlocks.tsx), [`proposalCopy.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/proposalCopy.ts)):** Features a 3-state `Edit Copy` → `Done Editing` / `Save Copy` toolbar toggle (`data-testid="toggle-edit-copy-mode"`) and banner action button for inline editing of Executive Summary, consolidated Section 1 Deal Thesis Highlight Quote (`dealThesisQuote`), Sponsor Mandate, Section 1B Strengths & Mitigants, Strategy Rationale intro, and Footer Special Conditions—while keeping all KPI, capital requirement, and return numbers strictly formula-locked. Supports per-field `↺ Reset` and full-document rollback with a 5-second Undo toast, `@media print` A4 hygiene (`print:hidden` edit chrome), live WhatsApp pitch sync, and cross-device Supabase persistence via `profiles.proposal_copy_overrides`.
 * **Institutional PDF Tear-Sheets:** Dynamic, client-side PDF generation producing institutional investor memorandums with executive summaries, photo vaults, return waterfalls, and capital repayment tranches. Reconciles 100.0% of exit legal friction and bond cancellation costs within the "Use of Funds" and net return schedules.
-* **1-Click WhatsApp Syndication ([`whatsappFormatter.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/whatsappFormatter.ts)):** Generates concise, pre-formatted deal pitch copy and mobile WhatsApp URLs for rapid syndicate outreach, incorporating itemized acquisition and exit legal friction.
-* **Universal Accountant GL Journal CSV ([`csvExport.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/export/csvExport.ts)):** Exports general ledger journal entries pre-configured with debit/credit double-entry rows and South African VAT tags (Standard 15% vs. Exempt Residential Rent) for direct ingestion into Xero, Sage South Africa, and QuickBooks.
-* **SARS ITR12 Tax Schedules ([`excelExport.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/export/excelExport.ts)):** Pre-formatted annual income tax schedules grouping rental gross revenue, Section 11(a) deductible operational costs, bond interest, and Section 13sex capital allowances.
+* **1-Click WhatsApp Syndication ([`whatsappFormatter.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/whatsappFormatter.ts)):** Generates concise, pre-formatted deal pitch copy and mobile WhatsApp URLs for rapid syndicate outreach, incorporating live `dealThesisQuote` / `customConditionsNote` edits plus itemized acquisition and exit legal friction.
+* **Universal Accountant GL Journal CSV ([`csvExport.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/export/csvExport.ts)):** Exports general ledger journal entries pre-configured with debit/credit double-entry rows and South African VAT tags (Standard 15% vs. Exempt Residential Rent) for direct ingestion into Xero, Sage South Africa, and QuickBooks, alongside RFC 4180 Suppliers CSV export.
+* **Portfolio Workbook & SARS ITR12 Tax Schedules ([`excelExport.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/export/excelExport.ts)):** Exports a 9-tab Excel portfolio workbook led by a plain-English `"Assumptions & Guide"` cover sheet (`Summary`, `Rentals`, `Buy & Flips`, `Renovation BOQ`, `Developments`, `Pipeline Deals`, `Private Funding`, `Suppliers`), plus annual ITR12 income tax schedules grouping rental gross revenue, Section 11(a) deductible operational costs, bond interest, and Section 13sex capital allowances.
 
 ### 2.7 Global Settings & Investor Profile (`/settings`)
 * **Live Route:** [`src/app/settings/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/settings/page.tsx)
 * **Investor Profile & Corporate Tax Routing:** Configures tax entity (`Company (27%)`, `Individual (45%)`, or `Pre-Tax`), VAT-exempt managing agency toggle, buy-box investment hurdle thresholds, Google OAuth cloud authentication, and LLM provider API credentials.
-* **Automatic Cross-Device Supabase Sync ([`useAutoCloudSync.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/hooks/useAutoCloudSync.ts)):** Continuous multi-device synchronization engine with live navigation header status pill ([`CloudSyncStatusPill`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/navigation/TopHeader.tsx)), 1500ms debounced push protected by an `isPushing`/`pendingRepush` single-flight mutex, cross-tab `storage` + 30s-idle `visibilitychange` listeners, composite `(user_id, id)` multi-tenant primary keys across portfolio tables, fail-closed `developments` error propagation, automatic cloud hydration on session load or sign-in, `localStorage` quota protection (plus a 200 KB base64 fallback logo cap), loop suppression guard (`isHydratingFromCloud`), and `DBSYNC-02` cross-user contamination prevention.
+* **Automatic Cross-Device Supabase Sync ([`useAutoCloudSync.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/hooks/useAutoCloudSync.ts)):** Continuous multi-device synchronization engine with live navigation header status pill ([`CloudSyncStatusPill`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/navigation/TopHeader.tsx)), 1500ms debounced push protected by an `isPushing`/`pendingRepush` single-flight mutex, cross-tab `storage` + 30s-idle `visibilitychange` listeners, composite `(user_id, id)` multi-tenant primary keys across portfolio tables, `profiles.proposal_copy_overrides` sync ([`20261130_proposal_copy_overrides.sql`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/supabase/migrations/20261130_proposal_copy_overrides.sql)), fail-closed `developments` error propagation, automatic cloud hydration on session load or sign-in, `localStorage` quota protection (plus a 200 KB base64 fallback logo cap), loop suppression guard (`isHydratingFromCloud`), and `DBSYNC-02` cross-user contamination prevention.
 * **Regional Node Market Benchmark Editor ([`NodeBenchmarkEditor.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/settings/NodeBenchmarkEditor.tsx)):** Interactive editor for customizing gross yield, cap rate, price-per-$m^2$, and statutory municipal tariff baselines across all 35 South African investment nodes with CSV/JSON import/export and Supabase cloud sync.
-* **Conveyancing & Transfer Legal Settings:** Configures `defaultBondCancellationFeeZAR` (defaulting to `R5,200` incl. 15% VAT per 1 July 2026 LSSA tariffs + Deeds Office cancellation levy + bank instruction fee), synchronizing baseline exit legal cost assumptions across `/analyzer`, `/flips`, `/rentals`, and `/proposal`.
+* **Conveyancing & Transfer Legal Settings:** Configures `defaultBondCancellationFeeZAR` (defaulting to `R5,200` incl. 15% VAT per 1 July 2026 LSSA tariffs + Deeds Office cancellation levy + bank instruction fee) with explicit LSSA statutory provenance tooltips, synchronizing baseline exit legal cost assumptions across `/analyzer`, `/flips`, `/rentals`, and `/proposal`.
 
 ### 2.8 Task & Compliance Calendar Engine (`/tasks`)
 * **Live Route:** [`src/app/tasks/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/tasks/page.tsx)
-* **Segmented Task Ledger vs. Calendar View:** High-ergonomics view switcher toggling between the chronological operational ledger (`📋 Task Ledger`) and a zero-dependency responsive monthly compliance calendar (`📅 Calendar View`) with shared multi-criteria filtering.
+* **Segmented Task Ledger vs. Calendar View:** High-ergonomics view switcher toggling between the chronological operational ledger (`📋 Task Ledger`) and a zero-dependency responsive monthly compliance calendar (`📅 Calendar View`) with shared multi-criteria filtering, search, 1-tap presets, clickable status KPI filter chips, and `+7d` overdue rollover.
 * **Strict Chronological Sorting & Overdue Triage ([`taskCalendar.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/taskCalendar.ts)):** Sorts active tasks by `dueDate` ascending (breaking same-day ties by `Urgent` → `High` → `Medium` → `Low` priority and pinning `Completed` items to the bottom), badging overdue items (`dueDate < todayISO`) with rose border accents and updating the `Pending Tasks` KPI overdue counter.
 * **Interactive Calendar Grid & Recurring Ghost Previews ([`recurrence.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/recurrence.ts) & [`taskCalendar.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/taskCalendar.ts)):** Monday-first 7-column monthly grid projecting read-only dashed preview pills (`Scheduled {Recurrence} Preview`) for active `Weekly`, `Monthly`, `Quarterly`, and `Annually` recurring commitments (respecting `recurrenceEndDate`), paired with a Selected Date Inspector sidebar for 1-click completion and date-prefilled task creation.
 * **RFC 5545 iCalendar (.ics) Export & External Calendar Deep Links ([`calendarExport.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/export/calendarExport.ts)):** Pure client-side export generating RFC 5545 `.ics` calendar payloads with CRLF line endings, exclusive all-day `DTEND` dates (`dueDate + 1 day`), native recurrence rules (`RRULE:FREQ=WEEKLY|MONTHLY|YEARLY` with `INTERVAL=3` quarterly and `UNTIL` bounds), and 9:00 AM `VALARM` display reminders. Includes bulk filtered active export (`[ 📅 Export .ics (N) ]`) and per-task quick actions for direct Google Calendar and Outlook 365 compose deep links.
@@ -140,7 +141,7 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 
 ### 2.9 Standalone Human-First Landing Page (`/`)
 * **Live Route:** [`src/app/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/page.tsx) *(with [`src/app/welcome/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/welcome/page.tsx) redirecting to `/` via `redirect('/')` for backward compatibility)*
-* **Human-Centric Deal Alignment:** A low-word-count institutional landing page linking an entrepreneur's core life goals directly to live underwriting and management modules:
+* **Human-Centric Deal Alignment & 3-Step Walkthrough:** A low-word-count institutional landing page styled with Plus Jakarta Sans display typography and a compact 3-step *How It Works* strip, linking an entrepreneur's core life goals directly to live underwriting and management modules:
   - **Monthly Cash Flow:** Feeds single-let/multi-let tracking, utility recovery, and 1-click statements ([`/rentals`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/rentals/page.tsx)).
   - **Build a Lump-Sum Cash War Chest:** Drives 10-trade BOQ management, stage draws, and Section 118 clearance timelines ([`/flips`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/flips/page.tsx)).
   - **Vet a Deal Before You Sign:** Instant SARS transfer duty, conveyancing tariffs, and MAO calculation ([`/analyzer`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/analyzer/page.tsx)).
@@ -160,18 +161,19 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 
 | Layer | Technology | Specification / Package |
 | :--- | :--- | :--- |
-| **Framework** | Next.js (App Router) | `16.4.5` (React Server Components + Client Boundaries) |
+| **Framework** | Next.js (App Router) | `16.4.6` (React Server Components + Client Boundaries) |
+| :--- | :--- | :--- |
 | **Runtime UI** | React | `19.3.1` |
-| **Language** | TypeScript | `6.0.0` (Strict typing, no `any` leaks in calculations) |
+| **Language** | TypeScript | `6.0.3` (Strict typing, no `any` leaks in calculations) |
 | **Styling** | Tailwind CSS | `4.3.5` (Tailwind PostCSS engine, custom ZAR design tokens) |
 | **Client State** | Zustand | `5.1.0` (11 domain slices, `persist` middleware, atomic selectors) |
-| **Schema Validation** | Zod | `4.6.5` (Utility ingestion, JSON schema assertions) |
+| **Schema Validation** | Zod | `4.6.7` (Utility ingestion, JSON schema assertions) |
 | **Document Processing** | PDF-Lib / PDF.js | `pdf-lib 1.17.1`, `pdfjs-dist 6.5.438`, `html2pdf.js 0.14.0` |
-| **Database & Cloud** | Supabase | `@supabase/supabase-js 2.119.0` (Row-Level Security, Google OAuth, cloud sync) |
-| **Product Telemetry** | PostHog | `posthog-js 1.447.3` (POPIA-compliant input masking & client analytics) |
-| **Unit & Integration** | Vitest | `5.1.0` (119 test files, 1,400 passing tests) |
-| **End-to-End (E2E)** | Playwright | `1.65.0` (Mobile, Tablet, Desktop responsive regression suite) |
-| **Mutation Testing** | Stryker | `@stryker-mutator/core 10.0.0` |
+| **Database & Cloud** | Supabase | `@supabase/supabase-js 2.120.0` (Row-Level Security, Google OAuth, cloud sync) |
+| **Product Telemetry** | PostHog | `posthog-js 1.456.2` (POPIA-compliant input masking & client analytics) |
+| **Unit & Integration** | Vitest | `5.1.2` (131 test files, 1,494 passing tests) |
+| **End-to-End (E2E)** | Playwright | `1.65.1` (Mobile, Tablet, Desktop responsive regression suite) |
+| **Mutation Testing** | Stryker | `@stryker-mutator/core 10.1.1` |
 
 ---
 
@@ -243,6 +245,8 @@ npm run build
 │   │   ├── proposal/page.tsx     # Deal Memorandums & Investment Proposals
 │   │   ├── settings/page.tsx     # Investor Profile, SARS Settings & AI Keys
 │   │   ├── tasks/page.tsx        # Global Task Board & Compliance Calendar
+│   │   ├── get-started/page.tsx  # Interactive Guided Onboarding Checklist
+│   │   ├── privacy/page.tsx      # POPIA Privacy Policy & Data Governance
 │   │   ├── deal-room/[token]/    # POPIA-Masked External Development Deal Room
 │   │   └── statement/[lease_id]/ # Public Tokenized Tenant Statement Viewer
 │   ├── components/               # Tier 3: Modular Component Trees & Modals
@@ -250,13 +254,18 @@ npm run build
 │   │   ├── analyzer/             # Underwriting cards, scorecards, input forms
 │   │   ├── developments/         # KpiBanner, Inventory tab, Cost stack tab, Approvals tab, Finance tab
 │   │   ├── flips/                # BOQ tables, phase checklists, delay matrix, exit modal
+│   │   ├── proposal/             # DevelopmentFeasibilitySection, EditableProposalBlocks
 │   │   ├── rentals/              # Rental cards, meter modals, inspection drawer, maintenance modal, exit modals
-│   │   └── common/               # Shared modals, badges, inputs, buttons
+│   │   └── common/               # Shared modals (incl. SupplierDirectoryModal), badges, inputs, buttons
 │   ├── hooks/                    # Tier 2: Headless Domain UI State Hooks
 │   │   ├── useAutoCloudSync.ts   # Continuous Cross-Device Cloud Sync Engine & Reactive Sync Store
+│   │   ├── useBottomSheetDragToDismiss.ts # Mobile bottom-sheet pointer swipe-to-dismiss hook
+│   │   ├── useModalBackdropDismiss.ts     # Drag-safe modal backdrop dismissal hook
+│   │   ├── useViewportDropdownPosition.ts # Viewport-aware 390px dropdown placement hook
 │   │   ├── flips/                # useFlipCalculations, useFlipModalManager, useBoqForm
 │   │   └── rentals/              # useRentalPortfolio, useRentalModalState, useDirectPdfUpload
 │   ├── lib/
+│   │   ├── proposalCopy.ts           # Inline proposal override sanitization, counts & defaults
 │   │   ├── calculations/             # Tier 4: Pure 100% Deterministic ZAR Engines
 │   │   │   ├── propertyMetrics.ts    # Cap rates, cashflow, IRR, DSCR formulas
 │   │   │   ├── developments.ts       # TDC, GDV, POC%, VAT claims, debt wipeout & hybrid split-exit math
@@ -272,6 +281,7 @@ npm run build
 │   │   │   ├── recurrence.ts         # Recurring task cadence & deduplication engine
 │   │   │   ├── taskCalendar.ts       # Chronological sorting, overdue triage & calendar ghost projections
 │   │   │   ├── vettingEngine.ts      # Pre-lease tenant scoring & deposit calculator
+│   │   │   ├── rentalZoning.ts       # Conditional multi-unit rental zoning & density guardrails
 │   │   │   └── zoning.ts             # Statutory town planning bulk envelope (FAR, coverage, storeys, density caps & rezoning)
 │   │   ├── constants/            # Regional SA investment node baselines (35 corridors)
 │   │   ├── store/                # Tier 5: Modular Zustand Slices & Facade
