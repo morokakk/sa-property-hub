@@ -234,7 +234,7 @@ export default function WelcomePage() {
         {/* ======================================================================= */}
         <section data-testid="how-it-works-plan" className="space-y-6">
           <div className="text-center max-w-2xl mx-auto space-y-1.5">
-            <span className="text-xs font-bold tracking-wider uppercase text-emerald-700">
+            <span className="text-[11px] font-bold tracking-wider uppercase text-emerald-700">
               HOW IT WORKS
             </span>
             <h2 className="font-heading text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
@@ -278,7 +278,7 @@ export default function WelcomePage() {
                 Guard Your Day-1 Cash
               </h3>
               <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
-                Know your real acquisition costs before you sign. Automatically calculate SARS transfer duty, LSSA legal
+                Know your real acquisition costs before you sign. Calculate SARS transfer duty, LSSA legal
                 fees, Section 118 municipal arrears, and tax reserves.
               </p>
             </div>
