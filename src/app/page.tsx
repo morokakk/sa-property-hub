@@ -2,22 +2,11 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import {
-  Building2,
-  Hammer,
-  Calculator,
-  FileText,
-  ShieldCheck,
-  Smartphone,
-  TrendingUp,
-  ArrowRight,
-  Compass,
-} from 'lucide-react';
+import { Compass } from 'lucide-react';
 
 interface LifeGoalOption {
   id: string;
   title: string;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   humanGoal: string;
   howClearsWay: string;
   ctaLabel: string;
@@ -28,7 +17,6 @@ const LIFE_GOALS: LifeGoalOption[] = [
   {
     id: 'cashflow',
     title: 'Generate Monthly Cash Flow',
-    icon: Building2,
     humanGoal: 'Cover school or varsity fees, supplement household income, or replace your salary.',
     howClearsWay:
       'Track single-lets or multi-let rooms, manage utility & prepaid sub-meter recoveries, monitor arrears, and generate 1-click tenant statements.',
@@ -38,7 +26,6 @@ const LIFE_GOALS: LifeGoalOption[] = [
   {
     id: 'flips',
     title: 'Build a Lump-Sum War Chest',
-    icon: Hammer,
     humanGoal: 'Turn renovations and flips into cash to pay off debt or fund your next acquisition.',
     howClearsWay:
       'Manage 10-trade BOQ budgets, stage-gated contractor draws, Section 118 municipal clearance timelines, and holding cost burn on-site.',
@@ -48,7 +35,6 @@ const LIFE_GOALS: LifeGoalOption[] = [
   {
     id: 'vetting',
     title: 'Vet a Deal Before You Sign',
-    icon: Calculator,
     humanGoal: "Know your true Day-1 cash requirement and net return before committing your family's capital.",
     howClearsWay:
       'Calculate instant SARS transfer duty, LSSA conveyancing & bond guidelines, Section 118 arrears buffers, and your Maximum Allowable Offer (Max Bid).',
@@ -58,7 +44,6 @@ const LIFE_GOALS: LifeGoalOption[] = [
   {
     id: 'wealth',
     title: 'Compound Wealth & Pitch Partners',
-    icon: FileText,
     humanGoal: 'Compound debt-free equity over 20 years, recycle capital via BRRRR, and raise private funding professionally.',
     howClearsWay:
       'Track 70% LTV refinance readiness, SARS provisional tax reserves, and generate 1-page PDF pitch decks or WhatsApp summaries in 60 seconds.',
@@ -94,7 +79,6 @@ const HOW_IT_WORKS_STEPS: HowItWorksStep[] = [
 export default function WelcomePage() {
   const [selectedGoalId, setSelectedGoalId] = useState<string>('cashflow');
   const activeGoal = LIFE_GOALS.find((g) => g.id === selectedGoalId) || LIFE_GOALS[0];
-  const ActiveIcon = activeGoal.icon;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col justify-between selection:bg-emerald-500 selection:text-white">
@@ -192,27 +176,20 @@ export default function WelcomePage() {
             {/* 4 Goal Selection Pills in 2x2 Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {LIFE_GOALS.map((goal) => {
-                const Icon = goal.icon;
                 const isSelected = goal.id === selectedGoalId;
                 return (
                   <button
                     key={goal.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedGoalId(goal.id)}
-                    className={`flex items-center gap-3 p-3.5 rounded-xl text-left border transition-all cursor-pointer ${
+                    className={`px-4 py-3.5 text-left rounded-xl text-sm transition-colors cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 ${
                       isSelected
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-950 font-bold shadow-2xs ring-1 ring-emerald-600'
-                        : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium'
+                        ? 'bg-emerald-50/70 border-emerald-600 shadow-[inset_0_0_0_0.5px_var(--color-emerald-600)] text-emerald-950 font-semibold'
+                        : 'bg-white border-slate-200 text-slate-700 font-medium hover:border-slate-300 hover:bg-slate-50/70'
                     }`}
                   >
-                    <div
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                        isSelected ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" strokeWidth={1.75} />
-                    </div>
-                    <span className="text-xs sm:text-sm">{goal.title}</span>
+                    {goal.title}
                   </button>
                 );
               })}
@@ -220,11 +197,8 @@ export default function WelcomePage() {
 
             {/* Preview Card Linking Goal to Live Module */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 space-y-4">
-              <div className="flex items-center gap-2.5 pb-3 border-b border-slate-200/80">
-                <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
-                  <ActiveIcon className="w-4 h-4" strokeWidth={1.75} />
-                </div>
-                <h3 className="text-sm sm:text-base font-bold text-slate-900">{activeGoal.title}</h3>
+              <div className="pb-3 border-b border-slate-200/80">
+                <h3 className="text-base font-bold text-slate-900">{activeGoal.title}</h3>
               </div>
 
               <div className="space-y-3 text-xs sm:text-sm">
@@ -299,58 +273,34 @@ export default function WelcomePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {/* Card 1 */}
-            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-5 h-5" strokeWidth={1.75} />
-                </div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Guard Your Day-1 Cash
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Stop losing margin to hidden South African transaction traps. Automatically model SARS transfer duties,
-                  LSSA legal fees, Section 118 municipal arrears, and provisional tax reserves.
-                </p>
-              </div>
-              <div className="pt-2 border-t border-slate-100 text-xs font-semibold text-emerald-700 flex items-center gap-1">
-                <span>SARS &amp; Law Society (LSSA) guidelines</span>
-              </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
+              <h3 className="text-base font-bold text-slate-900">
+                Guard Your Day-1 Cash
+              </h3>
+              <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
+                Stop losing margin to hidden South African transaction traps. Automatically model SARS transfer duties,
+                LSSA legal fees, Section 118 municipal arrears, and provisional tax reserves.
+              </p>
             </div>
 
             {/* Card 2 */}
-            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0">
-                  <Smartphone className="w-5 h-5" strokeWidth={1.75} />
-                </div>
-                <h3 className="text-base font-bold text-slate-900">Run Operations From Your Phone</h3>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Built for building sites and hardware store aisles—not corporate boardrooms. Track BOQ trade draws,
-                  holding cost burn, lease ledgers, and statutory deadlines on mobile.
-                </p>
-              </div>
-              <div className="pt-2 border-t border-slate-100 text-xs font-semibold text-slate-700 flex items-center gap-1">
-                <span>10-Trade Bill of Quantities &amp; Ledgers</span>
-              </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
+              <h3 className="text-base font-bold text-slate-900">Run Operations From Your Phone</h3>
+              <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
+                Built for building sites and hardware store aisles—not corporate boardrooms. Track BOQ trade draws,
+                holding cost burn, lease ledgers, and statutory deadlines on mobile.
+              </p>
             </div>
 
             {/* Card 3 */}
-            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center shrink-0">
-                  <TrendingUp className="w-5 h-5" strokeWidth={1.75} />
-                </div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Pitch Lenders &amp; Partners Instantly
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Turn any analyzed deal, active flip, or rental into a structured WhatsApp investment memo or a
-                  printable 1-page PDF tear-sheet.
-                </p>
-              </div>
-              <div className="pt-2 border-t border-slate-100 text-xs font-semibold text-indigo-700 flex items-center gap-1">
-                <span>1-Click PDF Decks &amp; WhatsApp Memos</span>
-              </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
+              <h3 className="text-base font-bold text-slate-900">
+                Pitch Lenders &amp; Partners Instantly
+              </h3>
+              <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
+                Turn any analyzed deal, active flip, or rental into a structured WhatsApp investment memo or a
+                printable 1-page PDF tear-sheet.
+              </p>
             </div>
           </div>
         </section>
