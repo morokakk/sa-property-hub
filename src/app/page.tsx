@@ -136,9 +136,8 @@ export default function WelcomePage() {
             </h1>
 
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed font-normal">
-              We give solo South African property entrepreneurs the speed and simplicity to vet profitable deals,
-              manage flips on-site, and compound their portfolio equity from their phones—without needing fragile
-              spreadsheets or expensive corporate software.
+              Vet deals, manage flips and rentals from your phone, and compound your equity without fragile
+              spreadsheets or corporate software.
             </p>
 
             {/* Primary Hero CTAs */}

@@ -33,7 +33,7 @@ describe('Root Welcome Landing Page (/) & /welcome Redirect', () => {
     expect(html).toContain('MOREMELA — “THE ONE WHO CLEARS THE WAY”');
     expect(html).toContain('Build Your Foundation. One Property at a Time.');
     expect(html).toContain(
-      'We give solo South African property entrepreneurs the speed and simplicity to vet profitable deals'
+      'Vet deals, manage flips and rentals from your phone, and compound your equity without fragile spreadsheets or corporate software.'
     );
     expect(html).toContain('Open Portfolio Dashboard ➔');
     expect(html).toContain('Follow Quick-Start Guide');
