@@ -278,8 +278,8 @@ export default function WelcomePage() {
                 Guard Your Day-1 Cash
               </h3>
               <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
-                Stop losing margin to hidden South African transaction traps. Automatically model SARS transfer duties,
-                LSSA legal fees, Section 118 municipal arrears, and provisional tax reserves.
+                Know your real acquisition costs before you sign. Automatically calculate SARS transfer duty, LSSA legal
+                fees, Section 118 municipal arrears, and tax reserves.
               </p>
             </div>
 
@@ -287,8 +287,8 @@ export default function WelcomePage() {
             <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
               <h3 className="text-base font-bold text-slate-900">Run Operations From Your Phone</h3>
               <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
-                Built for building sites and hardware store aisles—not corporate boardrooms. Track BOQ trade draws,
-                holding cost burn, lease ledgers, and statutory deadlines on mobile.
+                Manage active flips and rentals from your pocket. Log BOQ contractor draws, holding costs, tenant
+                ledgers, and compliance deadlines in real time.
               </p>
             </div>
 
