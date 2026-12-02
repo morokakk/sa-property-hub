@@ -56,8 +56,26 @@ describe('Root Welcome Landing Page (/) & /welcome Redirect', () => {
 
     // Default active goal (Generate Monthly Cash Flow)
     expect(html).toContain('Cover school or varsity fees, supplement household income, or replace your salary.');
+    expect(html).toContain(
+      'Track single-lets or multi-let rooms, manage utility and prepaid sub-meter recoveries, monitor arrears, and generate 1-click tenant statements.'
+    );
     expect(html).toContain('Open Rental Portfolio ➔');
     expect(html).toContain('href="/rentals"');
+
+    // Verify all 4 Life Goal Switcher tab copy entries in page.tsx source
+    const welcomeSource = fs.readFileSync(path.resolve(__dirname, '../../page.tsx'), 'utf-8');
+    expect(welcomeSource).toContain(
+      'Manage itemized BOQ budgets, milestone contractor draws, Section 118 clearance timelines, and monthly holding costs on-site.'
+    );
+    expect(welcomeSource).toContain(
+      'Instantly calculate SARS transfer duty, LSSA conveyancing and bond fees, Section 118 arrears buffers, and your Maximum Allowable Offer (Max Bid).'
+    );
+    expect(welcomeSource).toContain(
+      'Build debt-free equity over 20 years, recycle capital via BRRRR, and raise private funding.'
+    );
+    expect(welcomeSource).toContain(
+      'Track 70% LTV refinance readiness and SARS provisional tax reserves, then generate 1-page PDF pitch decks or WhatsApp summaries ready to share.'
+    );
 
     // Section 2: 3-Column Card Grid
     expect(html).toContain('Built for South Africa');
