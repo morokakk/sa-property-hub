@@ -180,12 +180,18 @@ describe('Hidden About Us & Founder Story Page (/about)', () => {
     expect(html).toContain('How This Started');
     expect(html).toContain('Why We Are Called ‘Moremela’');
     expect(html).toContain('go remela');
+    expect(html).toContain('“the one who clears the way”');
+    expect(html).not.toContain('‘the one who clears the way’');
     expect(html).toContain('lesaka');
     expect(html).toContain('Sally Motlana');
     expect(html).toContain('Order of the Baobab');
     expect(html).not.toContain('National <strong>Order of the Baobab</strong>');
     expect(html).toContain('Our Vision');
     expect(html).toContain('The Stepped Kraal at the base is protection');
+    expect(html).toContain(
+      'It is the guardrail that shields your hard-earned cash from hidden municipal debt, bad deals, and runaway renovation budgets.'
+    );
+    expect(html).not.toContain('guardrail that protects your hard-earned cash');
     expect(html).toContain('The Baobab rising from the center is why you do the work');
 
     // Zero em dashes in founder story prose
