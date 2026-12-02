@@ -140,6 +140,32 @@ describe('Get Started content integrity', () => {
     expect(rentalsText).toContain('Applicants / Waitlist');
     expect(rentalsText).toContain('Place Tenant');
   });
+
+  it('uses plain-spoken terminology and omits internal spec/vendor jargon across the guide', () => {
+    const byId = new Map(allFeatures.map((f) => [f.id, f]));
+
+    expect(byId.get('flips-holding-burn')?.title).toBe('Holding Costs & Delays');
+    expect(byId.get('rentals-tenant-statements')?.title).toBe('Tenant Statements & Portal');
+
+    const smartImport = byId.get('rentals-smart-import')!;
+    expect(smartImport.howTo[0]).toContain('no AI key needed for standard statements');
+    expect(smartImport.howTo[1]).toContain('optionally add a BYOK AI key');
+
+    const proposalPdf = byId.get('proposal-export-pdf')!;
+    expect(proposalPdf.howTo[2]).toContain('Copy the WhatsApp pitch summary');
+
+    const tasksCreate = byId.get('tasks-create')!;
+    expect(tasksCreate.howTo[1]).not.toContain('—');
+
+    const calendarSync = byId.get('tasks-calendar-sync')!;
+    const calendarText = [calendarSync.summary, ...calendarSync.howTo, calendarSync.proTip].join(' ');
+    expect(calendarText).not.toContain('RFC 5545');
+    expect(calendarText).not.toMatch(/\bghost\b/i);
+    expect(calendarText).not.toMatch(/\bseamlessly\b/i);
+
+    expect(GO_LIVE_STEP.proTip).not.toContain('Supabase');
+    expect(GO_LIVE_STEP.proTip).toContain('real-time background cloud sync');
+  });
 });
 
 describe('guide helpers', () => {
