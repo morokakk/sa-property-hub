@@ -350,7 +350,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
           },
           {
             id: 'flips-holding-burn',
-            title: 'Holding Burn',
+            title: 'Holding Costs & Delays',
             summary: 'Monthly carrying cost (bond, rates, levies, insurance) multiplied by months held.',
             howTo: [
               'Open a flip and inspect the Total Holding Cost card (or click Simulate Delay Matrix in the operational math strip) to see the itemised monthly burn.',
@@ -454,8 +454,8 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             title: 'Smart Document Import',
             summary: 'Extract figures from agent payout statements and municipal or Eskom bills (PDF).',
             howTo: [
-              'Add your AI key under Settings → AI Integration (BYOK) once.',
-              'Click Smart Document Import and select up to three PDFs.',
+              'Click Smart Document Import and select up to three municipal or iGrow PDFs (no AI key needed for standard statements).',
+              'For complex or non-standard layouts, optionally add a BYOK AI key under Settings → AI Integration.',
               'Check the extracted figures in the verification screen, then confirm to update the property.',
             ],
             proTip:
@@ -479,7 +479,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
           },
           {
             id: 'rentals-tenant-statements',
-            title: 'Tenant Statements & Inspections',
+            title: 'Tenant Statements & Portal',
             summary: 'Verify monthly rental ledgers, share statutory RHA inspection reports, and distribute portal links via WhatsApp or email.',
             howTo: [
               'On a rental card, click Utilities & Statement to inspect the current period ledger, utility recoveries and arrears.',
@@ -547,7 +547,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             howTo: [
               'Confirm your logo and bio from Settings appear on the Executive Tear-Sheet.',
               'Review Section 1B (Underwriting Strengths vs. Risk Mitigants Matrix) and Section 5 (Break-Even Callout Strip & Sensitivity Table).',
-              'Click Print / Export PDF, choose "Save as PDF", and distribute a print-safe pitch deck with zero orphan headers.',
+              'Copy the WhatsApp pitch summary, or click Print / Export PDF and choose "Save as PDF" for a print-safe pitch deck with zero orphan headers.',
             ],
             proTip:
               'Section 1B automatically synthesizes mitigants for PIE Act evictions, Section 118 municipal clearances, and Section 13sex building deductions, while Section 5 stress-tests valuations from -15% to +10% to give credit committees institutional-grade comfort.',
@@ -645,7 +645,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             summary: 'Tasks with priority, due date and a linked property, development, funder or deal, plus 1-click sync from the Development Team Ledger.',
             howTo: [
               'Click Create Task on the Tasks page.',
-              'Set the priority and due date, and link the task to a rental, flip, development, funder or pipeline deal — or click Sync to /tasks on any Pending note inside the Development Team Ledger.',
+              'Set the priority and due date, and link the task to a rental, flip, development, funder or pipeline deal, or click Sync to /tasks on any Pending note inside the Development Team Ledger.',
               'Tick it off when done. Urgent items also appear on the Dashboard.',
             ],
             proTip:
@@ -684,14 +684,14 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
           {
             id: 'tasks-calendar-sync',
             title: 'Calendar View & .ics Sync',
-            summary: 'Monthly grid with recurring ghost previews, bulk RFC 5545 .ics export, and per-task Google/Outlook calendar links.',
+            summary: 'Monthly grid with upcoming recurring previews, bulk .ics export, and per-task Google/Outlook calendar links.',
             howTo: [
-              'Toggle Calendar View in the toolbar to inspect monthly to-dos and projected recurring ghost commitments.',
-              'Click Export .ics to bulk-download active to-dos with RFC 5545 recurrence rules and 9:00 AM reminders.',
+              'Toggle Calendar View in the toolbar to inspect monthly to-dos and projected recurring commitments.',
+              'Click Export .ics to bulk-download active to-dos with recurrence rules and 9:00 AM reminders.',
               'Click Sync on any task card to download a single .ics or open direct Google Calendar and Outlook 365 compose links.',
             ],
             proTip:
-              'RFC 5545 .ics files seamlessly import into Apple Calendar, Microsoft Outlook, and Google Calendar on mobile or desktop. Recurring series preserve frequency and until-dates so operational reminders trigger on time without manual entry.',
+              'Standard .ics calendar files import directly into Apple Calendar, Microsoft Outlook, and Google Calendar on mobile or desktop. Recurring series preserve frequency and end dates so operational reminders trigger on time without manual entry.',
             href: '/tasks#tasks-toolbar',
             ctaLabel: 'Open Calendar & Sync',
           },
@@ -711,7 +711,7 @@ export const GO_LIVE_STEP: GoLiveStep = {
     'Back on the Dashboard, follow the Clean Slate card: analyze your first real deal, add rentals, flips or developments, and set your liquid reserve.',
   ],
   proTip:
-    'Signing in enables real-time background cloud synchronization to Supabase, keeping your portfolio backed up and synced between desktop and mobile. You can bring the sample data back at any time with Reset Demo.',
+    'Signing in enables real-time background cloud sync, keeping your portfolio backed up across desktop and mobile. You can bring the sample data back at any time with Reset Demo.',
 };
 
 /** All checkbox IDs, in journey order (features first, then Go Live). */
