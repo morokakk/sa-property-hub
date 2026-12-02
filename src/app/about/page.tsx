@@ -103,7 +103,7 @@ export default function AboutPage() {
               </h2>
               <p>
                 In Setswana, Sesotho, and Sepedi, <em>Moremela</em> (from <em>go remela</em>) means{' '}
-                <strong>&lsquo;the one who clears the way&rsquo;</strong>: the person who goes ahead with an axe to
+                <strong>&ldquo;the one who clears the way&rdquo;</strong>: the person who goes ahead with an axe to
                 clear the thorns and bush so the family can build the homestead (<em>lesaka / kraal</em>). That name,
                 along with our emblem of the Baobab tree rising out of a stepped Kraal, is personal to me. My
                 grandmother, <strong>Sally Motlana</strong>, was awarded the <strong>Order of the Baobab</strong> for
@@ -121,7 +121,7 @@ export default function AboutPage() {
                   <div>
                     <strong className="text-slate-900">The Stepped Kraal at the base is protection:</strong>{' '}
                     <span>
-                      It is the guardrail that protects your hard-earned cash from hidden municipal debt, bad deals, and
+                      It is the guardrail that shields your hard-earned cash from hidden municipal debt, bad deals, and
                       runaway renovation budgets.
                     </span>
                   </div>
