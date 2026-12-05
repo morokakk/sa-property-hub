@@ -49,8 +49,9 @@ describe('Developments Cloud Sync Suite', () => {
     expect(dev1.current_phase).toBe('Finishes & Practical Completion');
     expect(dev1.land_purchase_price_zar).toBe(1850000);
     expect(dev1.is_deferred_land_payment_laa).toBe(false);
-    expect(dev1.senior_jv_partner_name).toBeNull();
+    expect(dev1.senior_jv_partner_name).toBe('Highveld Urban Developments (NHBRC Reg #31094)');
     expect(dev1.total_buildable_area_sqm).toBe(390);
+    expect(mapped[1].senior_jv_partner_name).toBeNull();
 
     // JSONB columns should be properly structured
     expect(typeof dev1.soft_costs).toBe('object');
@@ -72,7 +73,8 @@ describe('Developments Cloud Sync Suite', () => {
     expect(unmappedDev1.softCosts.townPlannerZAR).toBe(65000);
     expect(unmappedDev1.approvals.splumaRezoningSubdivision.status).toBe('Approved');
     expect(unmappedDev1.isDeferredLandPaymentLAA).toBe(false);
-    expect(unmappedDev1.seniorJvPartnerName).toBeUndefined();
+    expect(unmappedDev1.seniorJvPartnerName).toBe('Highveld Urban Developments (NHBRC Reg #31094)');
+    expect(unmapped[1].seniorJvPartnerName).toBeUndefined();
 
     // Round-trip test with LAA and Senior JV partner set
     const customDev: DevelopmentProject = {

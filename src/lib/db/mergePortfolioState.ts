@@ -38,15 +38,26 @@ export const DEMO_BOQ_IDS = new Set([
   'boq-9', 'boq-10', 'boq-11', 'boq-12', 'boq-13', 'boq-14', 'boq-15', 'boq-16',
   'boq-tembisa-1', 'boq-tembisa-2', 'boq-tembisa-3', 'boq-tembisa-4', 'boq-tembisa-5',
 ]);
-export const DEMO_OPP_IDS = new Set(['opp-1', 'opp-2', 'opp-3', 'opp-4']);
+export const DEMO_OPP_IDS = new Set(['opp-1', 'opp-2', 'opp-3', 'opp-4', 'opp-5']);
 export const DEMO_FUNDING_IDS = new Set([
   'fund-1', 'fund-2', 'fund-3', 'fund-dev-ferndale', 'fund-tuhf-kempton',
 ]);
 export const DEMO_TASK_IDS = new Set([
   'task-1', 'task-2', 'task-3', 'task-4', 'task-5', 'task-6', 'task-7',
-  'task-agm-rental-1', 'task-agm-rental-2',
+  'task-8', 'task-9',
+  'task-agm-rental-1', 'task-agm-rental-2', 'task-agm-rental-3',
+  'task-lease-expiry-lease-1',
+  'task-rental-exit-insp-rental-2-lease-2',
+  'task-rental-deposit-rental-4-lease-4c-prev',
+  'task-flip-rcc-flip-2',
+  'task-flip-exit-flip-2',
+  'task-dev-approval-dev-1-sectionalTitleRegister',
+  'task-dev-approval-dev-2-occupancyCertificate',
 ]);
-export const DEMO_SUPPLIER_IDS = new Set(['sup-1', 'sup-2', 'sup-3', 'sup-4', 'sup-5', 'sup-6']);
+export const DEMO_SUPPLIER_IDS = new Set([
+  'sup-1', 'sup-2', 'sup-3', 'sup-4', 'sup-5', 'sup-6',
+  'sup-7', 'sup-8', 'sup-9', 'sup-10',
+]);
 
 export interface PortfolioStateSnapshot {
   rentals: RentalProperty[];

@@ -150,6 +150,7 @@ describe('Single-Project External Team Excel Export', () => {
   it('round-trips a real binary .xlsx buffer via SheetJS preserving all 5 sheets and numeric ZAR types, and applies customNodeBenchmarks & BOQ fallbacks', () => {
     const devWithUncomputedBoq: DevelopmentProject = {
       ...dev1,
+      seniorJvPartnerName: undefined,
       boqItems: [
         {
           id: 'boq-raw-1',
