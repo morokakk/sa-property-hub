@@ -354,11 +354,17 @@ export default function TaskEnginePage() {
 
   const resolvedFilterEntityName = useMemo(() => {
     if (filterEntityId === 'ALL') return '';
+    const matchedFunding = funding.find((f) => f.id === filterEntityId);
+    const fundingDisplayName = matchedFunding
+      ? matchedFunding.linkedDealName
+        ? `${matchedFunding.lenderName} (${matchedFunding.linkedDealName})`
+        : matchedFunding.lenderName
+      : undefined;
     return (
       flips.find((f) => f.id === filterEntityId)?.title ||
       developments.find((d) => d.id === filterEntityId)?.title ||
       rentals.find((r) => r.id === filterEntityId)?.title ||
-      funding.find((f) => f.id === filterEntityId)?.lenderName ||
+      fundingDisplayName ||
       opportunities.find((o) => o.id === filterEntityId)?.title ||
       tasks.find((t) => t.linkedEntity?.id === filterEntityId)?.linkedEntity?.name ||
       filterEntityId

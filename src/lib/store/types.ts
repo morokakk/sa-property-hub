@@ -160,6 +160,7 @@ export interface FundingSliceActions {
   updateFunding: (id: string, updates: Partial<FundingSource>) => void;
   deleteFunding: (id: string) => void;
   syncFundingWithDealDelay: (fundingId: string, delayDays: number, reason: string) => void;
+  syncFundingReminders: (fundingId: string) => number;
 }
 export type FundingSlice = FundingSliceState & FundingSliceActions;
 

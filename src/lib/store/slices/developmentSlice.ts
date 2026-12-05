@@ -13,6 +13,7 @@ import { INITIAL_DEVELOPMENTS } from '../initialData';
 import {
   syncDevelopmentApprovalTasks,
   cleanupCompletedDevelopmentAutoTasks,
+  cleanupSettledFundingAutoTasks,
   syncLeaseExpiryTasks,
 } from '../utils/taskSync';
 import {
@@ -55,7 +56,7 @@ export const createDevelopmentSlice: StateCreator<
         d.id === id ? { ...d, ...updates } : d
       );
       const target = updatedDevelopments.find((d) => d.id === id);
-      const tasks = !target
+      let tasks = !target
         ? state.tasks
         : target.currentPhase === 'Completed'
         ? cleanupCompletedDevelopmentAutoTasks(state.tasks, id)
@@ -84,6 +85,9 @@ export const createDevelopmentSlice: StateCreator<
                 ? updates.developmentFacilityLimitZAR
                 : f.capitalAmountZAR;
             const isSettled = nextRepaid >= nextLimit && nextLimit > 0;
+            if (isSettled) {
+              tasks = cleanupSettledFundingAutoTasks(tasks, f.id);
+            }
             return {
               ...f,
               capitalAmountZAR: nextLimit,
@@ -161,10 +165,14 @@ export const createDevelopmentSlice: StateCreator<
       );
 
       // Update linked funding source if exists
+      let nextTasks = state.tasks;
       const updatedFunding = state.funding.map((f) => {
         if (f.id === dev.linkedFundingSourceId || f.linkedDealId === dev.id) {
           const updatedRepaid = (f.totalRepaidZAR || 0) + debtPayment;
           const isSettled = updatedRepaid >= (f.capitalAmountZAR || 0);
+          if (isSettled) {
+            nextTasks = cleanupSettledFundingAutoTasks(nextTasks, f.id);
+          }
           return {
             ...f,
             totalRepaidZAR: updatedRepaid,
@@ -190,6 +198,7 @@ export const createDevelopmentSlice: StateCreator<
             : d
         ),
         funding: updatedFunding,
+        tasks: nextTasks,
         liquidCapitalReserve: state.liquidCapitalReserve + surplusCash,
       };
     }),

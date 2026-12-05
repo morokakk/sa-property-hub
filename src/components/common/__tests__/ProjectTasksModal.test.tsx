@@ -124,6 +124,40 @@ describe('ProjectTasksModal Component', () => {
     expect(html).toContain('/tasks?entityType=rental&amp;entityId=rental-1');
   });
 
+  it('renders Funding Facility label and /tasks?entityType=funding deep-link when entityType is funding', () => {
+    const store = usePortfolioStore.getState();
+    store.addTask({
+      id: 'task-funding-maturity-fund-1',
+      title: 'Facility Maturity Runway: Johan Meyer (Kloof Street Heritage Redesign)',
+      dueDate: '2027-01-29',
+      priority: 'High',
+      status: 'Pending',
+      linkedEntity: {
+        type: 'funding',
+        id: 'fund-1',
+        name: 'Johan Meyer (Kloof Street Heritage Redesign)',
+      },
+    });
+
+    const html = renderToString(
+      <ProjectTasksModal
+        isOpen={true}
+        onClose={() => {}}
+        entityType="funding"
+        entityId="fund-1"
+        entityTitle="Johan Meyer (Kloof Street Heritage Redesign)"
+        missingRemindersCount={1}
+        onSyncMissingReminders={() => {}}
+      />
+    );
+
+    expect(html).toContain('Funding Facility');
+    expect(html).toContain('Facility Maturity Runway: Johan Meyer');
+    expect(html).toContain('Auto');
+    expect(html).toContain('Sync 1 Missing Reminder');
+    expect(html).toContain('/tasks?entityType=funding&amp;entityId=fund-1');
+  });
+
   it('contains zero Unicode emojis, zero native select dropdowns, and zero inline JSX math', () => {
     const modalSrc = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/common/ProjectTasksModal.tsx'),

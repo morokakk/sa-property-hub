@@ -8,6 +8,8 @@ import {
   FlipProject,
   DevelopmentProject,
   ComplianceCertificates,
+  FundingSource,
+  TaskRecurrence,
 } from '@/types';
 import { parseDateParts } from '@/lib/calculations/arrears';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
@@ -43,6 +45,9 @@ const AUTO_SYNCED_TASK_PREFIXES = [
   'task-flip-exit-',
   'task-flip-eviction-',
   'task-flip-coc-',
+  'task-funding-maturity-',
+  'task-funding-coupon-',
+  'task-funding-delay-',
 ] as const;
 
 export function isAutoSyncedTaskId(taskId: string): boolean {
@@ -380,6 +385,9 @@ function upsertManagedTask(
     priority: TaskItem['priority'];
     linkedEntity: TaskItem['linkedEntity'];
     today: string;
+    recurrence?: TaskRecurrence;
+    recurrenceEndDate?: string;
+    recurrenceGroupId?: string;
     sourceChanged: (existing: TaskItem) => boolean;
   }
 ): TaskItem[] {
@@ -407,6 +415,13 @@ function upsertManagedTask(
       priority: opts.priority,
       status: changed ? 'Pending' : existing.status,
       linkedEntity: opts.linkedEntity,
+      recurrence: changed ? opts.recurrence : existing.recurrence ?? opts.recurrence,
+      recurrenceEndDate: changed
+        ? opts.recurrenceEndDate
+        : existing.recurrenceEndDate ?? opts.recurrenceEndDate,
+      recurrenceGroupId: changed
+        ? opts.recurrenceGroupId
+        : existing.recurrenceGroupId ?? opts.recurrenceGroupId,
     };
     return nextTasks;
   }
@@ -420,6 +435,13 @@ function upsertManagedTask(
     status: 'Pending',
     linkedEntity: opts.linkedEntity,
     createdAt: opts.today,
+    ...(opts.recurrence && opts.recurrence !== 'None'
+      ? {
+          recurrence: opts.recurrence,
+          ...(opts.recurrenceEndDate ? { recurrenceEndDate: opts.recurrenceEndDate } : {}),
+          ...(opts.recurrenceGroupId ? { recurrenceGroupId: opts.recurrenceGroupId } : {}),
+        }
+      : {}),
   };
   return [created, ...nextTasks];
 }
@@ -820,5 +842,244 @@ export function countMissingRentalReminders(tasks: TaskItem[], rental: RentalPro
   const synced = syncRentalTasks(tasks, rental);
   return synced.filter((t) => !existingIds.has(t.id)).length;
 }
+
+const FUNDING_COUPON_ELIGIBLE_SCHEDULES = new Set<FundingSource['paymentSchedule']>([
+  'Monthly Interest',
+  'Quarterly',
+  'Bi-Annual',
+]);
+
+const FUNDING_COUPON_ELIGIBLE_TERMS = new Set<FundingSource['returnTermsType']>([
+  'Monthly Coupon',
+  'Fixed Interest',
+]);
+
+function addCalendarMonthsISO(isoDate: string, monthsToAdd: number): string {
+  const parts = parseDateParts(isoDate);
+  if (!parts) return isoDate;
+  const d = new Date(parts.timestamp);
+  const year = d.getUTCFullYear();
+  const monthIdx = d.getUTCMonth() + monthsToAdd;
+  const day = d.getUTCDate();
+  const targetMonthStart = new Date(Date.UTC(year, monthIdx, 1));
+  const lastDayOfTargetMonth = new Date(
+    Date.UTC(targetMonthStart.getUTCFullYear(), targetMonthStart.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  const clampedDay = Math.min(day, lastDayOfTargetMonth);
+  return new Date(
+    Date.UTC(targetMonthStart.getUTCFullYear(), targetMonthStart.getUTCMonth(), clampedDay)
+  )
+    .toISOString()
+    .split('T')[0];
+}
+
+function computeNextFundingCouponDate(funding: FundingSource, today: string): string {
+  const stepMonths =
+    funding.paymentSchedule === 'Monthly Interest'
+      ? 1
+      : funding.paymentSchedule === 'Quarterly'
+      ? 3
+      : 6;
+  const startParts = parseDateParts(funding.disbursementDate);
+  const maturityParts = parseDateParts(funding.maturityDate);
+  let candidate = startParts ? addCalendarMonthsISO(startParts.isoDate, stepMonths) : addCalendarMonthsISO(today, stepMonths);
+  let guard = 0;
+  while (candidate < today && guard < 2400) {
+    candidate = addCalendarMonthsISO(candidate, stepMonths);
+    guard += 1;
+  }
+  if (maturityParts && candidate > maturityParts.isoDate) {
+    return maturityParts.isoDate >= today ? maturityParts.isoDate : today;
+  }
+  return candidate;
+}
+
+function getFundingRemainingPrincipal(funding: FundingSource): number {
+  const hasTranches = Array.isArray(funding.tranches) && funding.tranches.length > 0;
+  const drawn = hasTranches
+    ? funding.tranches!.filter((t) => t.isDisbursed).reduce((s, t) => s + (t.amountZAR || 0), 0)
+    : funding.capitalAmountZAR || 0;
+  return Math.max(0, drawn - (funding.totalRepaidZAR || 0));
+}
+
+function isSelfFundedOrInactiveFunding(funding: FundingSource): boolean {
+  return (
+    funding.status === 'Settled' ||
+    funding.status === 'Standby' ||
+    funding.fundingType === 'Phased Own-Cash (Brick-by-Brick)'
+  );
+}
+
+export function cleanupSettledFundingAutoTasks(tasks: TaskItem[], fundingId: string): TaskItem[] {
+  const couponSeriesId = `series-funding-coupon-${fundingId}`;
+  return tasks.filter(
+    (t) =>
+      !(
+        t.linkedEntity?.id === fundingId &&
+        t.status === 'Pending' &&
+        (t.id.startsWith('task-funding-maturity-') ||
+          t.id.startsWith('task-funding-coupon-') ||
+          t.id.startsWith('task-funding-delay-') ||
+          t.recurrenceGroupId === couponSeriesId)
+      )
+  );
+}
+
+export function syncFundingTasks(
+  tasks: TaskItem[],
+  funding: FundingSource,
+  prevFunding?: FundingSource
+): TaskItem[] {
+  if (isSelfFundedOrInactiveFunding(funding)) {
+    return cleanupSettledFundingAutoTasks(tasks, funding.id);
+  }
+
+  const today = getTodayISO();
+  const entityName = funding.linkedDealName
+    ? `${funding.lenderName} (${funding.linkedDealName})`
+    : funding.lenderName;
+  const linkedEntity: TaskItem['linkedEntity'] = {
+    type: 'funding',
+    id: funding.id,
+    name: entityName,
+  };
+
+  // 1. Facility Maturity Runway (-30d, clamped >= today; Urgent on Matured or due maturity)
+  const matParts = parseDateParts(funding.maturityDate);
+  const maturityClockEligible =
+    (funding.status === 'Active' ||
+      funding.status === 'Accruing' ||
+      funding.status === 'Matured') &&
+    Boolean(matParts);
+  const matDueDate = matParts ? clampToToday(shiftIsoDate(matParts.isoDate, -30), today) : today;
+  const matPriority: TaskItem['priority'] =
+    funding.status === 'Matured' || (matParts ? matParts.isoDate <= today : false)
+      ? 'Urgent'
+      : 'High';
+  const remainingPrincipal = getFundingRemainingPrincipal(funding);
+
+  let nextTasks = upsertManagedTask(tasks, {
+    taskId: `task-funding-maturity-${funding.id}`,
+    active: maturityClockEligible,
+    title: `Facility Maturity Runway: ${funding.lenderName} (${
+      funding.linkedDealName || 'Portfolio Reserve'
+    })`,
+    description: `Maturity date: ${
+      matParts?.isoDate || 'TBD'
+    }. Remaining principal: R ${remainingPrincipal.toLocaleString('en-ZA')}. Facility status: ${
+      funding.status
+    }. Prepare settlement, refinance, or extension notice.`,
+    dueDate: matDueDate,
+    priority: matPriority,
+    linkedEntity,
+    today,
+    sourceChanged: (existing) => {
+      if (prevFunding) {
+        return (
+          prevFunding.maturityDate !== funding.maturityDate ||
+          prevFunding.status !== funding.status
+        );
+      }
+      return (
+        !existing.description?.includes(`Maturity date: ${matParts?.isoDate || 'TBD'}.`) ||
+        !existing.description?.includes(`Facility status: ${funding.status}.`)
+      );
+    },
+  });
+
+  // 2. Recurring Coupon / Interest Payout (Active only, excluding Bullet / Equity Split / At Exit)
+  const couponClockEligible =
+    funding.status === 'Active' &&
+    FUNDING_COUPON_ELIGIBLE_TERMS.has(funding.returnTermsType) &&
+    FUNDING_COUPON_ELIGIBLE_SCHEDULES.has(funding.paymentSchedule);
+  const couponRecurrence: TaskRecurrence =
+    funding.paymentSchedule === 'Monthly Interest' ? 'Monthly' : 'Quarterly';
+  const cycleNote =
+    funding.paymentSchedule === 'Bi-Annual' ? ' (Bi-Annual 6-month cycle)' : '';
+  const couponDueDate = couponClockEligible ? computeNextFundingCouponDate(funding, today) : today;
+  const couponRecurrenceEndDate = matParts?.isoDate;
+  const couponSeriesId = `series-funding-coupon-${funding.id}`;
+  const maturityMarker = matParts?.isoDate || funding.maturityDate || 'Open';
+
+  nextTasks = upsertManagedTask(nextTasks, {
+    taskId: `task-funding-coupon-${funding.id}`,
+    active: couponClockEligible,
+    title: `Process Lender Interest Payout: ${funding.lenderName} (${funding.returnRatePercent}% p.a.)`,
+    description: `Schedule: ${funding.paymentSchedule}${cycleNote}. Terms: ${
+      funding.returnTermsType
+    } at ${funding.returnRatePercent}% p.a. Maturity: ${maturityMarker}. Linked deal: ${
+      funding.linkedDealName || 'Portfolio Reserve'
+    }.`,
+    dueDate: couponDueDate,
+    priority: 'High',
+    linkedEntity,
+    today,
+    recurrence: couponRecurrence,
+    recurrenceEndDate: couponRecurrenceEndDate,
+    recurrenceGroupId: couponSeriesId,
+    sourceChanged: (existing) => {
+      if (prevFunding) {
+        return (
+          prevFunding.paymentSchedule !== funding.paymentSchedule ||
+          prevFunding.returnTermsType !== funding.returnTermsType ||
+          prevFunding.returnRatePercent !== funding.returnRatePercent ||
+          prevFunding.maturityDate !== funding.maturityDate ||
+          prevFunding.status !== funding.status
+        );
+      }
+      return (
+        !existing.description?.includes(`Schedule: ${funding.paymentSchedule}`) ||
+        !existing.description?.includes(
+          `Terms: ${funding.returnTermsType} at ${funding.returnRatePercent}% p.a.`
+        ) ||
+        !existing.description?.includes(`Maturity: ${maturityMarker}.`)
+      );
+    },
+  });
+
+  return nextTasks;
+}
+
+export function syncFundingDelayNoticeTask(
+  tasks: TaskItem[],
+  funding: FundingSource,
+  delayDays: number,
+  reason: string
+): TaskItem[] {
+  if (isSelfFundedOrInactiveFunding(funding)) {
+    return tasks;
+  }
+
+  const today = getTodayISO();
+  const entityName = funding.linkedDealName
+    ? `${funding.lenderName} (${funding.linkedDealName})`
+    : funding.lenderName;
+
+  return upsertManagedTask(tasks, {
+    taskId: `task-funding-delay-${funding.id}`,
+    active: true,
+    title: `Notify ${funding.lenderName} of +${delayDays}d Maturity Extension`,
+    description: `Reason: ${reason}. Revised maturity date: ${funding.maturityDate}. Total extension: +${
+      funding.delayExtensionDays || delayDays
+    }d.`,
+    dueDate: shiftIsoDate(today, 2),
+    priority: 'High',
+    linkedEntity: {
+      type: 'funding',
+      id: funding.id,
+      name: entityName,
+    },
+    today,
+    sourceChanged: () => true,
+  });
+}
+
+export function countMissingFundingReminders(tasks: TaskItem[], funding: FundingSource): number {
+  if (isSelfFundedOrInactiveFunding(funding)) return 0;
+  const existingIds = new Set(tasks.map((t) => t.id));
+  const synced = syncFundingTasks(tasks, funding);
+  return synced.filter((t) => !existingIds.has(t.id)).length;
+}
+
 
 

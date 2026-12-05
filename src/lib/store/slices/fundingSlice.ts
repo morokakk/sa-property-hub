@@ -2,53 +2,96 @@ import { StateCreator } from 'zustand';
 import { FundingSource } from '@/types';
 import { RootStoreState, FundingSlice } from '../types';
 import { INITIAL_FUNDING } from '../initialData';
+import {
+  syncFundingTasks,
+  syncFundingDelayNoticeTask,
+} from '../utils/taskSync';
 
 export const createFundingSlice: StateCreator<
   RootStoreState,
   [['zustand/persist', unknown]],
   [],
   FundingSlice
-> = (set) => ({
+> = (set, get) => ({
   funding: INITIAL_FUNDING,
 
   addFunding: (source) =>
-    set((state) => ({ funding: [source, ...state.funding] })),
+    set((state) => ({
+      funding: [source, ...state.funding],
+      tasks: syncFundingTasks(state.tasks, source),
+    })),
 
   updateFunding: (id, updates) =>
-    set((state) => ({
-      funding: state.funding.map((f) =>
-        f.id === id ? { ...f, ...updates } : f
-      ),
-    })),
+    set((state) => {
+      const prev = state.funding.find((f) => f.id === id);
+      if (!prev) return state;
+
+      const next: FundingSource = { ...prev, ...updates };
+      return {
+        funding: state.funding.map((f) => (f.id === id ? next : f)),
+        tasks: syncFundingTasks(state.tasks, next, prev),
+      };
+    }),
 
   deleteFunding: (id) =>
     set((state) => ({
       funding: state.funding.filter((f) => f.id !== id),
+      tasks: state.tasks.filter((t) => t.linkedEntity?.id !== id),
     })),
 
   syncFundingWithDealDelay: (fundingId, delayDays, reason) =>
-    set((state) => ({
-      funding: state.funding.map((f) => {
-        if (f.id !== fundingId) return f;
-        const originalMaturity = f.originalMaturityDate || f.maturityDate;
-        const currentDelay = f.delayExtensionDays || 0;
-        const newTotalDelay = currentDelay + delayDays;
+    set((state) => {
+      const prev = state.funding.find((f) => f.id === fundingId);
+      if (!prev) return state;
 
-        const baseDate = new Date(originalMaturity);
-        baseDate.setDate(baseDate.getDate() + newTotalDelay);
-        const newMaturityStr = baseDate.toISOString().split('T')[0];
+      const originalMaturity = prev.originalMaturityDate || prev.maturityDate;
+      const currentDelay = prev.delayExtensionDays || 0;
+      const newTotalDelay = currentDelay + delayDays;
 
-        const newNotes = f.delayNotes
-          ? `${f.delayNotes}; +${delayDays}d: ${reason}`
-          : `+${delayDays}d: ${reason}`;
+      const baseDate = new Date(originalMaturity);
+      baseDate.setDate(baseDate.getDate() + newTotalDelay);
+      const newMaturityStr = baseDate.toISOString().split('T')[0];
 
-        return {
-          ...f,
-          originalMaturityDate: originalMaturity,
-          maturityDate: newMaturityStr,
-          delayExtensionDays: newTotalDelay,
-          delayNotes: newNotes,
-        };
-      }),
-    })),
+      const newNotes = prev.delayNotes
+        ? `${prev.delayNotes}; +${delayDays}d: ${reason}`
+        : `+${delayDays}d: ${reason}`;
+
+      const next: FundingSource = {
+        ...prev,
+        originalMaturityDate: originalMaturity,
+        maturityDate: newMaturityStr,
+        delayExtensionDays: newTotalDelay,
+        delayNotes: newNotes,
+      };
+
+      let nextTasks = syncFundingTasks(state.tasks, next, prev);
+      nextTasks = syncFundingDelayNoticeTask(nextTasks, next, delayDays, reason);
+
+      return {
+        funding: state.funding.map((f) => (f.id === fundingId ? next : f)),
+        tasks: nextTasks,
+      };
+    }),
+
+  syncFundingReminders: (fundingId) => {
+    const target = get().funding.find((f) => f.id === fundingId);
+    if (
+      !target ||
+      target.status === 'Settled' ||
+      target.status === 'Standby' ||
+      target.fundingType === 'Phased Own-Cash (Brick-by-Brick)'
+    ) {
+      return 0;
+    }
+
+    const currentTasks = get().tasks;
+    const prevIds = new Set(currentTasks.map((t) => t.id));
+    const nextTasks = syncFundingTasks(currentTasks, target, target);
+    const addedCount = nextTasks.filter((t) => !prevIds.has(t.id)).length;
+
+    if (addedCount > 0) {
+      set({ tasks: nextTasks });
+    }
+    return addedCount;
+  },
 });

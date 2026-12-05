@@ -1,12 +1,19 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import TopHeader from '@/components/navigation/TopHeader';
 import AddFundingModal from '@/components/funding/AddFundingModal';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
-import { usePortfolioStore, usePortfolioSummary } from '@/lib/store/usePortfolioStore';
+import {
+  usePortfolioStore,
+  usePortfolioSummary,
+  countMissingFundingReminders,
+} from '@/lib/store/usePortfolioStore';
 import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
+import { formatDateParts } from '@/lib/calculations/recurrence';
+import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
 import { FlipProject, FundingSource, FundingTranche, FundingType, ReturnTermType } from '@/types';
 import {
   buildFourPhaseBoqTranches,
@@ -36,9 +43,15 @@ import {
   Search,
   LayoutGrid,
   List,
+  ListChecks,
 } from 'lucide-react';
 import { exportFundingCSV } from '@/lib/export/csvExport';
 import { formatPaymentStatement } from '@/lib/whatsappFormatter';
+
+const ProjectTasksModal = dynamic(
+  () => import('@/components/common/ProjectTasksModal'),
+  { ssr: false }
+);
 
 type FundingStatusFilter = 'All' | 'Active' | 'Standby' | 'Settled';
 
@@ -74,9 +87,14 @@ export default function FundingTrackerPage() {
   const developments = usePortfolioStore((state) => state.developments);
   const updateDevelopment = usePortfolioStore((state) => state.updateDevelopment);
   const rentals = usePortfolioStore((state) => state.rentals);
+  const tasks = usePortfolioStore((state) => state.tasks);
+  const syncFundingReminders = usePortfolioStore((state) => state.syncFundingReminders);
 
   // New Capital Source Form State
   const [showAddModal, setShowAddModal] = useState(false);
+
+  // Facility Tasks Modal State
+  const [tasksModalSource, setTasksModalSource] = useState<FundingSource | null>(null);
 
   // Deal Delay Sync Modal State
   const [syncModalSource, setSyncModalSource] = useState<FundingSource | null>(null);
@@ -372,6 +390,35 @@ export default function FundingTrackerPage() {
     return { remainingPrincipal, oneMonthInterest, halfBalance };
   }, [repaymentModalSource]);
 
+  const fundingTasksMetaMap = useMemo(() => {
+    const now = new Date();
+    const todayISO = formatDateParts(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    const map = new Map<string, { openCount: number; overdueCount: number }>();
+
+    for (const f of funding) {
+      map.set(f.id, { openCount: 0, overdueCount: 0 });
+    }
+
+    for (const task of tasks) {
+      if (task.linkedEntity?.type !== 'funding' || !task.linkedEntity.id) continue;
+      if (task.status === 'Completed') continue;
+      const existing = map.get(task.linkedEntity.id) || { openCount: 0, overdueCount: 0 };
+      existing.openCount += 1;
+      if (isTaskOverdue(task, todayISO)) {
+        existing.overdueCount += 1;
+      }
+      map.set(task.linkedEntity.id, existing);
+    }
+
+    return map;
+  }, [funding, tasks]);
+
+  const tasksModalMissingCount = useMemo(() => {
+    if (!tasksModalSource) return 0;
+    const latestSource = funding.find((f) => f.id === tasksModalSource.id) || tasksModalSource;
+    return countMissingFundingReminders(tasks, latestSource);
+  }, [tasks, funding, tasksModalSource]);
+
   const openLogPaymentModal = (item: FundingSource) => {
     setRepaymentModalSource(item);
     setRepaymentAmount(0);
@@ -427,6 +474,13 @@ export default function FundingTrackerPage() {
   ) => {
     const { item, hasTranches, linkedFlip } = entry;
     const isExpanded = expandedTranchesId === item.id;
+    const taskMeta = fundingTasksMetaMap.get(item.id) || { openCount: 0, overdueCount: 0 };
+    const taskButtonTone =
+      taskMeta.overdueCount > 0
+        ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+        : taskMeta.openCount > 0
+        ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+        : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200';
     return (
       <div
         className={`flex flex-wrap items-center gap-1 ${
@@ -487,6 +541,21 @@ export default function FundingTrackerPage() {
             Match 4-Phase BOQ
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setTasksModalSource(item)}
+          data-testid={
+            layout === 'ledger'
+              ? `funding-row-tasks-${item.id}`
+              : `funding-card-tasks-${item.id}`
+          }
+          aria-label={`Tasks for ${item.lenderName} (${taskMeta.openCount} open)`}
+          title={`View or add tasks for ${item.lenderName} (${taskMeta.openCount} open)`}
+          className={`px-1.5 sm:px-2 py-0.5 sm:py-1 border rounded text-[10px] sm:text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap tabular-nums transition-colors ${taskButtonTone}`}
+        >
+          <ListChecks className="w-3 h-3 shrink-0" />
+          <span>{layout === 'cards' ? `Tasks (${taskMeta.openCount})` : taskMeta.openCount}</span>
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -1610,6 +1679,30 @@ export default function FundingTrackerPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Facility Tasks & Reminders Modal */}
+      {tasksModalSource && (
+        <ProjectTasksModal
+          isOpen={true}
+          onClose={() => setTasksModalSource(null)}
+          entityType="funding"
+          entityId={tasksModalSource.id}
+          entityTitle={
+            tasksModalSource.linkedDealName
+              ? `${tasksModalSource.lenderName} (${tasksModalSource.linkedDealName})`
+              : tasksModalSource.lenderName
+          }
+          missingRemindersCount={tasksModalMissingCount}
+          onSyncMissingReminders={() => {
+            const added = syncFundingReminders(tasksModalSource.id);
+            if (added > 0) {
+              setToastMessage(
+                `Synced ${added} missing reminder${added === 1 ? '' : 's'} for ${tasksModalSource.lenderName}`
+              );
+            }
+          }}
+        />
       )}
 
       {/* Dual Action Toast Notification */}
