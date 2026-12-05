@@ -30,7 +30,7 @@ import { TaskItem, TaskPriority, TaskRecurrence } from '@/types';
 export interface ProjectTasksModalProps {
   isOpen: boolean;
   onClose: () => void;
-  entityType: 'flip' | 'development';
+  entityType: 'flip' | 'development' | 'rental';
   entityId: string;
   entityTitle: string;
   readOnly?: boolean;
@@ -184,7 +184,12 @@ export default function ProjectTasksModal({
 
   if (!isOpen) return null;
 
-  const entityLabel = entityType === 'flip' ? 'Buy-and-Flip Project' : 'Development Project';
+  const entityLabel =
+    entityType === 'flip'
+      ? 'Buy-and-Flip Project'
+      : entityType === 'development'
+      ? 'Development Project'
+      : 'Rental Property';
   const openBadgeLabel = `${activeCount} Open`;
   const overdueBadgeLabel = `${overdueCount} Overdue`;
   const activeFilterLabel = `Active (${activeCount})`;

@@ -68,6 +68,11 @@ export interface UseRentalModalStateReturn {
   applicantsUnitFilter: string | null;
   openApplicantsModal: (property: RentalProperty, unitName?: string) => void;
   closeApplicantsModal: () => void;
+
+  isTasksModalOpen: boolean;
+  tasksProperty: RentalProperty | null;
+  openTasksModal: (property: RentalProperty) => void;
+  closeTasksModal: () => void;
 }
 
 export function useRentalModalState(): UseRentalModalStateReturn {
@@ -232,6 +237,20 @@ export function useRentalModalState(): UseRentalModalStateReturn {
     setApplicantsUnitFilter(null);
   }, []);
 
+  // Linked Project Tasks & RHA Reminders Modal
+  const [isTasksModalOpen, setIsTasksModalOpen] = useState(false);
+  const [tasksProperty, setTasksProperty] = useState<RentalProperty | null>(null);
+
+  const openTasksModal = useCallback((property: RentalProperty) => {
+    setTasksProperty(property);
+    setIsTasksModalOpen(true);
+  }, []);
+
+  const closeTasksModal = useCallback(() => {
+    setIsTasksModalOpen(false);
+    setTasksProperty(null);
+  }, []);
+
   return {
     isRentalFormOpen,
     editingProperty,
@@ -287,5 +306,10 @@ export function useRentalModalState(): UseRentalModalStateReturn {
     applicantsUnitFilter,
     openApplicantsModal,
     closeApplicantsModal,
+
+    isTasksModalOpen,
+    tasksProperty,
+    openTasksModal,
+    closeTasksModal,
   };
 }

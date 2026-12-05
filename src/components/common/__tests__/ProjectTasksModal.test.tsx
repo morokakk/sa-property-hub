@@ -94,6 +94,36 @@ describe('ProjectTasksModal Component', () => {
     expect(html).not.toContain('data-testid="project-task-delete-');
   });
 
+  it('renders Rental Property label and /tasks?entityType=rental deep-link when entityType is rental', () => {
+    const store = usePortfolioStore.getState();
+    store.addTask({
+      id: 'task-rental-deposit-rental-1-lease-1',
+      title: 'RHA Deposit Refund (7d): Tenant — Sandhurst Executive Suite',
+      dueDate: '2027-07-07',
+      priority: 'Urgent',
+      status: 'Pending',
+      linkedEntity: { type: 'rental', id: 'rental-1', name: 'Sandhurst Executive Suite' },
+    });
+
+    const html = renderToString(
+      <ProjectTasksModal
+        isOpen={true}
+        onClose={() => {}}
+        entityType="rental"
+        entityId="rental-1"
+        entityTitle="Sandhurst Executive Suite"
+        missingRemindersCount={1}
+        onSyncMissingReminders={() => {}}
+      />
+    );
+
+    expect(html).toContain('Rental Property');
+    expect(html).toContain('RHA Deposit Refund (7d)');
+    expect(html).toContain('Auto');
+    expect(html).toContain('Sync 1 Missing Reminder');
+    expect(html).toContain('/tasks?entityType=rental&amp;entityId=rental-1');
+  });
+
   it('contains zero Unicode emojis, zero native select dropdowns, and zero inline JSX math', () => {
     const modalSrc = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/common/ProjectTasksModal.tsx'),

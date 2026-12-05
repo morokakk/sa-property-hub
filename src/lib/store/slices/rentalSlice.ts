@@ -9,7 +9,14 @@ import {
 } from '@/types';
 import { RootStoreState, RentalSlice } from '../types';
 import { INITIAL_RENTALS } from '../initialData';
-import { syncAgmReminderTask, syncLeaseExpiryTasks } from '../utils/taskSync';
+import {
+  syncAgmReminderTask,
+  syncLeaseExpiryTasks,
+  syncRentalTasks,
+  syncRentalNoticeTasks,
+  syncRentalDepositSettlementTask,
+  cleanupSoldRentalAutoTasks,
+} from '../utils/taskSync';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { reconcilePropertyStatus } from '@/lib/calculations/rentals';
 import { omitDealOverride } from '@/lib/proposalCopy';
@@ -45,21 +52,10 @@ export const createRentalSlice: StateCreator<
   rentals: INITIAL_RENTALS,
 
   addRental: (rental) =>
-    set((state) => {
-      let updatedTasks = rental.agmDate
-        ? syncAgmReminderTask(state.tasks, 'rental', rental.id, rental.title, rental.agmDate)
-        : state.tasks;
-      updatedTasks = syncLeaseExpiryTasks(
-        updatedTasks,
-        rental.id,
-        rental.title,
-        rental.leases
-      );
-      return {
-        rentals: [rental, ...state.rentals],
-        tasks: updatedTasks,
-      };
-    }),
+    set((state) => ({
+      rentals: [rental, ...state.rentals],
+      tasks: syncRentalTasks(state.tasks, rental),
+    })),
 
   bulkAddRentals: (newRentals) => {
     let duplicateCount = 0;
@@ -75,10 +71,7 @@ export const createRentalSlice: StateCreator<
       );
       if (isDup) duplicateCount++;
 
-      if (r.agmDate) {
-        updatedTasks = syncAgmReminderTask(updatedTasks, 'rental', r.id, r.title, r.agmDate);
-      }
-      updatedTasks = syncLeaseExpiryTasks(updatedTasks, r.id, r.title, r.leases);
+      updatedTasks = syncRentalTasks(updatedTasks, r);
     });
 
     set((state) => ({
@@ -307,13 +300,9 @@ export const createRentalSlice: StateCreator<
         return { ...r, ...reconciledUpdates };
       });
       const target = updatedRentals.find((r) => r.id === id);
-      const agmDate = updates.agmDate !== undefined ? updates.agmDate : target?.agmDate;
-      let tasks = target
-        ? syncAgmReminderTask(state.tasks, 'rental', id, target.title, agmDate, prevRental?.agmDate)
+      const tasks = target
+        ? syncRentalTasks(state.tasks, target, prevRental)
         : state.tasks;
-      if (target) {
-        tasks = syncLeaseExpiryTasks(tasks, id, target.title, target.leases);
-      }
       return {
         rentals: updatedRentals,
         tasks,
@@ -323,13 +312,7 @@ export const createRentalSlice: StateCreator<
   deleteRental: (id) =>
     set((state) => ({
       rentals: state.rentals.filter((r) => r.id !== id),
-      tasks: state.tasks.filter(
-        (t) =>
-          !(
-            t.linkedEntity?.id === id &&
-            (t.id.startsWith('task-lease-expiry-') || t.id.startsWith('task-agm-'))
-          )
-      ),
+      tasks: state.tasks.filter((t) => t.linkedEntity?.id !== id),
       proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
     })),
 
@@ -388,6 +371,7 @@ export const createRentalSlice: StateCreator<
               }
             : r
         ),
+        tasks: cleanupSoldRentalAutoTasks(state.tasks, rentalId),
         liquidCapitalReserve: state.liquidCapitalReserve + (netCashProceeds || 0),
       };
     }),
@@ -397,19 +381,17 @@ export const createRentalSlice: StateCreator<
       const rental = state.rentals.find((r) => r.id === rentalId);
       if (!rental) return state;
       const deducted = Math.max(0, state.liquidCapitalReserve - (rental.netCashProceedsZAR || 0));
+      const reopenedRental: RentalProperty = {
+        ...rental,
+        status: 'Occupied',
+        actualSalePriceZAR: undefined,
+        netCashProceedsZAR: undefined,
+        soldDate: undefined,
+        exitNotes: undefined,
+      };
       return {
-        rentals: state.rentals.map((r) =>
-          r.id === rentalId
-            ? {
-                ...r,
-                status: 'Occupied',
-                actualSalePriceZAR: undefined,
-                netCashProceedsZAR: undefined,
-                soldDate: undefined,
-                exitNotes: undefined,
-              }
-            : r
-        ),
+        rentals: state.rentals.map((r) => (r.id === rentalId ? reopenedRental : r)),
+        tasks: syncRentalTasks(state.tasks, reopenedRental),
         liquidCapitalReserve: deducted,
       };
     }),
@@ -455,6 +437,7 @@ export const createRentalSlice: StateCreator<
 
   markTenantNotice: (propertyId, leaseId, notice) =>
     set((state) => {
+      const prevRental = state.rentals.find((r) => r.id === propertyId);
       const updatedRentals = state.rentals.map((r) => {
         if (r.id !== propertyId) return r;
         const updatedLeases = (r.leases || []).map((l) => {
@@ -480,6 +463,13 @@ export const createRentalSlice: StateCreator<
       let tasks = state.tasks;
       if (target) {
         tasks = syncLeaseExpiryTasks(tasks, propertyId, target.title, target.leases);
+        tasks = syncRentalNoticeTasks(
+          tasks,
+          propertyId,
+          target.title,
+          target.leases,
+          prevRental?.leases
+        );
       }
 
       return {
@@ -490,6 +480,7 @@ export const createRentalSlice: StateCreator<
 
   cancelTenantNotice: (propertyId, leaseId) =>
     set((state) => {
+      const prevRental = state.rentals.find((r) => r.id === propertyId);
       const updatedRentals = state.rentals.map((r) => {
         if (r.id !== propertyId) return r;
         const updatedLeases = (r.leases || []).map((l) => {
@@ -515,6 +506,13 @@ export const createRentalSlice: StateCreator<
       let tasks = state.tasks;
       if (target) {
         tasks = syncLeaseExpiryTasks(tasks, propertyId, target.title, target.leases);
+        tasks = syncRentalNoticeTasks(
+          tasks,
+          propertyId,
+          target.title,
+          target.leases,
+          prevRental?.leases
+        );
       }
 
       return {
@@ -525,6 +523,9 @@ export const createRentalSlice: StateCreator<
 
   finalizeTenantMoveOut: (propertyId, leaseId, params) =>
     set((state) => {
+      const prevRental = state.rentals.find((r) => r.id === propertyId);
+      let createdArchivedRecord: ArchivedLease | null = null;
+
       const updatedRentals = state.rentals.map((r) => {
         if (r.id !== propertyId) return r;
         const departingLease = (r.leases || []).find((l) => l.id === leaseId);
@@ -552,6 +553,7 @@ export const createRentalSlice: StateCreator<
           statementToken: departingLease.statementToken,
           inspectionRecord: params.inspectionRecord ?? departingLease.inspectionRecord,
         };
+        createdArchivedRecord = archivedRecord;
 
         let updatedLeases: Lease[];
         let updatedGrossRent = r.monthlyGrossRentZAR;
@@ -630,6 +632,17 @@ export const createRentalSlice: StateCreator<
       let tasks = state.tasks;
       if (target) {
         tasks = syncLeaseExpiryTasks(tasks, propertyId, target.title, target.leases);
+        tasks = syncRentalNoticeTasks(
+          tasks,
+          propertyId,
+          target.title,
+          target.leases,
+          prevRental?.leases
+        );
+        const archived = createdArchivedRecord as ArchivedLease | null;
+        if (archived && (archived.depositHeldZAR || 0) > 0) {
+          tasks = syncRentalDepositSettlementTask(tasks, propertyId, target.title, archived);
+        }
       }
 
       return {
@@ -740,4 +753,19 @@ export const createRentalSlice: StateCreator<
         tasks,
       };
     }),
+
+  syncRentalReminders: (propertyId) => {
+    const rental = get().rentals.find((r) => r.id === propertyId);
+    if (!rental || rental.status === 'Sold') return 0;
+
+    const currentTasks = get().tasks;
+    const prevIds = new Set(currentTasks.map((t) => t.id));
+    const nextTasks = syncRentalTasks(currentTasks, rental);
+    const addedCount = nextTasks.filter((t) => !prevIds.has(t.id)).length;
+
+    if (addedCount > 0) {
+      set({ tasks: nextTasks });
+    }
+    return addedCount;
+  },
 });

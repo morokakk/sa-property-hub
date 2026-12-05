@@ -31,8 +31,11 @@ const WriteOffModal = dynamic(() => import('@/components/rentals/modals/WriteOff
 const TenantNoticeModal = dynamic(() => import('@/components/rentals/modals/TenantNoticeModal').then((m) => m.TenantNoticeModal), { ssr: false });
 const RentalApplicantsModal = dynamic(() => import('@/components/rentals/modals/RentalApplicantsModal').then((m) => m.RentalApplicantsModal), { ssr: false });
 const SupplierDirectoryModal = dynamic(() => import('@/components/common/SupplierDirectoryModal').then((m) => m.SupplierDirectoryModal), { ssr: false });
+const ProjectTasksModal = dynamic(() => import('@/components/common/ProjectTasksModal'), { ssr: false });
 import { Sparkles, Plus, CheckCircle2, Building2, Archive, Loader2, Check, X, Pencil, RotateCcw, Store } from 'lucide-react';
-import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { usePortfolioStore, countMissingRentalReminders } from '@/lib/store/usePortfolioStore';
+import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
+import { formatDateParts } from '@/lib/calculations/recurrence';
 import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
 
 function matchesRentalQuery(property: RentalProperty, query: string): boolean {
@@ -65,6 +68,35 @@ export default function RentalPortfolioPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSuppliersOpen, setIsSuppliersOpen] = useState(false);
   const bulkAddRentals = usePortfolioStore((s) => s.bulkAddRentals);
+  const tasks = usePortfolioStore((s) => s.tasks);
+
+  const rentalTasksMetaMap = useMemo(() => {
+    const now = new Date();
+    const todayISO = formatDateParts(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    const map = new Map<string, { openCount: number; overdueCount: number }>();
+    for (const t of tasks) {
+      if (t.linkedEntity?.type !== 'rental' || !t.linkedEntity?.id || t.status === 'Completed') {
+        continue;
+      }
+      const entry = map.get(t.linkedEntity.id) || { openCount: 0, overdueCount: 0 };
+      entry.openCount += 1;
+      if (isTaskOverdue(t, todayISO)) {
+        entry.overdueCount += 1;
+      }
+      map.set(t.linkedEntity.id, entry);
+    }
+    return map;
+  }, [tasks]);
+
+  const liveTasksProperty = useMemo(() => {
+    if (!modals.tasksProperty) return null;
+    return rentals.find((r) => r.id === modals.tasksProperty!.id) || modals.tasksProperty;
+  }, [modals.tasksProperty, rentals]);
+
+  const missingRentalRemindersCount = useMemo(() => {
+    if (!liveTasksProperty) return 0;
+    return countMissingRentalReminders(tasks, liveTasksProperty);
+  }, [tasks, liveTasksProperty]);
 
   const filteredActiveRentals = useMemo(
     () => activeRentals.filter((property) => matchesRentalQuery(property, searchQuery)),
@@ -236,9 +268,42 @@ export default function RentalPortfolioPage() {
               </div>
             ) : viewMode === 'cards' ? (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {filteredActiveRentals.map((property) => (
-                  <RentalCard key={property.id} property={property} investorDefaultTaxType={investorProfile?.defaultTaxEntityType} investorProfile={investorProfile} forecastView={forecastView} onForecastViewChange={setForecastView} onOpenEdit={modals.openEditRental} onOpenExit={modals.openExit} onOpenRefinance={modals.openRefinance} onOpenAuditHistory={modals.openAuditHistory} onOpenMaintenance={modals.openMaintenance} onOpenMeterModal={modals.openMeterModal} onOpenStatementModal={modals.openStatementModal} onOpenPmtCalculator={modals.openPmtCalculator} onOpenNoticeModal={modals.openNoticeModal} onOpenApplicantsModal={modals.openApplicantsModal} onOpenLogPayment={paymentModal.openLogPayment} onOpenEditPayment={(p) => paymentModal.openEditPayment(property, p)} onOpenWriteOff={writeOffModal.openWriteOff} onUpdateOpeningBalance={(id, amt, lId) => usePortfolioStore.getState().updateArrearsOpeningBalance(id, amt, lId)} onDeletePayment={(id, pId) => usePortfolioStore.getState().deleteTenantPayment(id, pId)} onDeleteWriteOff={(id, wId) => usePortfolioStore.getState().deleteArrearsWriteOff(id, wId)} onMarkMonthPaid={handleMarkMonthPaid} onShowToast={showToast} onDeleteProperty={handleDeleteProperty} onUpdateProperty={(id, u) => usePortfolioStore.getState().updateRental(id, u)} />
-                ))}
+                {filteredActiveRentals.map((property) => {
+                  const taskMeta = rentalTasksMetaMap.get(property.id);
+                  return (
+                    <RentalCard
+                      key={property.id}
+                      property={property}
+                      investorDefaultTaxType={investorProfile?.defaultTaxEntityType}
+                      investorProfile={investorProfile}
+                      forecastView={forecastView}
+                      onForecastViewChange={setForecastView}
+                      onOpenEdit={modals.openEditRental}
+                      onOpenExit={modals.openExit}
+                      onOpenRefinance={modals.openRefinance}
+                      onOpenAuditHistory={modals.openAuditHistory}
+                      onOpenMaintenance={modals.openMaintenance}
+                      onOpenMeterModal={modals.openMeterModal}
+                      onOpenStatementModal={modals.openStatementModal}
+                      onOpenPmtCalculator={modals.openPmtCalculator}
+                      onOpenNoticeModal={modals.openNoticeModal}
+                      onOpenApplicantsModal={modals.openApplicantsModal}
+                      openTasksCount={taskMeta?.openCount ?? 0}
+                      overdueTasksCount={taskMeta?.overdueCount ?? 0}
+                      onOpenTasksModal={modals.openTasksModal}
+                      onOpenLogPayment={paymentModal.openLogPayment}
+                      onOpenEditPayment={(p) => paymentModal.openEditPayment(property, p)}
+                      onOpenWriteOff={writeOffModal.openWriteOff}
+                      onUpdateOpeningBalance={(id, amt, lId) => usePortfolioStore.getState().updateArrearsOpeningBalance(id, amt, lId)}
+                      onDeletePayment={(id, pId) => usePortfolioStore.getState().deleteTenantPayment(id, pId)}
+                      onDeleteWriteOff={(id, wId) => usePortfolioStore.getState().deleteArrearsWriteOff(id, wId)}
+                      onMarkMonthPaid={handleMarkMonthPaid}
+                      onShowToast={showToast}
+                      onDeleteProperty={handleDeleteProperty}
+                      onUpdateProperty={(id, u) => usePortfolioStore.getState().updateRental(id, u)}
+                    />
+                  );
+                })}
               </div>
             ) : (
               <div
@@ -467,6 +532,19 @@ export default function RentalPortfolioPage() {
         isOpen={isSuppliersOpen}
         onClose={() => setIsSuppliersOpen(false)}
       />
+      {liveTasksProperty && (
+        <ProjectTasksModal
+          isOpen={modals.isTasksModalOpen}
+          onClose={modals.closeTasksModal}
+          entityType="rental"
+          entityId={liveTasksProperty.id}
+          entityTitle={liveTasksProperty.title}
+          missingRemindersCount={missingRentalRemindersCount}
+          onSyncMissingReminders={() =>
+            usePortfolioStore.getState().syncRentalReminders(liveTasksProperty.id)
+          }
+        />
+      )}
       <RentalFormModal isOpen={modals.isRentalFormOpen} editingProperty={modals.editingProperty} onClose={modals.closeRentalForm} onOpenNoticeModal={modals.openNoticeModal} onSave={(p, isNew) => { handleAddRental(p, isNew, modals.editingProperty?.id); modals.closeRentalForm(); }} />
       <SarbPmtModal isOpen={modals.isPmtOpen} property={modals.pmtProperty} onClose={modals.closePmtCalculator} />
       <UnifiedPdfVerificationModal isOpen={directPdf.queue.length > 0} queue={directPdf.queue} onClose={directPdf.clearQueue} onOpenTenantStatement={(id) => { directPdf.clearQueue(); modals.openStatementModal(id); }} />

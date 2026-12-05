@@ -1,6 +1,8 @@
 import {
   TaskItem,
   Lease,
+  ArchivedLease,
+  RentalProperty,
   PreConstructionApprovals,
   ApprovalItem,
   FlipProject,
@@ -9,6 +11,7 @@ import {
 } from '@/types';
 import { parseDateParts } from '@/lib/calculations/arrears';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
+import { calculateInspectionDepositSummary } from '@/lib/calculations/inspections';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -33,6 +36,8 @@ export function clampToToday(isoDate: string, today: string): string {
 const AUTO_SYNCED_TASK_PREFIXES = [
   'task-agm-',
   'task-lease-expiry-',
+  'task-rental-exit-insp-',
+  'task-rental-deposit-',
   'task-dev-approval-',
   'task-flip-rcc-',
   'task-flip-exit-',
@@ -163,9 +168,17 @@ export function syncLeaseExpiryTasks(
     );
 
     const leaseEndParts = parseDateParts(lease.leaseEndDate);
+    const isVacatedSlot =
+      lease.status === 'Vacant' &&
+      (!lease.tenantName || lease.tenantName.trim().toLowerCase() === 'vacant');
 
-    // If lease has no end date or is already expired (< today)
-    if (!leaseEndParts || leaseEndParts.isoDate < today) {
+    // Skip vacated slots and Notice Given leases (superseded by exit inspection / deposit clocks)
+    if (
+      isVacatedSlot ||
+      lease.status === 'Notice Given' ||
+      !leaseEndParts ||
+      leaseEndParts.isoDate < today
+    ) {
       if (existingIdx >= 0 && nextTasks[existingIdx].status === 'Pending') {
         nextTasks.splice(existingIdx, 1);
       }
@@ -185,14 +198,14 @@ export function syncLeaseExpiryTasks(
 
     if (existingIdx >= 0) {
       const existing = nextTasks[existingIdx];
-      // If leaseEndDate changed, re-open task to Pending; otherwise preserve existing status (e.g., Completed)
+      // If leaseEndDate changed, re-open task to Pending and update dueDate; otherwise preserve existing status & +7d snoozes
       const dateChanged = existing.description ? !existing.description.includes(lease.leaseEndDate) : true;
       nextTasks[existingIdx] = {
         ...existing,
         id: taskId,
         title,
         description,
-        dueDate,
+        dueDate: dateChanged ? dueDate : existing.dueDate,
         priority: 'High',
         status: dateChanged ? 'Pending' : existing.status,
         linkedEntity: {
@@ -622,6 +635,189 @@ export function countMissingDevelopmentReminders(
   if (dev.currentPhase === 'Completed') return 0;
   const existingIds = new Set(tasks.map((t) => t.id));
   const synced = syncDevelopmentApprovalTasks(tasks, dev.id, dev.title, dev.approvals);
+  return synced.filter((t) => !existingIds.has(t.id)).length;
+}
+
+export function syncRentalNoticeTasks(
+  tasks: TaskItem[],
+  propertyId: string,
+  propertyTitle: string,
+  leases?: Lease[],
+  prevLeases?: Lease[]
+): TaskItem[] {
+  const today = getTodayISO();
+  const activeNoticeLeaseIds = new Set(
+    (leases || [])
+      .filter((l) => l && l.id && l.status === 'Notice Given' && Boolean(l.vacationDate && parseDateParts(l.vacationDate)))
+      .map((l) => l.id)
+  );
+
+  // Remove pending exit inspection tasks for leases that cancelled notice, vacated, or were removed
+  const prefix = `task-rental-exit-insp-${propertyId}-`;
+  let nextTasks = tasks.filter((t) => {
+    if (t.id.startsWith(prefix) && t.linkedEntity?.id === propertyId && t.status === 'Pending') {
+      const leaseIdFromTask = t.id.slice(prefix.length);
+      if (!activeNoticeLeaseIds.has(leaseIdFromTask)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  if (!leases || leases.length === 0) {
+    return nextTasks;
+  }
+
+  const linkedEntity: TaskItem['linkedEntity'] = {
+    type: 'rental',
+    id: propertyId,
+    name: propertyTitle,
+  };
+
+  for (const lease of leases) {
+    if (!lease || !lease.id || lease.status !== 'Notice Given' || !lease.vacationDate) continue;
+    const vacParts = parseDateParts(lease.vacationDate);
+    if (!vacParts) continue;
+
+    const taskId = `${prefix}${lease.id}`;
+    const dueDate = clampToToday(shiftIsoDate(vacParts.isoDate, -7), today);
+    const tenantName = lease.tenantName || 'Tenant';
+    const unitName = lease.unitName || 'Main Unit';
+    const title = `Schedule RHA Exit Inspection: ${tenantName} (${unitName}, ${propertyTitle})`;
+    const description = `Tenant vacating on ${lease.vacationDate}. Arrange mandatory RHA Section 5(3)(e) joint outgoing inspection and record meter readings.`;
+
+    nextTasks = upsertManagedTask(nextTasks, {
+      taskId,
+      active: true,
+      title,
+      description,
+      dueDate,
+      priority: 'High',
+      linkedEntity,
+      today,
+      sourceChanged: (existing) => {
+        if (prevLeases !== undefined) {
+          const prevLease = prevLeases.find((pl) => pl.id === lease.id);
+          return (
+            prevLease?.status !== 'Notice Given' ||
+            prevLease?.vacationDate !== lease.vacationDate
+          );
+        }
+        return !existing.description?.includes(`Tenant vacating on ${lease.vacationDate}.`);
+      },
+    });
+  }
+
+  return nextTasks;
+}
+
+export function syncRentalDepositSettlementTask(
+  tasks: TaskItem[],
+  propertyId: string,
+  propertyTitle: string,
+  archivedLease: ArchivedLease
+): TaskItem[] {
+  const depositHeld = Math.max(0, archivedLease?.depositHeldZAR || 0);
+  if (!archivedLease || !archivedLease.id || depositHeld <= 0) {
+    return tasks;
+  }
+
+  const today = getTodayISO();
+  const summary = calculateInspectionDepositSummary(depositHeld, archivedLease.inspectionRecord);
+  const noDeductions =
+    summary.totalRepairDeductionsZAR === 0 &&
+    (archivedLease.depositRefundedZAR ?? depositHeld) >= depositHeld;
+  const windowDays = noDeductions ? 7 : 14;
+
+  const vacParts = parseDateParts(archivedLease.vacationDate);
+  const baseDate = vacParts ? vacParts.isoDate : today;
+  const dueDate = clampToToday(shiftIsoDate(baseDate, windowDays), today);
+
+  const netRefundable =
+    archivedLease.depositRefundedZAR !== undefined
+      ? Math.max(0, archivedLease.depositRefundedZAR)
+      : summary.netDepositRefundableZAR;
+  const deductions = Math.max(
+    summary.totalRepairDeductionsZAR,
+    Math.max(0, depositHeld - netRefundable)
+  );
+
+  const tenantName = archivedLease.tenantName || 'Departing Tenant';
+  const taskId = `task-rental-deposit-${propertyId}-${archivedLease.id}`;
+  const title = `RHA Deposit Refund (${windowDays}d): ${tenantName} — ${propertyTitle}`;
+  const settlementNote =
+    netRefundable === 0
+      ? 'Net refund R 0 — deliver itemized repair receipts within 14 days (RHA Sec 5(3)(g)).'
+      : noDeductions
+      ? `Net Refundable: R ${netRefundable.toLocaleString('en-ZA')} (RHA Sec 5(3)(i) 7-day refund window).`
+      : `Net Refundable: R ${netRefundable.toLocaleString('en-ZA')} (deliver balance and itemized repair receipts within 14 days under RHA Sec 5(3)(g)).`;
+  const description = `Deposit Held: R ${depositHeld.toLocaleString('en-ZA')}. Deductions: R ${deductions.toLocaleString('en-ZA')}. ${settlementNote}`;
+
+  return upsertManagedTask(tasks, {
+    taskId,
+    active: true,
+    title,
+    description,
+    dueDate,
+    priority: 'Urgent',
+    linkedEntity: {
+      type: 'rental',
+      id: propertyId,
+      name: propertyTitle,
+    },
+    today,
+    sourceChanged: () => true,
+  });
+}
+
+export function cleanupSoldRentalAutoTasks(tasks: TaskItem[], propertyId: string): TaskItem[] {
+  return tasks.filter((t) => {
+    if (t.linkedEntity?.id !== propertyId || t.status !== 'Pending') return true;
+    // Preserve pending RHA deposit settlement obligations to departed tenants even after property sale
+    if (t.id.startsWith('task-rental-deposit-')) return true;
+    if (
+      t.id.startsWith('task-agm-') ||
+      t.id.startsWith('task-lease-expiry-') ||
+      t.id.startsWith('task-rental-exit-insp-')
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function syncRentalTasks(
+  tasks: TaskItem[],
+  rental: RentalProperty,
+  prevRental?: RentalProperty
+): TaskItem[] {
+  if (rental.status === 'Sold') {
+    return cleanupSoldRentalAutoTasks(tasks, rental.id);
+  }
+
+  let nextTasks = syncAgmReminderTask(
+    tasks,
+    'rental',
+    rental.id,
+    rental.title,
+    rental.agmDate,
+    prevRental?.agmDate
+  );
+  nextTasks = syncLeaseExpiryTasks(nextTasks, rental.id, rental.title, rental.leases);
+  nextTasks = syncRentalNoticeTasks(
+    nextTasks,
+    rental.id,
+    rental.title,
+    rental.leases,
+    prevRental?.leases
+  );
+  return nextTasks;
+}
+
+export function countMissingRentalReminders(tasks: TaskItem[], rental: RentalProperty): number {
+  if (rental.status === 'Sold') return 0;
+  const existingIds = new Set(tasks.map((t) => t.id));
+  const synced = syncRentalTasks(tasks, rental);
   return synced.filter((t) => !existingIds.has(t.id)).length;
 }
 

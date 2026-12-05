@@ -29,6 +29,7 @@ import {
   MoreHorizontal,
   Users,
   UserPlus,
+  ListTodo,
 } from 'lucide-react';
 
 export interface RentalCardProps {
@@ -47,6 +48,9 @@ export interface RentalCardProps {
   onOpenPmtCalculator: (property: RentalProperty) => void;
   onOpenNoticeModal?: (property: RentalProperty, leaseId?: string) => void;
   onOpenApplicantsModal?: (property: RentalProperty, unitName?: string) => void;
+  openTasksCount?: number;
+  overdueTasksCount?: number;
+  onOpenTasksModal?: (property: RentalProperty) => void;
   onOpenLogPayment: (
     property: RentalProperty,
     targetMonth?: string,
@@ -81,6 +85,9 @@ function RentalCard({
   onOpenPmtCalculator,
   onOpenNoticeModal,
   onOpenApplicantsModal,
+  openTasksCount = 0,
+  overdueTasksCount = 0,
+  onOpenTasksModal,
   onOpenLogPayment,
   onOpenEditPayment,
   onOpenWriteOff,
@@ -139,6 +146,10 @@ function RentalCard({
   const isPartialVacancy =
     property.status === 'Partially Vacant' ||
     (vacantLeases.length > 0 && vacantLeases.length < leases.length);
+  const tasksBadgeClass =
+    overdueTasksCount > 0
+      ? 'bg-rose-100 text-rose-800'
+      : 'bg-amber-100 text-amber-800';
 
   return (
     <div
@@ -505,6 +516,29 @@ function RentalCard({
                     {totalApplicants > 0 && (
                       <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800">
                         {totalApplicants}
+                      </span>
+                    )}
+                  </button>
+                )}
+                {onOpenTasksModal && (
+                  <button
+                    type="button"
+                    data-testid={`rental-card-more-tasks-${property.id}`}
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      onOpenTasksModal(property);
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-emerald-700 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <ListTodo className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>Tasks</span>
+                    </span>
+                    {openTasksCount > 0 && (
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full tabular-nums ${tasksBadgeClass}`}
+                      >
+                        {openTasksCount}
                       </span>
                     )}
                   </button>

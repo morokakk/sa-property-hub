@@ -110,6 +110,7 @@ export interface RentalSliceActions {
       declineCompetingForUnit?: boolean;
     }
   ) => void;
+  syncRentalReminders: (propertyId: string) => number;
 }
 export type RentalSlice = RentalSliceState & RentalSliceActions;
 
