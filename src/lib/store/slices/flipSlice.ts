@@ -8,7 +8,12 @@ import {
 } from '@/types';
 import { RootStoreState, FlipSlice } from '../types';
 import { INITIAL_FLIPS } from '../initialData';
-import { syncAgmReminderTask, syncLeaseExpiryTasks } from '../utils/taskSync';
+import {
+  syncAgmReminderTask,
+  syncLeaseExpiryTasks,
+  syncFlipTasks,
+  cleanupCompletedFlipAutoTasks,
+} from '../utils/taskSync';
 import { calculateFlipFinancials } from '@/lib/calculations/flips';
 import { calculateAgencyCommission, reconcilePropertyStatus } from '@/lib/calculations/rentals';
 import { calculateBondPrincipalFromRepayment } from '@/lib/calculations/propertyMetrics';
@@ -84,18 +89,16 @@ export const createFlipSlice: StateCreator<
   flips: INITIAL_FLIPS,
 
   addFlip: (flip) =>
-    set((state) => ({
-      flips: [
-        {
-          ...flip,
-          exitCommissionPercent: flip.exitCommissionPercent ?? 5.75,
-        },
-        ...state.flips,
-      ],
-      tasks: flip.agmDate
-        ? syncAgmReminderTask(state.tasks, 'flip', flip.id, flip.title, flip.agmDate)
-        : state.tasks,
-    })),
+    set((state) => {
+      const normalizedFlip: FlipProject = {
+        ...flip,
+        exitCommissionPercent: flip.exitCommissionPercent ?? 5.75,
+      };
+      return {
+        flips: [normalizedFlip, ...state.flips],
+        tasks: syncFlipTasks(state.tasks, normalizedFlip),
+      };
+    }),
 
   bulkAddFlips: (newFlips) => {
     let duplicateCount = 0;
@@ -103,7 +106,7 @@ export const createFlipSlice: StateCreator<
     const currentTasks = get().tasks;
     let updatedTasks = [...currentTasks];
 
-    newFlips.forEach((f) => {
+    const standardizedFlips = newFlips.map((f) => {
       const isDup = currentFlips.some(
         (cf) =>
           cf.title.trim().toLowerCase() === f.title.trim().toLowerCase() ||
@@ -111,15 +114,13 @@ export const createFlipSlice: StateCreator<
       );
       if (isDup) duplicateCount++;
 
-      if (f.agmDate) {
-        updatedTasks = syncAgmReminderTask(updatedTasks, 'flip', f.id, f.title, f.agmDate);
-      }
+      const normalized: FlipProject = {
+        ...f,
+        exitCommissionPercent: f.exitCommissionPercent ?? 5.75,
+      };
+      updatedTasks = syncFlipTasks(updatedTasks, normalized);
+      return normalized;
     });
-
-    const standardizedFlips = newFlips.map((f) => ({
-      ...f,
-      exitCommissionPercent: f.exitCommissionPercent ?? 5.75,
-    }));
 
     set((state) => ({
       flips: [...standardizedFlips, ...state.flips],
@@ -131,13 +132,13 @@ export const createFlipSlice: StateCreator<
 
   updateFlip: (id, updates) =>
     set((state) => {
+      const prevFlip = state.flips.find((f) => f.id === id);
       const updatedFlips = state.flips.map((f) =>
         f.id === id ? { ...f, ...updates } : f
       );
       const target = updatedFlips.find((f) => f.id === id);
-      const agmDate = updates.agmDate !== undefined ? updates.agmDate : target?.agmDate;
       const tasks = target
-        ? syncAgmReminderTask(state.tasks, 'flip', id, target.title, agmDate)
+        ? syncFlipTasks(state.tasks, target, prevFlip)
         : state.tasks;
       return {
         flips: updatedFlips,
@@ -148,6 +149,7 @@ export const createFlipSlice: StateCreator<
   deleteFlip: (id) =>
     set((state) => ({
       flips: state.flips.filter((f) => f.id !== id),
+      tasks: state.tasks.filter((t) => t.linkedEntity?.id !== id),
       proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
     })),
 
@@ -213,6 +215,7 @@ export const createFlipSlice: StateCreator<
               }
             : f
         ),
+        tasks: cleanupCompletedFlipAutoTasks(state.tasks, flipId),
         liquidCapitalReserve: state.liquidCapitalReserve + (netCashProceeds || 0),
       };
     }),
@@ -227,24 +230,23 @@ export const createFlipSlice: StateCreator<
         ? state.rentals.filter((r) => r.id !== targetRentalId)
         : state.rentals;
 
+      const reopenedFlip: FlipProject = {
+        ...flip,
+        status: 'Active',
+        actualSalePriceZAR: undefined,
+        netCashProceedsZAR: undefined,
+        soldDate: undefined,
+        exitNotes: undefined,
+        exitStrategy: undefined,
+        convertedToRentalId: undefined,
+        graduatedUnitsCount: undefined,
+        linkedRentalPropertyId: undefined,
+      };
+
       return {
         rentals: nextRentals,
-        flips: state.flips.map((f) =>
-          f.id === flipId
-            ? {
-                ...f,
-                status: 'Active',
-                actualSalePriceZAR: undefined,
-                netCashProceedsZAR: undefined,
-                soldDate: undefined,
-                exitNotes: undefined,
-                exitStrategy: undefined,
-                convertedToRentalId: undefined,
-                graduatedUnitsCount: undefined,
-                linkedRentalPropertyId: undefined,
-              }
-            : f
-        ),
+        flips: state.flips.map((f) => (f.id === flipId ? reopenedFlip : f)),
+        tasks: syncFlipTasks(state.tasks, reopenedFlip),
         liquidCapitalReserve: deducted,
       };
     }),
@@ -487,7 +489,9 @@ export const createFlipSlice: StateCreator<
         })
       : get().funding;
 
-    let updatedTasks = get().tasks;
+    let updatedTasks = isFinalPhase
+      ? cleanupCompletedFlipAutoTasks(get().tasks, flip.id)
+      : get().tasks;
     if (targetRental.agmDate) {
       updatedTasks = syncAgmReminderTask(
         updatedTasks,
@@ -512,5 +516,27 @@ export const createFlipSlice: StateCreator<
     });
 
     return targetRental;
+  },
+
+  syncFlipReminders: (flipId) => {
+    const flip = get().flips.find((f) => f.id === flipId);
+    if (!flip || flip.status === 'Completed') return 0;
+
+    const currentTasks = get().tasks;
+    const prevIds = new Set(currentTasks.map((t) => t.id));
+    const hasLegacyEviction = currentTasks.some(
+      (t) => t.linkedEntity?.id === flip.id && t.id.endsWith('-eviction')
+    );
+    const nextTasks = syncFlipTasks(currentTasks, flip);
+    const addedCount = nextTasks.filter((t) => {
+      if (prevIds.has(t.id)) return false;
+      if (t.id === `task-flip-eviction-${flip.id}` && hasLegacyEviction) return false;
+      return true;
+    }).length;
+
+    if (addedCount > 0) {
+      set({ tasks: nextTasks });
+    }
+    return addedCount;
   },
 });

@@ -9,6 +9,7 @@ export type FlipModalType =
   | 'funding'
   | 'supplier'
   | 'delayMatrix'
+  | 'tasks'
   | null;
 
 export interface UseFlipModalManagerReturn {

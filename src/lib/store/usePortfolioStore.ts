@@ -48,6 +48,13 @@ export {
   syncLeaseExpiryTasks,
   syncAgmReminderTask,
   syncDevelopmentApprovalTasks,
+  syncFlipTasks,
+  cleanupCompletedFlipAutoTasks,
+  cleanupCompletedDevelopmentAutoTasks,
+  countMissingFlipReminders,
+  countMissingDevelopmentReminders,
+  isAutoSyncedTask,
+  isAutoSyncedTaskId,
 } from './utils/taskSync';
 export {
   sanitizeCompletedGuideSteps,

@@ -128,6 +128,7 @@ export interface FlipSliceActions {
   markFlipAsCompleted: (flipId: string, actualSalePrice: number, netCashProceeds: number, soldDate: string, exitNotes?: string) => void;
   reopenFlip: (flipId: string) => void;
   convertFlipToRental: (params: FlipToRentalConversionParams) => RentalProperty;
+  syncFlipReminders: (flipId: string) => number;
 }
 export type FlipSlice = FlipSliceState & FlipSliceActions;
 
@@ -299,6 +300,7 @@ export interface DevelopmentSliceActions {
   ) => void;
   updateDevelopmentBOQItem: (devId: string, boqId: string, updates: Partial<BOQItem>) => void;
   deleteDevelopmentBOQItem: (devId: string, boqId: string) => void;
+  syncDevelopmentReminders: (devId: string) => number;
 }
 export type DevelopmentSlice = DevelopmentSliceState & DevelopmentSliceActions;
 

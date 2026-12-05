@@ -6,17 +6,31 @@ import { formatDate, formatZAR } from '@/lib/formatters';
 import { Calendar, Clock, AlertTriangle, Building2, Coins, Hammer, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 
+import { PreConstructionApprovals } from '@/types';
+import { STATUTORY_GATE_NAMES } from '@/lib/store/utils/taskSync';
+
 export default function UpcomingDeadlines() {
-  const flips = usePortfolioStore((state) => state.flips);
-  const funding = usePortfolioStore((state) => state.funding);
-  const rentals = usePortfolioStore((state) => state.rentals);
+  const storeFlips = usePortfolioStore((state) => state.flips);
+  const storeFunding = usePortfolioStore((state) => state.funding);
+  const storeRentals = usePortfolioStore((state) => state.rentals);
+  const storeDevelopments = usePortfolioStore((state) => state.developments);
+  const flips =
+    (typeof window === 'undefined' ? usePortfolioStore.getState().flips : storeFlips) ?? [];
+  const funding =
+    (typeof window === 'undefined' ? usePortfolioStore.getState().funding : storeFunding) ?? [];
+  const rentals =
+    (typeof window === 'undefined' ? usePortfolioStore.getState().rentals : storeRentals) ?? [];
+  const developments =
+    (typeof window === 'undefined'
+      ? usePortfolioStore.getState().developments
+      : storeDevelopments) ?? [];
 
   // Compile operational deadlines
   interface DeadlineItem {
     id: string;
     title: string;
     date: string;
-    type: 'conveyancing' | 'coupon' | 'flip' | 'lease';
+    type: 'conveyancing' | 'coupon' | 'flip' | 'lease' | 'development';
     badge: string;
     badgeColor: string;
     detail: string;
@@ -24,6 +38,9 @@ export default function UpcomingDeadlines() {
   }
 
   const deadlines: DeadlineItem[] = [];
+  const todayMidnight = new Date();
+  todayMidnight.setHours(0, 0, 0, 0);
+  const todayISO = todayMidnight.toISOString().split('T')[0];
 
   // 1. Section 118 Municipal Rates Clearance & Billing Disputes
   flips
@@ -120,10 +137,8 @@ export default function UpcomingDeadlines() {
   // 6. Sectional Title Body Corporate AGMs (Within 90 days)
   rentals.forEach((r) => {
     if (!r.agmDate) return;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
     const agm = new Date(r.agmDate);
-    const diffDays = Math.ceil((agm.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const diffDays = Math.ceil((agm.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24));
     if (diffDays <= 90 && diffDays >= -7) {
       deadlines.push({
         id: `agm-${r.id}`,
@@ -136,6 +151,58 @@ export default function UpcomingDeadlines() {
       });
     }
   });
+
+  // 7. Development Statutory Approvals & Objections (Active Developments)
+  const gateKeys = Object.keys(STATUTORY_GATE_NAMES) as (keyof PreConstructionApprovals)[];
+  developments
+    .filter((d) => d.currentPhase !== 'Completed' && d.approvals)
+    .forEach((d) => {
+      gateKeys.forEach((gateKey) => {
+        const item = d.approvals[gateKey];
+        if (!item || item.status === 'Approved' || item.status === 'N/A') return;
+        const gateName = STATUTORY_GATE_NAMES[gateKey];
+
+        if (item.status === 'Objection / Query') {
+          deadlines.push({
+            id: `dev-obj-${d.id}-${gateKey}`,
+            title: `${gateName}: ${d.title}`,
+            date: item.targetApprovalDate || item.submittedDate || todayISO,
+            type: 'development',
+            badge: 'Statutory Objection',
+            badgeColor: 'bg-rose-100 text-rose-800 border-rose-300 font-bold',
+            detail:
+              item.notes ||
+              `Ref: ${item.referenceNo || 'Pending'} — Council objection or query blocking approval`,
+            isUrgentDispute: true,
+          });
+          return;
+        }
+
+        if (!item.targetApprovalDate) return;
+        const target = new Date(item.targetApprovalDate);
+        if (isNaN(target.getTime())) return;
+        const diffDays = Math.ceil(
+          (target.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24)
+        );
+        if (diffDays <= 90) {
+          const isOverdue = diffDays < 0;
+          deadlines.push({
+            id: `dev-gate-${d.id}-${gateKey}`,
+            title: `${gateName}: ${d.title}`,
+            date: item.targetApprovalDate,
+            type: 'development',
+            badge: isOverdue ? 'Approval Overdue' : 'Statutory Gate',
+            badgeColor: isOverdue
+              ? 'bg-rose-100 text-rose-800 border-rose-300 font-bold'
+              : 'bg-amber-100 text-amber-800 border-amber-300 font-semibold',
+            detail: `${d.title} — ${item.status}${
+              item.referenceNo ? ` (Ref: ${item.referenceNo})` : ''
+            }`,
+            isUrgentDispute: isOverdue,
+          });
+        }
+      });
+    });
 
   // Sort: Active disputes first, then chronological by earliest date
   const sortedDeadlines = deadlines

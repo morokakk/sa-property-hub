@@ -15,18 +15,38 @@ const FlipToRentalModal = dynamic(() => import('@/components/flips/modals/FlipTo
 const FlipFundingModal = dynamic(() => import('@/components/flips/modals/FlipFundingModal').then((m) => m.FlipFundingModal), { ssr: false });
 const SupplierDirectoryModal = dynamic(() => import('@/components/common/SupplierDirectoryModal').then((m) => m.SupplierDirectoryModal), { ssr: false });
 const DelayMatrixModal = dynamic(() => import('@/components/flips/DelayMatrixModal'), { ssr: false });
+const ProjectTasksModal = dynamic(() => import('@/components/common/ProjectTasksModal'), { ssr: false });
 import ImportDropdown from '@/components/common/ImportDropdown';
 import { Plus, Store } from 'lucide-react';
-import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { usePortfolioStore, countMissingFlipReminders } from '@/lib/store/usePortfolioStore';
 import { exportFlipBOQCSV } from '@/lib/export/csvExport';
+import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
+import { formatDateParts } from '@/lib/calculations/recurrence';
 
 export default function FlipsManagerPage() {
   const selection = useFlipSelection();
   const modals = useFlipModalManager();
   const { financials, fundingSummary } = useFlipCalculations(selection.activeFlip);
   const active = selection.activeFlip;
+  const tasks = usePortfolioStore((state) => state.tasks);
 
   const [convertedRentalId, setConvertedRentalId] = React.useState<string | null>(null);
+
+  const activeFlipTasksMeta = React.useMemo(() => {
+    if (!active) return { openCount: 0, overdueCount: 0, missingCount: 0 };
+    const now = new Date();
+    const todayISO = formatDateParts(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    const linked = tasks.filter(
+      (t) => t.linkedEntity?.type === 'flip' && t.linkedEntity?.id === active.id
+    );
+    const open = linked.filter((t) => t.status !== 'Completed');
+    const overdue = open.filter((t) => isTaskOverdue(t, todayISO));
+    return {
+      openCount: open.length,
+      overdueCount: overdue.length,
+      missingCount: countMissingFlipReminders(tasks, active),
+    };
+  }, [active, tasks]);
 
   return (
     <div className="flex-1 flex flex-col">
@@ -84,6 +104,8 @@ export default function FlipsManagerPage() {
             onSyncLedgerToDeal={() => active && usePortfolioStore.getState().updateFlip(active.id, { capitalRaisedZAR: fundingSummary?.totalCapitalSecuredZAR })}
             onSwitchToArchive={() => selection.setViewTab('archive')}
             soldFlipsCount={selection.completedFlips.length}
+            openTasksCount={activeFlipTasksMeta.openCount}
+            overdueTasksCount={activeFlipTasksMeta.overdueCount}
             copiedWhatsApp={selection.copiedWhatsApp}
             onCopyWhatsApp={selection.copyWhatsAppSummary}
             whatsAppShareUrl={selection.shareViaWhatsAppUrl}
@@ -122,6 +144,15 @@ export default function FlipsManagerPage() {
           />
           <FlipFundingModal isOpen={modals.isOpen('funding')} flip={active} totalCostBasisZAR={financials?.totalCostBasisZAR || active.purchasePriceZAR} totalCapitalSecuredZAR={fundingSummary?.totalCapitalSecuredZAR || 0} onClose={modals.closeModal} />
           {modals.isOpen('delayMatrix') && <DelayMatrixModal isOpen={modals.isOpen('delayMatrix')} flip={active} totalCostBasisZAR={financials?.totalCostBasisZAR || active.purchasePriceZAR} onClose={modals.closeModal} />}
+          <ProjectTasksModal
+            isOpen={modals.isOpen('tasks')}
+            onClose={modals.closeModal}
+            entityType="flip"
+            entityId={active.id}
+            entityTitle={active.title}
+            missingRemindersCount={activeFlipTasksMeta.missingCount}
+            onSyncMissingReminders={() => usePortfolioStore.getState().syncFlipReminders(active.id)}
+          />
         </>
       )}
       <SupplierDirectoryModal isOpen={modals.isOpen('supplier')} onClose={modals.closeModal} />

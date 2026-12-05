@@ -110,6 +110,16 @@ export function DevelopmentApprovalsTab({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isDelayModalOpen]);
 
+  const bulkStatusLabel = zoningEnvelope
+    ? zoningEnvelope.isBulkExceeded
+      ? `Exceeds max bulk by ${(
+          development.totalBuildableAreaSqm - zoningEnvelope.maxPermittedBulkSqm
+        ).toLocaleString('en-ZA')} m²`
+      : `${(
+          zoningEnvelope.maxPermittedBulkSqm - development.totalBuildableAreaSqm
+        ).toLocaleString('en-ZA')} m² headroom`
+    : '';
+
   return (
     <div data-testid="development-approvals-tab" className="space-y-6">
       {/* Statutory Zoning & Bulk Envelope Strip */}
@@ -163,11 +173,7 @@ export function DevelopmentApprovalsTab({
               <span className={`text-sm font-bold block mt-0.5 ${zoningEnvelope.isBulkExceeded ? 'text-rose-600' : 'text-slate-900'}`}>
                 {development.totalBuildableAreaSqm.toLocaleString('en-ZA')} m² ({zoningEnvelope.bulkUtilizationPercent}%)
               </span>
-              <span className="text-[11px] text-slate-600">
-                {zoningEnvelope.isBulkExceeded
-                  ? `Exceeds max bulk by ${(development.totalBuildableAreaSqm - zoningEnvelope.maxPermittedBulkSqm).toLocaleString('en-ZA')} m²`
-                  : `${(zoningEnvelope.maxPermittedBulkSqm - development.totalBuildableAreaSqm).toLocaleString('en-ZA')} m² headroom`}
-              </span>
+              <span className="text-[11px] text-slate-600">{bulkStatusLabel}</span>
             </div>
 
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">

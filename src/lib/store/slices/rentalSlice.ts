@@ -276,6 +276,7 @@ export const createRentalSlice: StateCreator<
 
   updateRental: (id, updates) =>
     set((state) => {
+      const prevRental = state.rentals.find((r) => r.id === id);
       const updatedRentals = state.rentals.map((r) => {
         if (r.id !== id) return r;
         const reconciledUpdates = { ...updates };
@@ -308,7 +309,7 @@ export const createRentalSlice: StateCreator<
       const target = updatedRentals.find((r) => r.id === id);
       const agmDate = updates.agmDate !== undefined ? updates.agmDate : target?.agmDate;
       let tasks = target
-        ? syncAgmReminderTask(state.tasks, 'rental', id, target.title, agmDate)
+        ? syncAgmReminderTask(state.tasks, 'rental', id, target.title, agmDate, prevRental?.agmDate)
         : state.tasks;
       if (target) {
         tasks = syncLeaseExpiryTasks(tasks, id, target.title, target.leases);

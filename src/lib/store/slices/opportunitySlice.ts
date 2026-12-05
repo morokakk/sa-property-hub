@@ -8,7 +8,7 @@ import {
 } from '@/types';
 import { RootStoreState, OpportunitySlice } from '../types';
 import { INITIAL_OPPORTUNITIES } from '../initialData';
-import { syncAgmReminderTask } from '../utils/taskSync';
+import { syncAgmReminderTask, syncFlipTasks } from '../utils/taskSync';
 import { calculateMonthlyBondRepayment } from '@/lib/calculations/propertyMetrics';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { getNodeComplianceProfile } from '@/lib/constants/investmentNodes';
@@ -59,13 +59,14 @@ export const createOpportunitySlice: StateCreator<
 
   updateOpportunity: (id, updates) =>
     set((state) => {
+      const prevOpp = state.opportunities.find((o) => o.id === id);
       const updatedOpps = state.opportunities.map((o) =>
         o.id === id ? { ...o, ...updates } : o
       );
       const target = updatedOpps.find((o) => o.id === id);
       const agmDate = updates.agmDate !== undefined ? updates.agmDate : target?.agmDate;
       const tasks = target
-        ? syncAgmReminderTask(state.tasks, 'opportunity', id, target.title, agmDate)
+        ? syncAgmReminderTask(state.tasks, 'opportunity', id, target.title, agmDate, prevOpp?.agmDate)
         : state.tasks;
       return {
         opportunities: updatedOpps,
@@ -269,38 +270,9 @@ export const createOpportunitySlice: StateCreator<
       createdAt: new Date().toISOString(),
     };
 
-    const evictionTask: TaskItem | null = hasEviction
-      ? {
-          id: `task-${Date.now()}-eviction`,
-          title: `Instruct litigation attorney for PIE Act Section 4(2) eviction on ${opp.title}`,
-          description: `Budgeted legal reserve R ${legalEvictionCost.toLocaleString('en-ZA')}. Jurisdiction: ${opp.occupantRisk!.evictionJurisdiction === 'high_court' ? 'High Court' : "Magistrate's Court"}. Estimated delay: ${opp.occupantRisk!.estimatedEvictionDelayDays} days.`,
-          dueDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
-            .toISOString()
-            .split('T')[0],
-          priority: 'Urgent',
-          status: 'Pending',
-          linkedEntity: {
-            type: 'flip',
-            id: newFlip.id,
-            name: newFlip.title,
-          },
-          createdAt: new Date().toISOString(),
-        }
-      : null;
-
     set((state) => {
-      let updatedTasks = evictionTask
-        ? [evictionTask, conveyancingTask, ...state.tasks]
-        : [conveyancingTask, ...state.tasks];
-      if (newFlip.agmDate) {
-        updatedTasks = syncAgmReminderTask(
-          updatedTasks,
-          'flip',
-          newFlip.id,
-          newFlip.title,
-          newFlip.agmDate
-        );
-      }
+      const syncedTasks = syncFlipTasks(state.tasks, newFlip);
+      const updatedTasks = [conveyancingTask, ...syncedTasks];
       return {
         flips: [newFlip, ...state.flips],
         opportunities: state.opportunities.map((o) =>

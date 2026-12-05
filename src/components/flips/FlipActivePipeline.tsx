@@ -45,6 +45,8 @@ export interface FlipActivePipelineProps {
   onSyncLedgerToDeal?: () => void;
   onSwitchToArchive?: () => void;
   soldFlipsCount?: number;
+  openTasksCount?: number;
+  overdueTasksCount?: number;
   copiedWhatsApp?: boolean;
   onCopyWhatsApp?: () => void;
   whatsAppShareUrl?: string;
@@ -64,6 +66,8 @@ export function FlipActivePipeline({
   onSyncLedgerToDeal,
   onSwitchToArchive,
   soldFlipsCount = 0,
+  openTasksCount = 0,
+  overdueTasksCount = 0,
   copiedWhatsApp,
   onCopyWhatsApp,
   whatsAppShareUrl,
@@ -129,6 +133,9 @@ export function FlipActivePipeline({
         onOpenEdit={() => onOpenModal('editFlip')}
         onOpenExit={() => onOpenModal('exit')}
         onOpenConvert={() => onOpenModal('convert')}
+        openTasksCount={openTasksCount}
+        overdueTasksCount={overdueTasksCount}
+        onOpenTasks={() => onOpenModal('tasks')}
         copiedWhatsApp={copiedWhatsApp}
         onCopyWhatsApp={onCopyWhatsApp}
         whatsAppShareUrl={whatsAppShareUrl}

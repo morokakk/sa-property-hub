@@ -17,6 +17,7 @@ import {
   ChevronRight,
   ChevronDown,
   Coins,
+  ListTodo,
 } from 'lucide-react';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { formatZoningTransitionLabel } from '@/lib/calculations/zoning';
@@ -28,6 +29,9 @@ export interface FlipProjectHeaderProps {
   onOpenEdit: () => void;
   onOpenExit: () => void;
   onOpenConvert: () => void;
+  openTasksCount?: number;
+  overdueTasksCount?: number;
+  onOpenTasks?: () => void;
   copiedWhatsApp?: boolean;
   onCopyWhatsApp?: () => void;
   whatsAppShareUrl?: string;
@@ -39,6 +43,9 @@ export function FlipProjectHeader({
   onOpenEdit,
   onOpenExit,
   onOpenConvert,
+  openTasksCount = 0,
+  overdueTasksCount = 0,
+  onOpenTasks,
   copiedWhatsApp = false,
   onCopyWhatsApp,
   whatsAppShareUrl,
@@ -66,6 +73,14 @@ export function FlipProjectHeader({
   const totalUnits = Math.max(1, flip.numberOfUnits ?? 1);
   const remainingUnits = Math.max(1, totalUnits - graduatedUnits);
   const hasPartialGraduation = graduatedUnits > 0 && flip.status !== 'Completed';
+  const tasksBtnToneClass =
+    overdueTasksCount > 0
+      ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300'
+      : openTasksCount > 0
+      ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300';
+  const mobileTasksLabel = `Tasks (${openTasksCount})`;
+  const desktopTasksLabel = `Tasks (${openTasksCount} Open)`;
 
   return (
     <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -206,6 +221,21 @@ export function FlipProjectHeader({
           <Pencil className="w-3.5 h-3.5 text-slate-500" />
           <span>Edit Flip</span>
         </button>
+
+        {/* 1b. Linked Tasks & Reminders */}
+        {onOpenTasks && (
+          <button
+            type="button"
+            data-testid="flips-tasks-btn"
+            onClick={onOpenTasks}
+            title="View and manage project tasks & reminders"
+            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border shadow-2xs transition-colors cursor-pointer whitespace-nowrap tabular-nums ${tasksBtnToneClass}`}
+          >
+            <ListTodo className="w-3.5 h-3.5 shrink-0" />
+            <span className="sm:hidden">{mobileTasksLabel}</span>
+            <span className="hidden sm:inline">{desktopTasksLabel}</span>
+          </button>
+        )}
 
         {/* 2. WhatsApp Summary */}
         {onCopyWhatsApp && (

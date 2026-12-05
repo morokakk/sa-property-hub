@@ -119,9 +119,12 @@ export default function TaskEnginePage() {
   const [filterPriority, setFilterPriority] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [filterEntityType, setFilterEntityType] = useState<string>('ALL');
+  const [filterEntityId, setFilterEntityId] = useState<string>('ALL');
   const [filterRecurrence, setFilterRecurrence] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [kpiFilter, setKpiFilter] = useState<'NONE' | 'PENDING' | 'URGENT' | 'COMPLETED'>('NONE');
+  const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
+  const hasAppliedDeepLinkRef = useRef(false);
   const addTaskBackdropDismiss = useModalBackdropDismiss(() => setShowAddModal(false));
   const addTaskSheetDrag = useBottomSheetDragToDismiss({
     onClose: () => setShowAddModal(false),
@@ -250,13 +253,92 @@ export default function TaskEnginePage() {
     }
   };
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || hasAppliedDeepLinkRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const paramType = params.get('entityType') as LinkedEntity['type'] | null;
+    const paramId = params.get('entityId');
+    if (!paramType && !paramId) {
+      hasAppliedDeepLinkRef.current = true;
+      return;
+    }
+    hasAppliedDeepLinkRef.current = true;
+
+    const allowedTypes: LinkedEntity['type'][] = [
+      'flip',
+      'rental',
+      'development',
+      'funding',
+      'opportunity',
+      'general',
+    ];
+    const validType = paramType && allowedTypes.includes(paramType) ? paramType : null;
+    if (validType) {
+      setFilterEntityType(validType);
+      setLinkedType(validType);
+    }
+
+    if (paramId) {
+      const store = usePortfolioStore.getState();
+      const matchedFlip = store.flips.find((f) => f.id === paramId);
+      const matchedRental = store.rentals.find((r) => r.id === paramId);
+      const matchedDev = store.developments.find((d) => d.id === paramId);
+      const matchedFunding = store.funding.find((f) => f.id === paramId);
+      const matchedOpp = store.opportunities.find((o) => o.id === paramId);
+      const matchedTask = store.tasks.find((t) => t.linkedEntity?.id === paramId);
+
+      const exists = Boolean(
+        matchedFlip ||
+          matchedRental ||
+          matchedDev ||
+          matchedFunding ||
+          matchedOpp ||
+          matchedTask
+      );
+
+      if (exists) {
+        setFilterEntityId(paramId);
+        setLinkedId(paramId);
+        if (!validType) {
+          if (matchedFlip) {
+            setFilterEntityType('flip');
+            setLinkedType('flip');
+          } else if (matchedRental) {
+            setFilterEntityType('rental');
+            setLinkedType('rental');
+          } else if (matchedDev) {
+            setFilterEntityType('development');
+            setLinkedType('development');
+          } else if (matchedFunding) {
+            setFilterEntityType('funding');
+            setLinkedType('funding');
+          } else if (matchedOpp) {
+            setFilterEntityType('opportunity');
+            setLinkedType('opportunity');
+          }
+        }
+        setDeepLinkNotice(null);
+      } else {
+        setFilterEntityId('ALL');
+        setDeepLinkNotice('Linked project was not found — showing all matching tasks instead.');
+      }
+    }
+  }, []);
+
   const hasActiveFilters =
     kpiFilter !== 'NONE' ||
     searchQuery.trim().length > 0 ||
     filterPriority !== 'ALL' ||
     filterStatus !== 'ALL' ||
     filterEntityType !== 'ALL' ||
+    filterEntityId !== 'ALL' ||
     filterRecurrence !== 'ALL';
+
+  const clearUrlQueryIfPresent = () => {
+    if (typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState({}, '', '/tasks');
+    }
+  };
 
   const resetAllFilters = () => {
     setKpiFilter('NONE');
@@ -264,8 +346,24 @@ export default function TaskEnginePage() {
     setFilterPriority('ALL');
     setFilterStatus('ALL');
     setFilterEntityType('ALL');
+    setFilterEntityId('ALL');
     setFilterRecurrence('ALL');
+    setDeepLinkNotice(null);
+    clearUrlQueryIfPresent();
   };
+
+  const resolvedFilterEntityName = useMemo(() => {
+    if (filterEntityId === 'ALL') return '';
+    return (
+      flips.find((f) => f.id === filterEntityId)?.title ||
+      developments.find((d) => d.id === filterEntityId)?.title ||
+      rentals.find((r) => r.id === filterEntityId)?.title ||
+      funding.find((f) => f.id === filterEntityId)?.lenderName ||
+      opportunities.find((o) => o.id === filterEntityId)?.title ||
+      tasks.find((t) => t.linkedEntity?.id === filterEntityId)?.linkedEntity?.name ||
+      filterEntityId
+    );
+  }, [filterEntityId, flips, developments, rentals, funding, opportunities, tasks]);
 
   // Filter logic + Strict Chronological Sorting
   const filteredTasks = useMemo(() => {
@@ -277,6 +375,7 @@ export default function TaskEnginePage() {
       if (filterPriority !== 'ALL' && t.priority !== filterPriority) return false;
       if (filterStatus !== 'ALL' && t.status !== filterStatus) return false;
       if (filterEntityType !== 'ALL' && t.linkedEntity.type !== filterEntityType) return false;
+      if (filterEntityId !== 'ALL' && t.linkedEntity.id !== filterEntityId) return false;
       if (filterRecurrence === 'RECURRING' && (!t.recurrence || t.recurrence === 'None')) return false;
       if (filterRecurrence === 'ONEOFF' && t.recurrence && t.recurrence !== 'None') return false;
       if (q) {
@@ -288,7 +387,7 @@ export default function TaskEnginePage() {
       return true;
     });
     return sortTasksChronologically(matching);
-  }, [tasks, kpiFilter, filterPriority, filterStatus, filterEntityType, filterRecurrence, searchQuery]);
+  }, [tasks, kpiFilter, filterPriority, filterStatus, filterEntityType, filterEntityId, filterRecurrence, searchQuery]);
 
   // Active (non-completed) filtered tasks for bulk .ics export
   const filteredActiveTasks = useMemo(
@@ -794,7 +893,12 @@ export default function TaskEnginePage() {
             {/* Linked Entity Filter */}
             <select
               value={filterEntityType}
-              onChange={(e) => setFilterEntityType(e.target.value)}
+              onChange={(e) => {
+                setFilterEntityType(e.target.value);
+                setFilterEntityId('ALL');
+                setDeepLinkNotice(null);
+                clearUrlQueryIfPresent();
+              }}
               aria-label="Filter by Linked Entity"
               className="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-700 font-medium"
             >
@@ -817,6 +921,28 @@ export default function TaskEnginePage() {
               <option value="RECURRING">Recurring Only</option>
               <option value="ONEOFF">One-off Only</option>
             </select>
+
+            {filterEntityId !== 'ALL' && (
+              <span
+                data-testid="active-entity-filter-chip"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold"
+              >
+                <span className="truncate max-w-[200px]">
+                  Project: {resolvedFilterEntityName}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterEntityId('ALL');
+                    clearUrlQueryIfPresent();
+                  }}
+                  aria-label="Clear project filter"
+                  className="text-emerald-700 hover:text-emerald-950 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3 ml-auto">
@@ -876,6 +1002,27 @@ export default function TaskEnginePage() {
             </div>
           </div>
         </div>
+
+        {deepLinkNotice && (
+          <div
+            role="status"
+            data-testid="tasks-deeplink-fallback-banner"
+            className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium shadow-2xs"
+          >
+            <span>{deepLinkNotice}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setDeepLinkNotice(null);
+                clearUrlQueryIfPresent();
+              }}
+              aria-label="Dismiss deep-link notice"
+              className="text-amber-700 hover:text-amber-950 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* VIEW 1: TASK LEDGER */}
         {activeView === 'ledger' && (

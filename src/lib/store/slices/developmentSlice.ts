@@ -10,7 +10,11 @@ import {
 } from '@/types';
 import { RootStoreState, DevelopmentSlice } from '../types';
 import { INITIAL_DEVELOPMENTS } from '../initialData';
-import { syncDevelopmentApprovalTasks, syncLeaseExpiryTasks } from '../utils/taskSync';
+import {
+  syncDevelopmentApprovalTasks,
+  cleanupCompletedDevelopmentAutoTasks,
+  syncLeaseExpiryTasks,
+} from '../utils/taskSync';
 import {
   calculateMonthlyBondRepayment,
   buildDefaultSoftCostsFromAllowance,
@@ -34,12 +38,10 @@ export const createDevelopmentSlice: StateCreator<
         units_count: dev.units?.length ?? 0,
         is_vat_registered: dev.isVatRegisteredDeveloper,
       });
-      const updatedTasks = syncDevelopmentApprovalTasks(
-        state.tasks,
-        dev.id,
-        dev.title,
-        dev.approvals
-      );
+      const updatedTasks =
+        dev.currentPhase === 'Completed'
+          ? state.tasks
+          : syncDevelopmentApprovalTasks(state.tasks, dev.id, dev.title, dev.approvals);
       return {
         developments: [dev, ...state.developments],
         tasks: updatedTasks,
@@ -48,13 +50,22 @@ export const createDevelopmentSlice: StateCreator<
 
   updateDevelopment: (id, updates) =>
     set((state) => {
+      const prevDev = state.developments.find((d) => d.id === id);
       const updatedDevelopments = state.developments.map((d) =>
         d.id === id ? { ...d, ...updates } : d
       );
       const target = updatedDevelopments.find((d) => d.id === id);
-      const tasks = target
-        ? syncDevelopmentApprovalTasks(state.tasks, id, target.title, target.approvals)
-        : state.tasks;
+      const tasks = !target
+        ? state.tasks
+        : target.currentPhase === 'Completed'
+        ? cleanupCompletedDevelopmentAutoTasks(state.tasks, id)
+        : syncDevelopmentApprovalTasks(
+            state.tasks,
+            id,
+            target.title,
+            target.approvals,
+            prevDev?.approvals
+          );
 
       let updatedFunding = state.funding;
       if (
@@ -94,13 +105,7 @@ export const createDevelopmentSlice: StateCreator<
   deleteDevelopment: (id) =>
     set((state) => ({
       developments: state.developments.filter((d) => d.id !== id),
-      tasks: state.tasks.filter(
-        (t) =>
-          !(
-            t.linkedEntity?.id === id &&
-            (t.id.startsWith('task-dev-approval-') || t.id.startsWith('task-dev-comment-'))
-          )
-      ),
+      tasks: state.tasks.filter((t) => t.linkedEntity?.id !== id),
       proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
     })),
 
@@ -560,4 +565,24 @@ export const createDevelopmentSlice: StateCreator<
         };
       }),
     })),
+
+  syncDevelopmentReminders: (devId) => {
+    const dev = get().developments.find((d) => d.id === devId);
+    if (!dev || dev.currentPhase === 'Completed') return 0;
+
+    const currentTasks = get().tasks;
+    const prevIds = new Set(currentTasks.map((t) => t.id));
+    const nextTasks = syncDevelopmentApprovalTasks(
+      currentTasks,
+      dev.id,
+      dev.title,
+      dev.approvals
+    );
+    const addedCount = nextTasks.filter((t) => !prevIds.has(t.id)).length;
+
+    if (addedCount > 0) {
+      set({ tasks: nextTasks });
+    }
+    return addedCount;
+  },
 });

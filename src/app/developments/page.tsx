@@ -4,7 +4,9 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import TopHeader from '@/components/navigation/TopHeader';
-import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { usePortfolioStore, countMissingDevelopmentReminders } from '@/lib/store/usePortfolioStore';
+import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
+import { formatDateParts } from '@/lib/calculations/recurrence';
 import { calculateDevelopmentFinancials } from '@/lib/calculations/developments';
 import { calculateZoningEnvelope, formatZoningTransitionLabel } from '@/lib/calculations/zoning';
 import {
@@ -44,6 +46,7 @@ import {
   Loader2,
   AlertCircle,
   Store,
+  ListTodo,
 } from 'lucide-react';
 import {
   DevelopmentProject,
@@ -72,6 +75,11 @@ const SupplierDirectoryModal = dynamic(
     import('@/components/common/SupplierDirectoryModal').then(
       (m) => m.SupplierDirectoryModal
     ),
+  { ssr: false }
+);
+
+const ProjectTasksModal = dynamic(
+  () => import('@/components/common/ProjectTasksModal'),
   { ssr: false }
 );
 
@@ -113,6 +121,8 @@ export default function DevelopmentsPage() {
   const [isPublishingDealRoom, setIsPublishingDealRoom] = useState(false);
   const [showCloudPublishModal, setShowCloudPublishModal] = useState(false);
   const [isSuppliersOpen, setIsSuppliersOpen] = useState(false);
+  const [isTasksOpen, setIsTasksOpen] = useState(false);
+  const isReadOnly = false;
   const shareMenuRef = useRef<HTMLDivElement>(null);
 
   const updateShareMenuPosition = useCallback(() => {
@@ -225,6 +235,29 @@ export default function DevelopmentsPage() {
     [activeDev]
   );
   const existingTaskIds = useMemo(() => new Set(tasks.map((t) => t.id)), [tasks]);
+  const activeDevTasksMeta = useMemo(() => {
+    if (!activeDev) return { openCount: 0, overdueCount: 0, missingCount: 0 };
+    const now = new Date();
+    const todayISO = formatDateParts(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    const linked = tasks.filter(
+      (t) => t.linkedEntity?.type === 'development' && t.linkedEntity?.id === activeDev.id
+    );
+    const open = linked.filter((t) => t.status !== 'Completed');
+    const overdue = open.filter((t) => isTaskOverdue(t, todayISO));
+    return {
+      openCount: open.length,
+      overdueCount: overdue.length,
+      missingCount: countMissingDevelopmentReminders(tasks, activeDev),
+    };
+  }, [activeDev, tasks]);
+  const devTasksToneClass =
+    activeDevTasksMeta.overdueCount > 0
+      ? 'text-rose-800 hover:text-rose-950 bg-rose-50 hover:bg-rose-100 border-rose-300'
+      : activeDevTasksMeta.openCount > 0
+      ? 'text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 border-amber-300'
+      : 'text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border-slate-200';
+  const devTasksMobileLabel = `Tasks (${activeDevTasksMeta.openCount})`;
+  const devTasksDesktopLabel = `Tasks (${activeDevTasksMeta.openCount} Open)`;
 
   const handleDeleteProject = () => {
     if (!activeDev || !confirm(`Delete development "${activeDev.title}"?`)) return;
@@ -550,6 +583,16 @@ export default function DevelopmentsPage() {
                 </button>
                 <button
                   type="button"
+                  data-testid="developments-tasks-btn"
+                  onClick={() => setIsTasksOpen(true)}
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded border cursor-pointer whitespace-nowrap tabular-nums transition-colors ${devTasksToneClass}`}
+                >
+                  <ListTodo className="w-3.5 h-3.5 shrink-0" />
+                  <span className="sm:hidden">{devTasksMobileLabel}</span>
+                  <span className="hidden sm:inline">{devTasksDesktopLabel}</span>
+                </button>
+                <button
+                  type="button"
                   data-testid="export-team-excel-btn"
                   onClick={handleExportTeamExcel}
                   className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold px-2.5 py-1 rounded border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
@@ -823,17 +866,31 @@ export default function DevelopmentsPage() {
       </main>
 
       {activeDev && (
-        <ProjectCommentsLedgerModal
-          isOpen={isLedgerOpen}
-          onClose={() => setIsLedgerOpen(false)}
-          development={activeDev}
-          defaultAuthorName={investorProfile?.entityName || activeDev.seniorJvPartnerName || 'Lead Sponsor'}
-          existingTaskIds={existingTaskIds}
-          onAddComment={handleAddComment}
-          onTransitionStatus={handleTransitionCommentStatus}
-          onDeleteComment={handleDeleteComment}
-          onSyncCommentToTask={handleSyncCommentToTask}
-        />
+        <>
+          <ProjectCommentsLedgerModal
+            isOpen={isLedgerOpen}
+            onClose={() => setIsLedgerOpen(false)}
+            development={activeDev}
+            defaultAuthorName={investorProfile?.entityName || activeDev.seniorJvPartnerName || 'Lead Sponsor'}
+            existingTaskIds={existingTaskIds}
+            onAddComment={handleAddComment}
+            onTransitionStatus={handleTransitionCommentStatus}
+            onDeleteComment={handleDeleteComment}
+            onSyncCommentToTask={handleSyncCommentToTask}
+          />
+          <ProjectTasksModal
+            isOpen={isTasksOpen}
+            onClose={() => setIsTasksOpen(false)}
+            entityType="development"
+            entityId={activeDev.id}
+            entityTitle={activeDev.title}
+            readOnly={isReadOnly}
+            missingRemindersCount={activeDevTasksMeta.missingCount}
+            onSyncMissingReminders={() =>
+              usePortfolioStore.getState().syncDevelopmentReminders(activeDev.id)
+            }
+          />
+        </>
       )}
 
       <DevelopmentProjectModal
