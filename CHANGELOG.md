@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Cross-Module Tasks Integration, RHA Turnover Clocks & Demo Data Refresh] - 2026-12-01 to 2026-12-05
+
+### Added
+- **Flips & Developments Tasks Integration, `ProjectTasksModal` & `/tasks` Deep-Linking (`30d8d0a`)**:
+  - Built shared [`ProjectTasksModal.tsx`](src/components/common/ProjectTasksModal.tsx) (`entityType: 'flip' | 'development' | 'rental'`) with `readOnly` Deal Room parity (`DevelopmentUnitInventoryTab` / `/deal-room/[token]`), 1-tap Priority/Recurrence/Due Date (`Today/+3d/+7d/+30d`) pills via `addDaysLocalISO`, overdue rose borders, `"Sync N Missing Reminders"` backfill, and `/tasks?entityType=...&entityId=...` deep-linking with clearable `Project: ...` filter chips.
+  - Added `syncFlipTasks` (`Section 118 RCC`, `-14d` Target Exit Handover, `Urgent +3d` PIE Act eviction, `-21d` rolled-up Pending CoCs, AGM `-14d`), `cleanupCompletedFlipAutoTasks`, `cleanupCompletedDevelopmentAutoTasks`, previous-vs-next snooze/completion protection, and `syncFlipReminders` / `syncDevelopmentReminders` store actions.
+  - Wired Development statutory gates and urgent `Statutory Objection` alerts into Dashboard [`UpcomingDeadlines.tsx`](src/components/dashboard/UpcomingDeadlines.tsx) (excluding `Completed` developments), and hoisted inline JSX math out of `DevelopmentApprovalsTab.tsx` (`0` violations in `auditZeroMathAndEmojis.mjs`).
+- **Rentals RHA Turnover Clocks & Overflow Task Access (`0c94a73`)**:
+  - Added `syncRentalNoticeTasks` (`task-rental-exit-insp-*`, `High`, `vacationDate - 7d` clamped `>= today`, auto-cleared on cancel/move-out), `syncRentalDepositSettlementTask` (`task-rental-deposit-*`, `Urgent`, `+7d` no deductions vs. `+14d` itemized repair deductions under RHA Sec 5(3), keyed to archived lease ID), `cleanupSoldRentalAutoTasks` (preserving pending RHA deposit obligations after sale), `syncRentalTasks`, and `syncRentalReminders`.
+  - Extended [`ProjectTasksModal.tsx`](src/components/common/ProjectTasksModal.tsx) for `'rental'` and added an overflow-only `More (...) -> Tasks` menu entry with compact count badge on `RentalCard.tsx` (zero header/tab/footer bloat).
+  - Updated `syncLeaseExpiryTasks` with `+7d` snooze preservation and vacated-slot filtering while preserving `'Tenant Pending Placement'` placeholders created by `graduateRetainedUnitsToRental`.
+- **Portfolio Demo Data Modernization & `DEMO_*_IDS` Integrity Suite (`ae80b6f`)**:
+  - Updated [`initialData.ts`](src/lib/store/initialData.ts) across all modules: rolled stale Feb–Nov 2026 operational dates forward to Dec 2026–2027 (preserving `rental-1` Feb–Oct 2026 ledger and `flip-1` un-synced `"Sync Missing Reminders"` demo), added `rental-2` `'Notice Given'` + waitlist applicant, `rental-3` Cape Town CoCs, `rental-4` `Residential 2` zoning + 3 Cottage B Open-Day applicants + departed `archivedLeases` RHA 7-day refund clock, `flip-3` zoning, `flip-btr-tembisa` BOQ milestone phases & draw schedule, `dev-1` Senior JV partner, `dev-2` LAA deferred land + `Objection / Query` + comments ledger, `sup-7..10` covering all 9 supplier categories, `opp-5` (`Bryanston 4-Unit Luxury Cluster Infill` `Development` feasibility deal), and 19 balanced `INITIAL_TASKS`.
+  - Synced `DEMO_*_IDS` in [`mergePortfolioState.ts`](src/lib/db/mergePortfolioState.ts) and added [`initialDataIntegrity.test.ts`](src/lib/store/__tests__/initialDataIntegrity.test.ts).
+
+### Changed
+- **Landing & Onboarding Copy Polish & Dependency Lockfile Sync (`ae68a01`, `41af5f4`, `741d774`, `5088fcd`, `627e5f8`, `e4ddba1`, `cfb75a8`, `02100c5`)**:
+  - Decluttered the root landing page (`/`), stripped decorative icon boxes, tightened *Goal Switcher*, *Built for South Africa*, `/about`, and `/get-started` copy, and synced `package-lock.json` within semver ranges (`next 16.5.0`, `posthog-js 1.456.7`, `lucide-react 1.86.0`, `@playwright/test 1.65.2`).
+
+### Verified
+- Zero AST math or Unicode emoji violations (`node scripts/auditZeroMathAndEmojis.mjs`).
+- Zero TypeScript compile errors (`npx.cmd tsc --noEmit`).
+- All `136` test files (`1,526` tests) passing (`npm.cmd test`), including [`initialDataIntegrity.test.ts`](src/lib/store/__tests__/initialDataIntegrity.test.ts), [`taskSync.test.ts`](src/lib/store/__tests__/taskSync.test.ts), [`rentalTaskSync.test.ts`](src/lib/store/__tests__/rentalTaskSync.test.ts), [`ProjectTasksModal.test.tsx`](src/components/common/__tests__/ProjectTasksModal.test.tsx), and [`UpcomingDeadlines.test.tsx`](src/components/dashboard/__tests__/UpcomingDeadlines.test.tsx).
+- Production webpack build (`npx.cmd next build --webpack`) passing (`18/18` static pages generated).
+
 ## [Inline Proposal Copy Editing, Mobile Bottom-Sheet UX, Excel Guide & UI Polish] - 2026-11-25 to 2026-11-30
 
 ### Added
