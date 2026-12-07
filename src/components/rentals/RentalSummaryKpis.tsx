@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { formatZAR } from '@/lib/formatters';
-import { AlertTriangle } from 'lucide-react';
 
 export interface RentalSummaryKpisProps {
   totalRentalValue: number;
@@ -12,6 +11,7 @@ export interface RentalSummaryKpisProps {
   annualRentalTaxReserve: number;
   monthlyRentalTaxReserve: number;
   activeRentalsCount: number;
+  activeUnitsCount?: number;
 }
 
 export function RentalSummaryKpis({
@@ -22,13 +22,20 @@ export function RentalSummaryKpis({
   annualRentalTaxReserve,
   monthlyRentalTaxReserve,
   activeRentalsCount,
+  activeUnitsCount,
 }: RentalSummaryKpisProps) {
+  const propertyLabel = activeRentalsCount === 1 ? 'property' : 'properties';
+  const assetSubtitle =
+    activeUnitsCount !== undefined && activeUnitsCount !== activeRentalsCount
+      ? `${activeRentalsCount} active ${propertyLabel} (${activeUnitsCount} ${activeUnitsCount === 1 ? 'unit' : 'units'})`
+      : `${activeRentalsCount} active ${propertyLabel}`;
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
       <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-xs">
         <span className="text-[11px] font-semibold text-slate-500 uppercase">Total Rental Asset Value</span>
         <div className="text-xl font-bold text-slate-900 mt-1">{formatZAR(totalRentalValue)}</div>
-        <p className="text-[11px] text-slate-400 mt-0.5">{activeRentalsCount} active rental units</p>
+        <p className="text-[11px] text-slate-400 mt-0.5">{assetSubtitle}</p>
       </div>
 
       <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-xs">
@@ -55,17 +62,14 @@ export function RentalSummaryKpis({
         <p className="text-[11px] text-slate-400 mt-0.5">Active mortgage debt</p>
       </div>
 
-      <div className="bg-amber-50/70 rounded-xl p-4 border border-amber-200 shadow-xs">
-        <div className="flex items-center justify-between text-amber-800 mb-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider">Rental Tax Reserve</span>
-          <AlertTriangle className="w-4 h-4 text-amber-600" />
-        </div>
-        <div className="text-xl font-bold text-amber-900 mt-1">
+      <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-xs">
+        <span className="text-[11px] font-semibold text-slate-500 uppercase">Rental Tax Reserve</span>
+        <div className="text-xl font-bold text-slate-900 mt-1">
           <span>{formatZAR(annualRentalTaxReserve)}</span>
-          <span className="ml-0.5 text-xs font-normal text-amber-600">/yr</span>
+          <span className="ml-0.5 text-xs font-normal text-slate-400">/yr</span>
         </div>
-        <p className="text-[11px] text-amber-700 mt-0.5">
-          {formatZAR(monthlyRentalTaxReserve)}/m • SARS Liability Reserve
+        <p className="text-[11px] text-slate-400 mt-0.5">
+          {formatZAR(monthlyRentalTaxReserve)}/mo • SARS Liability Reserve
         </p>
       </div>
     </div>

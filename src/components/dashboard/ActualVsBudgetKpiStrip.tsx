@@ -151,13 +151,13 @@ export default function ActualVsBudgetKpiStrip({
       {!isCollapsed && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {/* 1. Gross Rental Income */}
-        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between">
+        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between min-w-0">
           <div>
-            <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+            <div className="flex items-center justify-between gap-1 text-[11px] text-slate-500 mb-1">
               <span className="font-semibold uppercase tracking-wider">Collected Rent (Code 4210)</span>
-              <Receipt className="w-3.5 h-3.5 text-slate-400" />
+              <Receipt className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             </div>
-            <div className="text-lg font-black text-slate-900">
+            <div className="text-lg font-black text-slate-900 tabular-nums">
               {formatZAR(effectiveActualRent)}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center justify-between gap-1">
@@ -170,23 +170,23 @@ export default function ActualVsBudgetKpiStrip({
             </div>
           </div>
 
-          <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">Target Pace:</span>
-            <span className={`font-bold flex items-center gap-0.5 ${rentVarianceZAR >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-              {rentVarianceZAR >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-              {formatPercent(rentVariancePercent)} ({rentVarianceZAR >= 0 ? '+' : ''}{formatZAR(rentVarianceZAR)})
+          <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex flex-col gap-0.5 text-[11px] min-w-0">
+            <span className="text-[10px] text-slate-400 font-medium">Target Pace</span>
+            <span className={`font-bold flex items-center gap-1 leading-tight tabular-nums ${rentVarianceZAR >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+              {rentVarianceZAR >= 0 ? <TrendingUp className="w-3 h-3 shrink-0" /> : <TrendingDown className="w-3 h-3 shrink-0" />}
+              <span className="break-words">{formatPercent(rentVariancePercent)} ({rentVarianceZAR >= 0 ? '+' : ''}{formatZAR(rentVarianceZAR)})</span>
             </span>
           </div>
         </div>
 
         {/* 2. Operational Expense Burn */}
-        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between">
+        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between min-w-0">
           <div>
-            <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+            <div className="flex items-center justify-between gap-1 text-[11px] text-slate-500 mb-1">
               <span className="font-semibold uppercase tracking-wider">Opex Burn (Levies, Rates, Fees)</span>
-              <Scale className="w-3.5 h-3.5 text-slate-400" />
+              <Scale className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             </div>
-            <div className="text-lg font-black text-slate-900">
+            <div className="text-lg font-black text-slate-900 tabular-nums">
               {formatZAR(effectiveActualOpex)}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">
@@ -199,29 +199,29 @@ export default function ActualVsBudgetKpiStrip({
             </div>
           </div>
 
-          <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">
-              {isOpexEstimated ? 'Basis:' : 'Burn Variance:'}
+          <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex flex-col gap-0.5 text-[11px] min-w-0">
+            <span className="text-[10px] text-slate-400 font-medium">
+              {isOpexEstimated ? 'Basis' : 'Burn Variance'}
             </span>
             {isOpexEstimated ? (
-              <span className="font-semibold text-slate-600">Budgeted Est.</span>
+              <span className="font-semibold text-slate-600 leading-tight">Budgeted Est.</span>
             ) : (
-              <span className={`font-bold flex items-center gap-0.5 ${opexVarianceZAR <= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                {opexVarianceZAR <= 0 ? <TrendingDown className="w-3 h-3" /> : <TrendingUp className="w-3 h-3" />}
-                {formatPercent(opexVariancePercent)} ({opexVarianceZAR <= 0 ? 'Under' : 'Over'} by {formatZAR(Math.abs(opexVarianceZAR))})
+              <span className={`font-bold flex items-center gap-1 leading-tight tabular-nums ${opexVarianceZAR <= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                {opexVarianceZAR <= 0 ? <TrendingDown className="w-3 h-3 shrink-0" /> : <TrendingUp className="w-3 h-3 shrink-0" />}
+                <span className="break-words">{formatPercent(opexVariancePercent)} ({opexVarianceZAR <= 0 ? 'Under' : 'Over'} by {formatZAR(Math.abs(opexVarianceZAR))})</span>
               </span>
             )}
           </div>
         </div>
 
         {/* 3. Net Cash Flow YTD */}
-        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between">
+        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between min-w-0">
           <div>
-            <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+            <div className="flex items-center justify-between gap-1 text-[11px] text-slate-500 mb-1">
               <span className="font-semibold uppercase tracking-wider">Net Cash Flow YTD</span>
-              <TrendingUp className="w-3.5 h-3.5 text-slate-400" />
+              <TrendingUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             </div>
-            <div className={`text-lg font-black ${effectiveActualNet >= 0 ? 'text-emerald-800' : 'text-rose-600'}`}>
+            <div className={`text-lg font-black tabular-nums ${effectiveActualNet >= 0 ? 'text-emerald-800' : 'text-rose-600'}`}>
               {formatZAR(effectiveActualNet)}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">
@@ -229,22 +229,22 @@ export default function ActualVsBudgetKpiStrip({
             </div>
           </div>
 
-          <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">Net Variance:</span>
-            <span className={`font-bold ${netVarianceZAR >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+          <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex flex-col gap-0.5 text-[11px] min-w-0">
+            <span className="text-[10px] text-slate-400 font-medium">Net Variance</span>
+            <span className={`font-bold leading-tight tabular-nums ${netVarianceZAR >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
               {netVarianceZAR >= 0 ? '+' : ''}{formatZAR(netVarianceZAR)} vs Budget
             </span>
           </div>
         </div>
 
         {/* 4. Section 11(a) Deductible Bond Interest */}
-        <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50 flex flex-col justify-between">
+        <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50 flex flex-col justify-between min-w-0">
           <div>
-            <div className="flex items-center justify-between text-[11px] text-emerald-800 mb-1">
+            <div className="flex items-center justify-between gap-1 text-[11px] text-emerald-800 mb-1">
               <span className="font-semibold uppercase tracking-wider">Sec 11(a) Deductible Interest</span>
-              <FileCheck2 className="w-3.5 h-3.5 text-emerald-700" />
+              <FileCheck2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
             </div>
-            <div className="text-lg font-black text-emerald-950">
+            <div className="text-lg font-black text-emerald-950 tabular-nums">
               {formatZAR(effectiveActualInterest)}
             </div>
             <div className="text-[11px] text-emerald-700 mt-0.5" title="Bond interest is tax-deductible under SARS Section 11(a); capital repayments are strictly non-deductible.">
@@ -252,21 +252,21 @@ export default function ActualVsBudgetKpiStrip({
             </div>
           </div>
 
-          <div className="mt-2.5 pt-2 border-t border-emerald-200/60 flex items-center justify-between text-[11px] text-emerald-800">
-            <span className="font-medium">Section 11(a) Interest</span>
-            <span className="font-bold">SARS Shield Active</span>
+          <div className="mt-2.5 pt-2 border-t border-emerald-200/60 flex flex-col gap-0.5 text-[11px] text-emerald-800 min-w-0">
+            <span className="text-[10px] font-medium text-emerald-700">Section 11(a) Interest</span>
+            <span className="font-bold leading-tight">SARS Shield Active</span>
           </div>
         </div>
 
         {/* 5. Portfolio Occupancy Rate YTD */}
-        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between">
+        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between min-w-0">
           <div>
-            <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+            <div className="flex items-center justify-between gap-1 text-[11px] text-slate-500 mb-1">
               <span className="font-semibold uppercase tracking-wider">Portfolio Occupancy YTD</span>
-              <Building2 className="w-3.5 h-3.5 text-slate-400" />
+              <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             </div>
             <div
-              className={`text-lg font-black ${
+              className={`text-lg font-black tabular-nums ${
                 occupancy.occupancyRatePercent >= occupancy.underwritingTargetPercent
                   ? 'text-slate-900'
                   : 'text-amber-700'
@@ -279,20 +279,22 @@ export default function ActualVsBudgetKpiStrip({
             </div>
           </div>
 
-          <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">Occupancy Pace:</span>
+          <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex flex-col gap-0.5 text-[11px] min-w-0">
+            <span className="text-[10px] text-slate-400 font-medium">Occupancy Pace</span>
             <span
-              className={`font-bold flex items-center gap-0.5 ${
+              className={`font-bold flex items-center gap-1 leading-tight tabular-nums ${
                 occupancy.variancePercent >= 0 ? 'text-emerald-700' : 'text-amber-700'
               }`}
             >
               {occupancy.variancePercent >= 0 ? (
-                <TrendingUp className="w-3 h-3" />
+                <TrendingUp className="w-3 h-3 shrink-0" />
               ) : (
-                <TrendingDown className="w-3 h-3" />
+                <TrendingDown className="w-3 h-3 shrink-0" />
               )}
-              {occupancy.variancePercent >= 0 ? '+' : ''}
-              {occupancy.variancePercent.toFixed(1)}% vs Underwriting
+              <span>
+                {occupancy.variancePercent >= 0 ? '+' : ''}
+                {occupancy.variancePercent.toFixed(1)}% vs Underwriting
+              </span>
             </span>
           </div>
         </div>

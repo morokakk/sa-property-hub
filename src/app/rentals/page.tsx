@@ -183,15 +183,15 @@ export default function RentalPortfolioPage() {
               <span>Add Rental Property</span>
             </button>
 
-            {/* 2. AI Action: Smart Document Import (Indigo subtle button) */}
+            {/* 2. AI Action: Smart Document Import (Neutral slate button) */}
             <button
               id="rentals-import"
               data-testid="smart-doc-import"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer shrink-0 transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer shrink-0 transition-colors shadow-xs"
               title="Upload utility bills, municipal rates or lease agreements via OCR"
             >
-              <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+              <Sparkles className="w-4 h-4 text-slate-500 shrink-0" />
               <span>Smart Document Import</span>
             </button>
 
@@ -220,7 +220,19 @@ export default function RentalPortfolioPage() {
         }
       />
       <main className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
-        <RentalSummaryKpis totalRentalValue={summary.totalRentalValue} totalGrossMonthlyRent={summary.totalGrossMonthlyRent} netMonthlyCashflow={summary.monthlyNetRentalCashflow} totalBondLiabilities={summary.totalBondLiabilities} annualRentalTaxReserve={summary.annualRentalTaxReserve} monthlyRentalTaxReserve={summary.monthlyRentalTaxReserve} activeRentalsCount={activeRentals.length} />
+        <RentalSummaryKpis
+          totalRentalValue={summary.totalRentalValue}
+          totalGrossMonthlyRent={summary.totalGrossMonthlyRent}
+          netMonthlyCashflow={summary.monthlyNetRentalCashflow}
+          totalBondLiabilities={summary.totalBondLiabilities}
+          annualRentalTaxReserve={summary.annualRentalTaxReserve}
+          monthlyRentalTaxReserve={summary.monthlyRentalTaxReserve}
+          activeRentalsCount={activeRentals.length}
+          activeUnitsCount={activeRentals.reduce(
+            (sum, r) => sum + Math.max(1, r.leases?.length || r.numberOfUnits || 1),
+            0
+          )}
+        />
         <ActualVsBudgetKpiStrip rentals={rentals} />
         <RentalViewTabs
           id="rentals-portfolio"
@@ -267,7 +279,7 @@ export default function RentalPortfolioPage() {
                 </button>
               </div>
             ) : viewMode === 'cards' ? (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
                 {filteredActiveRentals.map((property) => {
                   const taskMeta = rentalTasksMetaMap.get(property.id);
                   return (
@@ -318,7 +330,7 @@ export default function RentalPortfolioPage() {
                       <th className="py-2.5 px-2 sm:px-3 w-[26%] sm:w-auto">Status / Arrears</th>
                       <th className="py-2.5 px-3 text-right hidden md:table-cell">Gross Rent</th>
                       <th className="py-2.5 px-3 text-right hidden sm:table-cell">Gross Yield</th>
-                      <th className="py-2.5 px-3 sm:px-4 text-right w-[32%] sm:w-auto">Net Cashflow /m</th>
+                      <th className="py-2.5 px-3 sm:px-4 text-right w-[32%] sm:w-auto">Net Cashflow /mo</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">

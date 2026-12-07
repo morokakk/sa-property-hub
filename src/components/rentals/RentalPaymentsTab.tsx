@@ -59,9 +59,13 @@ export function RentalPaymentsTab({
 }: RentalPaymentsTabProps) {
   const [activeTenantTab, setActiveTenantTab] = useState<string>('all');
 
+  const leases = property.leases || [];
+  const isMultiUnit = leases.length > 1;
+  const singleLease = leases.length === 1 ? leases[0] : undefined;
+
   const activeTenantLease =
-    activeTenantTab !== 'all'
-      ? (property.leases || []).find((l) => l.id === activeTenantTab)
+    isMultiUnit && activeTenantTab !== 'all'
+      ? leases.find((l) => l.id === activeTenantTab)
       : undefined;
 
   const currentTabArrearsInfo = calculatePropertyArrears(
@@ -72,8 +76,8 @@ export function RentalPaymentsTab({
 
   return (
     <div className="p-4 space-y-4 bg-white text-xs">
-      {/* 1. Tenant / Unit Selector Pill Bar (Consolidated + Individual Leases) */}
-      {property.leases && property.leases.length > 0 && (
+      {/* 1. Tenant / Unit Selector Pill Bar (Multi-Unit Consolidated + Individual Leases Only) */}
+      {isMultiUnit && (
         <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200">
           <button
             type="button"
@@ -94,7 +98,7 @@ export function RentalPaymentsTab({
             ) : null}
           </button>
 
-          {property.leases.map((lease) => {
+          {leases.map((lease) => {
             const isSelected = activeTenantTab === lease.id;
             const leaseArrears = lease.unpaidUtilityArrearsZAR || 0;
             return (
@@ -129,10 +133,9 @@ export function RentalPaymentsTab({
       {/* 2. Current Month Status Banner */}
       <div
         className={`p-3.5 rounded-xl border transition-all ${
-          currentTabArrearsInfo.currentMonthStatus === 'Paid in Full'
+          currentTabArrearsInfo.currentMonthStatus === 'Paid in Full' ||
+          currentTabArrearsInfo.currentMonthStatus === 'Overpaid'
             ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950'
-            : currentTabArrearsInfo.currentMonthStatus === 'Overpaid'
-            ? 'bg-teal-50/80 border-teal-200 text-teal-950'
             : currentTabArrearsInfo.currentMonthStatus === 'Partial'
             ? 'bg-amber-50/90 border-amber-300 text-amber-950'
             : 'bg-rose-50/90 border-rose-200 text-rose-950'
@@ -149,12 +152,17 @@ export function RentalPaymentsTab({
                 <UserCheck className="w-3 h-3 text-emerald-700" />
                 {activeTenantLease.unitName} ({activeTenantLease.tenantName})
               </span>
-            ) : (
+            ) : isMultiUnit ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-800 bg-white/80 px-2 py-0.5 rounded border border-slate-200">
                 <Building2 className="w-3 h-3 text-slate-600" />
-                Consolidated ({property.leases?.length || 0} Units)
+                Consolidated ({leases.length} Units)
               </span>
-            )}
+            ) : singleLease ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-800 bg-white/80 px-2 py-0.5 rounded border border-slate-200">
+                <UserCheck className="w-3 h-3 text-slate-600" />
+                {singleLease.unitName} ({singleLease.tenantName})
+              </span>
+            ) : null}
 
             {currentTabArrearsInfo.currentMonthStatus === 'Paid in Full' && (
               <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
@@ -163,8 +171,8 @@ export function RentalPaymentsTab({
               </span>
             )}
             {currentTabArrearsInfo.currentMonthStatus === 'Overpaid' && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-300">
-                <CheckCircle2 className="w-3 h-3 text-teal-600" />
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                 Overpaid (+{formatZAR(Math.abs(currentTabArrearsInfo.currentMonthItem.netVariance))})
               </span>
             )}
@@ -220,10 +228,10 @@ export function RentalPaymentsTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 text-center">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 text-center">
           <div className="bg-white/70 p-1.5 rounded-lg border border-slate-200/50">
             <span className="text-[10px] text-slate-500 block">Total Billed</span>
-            <span className="font-bold text-slate-900 font-mono">
+            <span className="font-bold text-slate-900 font-mono whitespace-nowrap">
               {formatZAR(currentTabArrearsInfo.currentMonthBilledZAR)}
             </span>
             <span className="text-[9px] text-slate-400 block">
@@ -232,7 +240,7 @@ export function RentalPaymentsTab({
           </div>
           <div className="bg-white/70 p-1.5 rounded-lg border border-slate-200/50">
             <span className="text-[10px] text-slate-500 block">Payments Received</span>
-            <span className="font-bold text-emerald-700 font-mono">
+            <span className="font-bold text-emerald-700 font-mono whitespace-nowrap">
               {formatZAR(currentTabArrearsInfo.currentMonthPaidZAR)}
             </span>
             <span className="text-[9px] text-slate-400 block">
@@ -242,11 +250,9 @@ export function RentalPaymentsTab({
           <div className="bg-white/70 p-1.5 rounded-lg border border-slate-200/50">
             <span className="text-[10px] text-slate-500 block">Period Variance</span>
             <span
-              className={`font-bold font-mono ${
+              className={`font-bold font-mono whitespace-nowrap ${
                 currentTabArrearsInfo.currentMonthItem.netVariance > 0
                   ? 'text-rose-700'
-                  : currentTabArrearsInfo.currentMonthItem.netVariance < 0
-                  ? 'text-teal-700'
                   : 'text-emerald-700'
               }`}
             >
@@ -282,7 +288,7 @@ export function RentalPaymentsTab({
                         {lease.unitName}: {lease.tenantName}
                       </div>
                       <div className="text-[10px] text-slate-500">
-                        Rent: {formatZAR(lease.monthlyRentZAR)}/m • Total Arrears: <strong className={leaseArrears.totalArrearsZAR > 0 ? 'text-rose-700' : 'text-emerald-700'}>{formatZAR(leaseArrears.totalArrearsZAR)}</strong>
+                        Rent: {formatZAR(lease.monthlyRentZAR)}/mo • Total Arrears: <strong className={leaseArrears.totalArrearsZAR > 0 ? 'text-rose-700' : 'text-emerald-700'}>{formatZAR(leaseArrears.totalArrearsZAR)}</strong>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -321,28 +327,32 @@ export function RentalPaymentsTab({
             : 'bg-slate-50 border-slate-200 text-slate-800'
         }`}
       >
-        <div className="flex items-center justify-between mb-1.5">
-          <div className="flex items-center gap-1.5">
+        <div className="flex items-center justify-between flex-wrap gap-2 mb-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
             <span className="font-bold text-[11px] uppercase tracking-wider">
-              {activeTenantLease ? `${activeTenantLease.unitName} Arrears Balance` : 'Total Arrears Balance (All Units)'}
+              {activeTenantLease
+                ? `${activeTenantLease.unitName} Arrears Balance`
+                : isMultiUnit
+                ? 'Total Arrears Balance (All Units)'
+                : 'Total Arrears Balance'}
             </span>
             {currentTabArrearsInfo.totalArrearsZAR > 0 ? (
-              <span className="text-[9px] font-extrabold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded border border-rose-200 uppercase tracking-wider inline-flex items-center gap-1">
-                <AlertTriangle className="w-2.5 h-2.5 text-rose-700" />
+              <span className="text-[9px] font-extrabold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded border border-rose-200 uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap">
+                <AlertTriangle className="w-2.5 h-2.5 text-rose-700 shrink-0" />
                 Arrears Outstanding
               </span>
             ) : currentTabArrearsInfo.totalArrearsZAR < 0 ? (
-              <span className="text-[10px] text-teal-700 bg-teal-100 px-1.5 py-0.5 rounded font-bold">
+              <span className="text-[10px] text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">
                 In Credit
               </span>
             ) : (
-              <span className="text-[10px] text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded font-bold inline-flex items-center gap-1">
-                <Check className="w-3 h-3 text-emerald-700" />
+              <span className="text-[10px] text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded font-bold inline-flex items-center gap-1 whitespace-nowrap">
+                <Check className="w-3 h-3 text-emerald-700 shrink-0" />
                 Account Paid Up
               </span>
             )}
           </div>
-          <span className="font-mono font-black text-sm text-slate-900 tabular-nums tracking-tight">
+          <span className="font-mono font-black text-sm text-slate-900 tabular-nums tracking-tight whitespace-nowrap shrink-0">
             {currentTabArrearsInfo.totalArrearsZAR > 0
               ? formatZAR(currentTabArrearsInfo.totalArrearsZAR)
               : currentTabArrearsInfo.totalArrearsZAR < 0
@@ -433,17 +443,21 @@ export function RentalPaymentsTab({
 
       {/* 4. Historical Billing & Payment Ledger */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <History className="w-3.5 h-3.5 text-slate-400" />
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+            <History className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <span className="font-bold text-slate-800 text-xs">
-              {activeTenantLease ? `${activeTenantLease.unitName} Billing & Payment Ledger` : 'Billing & Payment Ledger (All Units)'}
+              {activeTenantLease
+                ? `${activeTenantLease.unitName} Billing & Payment Ledger`
+                : isMultiUnit
+                ? 'Billing & Payment Ledger (All Units)'
+                : 'Billing & Payment Ledger'}
             </span>
-            <span className="text-[10px] text-slate-400">
+            <span className="text-[10px] text-slate-400 whitespace-nowrap">
               ({currentTabArrearsInfo.ledger.length} months)
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={async () => {
@@ -456,19 +470,19 @@ export function RentalPaymentsTab({
                 }
                 onShowToast('WhatsApp Statement copied to clipboard!');
               }}
-              className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded border border-emerald-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded border border-emerald-200 transition-colors cursor-pointer whitespace-nowrap"
               title="Copy 4-tier account statement ready for WhatsApp"
             >
-              <MessageCircle className="w-3 h-3 text-emerald-600" />
+              <MessageCircle className="w-3 h-3 text-emerald-600 shrink-0" />
               <span>WhatsApp Statement</span>
             </button>
             <button
               type="button"
               onClick={onOpenStatementModal}
-              className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-2 py-0.5 rounded border border-teal-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-2 py-0.5 rounded border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
               title="Open interactive tenant statement modal"
             >
-              <FileText className="w-3 h-3 text-teal-600" />
+              <FileText className="w-3 h-3 text-slate-500 shrink-0" />
               <span>Statement Viewer</span>
             </button>
           </div>
@@ -480,17 +494,15 @@ export function RentalPaymentsTab({
               key={item.month}
               className="border border-slate-200 rounded-lg p-2.5 bg-slate-50/50 space-y-1.5"
             >
-              <div className="flex items-center justify-between text-[11px]">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-slate-800">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-x-2 gap-y-1 text-[11px]">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-bold text-slate-800 whitespace-nowrap">
                     {item.monthLabel}
                   </span>
                   <span
-                    className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
-                      item.status === 'Paid in Full'
+                    className={`text-[9px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
+                      item.status === 'Paid in Full' || item.status === 'Overpaid'
                         ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                        : item.status === 'Overpaid'
-                        ? 'bg-teal-100 text-teal-800 border-teal-300'
                         : item.status === 'Partial'
                         ? 'bg-amber-100 text-amber-800 border-amber-300'
                         : 'bg-rose-100 text-rose-800 border-rose-300'
@@ -499,24 +511,24 @@ export function RentalPaymentsTab({
                     {item.status}
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-slate-500">
+                <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5">
+                  <span className="text-slate-500 whitespace-nowrap">
                     Billed: <strong className="text-slate-800 font-mono">{formatZAR(item.totalBilled)}</strong>
                   </span>
-                  <span className="text-slate-500">
+                  <span className="text-slate-500 whitespace-nowrap">
                     Paid: <strong className="text-emerald-700 font-mono">{formatZAR(item.paymentsReceived)}</strong>
                   </span>
                   {item.writeOffsApplied > 0 && (
-                    <span className="text-slate-500">
+                    <span className="text-slate-500 whitespace-nowrap">
                       Written off: <strong className="text-slate-600 font-mono">-{formatZAR(item.writeOffsApplied)}</strong>
                     </span>
                   )}
                   <span
-                    className={`font-mono font-bold ${
+                    className={`font-mono font-bold whitespace-nowrap ${
                       item.netVariance > 0
                         ? 'text-rose-700'
                         : item.netVariance < 0
-                        ? 'text-teal-700'
+                        ? 'text-emerald-700'
                         : 'text-slate-400'
                     }`}
                   >

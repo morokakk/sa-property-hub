@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useCallback, useId } from 'react';
 import { LongTermProjectionYear } from '@/types';
 import { formatZAR, formatPercent } from '@/lib/formatters';
 import { TrendingUp, ShieldCheck, DollarSign, Calendar, ChevronRight } from 'lucide-react';
@@ -65,7 +65,14 @@ export default function LongTermProjectionChart({
   displayMode = 'stacked',
   className = '',
 }: LongTermProjectionChartProps) {
+  const rawUid = useId();
+  const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
+  const equityGradId = `equityGrad-${uid}`;
+  const propGradId = `propGrad-${uid}`;
+  const cashGradId = `cashGrad-${uid}`;
+
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
   const chartRef = useRef<SVGSVGElement | null>(null);
 
   const showWealth = displayMode === 'stacked' || displayMode === 'wealth-only';
@@ -169,27 +176,47 @@ export default function LongTermProjectionChart({
   const wealthTicks = [0, maxWealth * 0.33, maxWealth * 0.66, maxWealth];
   const cashTicks = [minCash, minCash + rangeCash * 0.5, maxCash];
 
-  // Mouse hover tracking
-  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    const targetSvg = e.currentTarget || chartRef.current;
-    if (!targetSvg) return;
-    const rect = targetSvg.getBoundingClientRect();
-    const clientX = e.clientX - rect.left;
+  // Pointer & touch scrubbing helpers
+  const getIndexFromClientX = (clientX: number, svgEl: SVGSVGElement | null): number | null => {
+    if (!svgEl) return null;
+    const rect = svgEl.getBoundingClientRect();
+    if (!rect.width) return null;
+    const localX = clientX - rect.left;
     const scaleX = width / rect.width;
-    const svgX = clientX * scaleX;
+    const svgX = localX * scaleX;
 
     const boundedX = Math.max(margin.left, Math.min(width - margin.right, svgX));
     const ratio = (boundedX - margin.left) / innerWidth;
     const index = Math.round(ratio * (data.length - 1));
-    const safeIndex = Math.max(0, Math.min(data.length - 1, index));
-    setHoverIndex(safeIndex);
+    return Math.max(0, Math.min(data.length - 1, index));
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const idx = getIndexFromClientX(e.clientX, e.currentTarget || chartRef.current);
+    if (idx !== null) setHoverIndex(idx);
   };
 
   const handleMouseLeave = () => {
     setHoverIndex(null);
   };
 
-  const activeSnapshot = hoverIndex !== null ? data[hoverIndex] : data[data.length - 1];
+  const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    const idx = getIndexFromClientX(e.clientX, e.currentTarget || chartRef.current);
+    if (idx === null) return;
+    setPinnedIndex((prev) => (prev === idx ? null : idx));
+  };
+
+  const handleTouchScrub = (e: React.TouchEvent<SVGSVGElement>) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    const idx = getIndexFromClientX(touch.clientX, e.currentTarget || chartRef.current);
+    if (idx !== null) setPinnedIndex(idx);
+  };
+
+  const activeIndex = hoverIndex !== null ? hoverIndex : pinnedIndex;
+  const activeSnapshot = activeIndex !== null ? data[activeIndex] : data[data.length - 1];
+  const isDebtFreeSnapshot =
+    activeSnapshot.outstandingBond === 0 && activeSnapshot.bondPayment === 0;
 
   // Milestone points: Year 1, Year 5, Year 10, Final Year
   const milestoneYears = useMemo(() => {
@@ -204,63 +231,105 @@ export default function LongTermProjectionChart({
   return (
     <div className={`space-y-4 print:space-y-3 ${className}`}>
       {/* Interactive Active Snapshot Bar (Hidden on print) */}
-      <div className={`no-print bg-slate-900 text-white rounded-xl p-3 sm:p-4 border border-slate-800 shadow-xs flex flex-col ${compact ? 'gap-3' : 'md:flex-row md:items-center justify-between gap-3'}`}>
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">
-            <TrendingUp className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                Snapshot: Year {activeSnapshot.year} of {data.length}
-              </span>
-              {hoverIndex !== null ? (
-                <span className="text-[10px] bg-emerald-500/30 text-emerald-300 font-semibold px-2 py-0.5 rounded-full">
-                  Hovering Year {activeSnapshot.year}
-                </span>
-              ) : (
-                <span className="text-[10px] bg-slate-800 text-slate-400 font-medium px-2 py-0.5 rounded-full">
-                  Maturity Horizon
-                </span>
-              )}
+      <div className="no-print bg-slate-900 text-white rounded-xl p-3 sm:p-4 border border-slate-800 shadow-xs space-y-3">
+        <div className={`flex flex-col ${compact ? 'gap-3' : 'md:flex-row md:items-center justify-between gap-3'}`}>
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">
+              <TrendingUp className="w-5 h-5" />
             </div>
-            <div className="text-lg sm:text-xl font-extrabold text-white font-mono mt-0.5 tabular-nums tracking-tight">
-              Net Equity: <span className="text-emerald-400">{formatZAR(activeSnapshot.netEquity)}</span>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                  Snapshot: Year {activeSnapshot.year} of {data.length}
+                </span>
+                {activeIndex !== null ? (
+                  <span className="inline-flex items-center gap-1.5 text-[10px] bg-emerald-500/30 text-emerald-300 font-semibold px-2 py-0.5 rounded-full">
+                    <span>{hoverIndex !== null ? `Year ${activeSnapshot.year}` : `Pinned Year ${activeSnapshot.year}`}</span>
+                    {pinnedIndex !== null && (
+                      <button
+                        type="button"
+                        onClick={() => setPinnedIndex(null)}
+                        className="underline hover:text-white cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-[10px] bg-slate-800 text-slate-400 font-medium px-2 py-0.5 rounded-full">
+                    Maturity Horizon
+                  </span>
+                )}
+              </div>
+              <div className="text-lg sm:text-xl font-extrabold text-white font-mono mt-0.5 tabular-nums tracking-tight">
+                Net Equity: <span className="text-emerald-400">{formatZAR(activeSnapshot.netEquity)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className={`grid gap-2 text-xs ${compact ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'}`}>
+            <div className="bg-slate-800/80 p-2 rounded-lg border border-slate-700">
+              <span className="text-[10px] text-slate-400 block font-medium truncate">Property Value</span>
+              <span className="font-bold text-white text-xs tabular-nums tracking-tight">
+                {compact ? formatCompactZAR(activeSnapshot.propertyValue) : formatZAR(activeSnapshot.propertyValue)}
+              </span>
+            </div>
+            <div className="bg-slate-800/80 p-2 rounded-lg border border-slate-700">
+              <span className="text-[10px] text-slate-400 block font-medium truncate" title="Outstanding Bond Balance">
+                Bond Balance
+              </span>
+              <span
+                className={`font-bold text-xs tabular-nums tracking-tight ${
+                  activeSnapshot.outstandingBond === 0 ? 'text-emerald-400' : 'text-white'
+                }`}
+              >
+                {compact ? formatCompactZAR(activeSnapshot.outstandingBond) : formatZAR(activeSnapshot.outstandingBond)}
+              </span>
+            </div>
+            <div className="bg-slate-800/80 p-2 rounded-lg border border-slate-700">
+              <span className="text-[10px] text-slate-400 block font-medium truncate">Annual Rent</span>
+              <span className="font-bold text-white text-xs tabular-nums tracking-tight">
+                {compact ? formatCompactZAR(activeSnapshot.rent) : formatZAR(activeSnapshot.rent)}
+              </span>
+            </div>
+            <div className="bg-slate-800/80 p-2 rounded-lg border border-slate-700">
+              <span className="text-[10px] text-slate-400 block font-medium truncate">Annual Cashflow</span>
+              <span
+                className={`font-bold text-xs tabular-nums tracking-tight ${
+                  activeSnapshot.netCashflow >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+              >
+                {compact ? formatCompactZAR(activeSnapshot.netCashflow) : formatZAR(activeSnapshot.netCashflow)}
+              </span>
             </div>
           </div>
         </div>
 
-        <div className={`grid gap-2 text-xs ${compact ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'}`}>
-          <div className="bg-slate-800/80 p-2 rounded-lg border border-slate-700">
-            <span className="text-[10px] text-slate-400 block font-medium truncate">Property Value</span>
-            <span className="font-bold text-slate-100 text-xs tabular-nums tracking-tight">
-              {compact ? formatCompactZAR(activeSnapshot.propertyValue) : formatZAR(activeSnapshot.propertyValue)}
+        {/* Reconciliation Strip: Rent - OpEx - Bond PMT = Annual Cashflow */}
+        <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+          <div className="flex items-center gap-3 flex-wrap tabular-nums">
+            <span>
+              OpEx:{' '}
+              <strong className="text-slate-200 font-semibold">
+                {compact ? formatCompactZAR(activeSnapshot.costs) : formatZAR(activeSnapshot.costs)}/yr
+              </strong>
+            </span>
+            <span>
+              Bond PMT:{' '}
+              <strong className="text-slate-200 font-semibold">
+                {compact ? formatCompactZAR(activeSnapshot.bondPayment) : formatZAR(activeSnapshot.bondPayment)}/yr
+              </strong>
             </span>
           </div>
-          <div className="bg-slate-800/80 p-2 rounded-lg border border-slate-700">
-            <span className="text-[10px] text-rose-400 block font-medium truncate" title="Outstanding Bond Balance">
-              Bond Balance
+          {isDebtFreeSnapshot ? (
+            <span className="text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+              Debt-Free Run-Rate
             </span>
-            <span className="font-bold text-rose-300 text-xs tabular-nums tracking-tight">
-              {compact ? formatCompactZAR(activeSnapshot.outstandingBond) : formatZAR(activeSnapshot.outstandingBond)}
+          ) : (
+            <span className="text-[10px] text-slate-500">
+              Hover or tap chart to inspect any year
             </span>
-          </div>
-          <div className="bg-slate-800/80 p-2 rounded-lg border border-slate-700">
-            <span className="text-[10px] text-indigo-400 block font-medium truncate">Annual Rent</span>
-            <span className="font-bold text-indigo-300 text-xs tabular-nums tracking-tight">
-              {compact ? formatCompactZAR(activeSnapshot.rent) : formatZAR(activeSnapshot.rent)}
-            </span>
-          </div>
-          <div className="bg-slate-800/80 p-2 rounded-lg border border-slate-700">
-            <span className="text-[10px] text-emerald-400 block font-medium truncate">Annual Cashflow</span>
-            <span
-              className={`font-bold text-xs tabular-nums tracking-tight ${
-                activeSnapshot.netCashflow >= 0 ? 'text-emerald-400' : 'text-rose-400'
-              }`}
-            >
-              {compact ? formatCompactZAR(activeSnapshot.netCashflow) : formatZAR(activeSnapshot.netCashflow)}
-            </span>
-          </div>
+          )}
         </div>
       </div>
 
@@ -300,16 +369,19 @@ export default function LongTermProjectionChart({
             <svg
               ref={chartRef}
               viewBox={`0 0 ${width} ${wealthHeight}`}
-              className="w-full h-auto cursor-crosshair select-none"
+              className="w-full h-auto cursor-crosshair select-none touch-pan-y"
               onMouseMove={handleMouseMove}
               onMouseLeave={handleMouseLeave}
+              onClick={handleSvgClick}
+              onTouchStart={handleTouchScrub}
+              onTouchMove={handleTouchScrub}
             >
               <defs>
-                <linearGradient id="equityGrad" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={equityGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.25" />
                   <stop offset="100%" stopColor="#06b6d4" stopOpacity="0.0" />
                 </linearGradient>
-                <linearGradient id="propGrad" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={propGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#10b981" stopOpacity="0.15" />
                   <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
                 </linearGradient>
@@ -370,8 +442,8 @@ export default function LongTermProjectionChart({
               })}
 
               {/* Gradient Fills */}
-              <path d={createAreaPath(propValuePoints, wealthBaselineY)} fill="url(#propGrad)" />
-              <path d={createAreaPath(netEquityPoints, wealthBaselineY)} fill="url(#equityGrad)" />
+              <path d={createAreaPath(propValuePoints, wealthBaselineY)} fill={`url(#${propGradId})`} />
+              <path d={createAreaPath(netEquityPoints, wealthBaselineY)} fill={`url(#${equityGradId})`} />
 
               {/* Trend Lines */}
               {/* Property Value Line */}
@@ -401,12 +473,12 @@ export default function LongTermProjectionChart({
               />
 
               {/* Interactive Vertical Crosshair */}
-              {hoverIndex !== null && (
+              {activeIndex !== null && (
                 <g>
                   <line
-                    x1={getX(hoverIndex)}
+                    x1={getX(activeIndex)}
                     y1={margin.top}
-                    x2={getX(hoverIndex)}
+                    x2={getX(activeIndex)}
                     y2={wealthBaselineY}
                     stroke="#475569"
                     strokeWidth="1.5"
@@ -414,24 +486,24 @@ export default function LongTermProjectionChart({
                   />
                   {/* Dots on Curves */}
                   <circle
-                    cx={propValuePoints[hoverIndex].x}
-                    cy={propValuePoints[hoverIndex].y}
+                    cx={propValuePoints[activeIndex].x}
+                    cy={propValuePoints[activeIndex].y}
                     r={4}
                     fill="#10b981"
                     stroke="#ffffff"
                     strokeWidth="2"
                   />
                   <circle
-                    cx={netEquityPoints[hoverIndex].x}
-                    cy={netEquityPoints[hoverIndex].y}
+                    cx={netEquityPoints[activeIndex].x}
+                    cy={netEquityPoints[activeIndex].y}
                     r={4}
                     fill="#06b6d4"
                     stroke="#ffffff"
                     strokeWidth="2"
                   />
                   <circle
-                    cx={bondPoints[hoverIndex].x}
-                    cy={bondPoints[hoverIndex].y}
+                    cx={bondPoints[activeIndex].x}
+                    cy={bondPoints[activeIndex].y}
                     r={4}
                     fill="#f43f5e"
                     stroke="#ffffff"
@@ -450,7 +522,7 @@ export default function LongTermProjectionChart({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-100">
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-                <DollarSign className="w-3.5 h-3.5 text-indigo-600" />
+                <DollarSign className="w-3.5 h-3.5 text-slate-600" />
                 Annual Rental Escalation & Net Cashflow Trajectory
               </h4>
               <p className="text-[11px] text-slate-500">
@@ -479,12 +551,15 @@ export default function LongTermProjectionChart({
           <div className="w-full overflow-hidden">
             <svg
               viewBox={`0 0 ${width} ${cashflowHeight}`}
-              className="w-full h-auto cursor-crosshair select-none"
+              className="w-full h-auto cursor-crosshair select-none touch-pan-y"
               onMouseMove={handleMouseMove}
               onMouseLeave={handleMouseLeave}
+              onClick={handleSvgClick}
+              onTouchStart={handleTouchScrub}
+              onTouchMove={handleTouchScrub}
             >
               <defs>
-                <linearGradient id="cashGrad" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={cashGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#10b981" stopOpacity="0.2" />
                   <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
                 </linearGradient>
@@ -552,7 +627,7 @@ export default function LongTermProjectionChart({
               {/* Area under Net Cashflow */}
               <path
                 d={createAreaPath(cashflowPoints, margin.top + innerCashflowHeight)}
-                fill="url(#cashGrad)"
+                fill={`url(#${cashGradId})`}
               />
 
               {/* Trend Lines */}
@@ -582,36 +657,36 @@ export default function LongTermProjectionChart({
               />
 
               {/* Interactive Crosshair */}
-              {hoverIndex !== null && (
+              {activeIndex !== null && (
                 <g>
                   <line
-                    x1={getX(hoverIndex)}
+                    x1={getX(activeIndex)}
                     y1={margin.top}
-                    x2={getX(hoverIndex)}
+                    x2={getX(activeIndex)}
                     y2={margin.top + innerCashflowHeight}
                     stroke="#475569"
                     strokeWidth="1.5"
                     strokeDasharray="3 3"
                   />
                   <circle
-                    cx={rentPoints[hoverIndex].x}
-                    cy={rentPoints[hoverIndex].y}
+                    cx={rentPoints[activeIndex].x}
+                    cy={rentPoints[activeIndex].y}
                     r="4"
                     fill="#6366f1"
                     stroke="#ffffff"
                     strokeWidth="2"
                   />
                   <circle
-                    cx={costsPoints[hoverIndex].x}
-                    cy={costsPoints[hoverIndex].y}
+                    cx={costsPoints[activeIndex].x}
+                    cy={costsPoints[activeIndex].y}
                     r="4"
                     fill="#f59e0b"
                     stroke="#ffffff"
                     strokeWidth="2"
                   />
                   <circle
-                    cx={cashflowPoints[hoverIndex].x}
-                    cy={cashflowPoints[hoverIndex].y}
+                    cx={cashflowPoints[activeIndex].x}
+                    cy={cashflowPoints[activeIndex].y}
                     r="4"
                     fill="#10b981"
                     stroke="#ffffff"

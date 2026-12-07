@@ -223,14 +223,14 @@ function RentalCard({
             data-sensitive="true"
             className={`border-b px-4 py-2 flex items-center justify-between text-xs gap-2 ${
               isPartialVacancy
-                ? 'bg-orange-50 border-orange-200 text-orange-900'
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
                 : 'bg-rose-50 border-rose-200 text-rose-900'
             }`}
           >
             <span className="flex items-center gap-1.5 font-bold truncate">
               <Users
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  isPartialVacancy ? 'text-orange-600' : 'text-rose-600'
+                  isPartialVacancy ? 'text-amber-600' : 'text-rose-600'
                 }`}
               />
               <span className="truncate">
@@ -250,7 +250,7 @@ function RentalCard({
                 }
                 className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 transition-colors cursor-pointer ${
                   isPartialVacancy
-                    ? 'bg-orange-100 hover:bg-orange-200 text-orange-950 border-orange-300'
+                    ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-300'
                     : 'bg-rose-100 hover:bg-rose-200 text-rose-950 border-rose-300'
                 }`}
               >
@@ -344,11 +344,11 @@ function RentalCard({
             onClick={() => setActiveTab('vault')}
             className={`flex-1 py-1.5 px-2 rounded-md transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeTab === 'vault'
-                ? 'bg-white text-indigo-800 shadow-2xs'
+                ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <FolderArchive className="w-3.5 h-3.5 text-indigo-600" />
+            <FolderArchive className="w-3.5 h-3.5 text-slate-500" />
             <span>Cloud Vault</span>
           </button>
         </div>
@@ -427,27 +427,27 @@ function RentalCard({
       />
 
       {/* Footer: Maintenance & Actions */}
-      <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+      <div className="px-3.5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
         <button
           type="button"
           onClick={() => onOpenMaintenance(property)}
-          className="text-xs font-semibold text-slate-700 hover:text-emerald-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+          className="text-xs font-semibold text-slate-700 hover:text-emerald-700 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
-          <Wrench className="w-3.5 h-3.5" />
+          <Wrench className="w-3.5 h-3.5 shrink-0" />
           <span>Maintenance ({property.maintenanceHistory?.length || 0})</span>
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             onClick={() => onOpenMeterModal(property.id)}
-            className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-700 hover:text-cyan-900 bg-cyan-50 hover:bg-cyan-100 px-2.5 py-1 rounded-md border border-cyan-200 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-2 py-1 rounded-md border border-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             title="View physical meter readings and log field inspections"
           >
-            <Gauge className="w-3 h-3 text-cyan-600" />
-            <span>Log Meter</span>
+            <Gauge className="w-3 h-3 text-slate-500 shrink-0" />
+            <span>Meters</span>
             {(property.meterReadings?.length || 0) > 0 && (
-              <span className="ml-0.5 px-1.5 py-0.2 bg-cyan-200 text-cyan-900 rounded-full text-[9px] font-black">
+              <span className="ml-0.5 px-1.5 py-0.2 bg-slate-200 text-slate-800 rounded-full text-[9px] font-black">
                 {property.meterReadings?.length}
               </span>
             )}
@@ -455,13 +455,13 @@ function RentalCard({
           <button
             type="button"
             onClick={() => onOpenStatementModal(property.id)}
-            className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-md border border-teal-200 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-2 py-1 rounded-md border border-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             title="View tenant utility recovery and month-over-month variance statement"
           >
-            <FileText className="w-3 h-3 text-teal-600" />
-            <span>Utilities & Statement</span>
+            <FileText className="w-3 h-3 text-slate-500 shrink-0" />
+            <span>Utilities</span>
             {(property.utilityStatements?.length || 0) > 0 && (
-              <span className="ml-0.5 px-1.5 py-0.2 bg-teal-200 text-teal-900 rounded-full text-[9px] font-black">
+              <span className="ml-0.5 px-1.5 py-0.2 bg-slate-200 text-slate-800 rounded-full text-[9px] font-black">
                 {property.utilityStatements?.length}
               </span>
             )}
@@ -496,9 +496,9 @@ function RentalCard({
                     setIsMoreMenuOpen(false);
                     onOpenEdit(property);
                   }}
-                  className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-700 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 flex items-center gap-2 transition-colors cursor-pointer"
                 >
-                  <Pencil className="w-3.5 h-3.5 text-indigo-500" />
+                  <Pencil className="w-3.5 h-3.5 text-slate-500" />
                   <span>Edit Property</span>
                 </button>
                 {onOpenApplicantsModal && (
@@ -508,14 +508,14 @@ function RentalCard({
                       setIsMoreMenuOpen(false);
                       onOpenApplicantsModal(property);
                     }}
-                    className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-700 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 flex items-center justify-between gap-2 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-2">
-                      <Users className="w-3.5 h-3.5 text-indigo-500" />
+                      <Users className="w-3.5 h-3.5 text-slate-500" />
                       <span>Applicants / Waitlist</span>
                     </span>
                     {totalApplicants > 0 && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800">
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-800">
                         {totalApplicants}
                       </span>
                     )}
@@ -550,9 +550,9 @@ function RentalCard({
                     setIsMoreMenuOpen(false);
                     onOpenRefinance(property);
                   }}
-                  className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-purple-700 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 flex items-center gap-2 transition-colors cursor-pointer"
                 >
-                  <ArrowUpRight className="w-3.5 h-3.5 text-purple-500" />
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
                   <span>Refinance (BRRRR)</span>
                 </button>
                 <button

@@ -131,7 +131,7 @@ export function RentalForecastSection({
                 }`}
                 title="View Annual Rental Escalation & Net Cashflow Trajectory"
               >
-                <DollarSign className="w-3.5 h-3.5 text-indigo-600" />
+                <DollarSign className="w-3.5 h-3.5 text-slate-500" />
                 <span>Cashflow</span>
               </button>
             </div>
@@ -139,25 +139,25 @@ export function RentalForecastSection({
 
           {/* Accelerated Paydown Impact Summary Banner */}
           {paydownImpact && paydownImpact.monthsSaved > 0 && (
-            <div className="p-3 rounded-lg border border-indigo-200 bg-indigo-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="p-3 rounded-lg border border-emerald-200 bg-emerald-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <div className="space-y-0.5">
-                <div className="flex items-center gap-1.5 font-bold text-indigo-950">
-                  <TrendingDown className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Accelerated Paydown Impact (+{formatZAR(property.extraMonthlyPaymentZAR || 0)}/m)</span>
+                <div className="flex items-center gap-1.5 font-bold text-emerald-950">
+                  <TrendingDown className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Accelerated Paydown Impact (+{formatZAR(property.extraMonthlyPaymentZAR || 0)}/mo)</span>
                 </div>
-                <p className="text-[11px] text-indigo-700">
+                <p className="text-[11px] text-emerald-800">
                   Bond settled in{' '}
-                  <strong className="font-semibold text-indigo-950">
+                  <strong className="font-semibold text-emerald-950">
                     {Math.floor(paydownImpact.acceleratedMonths / 12)} yrs {paydownImpact.acceleratedMonths % 12} mos
                   </strong>{' '}
-                  (saves <strong className="font-semibold text-indigo-950">{paydownImpact.monthsSaved} months</strong> &amp;{' '}
-                  <strong className="font-semibold text-indigo-950">{formatZAR(paydownImpact.interestSaved)}</strong> interest).
+                  (saves <strong className="font-semibold text-emerald-950">{paydownImpact.monthsSaved} months</strong> &amp;{' '}
+                  <strong className="font-semibold text-emerald-950">{formatZAR(paydownImpact.interestSaved)}</strong> interest).
                 </p>
               </div>
               {paydownImpact.refiReadyYearAccelerated !== null && (
-                <div className="shrink-0 bg-white px-2.5 py-1 rounded-md border border-indigo-200 text-right">
+                <div className="shrink-0 bg-white px-2.5 py-1 rounded-md border border-emerald-200 text-right">
                   <span className="block text-[9px] uppercase font-bold text-slate-400">BRRRR Refi-Ready (75% LTV)</span>
-                  <span className="font-bold text-indigo-900 text-xs">
+                  <span className="font-bold text-emerald-900 text-xs">
                     Year {paydownImpact.refiReadyYearAccelerated}{' '}
                     <span className="text-[10px] text-slate-500 font-normal">
                       {paydownImpact.refiReadyYearScheduled !== null && paydownImpact.refiReadyYearScheduled !== paydownImpact.refiReadyYearAccelerated

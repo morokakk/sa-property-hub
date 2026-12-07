@@ -11,6 +11,7 @@ export interface InlineEditableAmountProps {
   className?: string;
   isCurrency?: boolean;
   prefix?: string;
+  suffix?: string;
   disabled?: boolean;
   disabledLabel?: string;
   title?: string;
@@ -23,6 +24,7 @@ export function InlineEditableAmount({
   className,
   isCurrency = true,
   prefix = '- ',
+  suffix = '',
   disabled = false,
   disabledLabel,
   title,
@@ -68,7 +70,7 @@ export function InlineEditableAmount({
               setIsEditing(false);
             }
           }}
-          className="w-24 px-1.5 py-0.5 text-xs font-mono font-bold bg-white border border-indigo-400 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-900 shadow-2xs"
+          className="w-24 px-1.5 py-0.5 text-xs font-mono font-bold bg-white border border-slate-400 rounded focus:outline-none focus:ring-1 focus:ring-slate-500 text-slate-900 shadow-2xs"
         />
       </div>
     );
@@ -80,14 +82,15 @@ export function InlineEditableAmount({
     <button
       type="button"
       onClick={() => setIsEditing(true)}
-      className={`group inline-flex items-center gap-1 hover:text-indigo-600 transition-colors cursor-pointer ${
+      className={`group inline-flex items-center gap-1 hover:text-slate-900 transition-colors cursor-pointer ${
         className || 'text-slate-700 font-medium'
       }`}
       title={title || 'Click to edit amount inline (auto-saves on blur or Enter)'}
     >
-      <span>
+      <span className="whitespace-nowrap">
         {prefix}
         {formattedAmount}
+        {suffix}
       </span>
       <Pencil className="w-3.5 h-3.5 shrink-0 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
     </button>

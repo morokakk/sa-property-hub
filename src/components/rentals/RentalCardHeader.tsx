@@ -42,11 +42,11 @@ export function renderAgencyContactLinks(contact: string) {
         <>
           <a
             href={`tel:${contact.replace(/\s+/g, '')}`}
-            className="p-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors inline-flex items-center justify-center cursor-pointer"
+            className="p-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors inline-flex items-center justify-center cursor-pointer"
             title={`Call Agent: ${contact}`}
             aria-label={`Call ${contact}`}
           >
-            <Phone className="w-3 h-3 text-blue-600" />
+            <Phone className="w-3 h-3 text-slate-600" />
           </a>
           <a
             href={`https://wa.me/${cleanPhone}`}
@@ -235,7 +235,7 @@ export function RentalCardHeader({
               Net Cashflow
             </span>
             <span className="text-[10px] text-slate-500 block font-medium tabular-nums tracking-tight mt-0.5">
-              Post-tax: {formatZAR(postTaxCashflow)}/m
+              Post-tax: {formatZAR(postTaxCashflow)}/mo
             </span>
           </div>
           <strong

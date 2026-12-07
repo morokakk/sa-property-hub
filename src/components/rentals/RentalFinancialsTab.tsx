@@ -97,7 +97,7 @@ export function RentalFinancialsTab({
                 Units:
               </span>
               <strong className="text-slate-900">
-                {property.leases!.length} Units • {property.leases!.filter((l) => l.status === 'Occupied').length} Occupied • {formatZAR(property.leases!.filter((l) => l.status === 'Occupied').reduce((s, l) => s + l.monthlyRentZAR, 0))}/m
+                {property.leases!.length} Units • {property.leases!.filter((l) => l.status === 'Occupied').length} Occupied • {formatZAR(property.leases!.filter((l) => l.status === 'Occupied').reduce((s, l) => s + l.monthlyRentZAR, 0))}/mo
               </strong>
             </div>
             <div className="space-y-2 pt-1">
@@ -115,7 +115,7 @@ export function RentalFinancialsTab({
                       )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-semibold text-slate-900 tabular-nums shrink-0">{formatZAR(l.monthlyRentZAR)}/m</span>
+                      <span className="font-semibold text-slate-900 tabular-nums shrink-0">{formatZAR(l.monthlyRentZAR)}/mo</span>
                       {onOpenNoticeModal && (
                         <button
                           type="button"
@@ -136,16 +136,16 @@ export function RentalFinancialsTab({
                   {l.guarantorName && (
                     <div className="flex items-center">
                       <span
-                        className="inline-flex items-center gap-1 text-[9px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 max-w-full truncate"
+                        className="inline-flex items-center gap-1 text-[9px] font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 max-w-full truncate"
                         title={`Guarantor: ${l.guarantorName}${l.guarantorContact ? ` (${l.guarantorContact})` : ''}`}
                       >
-                        <ShieldCheck className="w-3 h-3 text-indigo-600 shrink-0" />
+                        <ShieldCheck className="w-3 h-3 text-slate-500 shrink-0" />
                         <span className="truncate">Guarantor: {l.guarantorName}</span>
                         {l.guarantorContact && (
                           l.guarantorContact.includes('@') ? (
                             <a
                               href={`mailto:${l.guarantorContact}`}
-                              className="text-indigo-600 hover:text-indigo-900 shrink-0 inline-flex items-center"
+                              className="text-slate-600 hover:text-slate-900 shrink-0 inline-flex items-center"
                               onClick={(e) => e.stopPropagation()}
                               title={`Email guarantor: ${l.guarantorContact}`}
                             >
@@ -154,7 +154,7 @@ export function RentalFinancialsTab({
                           ) : (
                             <a
                               href={`tel:${l.guarantorContact.replace(/\s+/g, '')}`}
-                              className="text-indigo-600 hover:text-indigo-900 shrink-0 inline-flex items-center"
+                              className="text-slate-600 hover:text-slate-900 shrink-0 inline-flex items-center"
                               onClick={(e) => e.stopPropagation()}
                               title={`Call guarantor: ${l.guarantorContact}`}
                             >
@@ -185,16 +185,16 @@ export function RentalFinancialsTab({
                 )}
                 {property.leases?.[0]?.guarantorName && (
                   <span
-                    className="inline-flex items-center gap-1 text-[9px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 max-w-[220px] truncate"
+                    className="inline-flex items-center gap-1 text-[9px] font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 max-w-[220px] truncate"
                     title={`Guarantor: ${property.leases[0].guarantorName}${property.leases[0].guarantorContact ? ` (${property.leases[0].guarantorContact})` : ''}`}
                   >
-                    <ShieldCheck className="w-3 h-3 text-indigo-600 shrink-0" />
+                    <ShieldCheck className="w-3 h-3 text-slate-500 shrink-0" />
                     <span className="truncate">Guarantor: {property.leases[0].guarantorName}</span>
                     {property.leases[0].guarantorContact && (
                       property.leases[0].guarantorContact.includes('@') ? (
                         <a
                           href={`mailto:${property.leases[0].guarantorContact}`}
-                          className="text-indigo-600 hover:text-indigo-900 shrink-0 inline-flex items-center"
+                          className="text-slate-600 hover:text-slate-900 shrink-0 inline-flex items-center"
                           onClick={(e) => e.stopPropagation()}
                           title={`Email guarantor: ${property.leases[0].guarantorContact}`}
                         >
@@ -203,7 +203,7 @@ export function RentalFinancialsTab({
                       ) : (
                         <a
                           href={`tel:${property.leases[0].guarantorContact.replace(/\s+/g, '')}`}
-                          className="text-indigo-600 hover:text-indigo-900 shrink-0 inline-flex items-center"
+                          className="text-slate-600 hover:text-slate-900 shrink-0 inline-flex items-center"
                           onClick={(e) => e.stopPropagation()}
                           title={`Call guarantor: ${property.leases[0].guarantorContact}`}
                         >
@@ -259,9 +259,9 @@ export function RentalFinancialsTab({
         {/* Ancillary Income Summary */}
         {(property.ancillaryIncomes?.length || 0) > 0 && (
           <div className="flex items-center justify-between text-slate-600 pt-1 border-t border-slate-100">
-            <span className="text-[10px] font-medium text-teal-700">+ Ancillary Income:</span>
-            <span className="text-[10px] font-bold text-teal-800">
-              + {formatZAR(property.ancillaryIncomes!.reduce((s, a) => s + a.monthlyRentZAR, 0))}/m ({property.ancillaryIncomes!.map((a) => {
+            <span className="text-[10px] font-medium text-emerald-700">+ Ancillary Income:</span>
+            <span className="text-[10px] font-bold text-emerald-800">
+              + {formatZAR(property.ancillaryIncomes!.reduce((s, a) => s + a.monthlyRentZAR, 0))}/mo ({property.ancillaryIncomes!.map((a) => {
                 const typeLabels: Record<string, string> = { cell_tower: 'Tower', billboard: 'Billboard', parking: 'Parking', storage: 'Storage', other: 'Other' };
                 return `${a.tenantName} ${typeLabels[a.type] || a.type}`;
               }).join(', ')})
@@ -283,10 +283,10 @@ export function RentalFinancialsTab({
           </div>
           {(property.leases?.length || 0) > 1 ? (
             <span
-              className="text-slate-900 font-bold font-mono tabular-nums"
+              className="text-slate-900 font-bold font-mono tabular-nums whitespace-nowrap"
               title="Multi-unit rent is aggregated from active unit leases — edit individual unit leases to update"
             >
-              {formatZAR(calculatedCashflow.grossRentZAR ?? property.monthlyGrossRentZAR ?? 0)}
+              {formatZAR(calculatedCashflow.grossRentZAR ?? property.monthlyGrossRentZAR ?? 0)}/mo
             </span>
           ) : (
             <InlineEditableAmount
@@ -309,15 +309,16 @@ export function RentalFinancialsTab({
               }}
               title="Click to edit gross monthly rent inline"
               prefix=""
+              suffix="/mo"
               className="text-slate-900 font-bold"
             />
           )}
         </div>
 
         {ancillaryIncomeZAR > 0 && (
-          <div className="flex justify-between items-center text-teal-700 bg-teal-50/60 px-2 py-1 rounded border border-teal-100 text-[11px]">
+          <div className="flex justify-between items-center text-emerald-700 bg-emerald-50/60 px-2 py-1 rounded border border-emerald-200 text-[11px]">
             <span className="font-semibold">Commercial Ancillary Leases:</span>
-            <span className="font-bold font-mono">+ {formatZAR(ancillaryIncomeZAR)}/m</span>
+            <span className="font-bold font-mono whitespace-nowrap">+ {formatZAR(ancillaryIncomeZAR)}/mo</span>
           </div>
         )}
 
@@ -329,14 +330,14 @@ export function RentalFinancialsTab({
               <button
                 type="button"
                 onClick={() => setIsOpExExpanded(!isOpExExpanded)}
-                className="text-[10px] font-bold text-indigo-700 hover:text-indigo-900 bg-white hover:bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 transition-colors cursor-pointer shadow-2xs inline-flex items-center gap-1"
+                className="text-[10px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 transition-colors cursor-pointer shadow-2xs inline-flex items-center gap-1"
                 title="Toggle itemized OpEx breakdown"
               >
                 <span>{isOpExExpanded ? '▲ Hide Breakdown' : `View Itemized OpEx (${opexItemsCount}) ▾`}</span>
               </button>
             </div>
-            <span className="font-mono font-bold text-slate-800 text-xs shrink-0">
-              - {formatZAR(totalOpEx)}/m
+            <span className="font-mono font-bold text-slate-800 text-xs shrink-0 whitespace-nowrap">
+              - {formatZAR(totalOpEx)}/mo
             </span>
           </div>
 
@@ -372,9 +373,9 @@ export function RentalFinancialsTab({
               </div>
 
               {property.managementType === 'Agency' ? (
-                <div className="flex justify-between items-center text-slate-700 font-medium bg-indigo-50/60 px-2 py-1 rounded border border-indigo-100">
+                <div className="flex justify-between items-center text-slate-700 font-medium bg-slate-50 px-2 py-1 rounded border border-slate-200">
                   <span className="flex items-center gap-1 text-[11px]">
-                    <Building2 className="w-3 h-3 text-indigo-600" />
+                    <Building2 className="w-3 h-3 text-slate-500" />
                     Agency Fee ({property.agencyCommissionPercent || 8}%{property.agencyVatApplicable !== false ? ' + 15% VAT' : ''} - {property.agencyName || 'Agent'}):
                   </span>
                   <InlineEditableAmount
@@ -423,12 +424,18 @@ export function RentalFinancialsTab({
         </div>
 
         {/* Bank Bond Repayment */}
-        <div className="flex justify-between items-center text-slate-700 bg-slate-50/80 px-2 py-1.5 rounded-lg border border-slate-200">
-          <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex justify-between items-center gap-2 text-slate-700 bg-slate-50/80 px-2 py-1.5 rounded-lg border border-slate-200">
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
             <span className="font-semibold text-slate-800 text-[11px]">Bank Bond Payment:</span>
+            {(property.outstandingBondBalanceZAR || 0) > 0 && (
+              <span className="text-[10px] font-medium text-slate-500 tabular-nums whitespace-nowrap">
+                {formatZAR(property.outstandingBondBalanceZAR, { compact: true })}
+                {property.bondInterestRatePercent ? ` @ ${property.bondInterestRatePercent}%` : ''}
+              </span>
+            )}
             {property.bondPaymentEffectiveDate && (
               <span
-                className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-800 border border-indigo-200"
+                className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200"
                 title={property.bondRevisionNote || 'Forward-only effective month'}
               >
                 Effective: {property.bondPaymentEffectiveDate}
@@ -437,26 +444,27 @@ export function RentalFinancialsTab({
             <button
               type="button"
               onClick={onOpenPmtCalculator}
-              className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-700 hover:text-indigo-900 bg-white hover:bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 shadow-2xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 shadow-2xs transition-colors cursor-pointer"
               title="SARB Repo Rate PMT Calculator - forward-only bond adjustment"
             >
-              <Calculator className="w-3 h-3 text-indigo-600" />
+              <Calculator className="w-3 h-3 text-slate-500" />
               <span>SARB PMT</span>
             </button>
           </div>
           <InlineEditableAmount
             value={property.monthlyBondPaymentZAR}
             onSave={(val) => onUpdateProperty({ monthlyBondPaymentZAR: val })}
+            suffix="/mo"
             title="Click to edit bond repayment inline"
           />
         </div>
 
         {/* Compact Single-Line SARS Income Tax Provision Row */}
-        <div className="flex items-center justify-between gap-2 p-2 bg-amber-50/60 rounded-lg border border-amber-200 text-[11px]">
+        <div className="flex items-center justify-between gap-2 p-2 bg-slate-50/80 rounded-lg border border-slate-200 text-[11px]">
           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-            <span className="font-semibold text-amber-950">Est. SARS Tax:</span>
-            <span className="font-mono font-bold text-amber-900">
-              {monthlyTaxZAR > 0 ? `- ${formatZAR(monthlyTaxZAR)}/m` : 'R 0/m'}
+            <span className="font-semibold text-slate-800">Est. SARS Tax:</span>
+            <span className="font-mono font-bold text-slate-900 whitespace-nowrap">
+              {monthlyTaxZAR > 0 ? `- ${formatZAR(monthlyTaxZAR)}/mo` : 'R 0/mo'}
             </span>
             {sec13Shield > 0 && (
               <span
@@ -476,7 +484,7 @@ export function RentalFinancialsTab({
                   taxEntityTypeOverride: val === 'Default' ? undefined : (val as any),
                 });
               }}
-              className="text-[10px] font-bold bg-white text-slate-800 border border-amber-300 rounded px-1.5 py-0.5 cursor-pointer hover:border-amber-400 focus:outline-hidden focus:ring-1 focus:ring-amber-500 shadow-2xs"
+              className="text-[10px] font-bold bg-white text-slate-800 border border-slate-300 rounded px-1.5 py-0.5 cursor-pointer hover:border-slate-400 focus:outline-hidden focus:ring-1 focus:ring-slate-400 shadow-2xs"
               title="Switch SARS income tax entity structure"
             >
               <option value="Default">Default ({investorDefaultTaxType === 'Individual (45%)' ? '45%' : investorDefaultTaxType === 'Pre-Tax' ? '0%' : '27%'})</option>
@@ -488,17 +496,35 @@ export function RentalFinancialsTab({
         </div>
 
         {/* Net Post-Tax Cash Flow */}
-        <div className="flex justify-between items-center text-slate-900 bg-emerald-50/70 px-2.5 py-2 rounded-lg border border-emerald-200">
+        <div
+          className={`flex justify-between items-center gap-2 text-slate-900 px-2.5 py-2 rounded-lg border ${
+            postTaxCashflow >= 0
+              ? 'bg-emerald-50/70 border-emerald-200'
+              : 'bg-rose-50/70 border-rose-200'
+          }`}
+        >
           <div>
-            <span className="font-bold text-emerald-950 text-xs block">
+            <span
+              className={`font-bold text-xs block ${
+                postTaxCashflow >= 0 ? 'text-emerald-950' : 'text-rose-950'
+              }`}
+            >
               Net Post-Tax Cash Flow:
             </span>
-            <span className="text-[10px] text-emerald-700">
+            <span
+              className={`text-[10px] ${
+                postTaxCashflow >= 0 ? 'text-emerald-700' : 'text-rose-700'
+              }`}
+            >
               Post-tax yield: {formatPercent(yieldPostTax)}
             </span>
           </div>
-          <span className={`font-mono font-black text-sm ${postTaxCashflow >= 0 ? 'text-emerald-900' : 'text-rose-700'}`}>
-            {formatZAR(postTaxCashflow)}/m
+          <span
+            className={`font-mono font-black text-sm whitespace-nowrap ${
+              postTaxCashflow >= 0 ? 'text-emerald-900' : 'text-rose-700'
+            }`}
+          >
+            {formatZAR(postTaxCashflow)}/mo
           </span>
         </div>
       </div>
@@ -542,7 +568,7 @@ export function RentalFinancialsTab({
                       Tenancy: {formatDate(archived.leaseStartDate)} – {formatDate(archived.vacationDate || archived.leaseEndDate)}
                     </span>
                     <span className="font-semibold text-slate-700">
-                      {formatZAR(archived.monthlyRentZAR)}/m
+                      {formatZAR(archived.monthlyRentZAR)}/mo
                     </span>
                   </div>
                   {archived.depositRefundedZAR !== undefined && (
@@ -552,7 +578,7 @@ export function RentalFinancialsTab({
                     </div>
                   )}
                   {archived.inspectionRecord && (
-                    <div className="flex items-center gap-1.5 text-[10px] text-indigo-700 font-medium">
+                    <div className="flex items-center gap-1.5 text-[10px] text-emerald-700 font-medium">
                       <span>✓ RHA Sec 5 Joint Inspection Recorded</span>
                     </div>
                   )}
@@ -569,7 +595,7 @@ export function RentalFinancialsTab({
                       href={`/statement/${archived.statementToken ?? archived.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-bold text-indigo-700 hover:text-indigo-900 underline flex items-center gap-0.5"
+                      className="font-bold text-slate-700 hover:text-slate-950 underline flex items-center gap-0.5"
                     >
                       <span>View Historic Statement</span>
                       <ArrowUpRight className="w-2.5 h-2.5" />
