@@ -1344,6 +1344,7 @@ export function calculateRentalCashflow(property: {
   propertyType?: PropertyTitleType;
   annualBuildingInsuranceZAR?: number;
   managementType?: 'Self-Managed' | 'Agency';
+  agencyName?: string;
   agencyCommissionPercent?: number;
   agencyVatApplicable?: boolean;
   monthlyAgentFeeZAR?: number;
@@ -1354,9 +1355,11 @@ export function calculateRentalCashflow(property: {
   monthlyCommunalServicesZAR?: number;
 }): {
   agencyCommissionZAR: number;
+  effectiveLeviesZAR: number;
   monthlyInsuranceZAR: number;
   monthlyCommunalServicesZAR: number;
   communalServicesZAR: number;
+  monthlyOperatingExpensesZAR: number;
   totalMonthlyExpensesZAR: number;
   unpaidUtilityArrearsZAR: number;
   netMonthlyCashflowZAR: number;
@@ -1379,8 +1382,9 @@ export function calculateRentalCashflow(property: {
     if (typeof property.monthlyAgentFeeZAR === 'number' && property.monthlyAgentFeeZAR > 0) {
       agencyCommissionZAR = Math.round(property.monthlyAgentFeeZAR);
     } else if (typeof property.agencyCommissionPercent === 'number' && property.agencyCommissionPercent > 0) {
+      const isVatExemptVendor = property.agencyName?.trim().toLowerCase() === 'igrow rentals';
       const baseCommission = totalGrossIncomeZAR * (property.agencyCommissionPercent / 100);
-      const vatMultiplier = property.agencyVatApplicable !== false ? 1.15 : 1.0;
+      const vatMultiplier = !isVatExemptVendor && property.agencyVatApplicable !== false ? 1.15 : 1.0;
       agencyCommissionZAR = Math.round(baseCommission * vatMultiplier);
     }
   }
@@ -1423,9 +1427,11 @@ export function calculateRentalCashflow(property: {
 
   return {
     agencyCommissionZAR,
+    effectiveLeviesZAR: effectiveLevies,
     monthlyInsuranceZAR,
     monthlyCommunalServicesZAR: communalServicesZAR,
     communalServicesZAR,
+    monthlyOperatingExpensesZAR,
     totalMonthlyExpensesZAR,
     unpaidUtilityArrearsZAR,
     netMonthlyCashflowZAR,
@@ -1555,6 +1561,7 @@ export function generateLongTermProjection(
     tenantPlacementFeePercent?: number;
     annualSpvAdminAuditFeeZAR?: number;
     extraMonthlyPaymentZAR?: number;
+    contractualMonthlyBondPaymentZAR?: number;
   }
 ): LongTermProjectionYear[] {
   const purchasePrice = deal.purchasePrice ?? 0;
@@ -1583,10 +1590,20 @@ export function generateLongTermProjection(
   // Monthly bond payment
   const monthlyRate = interestRate > 0 ? (interestRate / 100) / 12 : 0;
   const totalMonths = termYears * 12;
+  const contractualPmt =
+    deal.contractualMonthlyBondPaymentZAR !== undefined &&
+    Number.isFinite(deal.contractualMonthlyBondPaymentZAR) &&
+    deal.contractualMonthlyBondPaymentZAR > 0
+      ? deal.contractualMonthlyBondPaymentZAR
+      : 0;
   let pmt = 0;
-  if (bondPrincipal > 0 && monthlyRate > 0 && totalMonths > 0) {
+  if (bondPrincipal > 0 && contractualPmt > bondPrincipal * monthlyRate) {
+    pmt = contractualPmt;
+  } else if (bondPrincipal > 0 && monthlyRate > 0 && totalMonths > 0) {
     const factor = Math.pow(1 + monthlyRate, totalMonths);
     pmt = (bondPrincipal * (monthlyRate * factor)) / (factor - 1);
+  } else if (bondPrincipal > 0 && totalMonths > 0) {
+    pmt = bondPrincipal / totalMonths;
   }
 
   const extra = Number.isFinite(deal.extraMonthlyPaymentZAR)
@@ -1704,13 +1721,43 @@ export function generateLongTermProjection(
 }
 
 /**
+ * Estimates remaining amortization months for an existing mortgage bond from its
+ * current balance, annual interest rate, and contractual monthly repayment.
+ */
+export function estimateRemainingBondMonths(
+  principalZAR: number,
+  annualRatePercent: number,
+  monthlyPaymentZAR: number,
+  fallbackTermYears: number = 20
+): number {
+  const fallbackMonths = Math.max(1, Math.round(fallbackTermYears * 12));
+  if (!Number.isFinite(principalZAR) || principalZAR <= 0) return 0;
+  if (!Number.isFinite(monthlyPaymentZAR) || monthlyPaymentZAR <= 0) return fallbackMonths;
+
+  const monthlyRate = annualRatePercent > 0 ? annualRatePercent / 100 / 12 : 0;
+  if (monthlyRate <= 0) {
+    return Math.max(1, Math.min(360, Math.ceil(principalZAR / monthlyPaymentZAR)));
+  }
+
+  const monthlyInterest = principalZAR * monthlyRate;
+  if (monthlyPaymentZAR <= monthlyInterest) {
+    return fallbackMonths;
+  }
+
+  const rawMonths =
+    -Math.log(1 - monthlyInterest / monthlyPaymentZAR) / Math.log(1 + monthlyRate);
+  if (!Number.isFinite(rawMonths) || rawMonths <= 0) return fallbackMonths;
+  return Math.max(1, Math.min(360, Math.ceil(rawMonths)));
+}
+
+/**
  * Adapts an existing RentalProperty into the 20-year Long-Term Projection engine.
  * Applies standard South African defaults:
  * - 5% annual capital growth
- * - 6% annual rental escalation (or property.annualEscalationPercent)
+ * - 6% annual rental escalation (or active lease annualEscalationPercent)
  * - 6% annual expense inflation
- * - 20-year term
- * - Accurate bond amortization starting strictly from property.outstandingBondBalanceZAR
+ * - Horizon of property.loanTermYears ?? 20 years, amortizing from outstandingBondBalanceZAR
+ *   using contractual monthlyBondPaymentZAR (so seasoned bonds settle at their true remaining term)
  */
 export function generateRentalLongTermProjection(property: RentalProperty): LongTermProjectionYear[] {
   const purchasePrice = property.marketValueZAR || property.purchasePriceZAR || 0;
@@ -1718,23 +1765,22 @@ export function generateRentalLongTermProjection(property: RentalProperty): Long
   const effectivePrice = Math.max(purchasePrice, currentBond);
   const depositZAR = Math.max(0, effectivePrice - currentBond);
 
-  const grossRent = property.monthlyGrossRentZAR || 0;
-  let agencyFeeMonthly = 0;
-  if (property.managementType === 'Agency') {
-    if (typeof property.monthlyAgentFeeZAR === 'number' && property.monthlyAgentFeeZAR > 0) {
-      agencyFeeMonthly = property.monthlyAgentFeeZAR;
-    } else if (typeof property.agencyCommissionPercent === 'number' && property.agencyCommissionPercent > 0) {
-      const baseCommission = grossRent * (property.agencyCommissionPercent / 100);
-      const vatMultiplier = property.agencyVatApplicable !== false ? 1.15 : 1.0;
-      agencyFeeMonthly = baseCommission * vatMultiplier;
-    }
-  }
+  const cf = calculateRentalCashflow(property);
+  const totalMonthlyIncome = cf.totalGrossIncomeZAR;
+  // cf.agencyCommissionZAR is already VAT-inclusive (or VAT-exempt where applicable);
+  // pass agencyVatApplicable: false so generateLongTermProjection never applies 15% VAT twice.
+  const managementFeePercent =
+    totalMonthlyIncome > 0 ? (cf.agencyCommissionZAR / totalMonthlyIncome) * 100 : 0;
 
-  const managementFeePercent = grossRent > 0 ? (agencyFeeMonthly / grossRent) * 100 : 0;
   const isFreehold = property.propertyType === 'Freehold House';
-  const monthlyLevies = isFreehold ? 0 : (property.monthlyLeviesZAR || 0);
+  const monthlyLevies = cf.effectiveLeviesZAR;
   const monthlyRatesTaxes = property.monthlyRatesTaxesZAR || 0;
   const annualInsurance = isFreehold ? (property.annualBuildingInsuranceZAR || 0) : 0;
+  const activeLeaseEscalation =
+    property.leases?.find((l) => l.status !== 'Vacant' && (l.annualEscalationPercent || 0) > 0)
+      ?.annualEscalationPercent ??
+    property.leases?.[0]?.annualEscalationPercent ??
+    6.0;
 
   return generateLongTermProjection({
     purchasePrice: effectivePrice,
@@ -1742,14 +1788,16 @@ export function generateRentalLongTermProjection(property: RentalProperty): Long
     depositZAR,
     interestRatePercent: property.bondInterestRatePercent || 11.75,
     bondTermYears: property.loanTermYears ?? 20,
+    contractualMonthlyBondPaymentZAR: property.monthlyBondPaymentZAR,
     annualCapitalGrowthPercent: 5.0,
-    annualRentalEscalationPercent: property.leases?.[0]?.annualEscalationPercent || 6.0,
+    annualRentalEscalationPercent: activeLeaseEscalation,
     annualExpenseInflationPercent: 6.0,
-    monthlyRentalEstimate: grossRent,
+    monthlyRentalEstimate: totalMonthlyIncome,
     monthlyLevies,
     monthlyRatesTaxes,
     annualInsurance,
     managementFeePercent,
+    agencyVatApplicable: false,
     vacancyRatePercent: property.status === 'Vacant' ? 10 : 0,
     monthlyMaintenanceReserveZAR: property.monthlyMaintenanceReserveZAR || 0,
     monthlyPrepaidVendingFeeZAR: property.monthlyPrepaidVendingFeeZAR || 0,
@@ -1807,7 +1855,7 @@ export function calculatePaydownImpact(params: {
   }
 
   const monthlyRate = (annualRatePercent / 100) / 12;
-  const totalMonths = termYears * 12;
+  const totalMonths = Math.max(1, Math.round(termYears * 12));
   const factor = Math.pow(1 + monthlyRate, totalMonths);
   const pmt = (principal * (monthlyRate * factor)) / (factor - 1);
   const extra = Math.max(0, extraMonthlyPaymentZAR || 0);

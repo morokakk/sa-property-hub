@@ -128,9 +128,10 @@ function RentalCard({
       calculateRentalTaxProvision(
         property,
         calculatedCashflow.netMonthlyCashflowZAR,
-        investorDefaultTaxType
+        investorProfile ? investorProfile.defaultTaxEntityType : investorDefaultTaxType,
+        investorProfile?.marginalTaxRatePercent ?? 31.0
       ),
-    [property, calculatedCashflow.netMonthlyCashflowZAR, investorDefaultTaxType]
+    [property, calculatedCashflow.netMonthlyCashflowZAR, investorProfile, investorDefaultTaxType]
   );
   const arrearsInfo = useMemo(() => calculatePropertyArrears(property), [property]);
   const leases = property.leases || [];

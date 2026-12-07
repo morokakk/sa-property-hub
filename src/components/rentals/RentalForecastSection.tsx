@@ -2,7 +2,11 @@
 
 import React, { useState, useMemo } from 'react';
 import { RentalProperty } from '@/types';
-import { generateRentalLongTermProjection, calculatePaydownImpact } from '@/lib/calculations/propertyMetrics';
+import {
+  generateRentalLongTermProjection,
+  calculatePaydownImpact,
+  estimateRemainingBondMonths,
+} from '@/lib/calculations/propertyMetrics';
 import { formatZAR } from '@/lib/formatters';
 import LongTermProjectionChart from '@/components/analytics/LongTermProjectionChart';
 import { TrendingUp, DollarSign, ChevronDown, ChevronUp, TrendingDown } from 'lucide-react';
@@ -40,20 +44,34 @@ export function RentalForecastSection({
     [property]
   );
 
+  const configuredTermYears = property.loanTermYears ?? 20;
+  const escalationPercent =
+    property.leases?.find((l) => l.status !== 'Vacant' && (l.annualEscalationPercent || 0) > 0)
+      ?.annualEscalationPercent ??
+    property.leases?.[0]?.annualEscalationPercent ??
+    6;
+
   const paydownImpact = useMemo(() => {
     const extra = property.extraMonthlyPaymentZAR || 0;
     const balance = property.outstandingBondBalanceZAR || 0;
     if (extra <= 0 || balance <= 0) return null;
+    const rate = property.bondInterestRatePercent || 11.75;
+    const remainingMonths = estimateRemainingBondMonths(
+      balance,
+      rate,
+      property.monthlyBondPaymentZAR || 0,
+      configuredTermYears
+    );
     return calculatePaydownImpact({
       principal: balance,
-      annualRatePercent: 11.75,
-      termYears: 20,
+      annualRatePercent: rate,
+      termYears: remainingMonths > 0 ? remainingMonths / 12 : configuredTermYears,
       extraMonthlyPaymentZAR: extra,
       startPropertyValue: property.marketValueZAR || property.purchasePriceZAR,
       annualGrowthPercent: 5,
       refinanceLtvPercent: 75,
     });
-  }, [property]);
+  }, [property, configuredTermYears]);
 
   return (
     <div className="border-t border-slate-200 bg-slate-50/50">
@@ -65,9 +83,9 @@ export function RentalForecastSection({
       >
         <span className="flex items-center gap-1.5 font-bold">
           <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-          <span>20-Year Long-Term Forecast</span>
+          <span>{configuredTermYears}-Year Long-Term Forecast</span>
           <span className="text-[10px] font-normal text-slate-400 hidden sm:inline">
-            (5% Growth • 6% Esc.)
+            (5% Growth • {escalationPercent}% Esc.)
           </span>
         </span>
         <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">

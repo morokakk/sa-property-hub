@@ -1,6 +1,6 @@
 import { RentalProperty, Lease, ArchivedLease } from '@/types';
-import { calculateMonthlyBondRepayment } from '@/lib/calculations/propertyMetrics';
-import { getMonthKey, isLeaseActiveInMonth } from '@/lib/calculations/arrears';
+import { calculateMonthlyBondRepayment, calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
+import { calculatePropertyArrears, getMonthKey, isLeaseActiveInMonth } from '@/lib/calculations/arrears';
 
 export interface RentalTaxCalculationResult {
   entityType: 'Company (27%)' | 'Individual (45%)' | 'Pre-Tax';
@@ -25,19 +25,35 @@ export interface RentalTaxCalculationResult {
 }
 
 /**
- * 1. Pure SARS Income Tax Provision & Section 13sex Shield Calculator
- * Extracted from lines 1189–1200 of src/app/rentals/page.tsx.
+ * 1. Pure SARS Section 11(a) Income Tax Provision & Section 13sex Shield Calculator
+ * Strictly deducts bond interest only (never capital repayments), allowable Section 11(a)
+ * operating expenses (including communal services), bad-debt write-offs, and Section 13sex shields,
+ * ensuring exact rand parity with portfolioSummarySelector's RENTAL TAX RESERVE.
  */
 export function calculateRentalTaxProvision(
   property: RentalProperty,
-  netMonthlyCashflowZAR: number,
-  defaultTaxEntityType: 'Company (27%)' | 'Individual (45%)' | 'Pre-Tax' = 'Company (27%)'
+  netMonthlyCashflowZAR?: number,
+  defaultTaxEntityType?: 'Company (27%)' | 'Individual (45%)' | 'Pre-Tax',
+  marginalTaxRatePercent?: number
 ): RentalTaxCalculationResult {
+  const resolvedDefaultEntity: 'Company (27%)' | 'Individual (45%)' | 'Pre-Tax' =
+    defaultTaxEntityType || 'Company (27%)';
+
   if (!property) {
-    const rate = defaultTaxEntityType === 'Individual (45%)' ? 0.45 : defaultTaxEntityType === 'Pre-Tax' ? 0 : 0.27;
-    const label = defaultTaxEntityType === 'Individual (45%)' ? 'Individual 45%' : defaultTaxEntityType === 'Pre-Tax' ? 'Pre-Tax 0%' : 'Company 27%';
+    const rate =
+      resolvedDefaultEntity === 'Individual (45%)'
+        ? 0.45
+        : resolvedDefaultEntity === 'Pre-Tax'
+        ? 0
+        : 0.27;
+    const label =
+      resolvedDefaultEntity === 'Individual (45%)'
+        ? 'Individual 45%'
+        : resolvedDefaultEntity === 'Pre-Tax'
+        ? 'Pre-Tax 0%'
+        : 'Company 27%';
     return {
-      entityType: defaultTaxEntityType,
+      entityType: resolvedDefaultEntity,
       taxRate: rate,
       taxRateLabel: label,
       annualCashflowZAR: 0,
@@ -58,19 +74,55 @@ export function calculateRentalTaxProvision(
     };
   }
 
-  const entityType = property.taxEntityTypeOverride || defaultTaxEntityType;
-  const taxRate = entityType === 'Individual (45%)' ? 0.45 : entityType === 'Pre-Tax' ? 0 : 0.27;
-  const taxRateLabel = entityType === 'Individual (45%)' ? 'Individual 45%' : entityType === 'Pre-Tax' ? 'Pre-Tax 0%' : 'Company 27%';
+  const cf = calculateRentalCashflow(property);
+  const effectiveNetMonthly =
+    netMonthlyCashflowZAR !== undefined ? netMonthlyCashflowZAR : cf.netMonthlyCashflowZAR;
 
-  const annualCashflowZAR = Math.max(0, netMonthlyCashflowZAR * 12);
+  const sec11a = calculateRentalSec11aTax({
+    rental: property,
+    totalGrossZAR: cf.totalGrossIncomeZAR,
+    leviesZAR: cf.effectiveLeviesZAR,
+    insuranceMonthlyZAR: cf.monthlyInsuranceZAR,
+    agentFeeZAR: cf.agencyCommissionZAR,
+    defaultTaxEntityType:
+      defaultTaxEntityType !== undefined
+        ? defaultTaxEntityType
+        : marginalTaxRatePercent !== undefined
+        ? undefined
+        : 'Company (27%)',
+    marginalTaxRatePercent: marginalTaxRatePercent ?? 31.0,
+  });
+
+  const entityType = property.taxEntityTypeOverride || resolvedDefaultEntity;
+  const taxRate = sec11a.taxRate;
+  const taxRateLabel =
+    entityType === 'Individual (45%)'
+      ? 'Individual 45%'
+      : entityType === 'Pre-Tax'
+      ? 'Pre-Tax 0%'
+      : defaultTaxEntityType === undefined && !property.taxEntityTypeOverride
+      ? `Company 27%`
+      : 'Company 27%';
+
+  const annualCashflowZAR = Math.max(0, effectiveNetMonthly * 12);
   const sec13ShieldZAR = property.section13sexAnnualShieldZAR || 0;
-  const totalBadDebtZAR = (property.arrearsWriteOffs || []).reduce((sum, w) => sum + (w.amountZAR || 0), 0);
-  const taxableIncomeZAR = Math.max(0, annualCashflowZAR - totalBadDebtZAR - sec13ShieldZAR);
-  const annualTaxZAR = Math.round(taxableIncomeZAR * taxRate);
+  const totalBadDebtZAR = (property.arrearsWriteOffs || []).reduce(
+    (sum, w) => sum + (w.amountZAR || 0),
+    0
+  );
+  const preShieldTaxableZAR = Math.max(0, sec11a.annualGrossRentZAR - sec11a.deductibleExpensesZAR);
+  const taxableIncomeZAR = sec11a.taxableIncomeZAR;
+  const annualTaxZAR = sec11a.annualTaxZAR;
   const monthlyTaxZAR = Math.round(annualTaxZAR / 12);
-  const taxSavingsZAR = sec13ShieldZAR > 0 ? Math.round(Math.min(annualCashflowZAR, sec13ShieldZAR) * taxRate) : 0;
-  const postTaxCashflowZAR = netMonthlyCashflowZAR - monthlyTaxZAR;
-  const yieldPostTaxPercent = property.marketValueZAR > 0 ? ((postTaxCashflowZAR * 12) / property.marketValueZAR) * 100 : 0;
+  const taxSavingsZAR =
+    sec13ShieldZAR > 0
+      ? Math.round(Math.min(preShieldTaxableZAR, sec13ShieldZAR) * taxRate)
+      : 0;
+  const postTaxCashflowZAR = effectiveNetMonthly - monthlyTaxZAR;
+  const yieldPostTaxPercent =
+    property.marketValueZAR > 0
+      ? ((postTaxCashflowZAR * 12) / property.marketValueZAR) * 100
+      : 0;
 
   return {
     entityType,
@@ -326,6 +378,7 @@ export function calculateRentalSec11aTax({
   const annualMaintenance = (rental.monthlyMaintenanceReserveZAR || 0) * 12;
   const annualInsurance = insuranceMonthlyZAR * 12;
   const annualPrepaidVending = (rental.monthlyPrepaidVendingFeeZAR || 0) * 12;
+  const annualCommunalServices = (rental.monthlyCommunalServicesZAR || 0) * 12;
   const propBadDebt = (rental.arrearsWriteOffs || []).reduce((sum, w) => sum + (w.amountZAR || 0), 0);
 
   const deductibleExpensesZAR =
@@ -335,6 +388,7 @@ export function calculateRentalSec11aTax({
     annualMaintenance +
     annualInsurance +
     annualPrepaidVending +
+    annualCommunalServices +
     propBadDebt +
     annualBondInterestZAR;
 
@@ -521,6 +575,355 @@ export function calculatePortfolioOccupancyYtd(
     underwritingTargetPercent,
     variancePercent,
     elapsedMonths,
+  };
+}
+
+/**
+ * 9. South African Tax Year Period Helper (1 March – 28/29 February)
+ */
+export interface SaTaxYearInfo {
+  startYear: number;
+  endYear: number;
+  startDateStr: string;
+  endDateStr: string;
+  elapsedMonths: number;
+  elapsedMonthKeys: string[];
+  label: string;
+}
+
+export function getSaTaxYearInfo(targetDate: Date = new Date()): SaTaxYearInfo {
+  const year = targetDate.getFullYear();
+  const month = targetDate.getMonth(); // 0 = Jan, 1 = Feb, 2 = Mar...
+
+  const startYear = month >= 2 ? year : year - 1;
+  const endYear = startYear + 1;
+  const startDateStr = `${startYear}-03-01`;
+  const isLeap = (endYear % 4 === 0 && endYear % 100 !== 0) || endYear % 400 === 0;
+  const endDateStr = `${endYear}-02-${isLeap ? '29' : '28'}`;
+
+  const rawElapsed = month >= 2 ? month - 2 + 1 : 10 + (month + 1);
+  const elapsedMonths = Math.min(12, Math.max(1, rawElapsed));
+
+  const elapsedMonthKeys: string[] = [];
+  for (let i = 0; i < elapsedMonths; i++) {
+    const calendarMonth = (2 + i) % 12;
+    const calendarYear = 2 + i >= 12 ? startYear + 1 : startYear;
+    elapsedMonthKeys.push(`${calendarYear}-${String(calendarMonth + 1).padStart(2, '0')}`);
+  }
+
+  const label = `SA Tax Year ${startYear}/${String(endYear).slice(2)} (1 Mar ${startYear} – ${isLeap ? '29' : '28'} Feb ${endYear})`;
+
+  return {
+    startYear,
+    endYear,
+    startDateStr,
+    endDateStr,
+    elapsedMonths,
+    elapsedMonthKeys,
+    label,
+  };
+}
+
+/**
+ * 10. Portfolio Actuals YTD vs. Budget Engine (SA Tax Year)
+ * - Uses canonical calculateRentalCashflow(property) for budget rent, OpEx, and net cashflow.
+ * - Pro-rates each property's budget strictly over elapsed tax-year months >= purchaseDate.
+ * - Strips municipal utility recoveries from TenantPaymentRecord collected rent by capping
+ *   each (lease, periodMonth) bucket at its billed base rent.
+ * - Rolls resolved maintenanceHistory invoices inside the SA tax year into YTD actual OpEx
+ *   and flags OpEx / Interest as estimated whenever no actual ledger or maintenance items exist.
+ */
+export interface PortfolioActualsVsBudgetYtdResult {
+  activeRentals: RentalProperty[];
+  taxYearInfo: SaTaxYearInfo;
+  elapsedMonths: number;
+  budgetedGrossRentYTD: number;
+  budgetedOpexYTD: number;
+  budgetedBondPaymentYTD: number;
+  budgetedSec11aInterestYTD: number;
+  budgetedNetCashflowYTD: number;
+  effectiveActualRent: number;
+  effectiveActualOpex: number;
+  effectiveActualInterest: number;
+  effectiveActualNet: number;
+  resolvedMaintenanceYtdZAR: number;
+  rentVarianceZAR: number;
+  rentVariancePercent: number;
+  opexVarianceZAR: number;
+  opexVariancePercent: number;
+  netVarianceZAR: number;
+  totalCumulativeArrears: number;
+  currentTaxYearArrears: number;
+  hasTransactions: boolean;
+  hasExpenseTransactions: boolean;
+  hasInterestTransactions: boolean;
+  hasLoggedPaymentRecords: boolean;
+  isOpexEstimated: boolean;
+  isInterestEstimated: boolean;
+  occupancy: PortfolioOccupancyResult;
+}
+
+export function calculatePortfolioActualsVsBudgetYtd(
+  rentals: RentalProperty[],
+  referenceDate: Date = new Date()
+): PortfolioActualsVsBudgetYtdResult {
+  const active = (rentals || []).filter((r) => r && r.status !== 'Sold');
+  const taxInfo = getSaTaxYearInfo(referenceDate);
+  const months = taxInfo.elapsedMonths;
+  const elapsedMonthKeys = taxInfo.elapsedMonthKeys;
+  const taxYearStartMonth = `${taxInfo.startYear}-03`;
+  const currentMonthKey = getMonthKey(referenceDate);
+
+  let budgetedGrossRent = 0;
+  let budgetedOpex = 0;
+  let budgetedBond = 0;
+  let budgetedSec11a = 0;
+
+  let actualGrossRentTx = 0;
+  let effectiveOpexTotal = 0;
+  let actualBondInterestTx = 0;
+  let actualBondCapitalTx = 0;
+  let totalTransactions = 0;
+  let hasRentTx = false;
+  let hasExpenseTx = false;
+  let hasInterestTx = false;
+  let hasBondTx = false;
+
+  let resolvedMaintenanceYtdZAR = 0;
+  let actualPaymentRecordsGrossRent = 0;
+  let loggedPaymentRecords = false;
+
+  let taxYearArrears = 0;
+  let totalCumulativeArrearsZAR = 0;
+
+  active.forEach((r) => {
+    const cf = calculateRentalCashflow(r);
+    const purchaseMonth = r.purchaseDate ? getMonthKey(r.purchaseDate) : undefined;
+    const ownedMonths = purchaseMonth
+      ? elapsedMonthKeys.filter((mk) => mk >= purchaseMonth).length
+      : months;
+
+    const monthlyInterest =
+      r.outstandingBondBalanceZAR && r.bondInterestRatePercent
+        ? Math.round((r.outstandingBondBalanceZAR * (r.bondInterestRatePercent / 100)) / 12)
+        : 0;
+
+    const propBudgetedOpex = cf.monthlyOperatingExpensesZAR * ownedMonths;
+    const propBudgetedMaintenanceReserve = (r.monthlyMaintenanceReserveZAR || 0) * ownedMonths;
+    const propBudgetedFixedOpex = propBudgetedOpex - propBudgetedMaintenanceReserve;
+
+    budgetedGrossRent += cf.totalGrossIncomeZAR * ownedMonths;
+    budgetedOpex += propBudgetedOpex;
+    budgetedBond += (r.monthlyBondPaymentZAR || 0) * ownedMonths;
+    budgetedSec11a += monthlyInterest * ownedMonths;
+
+    // Audited ledger transactions inside SA tax year (tracked per property for accurate OpEx blending)
+    let propActualOpexTx = 0;
+    let propHasExpenseTx = false;
+    let propHasMaintenanceTx = false;
+
+    (r.transactions || []).forEach((tx) => {
+      if (tx.date >= taxInfo.startDateStr && tx.date <= taxInfo.endDateStr) {
+        totalTransactions += 1;
+        const amt = tx.amountZAR || 0;
+        if (tx.category === 'gross_rent') {
+          actualGrossRentTx += amt;
+          hasRentTx = true;
+        } else if (
+          tx.category === 'rates_taxes' ||
+          tx.category === 'levies' ||
+          tx.category === 'agent_commission' ||
+          tx.category === 'repairs_maintenance' ||
+          tx.category === 'insurance' ||
+          tx.category === 'other'
+        ) {
+          propActualOpexTx += amt;
+          propHasExpenseTx = true;
+          hasExpenseTx = true;
+          if (tx.category === 'repairs_maintenance') {
+            propHasMaintenanceTx = true;
+          }
+        } else if (tx.category === 'bond_interest') {
+          actualBondInterestTx += amt;
+          hasInterestTx = true;
+          hasBondTx = true;
+        } else if (tx.category === 'bond_capital') {
+          actualBondCapitalTx += amt;
+          hasBondTx = true;
+        }
+      }
+    });
+
+    // Resolved maintenance invoices inside SA tax year
+    let propResolvedMaintenanceYtd = 0;
+    (r.maintenanceHistory || []).forEach((m) => {
+      if (
+        m.status === 'Resolved' &&
+        (m.costZAR || 0) > 0 &&
+        m.dateLogged >= taxInfo.startDateStr &&
+        m.dateLogged <= taxInfo.endDateStr
+      ) {
+        propResolvedMaintenanceYtd += m.costZAR;
+        resolvedMaintenanceYtdZAR += m.costZAR;
+      }
+    });
+
+    // Per-property YTD OpEx accounting:
+    // - If expense ledger tx exist, use them (+ resolved maintenance if repairs_maintenance wasn't logged in tx).
+    // - If zero expense ledger tx exist but resolved maintenance invoices exist, REPLACE only the budgeted
+    //   maintenance reserve slice with actual resolved maintenance while retaining budgeted fixed recurring costs.
+    // - Otherwise fall back to full budgeted OpEx estimate.
+    if (propHasExpenseTx) {
+      effectiveOpexTotal +=
+        propActualOpexTx + (propHasMaintenanceTx ? 0 : propResolvedMaintenanceYtd);
+    } else if (propResolvedMaintenanceYtd > 0) {
+      effectiveOpexTotal += propBudgetedFixedOpex + propResolvedMaintenanceYtd;
+    } else {
+      effectiveOpexTotal += propBudgetedOpex;
+    }
+
+    // Arrears & ledger lookup (used for both utility-stripped rent caps and tax-year arrears)
+    const arrearsResult = calculatePropertyArrears(r, referenceDate);
+    totalCumulativeArrearsZAR += Math.max(0, arrearsResult.totalArrearsZAR);
+
+    const taxYearLedgerItems = (arrearsResult.ledger || []).filter(
+      (item) => item.month >= taxYearStartMonth && item.month <= currentMonthKey
+    );
+    taxYearArrears += taxYearLedgerItems.reduce(
+      (sum, item) => sum + Math.max(0, item.netVariance),
+      0
+    );
+
+    const consolidatedBaseRentByMonth = new Map<string, number>();
+    (arrearsResult.ledger || []).forEach((item) => {
+      consolidatedBaseRentByMonth.set(item.month, item.baseRent);
+    });
+
+    const leaseBaseRentById = new Map<string, number>();
+    (r.leases || []).forEach((l) => {
+      leaseBaseRentById.set(l.id, l.monthlyRentZAR || 0);
+    });
+    (r.archivedLeases || []).forEach((al) => {
+      if (!leaseBaseRentById.has(al.id)) {
+        leaseBaseRentById.set(al.id, al.monthlyRentZAR || 0);
+      }
+    });
+
+    // Group tenant payments in the SA tax year by (leaseId | 'all', periodMonth) and cap each
+    // bucket at billed base rent so municipal utility recoveries never inflate Collected Rent.
+    const periodRentBuckets = new Map<string, { leaseId?: string; periodMonth: string; sumZAR: number }>();
+
+    (r.paymentRecords || []).forEach((p) => {
+      if (p.paymentDate >= taxInfo.startDateStr && p.paymentDate <= taxInfo.endDateStr) {
+        loggedPaymentRecords = true;
+        if (p.allocations && p.allocations.length > 0) {
+          p.allocations.forEach((alloc) => {
+            const allocMeta = alloc as { periodMonth: string; amountZAR: number; category?: string; type?: string };
+            if (allocMeta.category === 'utilities' || allocMeta.type === 'utilities') {
+              return;
+            }
+            const mKey = allocMeta.periodMonth || p.periodMonth || getMonthKey(p.paymentDate);
+            const bucketKey = `${p.leaseId || 'all'}::${mKey}`;
+            const existing = periodRentBuckets.get(bucketKey);
+            if (existing) {
+              existing.sumZAR += allocMeta.amountZAR || 0;
+            } else {
+              periodRentBuckets.set(bucketKey, {
+                leaseId: p.leaseId,
+                periodMonth: mKey,
+                sumZAR: allocMeta.amountZAR || 0,
+              });
+            }
+          });
+        } else {
+          const mKey = p.periodMonth || getMonthKey(p.paymentDate);
+          const bucketKey = `${p.leaseId || 'all'}::${mKey}`;
+          const existing = periodRentBuckets.get(bucketKey);
+          if (existing) {
+            existing.sumZAR += p.amountReceivedZAR || 0;
+          } else {
+            periodRentBuckets.set(bucketKey, {
+              leaseId: p.leaseId,
+              periodMonth: mKey,
+              sumZAR: p.amountReceivedZAR || 0,
+            });
+          }
+        }
+      }
+    });
+
+    periodRentBuckets.forEach(({ leaseId, periodMonth, sumZAR }) => {
+      let baseRentCap = 0;
+      if (leaseId && leaseBaseRentById.has(leaseId)) {
+        baseRentCap = leaseBaseRentById.get(leaseId) || 0;
+      } else if (consolidatedBaseRentByMonth.has(periodMonth)) {
+        baseRentCap = consolidatedBaseRentByMonth.get(periodMonth) || 0;
+      }
+      if (baseRentCap <= 0) {
+        baseRentCap = cf.grossRentZAR > 0 ? cf.grossRentZAR : cf.totalGrossIncomeZAR;
+      }
+      const rentOnlyAmount = baseRentCap > 0 ? Math.min(sumZAR, baseRentCap) : sumZAR;
+      actualPaymentRecordsGrossRent += Math.round(rentOnlyAmount);
+    });
+  });
+
+  const budgetedNetCashflow = budgetedGrossRent - budgetedOpex - budgetedBond;
+  const hasTx = totalTransactions > 0;
+
+  const effectiveRent = hasRentTx
+    ? actualGrossRentTx
+    : loggedPaymentRecords
+    ? actualPaymentRecordsGrossRent
+    : Math.max(0, budgetedGrossRent - taxYearArrears);
+
+  const isOpexEstimated = !hasExpenseTx && resolvedMaintenanceYtdZAR === 0;
+  const effectiveOpex = effectiveOpexTotal;
+
+  const isInterestEstimated = !hasInterestTx;
+  const effectiveInterest = hasInterestTx ? actualBondInterestTx : budgetedSec11a;
+
+  const effectiveBondOutflow = hasBondTx
+    ? actualBondInterestTx + actualBondCapitalTx
+    : budgetedBond;
+  const effectiveNet = effectiveRent - effectiveOpex - effectiveBondOutflow;
+
+  const rentVariance = effectiveRent - budgetedGrossRent;
+  const rentVariancePct = budgetedGrossRent > 0 ? (effectiveRent / budgetedGrossRent) * 100 : 100;
+
+  const opexVariance = effectiveOpex - budgetedOpex;
+  const opexVariancePct = budgetedOpex > 0 ? (effectiveOpex / budgetedOpex) * 100 : 100;
+
+  const netVariance = effectiveNet - budgetedNetCashflow;
+  const occ = calculatePortfolioOccupancyYtd(rentals, referenceDate);
+
+  return {
+    activeRentals: active,
+    taxYearInfo: taxInfo,
+    elapsedMonths: months,
+    budgetedGrossRentYTD: budgetedGrossRent,
+    budgetedOpexYTD: budgetedOpex,
+    budgetedBondPaymentYTD: budgetedBond,
+    budgetedSec11aInterestYTD: budgetedSec11a,
+    budgetedNetCashflowYTD: budgetedNetCashflow,
+    effectiveActualRent: effectiveRent,
+    effectiveActualOpex: effectiveOpex,
+    effectiveActualInterest: effectiveInterest,
+    effectiveActualNet: effectiveNet,
+    resolvedMaintenanceYtdZAR,
+    rentVarianceZAR: rentVariance,
+    rentVariancePercent: rentVariancePct,
+    opexVarianceZAR: opexVariance,
+    opexVariancePercent: opexVariancePct,
+    netVarianceZAR: netVariance,
+    totalCumulativeArrears: totalCumulativeArrearsZAR,
+    currentTaxYearArrears: taxYearArrears,
+    hasTransactions: hasTx,
+    hasExpenseTransactions: hasExpenseTx,
+    hasInterestTransactions: hasInterestTx,
+    hasLoggedPaymentRecords: loggedPaymentRecords,
+    isOpexEstimated,
+    isInterestEstimated,
+    occupancy: occ,
   };
 }
 

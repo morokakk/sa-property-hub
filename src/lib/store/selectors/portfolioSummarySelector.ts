@@ -15,9 +15,9 @@ import {
   calculateRingFencedWorkingCapital,
 } from '@/lib/calculations/flips';
 import {
-  calculateAgencyCommission,
   calculateRentalSec11aTax,
 } from '@/lib/calculations/rentals';
+import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { usePortfolioStore } from '../usePortfolioStore';
 
 import { computeEquityAlerts } from './equityAlertsSelector';
@@ -166,54 +166,24 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
   const totalFundingLiabilities = totalPrivateFundingLiability + totalBondLiabilities + unlinkedDevelopmentLiabilities;
   const netEquity = totalGrossAssetValue - totalFundingLiabilities;
 
-  // Monthly rental cash flow and property-by-property SARS provisional tax reserve
+  // Monthly rental cash flow and property-by-property SARS Section 11(a) provisional tax reserve
   let annualRentalTaxReserve = 0;
   const monthlyNetRentalCashflow = activeRentals.reduce((sum, r) => {
-    const gross =
-      r.leases?.filter((l) => l.status !== 'Vacant').reduce((s, l) => s + (l.monthlyRentZAR || 0), 0) ||
-      r.monthlyGrossRentZAR ||
-      0;
-    const ancillaryTotal = (r.ancillaryIncomes || []).reduce((s, a) => s + a.monthlyRentZAR, 0);
-    const totalGross = gross + ancillaryTotal;
-    let agentFee = 0;
-    if (r.managementType === 'Agency') {
-      if (typeof r.agencyCommissionPercent === 'number' && r.agencyCommissionPercent > 0) {
-        agentFee = calculateAgencyCommission(
-          totalGross,
-          r.agencyCommissionPercent,
-          r.agencyVatApplicable !== false,
-          r.agencyName
-        ).monthlyAgentFeeZAR;
-      } else {
-        agentFee = r.monthlyAgentFeeZAR || 0;
-      }
-    }
-    const isFreehold = r.propertyType === 'Freehold House';
-    const insuranceMonthly = isFreehold ? Math.round((r.annualBuildingInsuranceZAR || 0) / 12) : 0;
-    const levies = isFreehold ? 0 : (r.monthlyLeviesZAR || 0);
-    const expenses =
-      levies +
-      insuranceMonthly +
-      (r.monthlyRatesTaxesZAR || 0) +
-      agentFee +
-      (r.monthlyMaintenanceReserveZAR || 0) +
-      (r.monthlyBondPaymentZAR || 0) +
-      (r.monthlyPrepaidVendingFeeZAR || 0);
-    const propNetMonthly = totalGross - expenses;
+    const cf = calculateRentalCashflow(r);
 
     // Pure Section 11(a) SARS property tax calculation
     const taxResult = calculateRentalSec11aTax({
       rental: r,
-      totalGrossZAR: totalGross,
-      leviesZAR: levies,
-      insuranceMonthlyZAR: insuranceMonthly,
-      agentFeeZAR: agentFee,
+      totalGrossZAR: cf.totalGrossIncomeZAR,
+      leviesZAR: cf.effectiveLeviesZAR,
+      insuranceMonthlyZAR: cf.monthlyInsuranceZAR,
+      agentFeeZAR: cf.agencyCommissionZAR,
       defaultTaxEntityType: state.investorProfile?.defaultTaxEntityType,
       marginalTaxRatePercent: state.investorProfile?.marginalTaxRatePercent ?? 31.0,
     });
     annualRentalTaxReserve += taxResult.annualTax;
 
-    return sum + propNetMonthly;
+    return sum + cf.netMonthlyCashflowZAR;
   }, 0);
 
   // 1. Ring-Fenced Project Working Capital:

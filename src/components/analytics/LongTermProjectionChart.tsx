@@ -14,14 +14,16 @@ interface LongTermProjectionChartProps {
   className?: string;
 }
 
-function formatCompactZAR(val: number): string {
-  if (Math.abs(val) >= 1_000_000) {
-    return `R ${(val / 1_000_000).toFixed(1)}M`;
+export function formatCompactZAR(val: number): string {
+  const sign = val < 0 ? '-' : '';
+  const absVal = Math.abs(val);
+  if (absVal >= 1_000_000) {
+    return `${sign}R ${(absVal / 1_000_000).toFixed(1)}M`;
   }
-  if (Math.abs(val) >= 1_000) {
-    return `R ${(val / 1_000).toFixed(0)}k`;
+  if (absVal >= 1_000) {
+    return `${sign}R ${(absVal / 1_000).toFixed(0)}k`;
   }
-  return `R ${val}`;
+  return `${sign}R ${Math.round(absVal)}`;
 }
 
 /**

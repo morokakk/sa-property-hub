@@ -1,6 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { computePortfolioSummary, usePortfolioStore } from '../usePortfolioStore';
-import { FlipProject, FundingSource, RentalProperty } from '@/types';
+import { FlipProject, FundingSource, InvestorProfile, RentalProperty } from '@/types';
+import { INITIAL_RENTALS } from '../initialData';
+import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
+import {
+  calculateRentalTaxProvision,
+  calculatePortfolioActualsVsBudgetYtd,
+} from '@/lib/calculations/rentals';
 
 describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax Engine', () => {
   const sampleFlip1: FlipProject = {
@@ -761,5 +767,119 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
     expect(dealLinkedSummary.deployableWarChest).toBe(1_100_000);
     // But it is recorded in total private funding liabilities: 5.4M + 735k = 6,135,000
     expect(dealLinkedSummary.totalPrivateFundingLiability).toBe(6_135_000);
+  });
+
+  describe('Rental Cashflow & SARS Section 11(a) Tax Parity (Cards vs Store KPI vs YTD Budget)', () => {
+    const testInvestorProfile: InvestorProfile = {
+      entityName: 'L&M Trading (Pty) Ltd',
+      registrationOrId: '2020/123456/07',
+      contactNumber: '+27 82 000 0000',
+      email: 'ops@lmtrading.co.za',
+      bioSummary: 'SA property investment SPV',
+      defaultPrimeRatePercent: 10.75,
+      baselineHurdleYieldPercent: 10.0,
+      defaultAgentCommissionPercent: 8.0,
+      defaultTaxEntityType: 'Company (27%)',
+      marginalTaxRatePercent: 31.0,
+    };
+
+    it('reconciles monthly net cashflow to the exact rand across Rental Cards, portfolioSummarySelector, and Actuals YTD Budget', () => {
+      const summary = computePortfolioSummary({
+        rentals: INITIAL_RENTALS,
+        flips: [],
+        funding: [],
+        liquidCapitalReserve: 500_000,
+      });
+
+      const rentalCardsMonthlyNetSum = INITIAL_RENTALS.filter((r) => r.status !== 'Sold').reduce(
+        (sum, r) => sum + calculateRentalCashflow(r).netMonthlyCashflowZAR,
+        0
+      );
+
+      const ytd = calculatePortfolioActualsVsBudgetYtd(INITIAL_RENTALS, new Date(2026, 11, 7));
+
+      expect(rentalCardsMonthlyNetSum).toBe(9_554);
+      expect(summary.monthlyNetRentalCashflow).toBe(9_554);
+      expect(ytd.budgetedNetCashflowYTD / ytd.elapsedMonths).toBe(9_554);
+    });
+
+    it('reconciles sum of Rental Card Est. SARS Tax to portfolioSummarySelector RENTAL TAX RESERVE to the exact rand', () => {
+      const defaultTaxEntityType = 'Company (27%)' as const;
+      const marginalTaxRatePercent = 31.0;
+
+      const summary = computePortfolioSummary({
+        rentals: INITIAL_RENTALS,
+        flips: [],
+        funding: [],
+        liquidCapitalReserve: 500_000,
+        investorProfile: testInvestorProfile,
+      });
+
+      const sumOfCardAnnualTaxes = INITIAL_RENTALS.filter((r) => r.status !== 'Sold').reduce(
+        (sum, r) => {
+          const cf = calculateRentalCashflow(r);
+          const tax = calculateRentalTaxProvision(
+            r,
+            cf.netMonthlyCashflowZAR,
+            defaultTaxEntityType,
+            marginalTaxRatePercent
+          );
+          return sum + tax.annualTaxZAR;
+        },
+        0
+      );
+
+      expect(sumOfCardAnnualTaxes).toBe(summary.annualRentalTaxReserve);
+      expect(summary.annualRentalTaxReserve).toBeGreaterThan(0);
+    });
+
+    it('produces identical positive Section 11(a) tax on Rental Card and Store KPI for a negatively-geared bond-amortizing property', () => {
+      const negativelyGearedRental: RentalProperty = {
+        id: 'neg-geared-1',
+        title: 'Negatively Geared Bond Property',
+        address: '10 Main Rd',
+        city: 'Johannesburg',
+        propertyType: 'Sectional Title Apartment',
+        marketValueZAR: 2_000_000,
+        purchasePriceZAR: 1_800_000,
+        purchaseDate: '2024-01-01',
+        outstandingBondBalanceZAR: 1_100_000,
+        bondInterestRatePercent: 11.5, // Annual interest = 126,500
+        monthlyBondPaymentZAR: 16_000, // Heavy capital repayment -> negative monthly cashflow
+        monthlyGrossRentZAR: 18_500, // Annual rent = 222,000
+        monthlyLeviesZAR: 2_500, // Annual levies = 30,000
+        monthlyRatesTaxesZAR: 1_500, // Annual rates = 18,000
+        monthlyAgentFeeZAR: 0,
+        monthlyMaintenanceReserveZAR: 500, // Annual maint = 6,000
+        monthlyCommunalServicesZAR: 500, // Annual communal = 6,000
+        managementType: 'Self-Managed',
+        status: 'Occupied',
+        leases: [],
+        maintenanceHistory: [],
+      };
+      // Monthly OpEx = 2,500 + 1,500 + 500 + 500 = 5,000 -> Net cashflow = 18,500 - 5,000 - 16,000 = -2,500/mo
+      // Section 11(a) Taxable = 222,000 - (60,000 OpEx + 126,500 interest) = 35,500
+      // Company (27%) annual tax = round(35,500 * 0.27) = 9,585
+      const cf = calculateRentalCashflow(negativelyGearedRental);
+      expect(cf.netMonthlyCashflowZAR).toBe(-2_500);
+
+      const cardTax = calculateRentalTaxProvision(
+        negativelyGearedRental,
+        cf.netMonthlyCashflowZAR,
+        'Company (27%)',
+        31.0
+      );
+      const summary = computePortfolioSummary({
+        rentals: [negativelyGearedRental],
+        flips: [],
+        funding: [],
+        liquidCapitalReserve: 500_000,
+        investorProfile: testInvestorProfile,
+      });
+
+      expect(cardTax.taxableIncomeZAR).toBe(35_500);
+      expect(cardTax.annualTaxZAR).toBe(9_585);
+      expect(summary.annualRentalTaxReserve).toBe(9_585);
+    });
   });
 });

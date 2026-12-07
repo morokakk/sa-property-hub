@@ -8,9 +8,12 @@ import {
   calculateAggregateRentalKPIs,
   calculateRentalSec11aTax,
   calculatePortfolioOccupancyYtd,
+  calculatePortfolioActualsVsBudgetYtd,
   reconcilePropertyStatus,
   isArchivedLeaseActiveInMonth,
 } from '../rentals';
+import { calculateRentalCashflow } from '../propertyMetrics';
+import { INITIAL_RENTALS } from '@/lib/store/initialData';
 import { RentalProperty, Lease, ArchivedLease } from '@/types';
 
 describe('Rentals Pure Calculations Engine', () => {
@@ -54,7 +57,13 @@ describe('Rentals Pure Calculations Engine', () => {
   });
 
   describe('calculateRentalTaxProvision', () => {
-    it('calculates company tax provision at 27% by default', () => {
+    // baseRental Section 11(a) interest-only breakdown:
+    // Annual gross rent: 18,000 * 12 = 216,000
+    // Annual OpEx: levies (28,800) + rates (14,400) + maintenance (7,200) + agent (0 since managementType undefined) = 50,400
+    // Annual bond interest: 1,100,000 * 11.5% = 126,500
+    // Deductibles = 176,900 -> Base Section 11(a) taxable income = 39,100
+
+    it('calculates company tax provision at 27% using SARS Section 11(a) interest-only deductions', () => {
       const netCashflow = 5_000; // annual cashflow = 60,000
       const result = calculateRentalTaxProvision(baseRental, netCashflow);
 
@@ -62,14 +71,14 @@ describe('Rentals Pure Calculations Engine', () => {
       expect(result.taxRate).toBe(0.27);
       expect(result.taxRateLabel).toBe('Company 27%');
       expect(result.annualCashflowZAR).toBe(60_000);
-      expect(result.taxableIncomeZAR).toBe(60_000);
-      expect(result.annualTaxZAR).toBe(16_200); // 60,000 * 0.27
-      expect(result.monthlyTaxZAR).toBe(1_350); // 16,200 / 12
-      expect(result.postTaxCashflowZAR).toBe(3_650); // 5,000 - 1,350
-      expect(result.yieldPostTaxPercent).toBeCloseTo(((3_650 * 12) / 1_800_000) * 100, 4);
+      expect(result.taxableIncomeZAR).toBe(39_100);
+      expect(result.annualTaxZAR).toBe(Math.round(39_100 * 0.27)); // 10,557
+      expect(result.monthlyTaxZAR).toBe(Math.round(10_557 / 12)); // 880
+      expect(result.postTaxCashflowZAR).toBe(5_000 - 880); // 4,120
+      expect(result.yieldPostTaxPercent).toBeCloseTo(((4_120 * 12) / 1_800_000) * 100, 4);
     });
 
-    it('applies individual 45% tax rate override', () => {
+    it('applies individual 45% tax rate override on Section 11(a) taxable income', () => {
       const rentalWithIndividual = {
         ...baseRental,
         taxEntityTypeOverride: 'Individual (45%)' as const,
@@ -80,9 +89,10 @@ describe('Rentals Pure Calculations Engine', () => {
       expect(result.taxRate).toBe(0.45);
       expect(result.taxRateLabel).toBe('Individual 45%');
       expect(result.annualCashflowZAR).toBe(120_000);
-      expect(result.annualTaxZAR).toBe(54_000); // 120,000 * 0.45
-      expect(result.monthlyTaxZAR).toBe(4_500);
-      expect(result.postTaxCashflowZAR).toBe(5_500);
+      expect(result.taxableIncomeZAR).toBe(39_100);
+      expect(result.annualTaxZAR).toBe(Math.round(39_100 * 0.45)); // 17,595
+      expect(result.monthlyTaxZAR).toBe(Math.round(17_595 / 12)); // 1,466
+      expect(result.postTaxCashflowZAR).toBe(10_000 - 1_466);
     });
 
     it('applies pre-tax 0% structure', () => {
@@ -105,31 +115,31 @@ describe('Rentals Pure Calculations Engine', () => {
         ...baseRental,
         section13sexAnnualShieldZAR: 25_000,
       };
-      const netCashflow = 5_000; // Annual cashflow = 60,000
+      const netCashflow = 5_000;
       const result = calculateRentalTaxProvision(rentalWithShield, netCashflow);
 
-      // Taxable income = 60,000 - 25,000 = 35,000
+      // Section 11(a) pre-shield taxable = 39,100; minus 25,000 shield = 14,100
       expect(result.sec13ShieldZAR).toBe(25_000);
-      expect(result.taxableIncomeZAR).toBe(35_000);
-      expect(result.annualTaxZAR).toBe(Math.round(35_000 * 0.27)); // 9,450
-      expect(result.monthlyTaxZAR).toBe(Math.round(9_450 / 12)); // 788
+      expect(result.taxableIncomeZAR).toBe(14_100);
+      expect(result.annualTaxZAR).toBe(Math.round(14_100 * 0.27)); // 3,807
+      expect(result.monthlyTaxZAR).toBe(Math.round(3_807 / 12)); // 317
       expect(result.taxSavingsZAR).toBe(Math.round(25_000 * 0.27)); // 6,750
     });
 
-    it('caps Section 13sex tax savings at annual cashflow when shield exceeds cashflow', () => {
+    it('caps Section 13sex tax savings at pre-shield taxable income when shield exceeds taxable income', () => {
       const rentalWithLargeShield = {
         ...baseRental,
         section13sexAnnualShieldZAR: 100_000,
       };
-      const netCashflow = 2_000; // Annual cashflow = 24,000
+      const netCashflow = 2_000;
       const result = calculateRentalTaxProvision(rentalWithLargeShield, netCashflow);
 
       // Taxable income floored at 0
       expect(result.taxableIncomeZAR).toBe(0);
       expect(result.annualTaxZAR).toBe(0);
       expect(result.monthlyTaxZAR).toBe(0);
-      // Tax savings capped at min(24_000, 100_000) * 0.27 = 6,480
-      expect(result.taxSavingsZAR).toBe(Math.round(24_000 * 0.27));
+      // Tax savings capped at min(39_100, 100_000) * 0.27 = 10,557
+      expect(result.taxSavingsZAR).toBe(Math.round(39_100 * 0.27));
     });
 
     it('deducts arrears write-offs as bad debt tax deductions', () => {
@@ -156,25 +166,31 @@ describe('Rentals Pure Calculations Engine', () => {
       };
       const result = calculateRentalTaxProvision(rentalWithWriteOffs, 5_000);
 
-      // Annual cashflow = 60,000; Bad debt = 8,000; Taxable = 52,000
+      // Pre-bad-debt taxable = 39,100; Bad debt = 8,000; Taxable = 31,100
       expect(result.totalBadDebtZAR).toBe(8_000);
-      expect(result.taxableIncomeZAR).toBe(52_000);
-      expect(result.annualTaxZAR).toBe(Math.round(52_000 * 0.27));
+      expect(result.taxableIncomeZAR).toBe(31_100);
+      expect(result.annualTaxZAR).toBe(Math.round(31_100 * 0.27)); // 8,397
     });
 
-    it('handles negative or zero net cashflow gracefully', () => {
+    it('still assesses Section 11(a) tax when net cashflow is negative due to non-deductible bond capital', () => {
       const resultNegative = calculateRentalTaxProvision(baseRental, -2_500);
       expect(resultNegative.annualCashflowZAR).toBe(0);
-      expect(resultNegative.taxableIncomeZAR).toBe(0);
-      expect(resultNegative.annualTaxZAR).toBe(0);
-      expect(resultNegative.monthlyTaxZAR).toBe(0);
-      expect(resultNegative.postTaxCashflowZAR).toBe(-2_500);
+      // Bond capital is NOT tax-deductible under SARS Section 11(a), so taxable income remains 39,100
+      expect(resultNegative.taxableIncomeZAR).toBe(39_100);
+      expect(resultNegative.annualTaxZAR).toBe(Math.round(39_100 * 0.27)); // 10,557
+      expect(resultNegative.monthlyTaxZAR).toBe(Math.round(10_557 / 12)); // 880
+      expect(resultNegative.postTaxCashflowZAR).toBe(-2_500 - 880);
 
-      const resultZero = calculateRentalTaxProvision(baseRental, 0);
-      expect(resultZero.annualCashflowZAR).toBe(0);
-      expect(resultZero.taxableIncomeZAR).toBe(0);
-      expect(resultZero.annualTaxZAR).toBe(0);
-      expect(resultZero.postTaxCashflowZAR).toBe(0);
+      // When bond interest + OpEx exceed gross rent, taxable income and tax drop to 0
+      const genuineTaxLossProperty: RentalProperty = {
+        ...baseRental,
+        outstandingBondBalanceZAR: 1_800_000, // 1.8M * 11.5% = 207,000 interest + 50,400 OpEx > 216,000 rent
+      };
+      const resultLoss = calculateRentalTaxProvision(genuineTaxLossProperty, -4_000);
+      expect(resultLoss.taxableIncomeZAR).toBe(0);
+      expect(resultLoss.annualTaxZAR).toBe(0);
+      expect(resultLoss.monthlyTaxZAR).toBe(0);
+      expect(resultLoss.postTaxCashflowZAR).toBe(-4_000);
     });
 
     it('handles zero market value without dividing by zero in yield', () => {
@@ -394,14 +410,14 @@ describe('Rentals Pure Calculations Engine', () => {
         ],
       };
 
-      // Negative cashflow: -R4,000/mo
+      // Negative cashflow: -R4,000/mo, pre-shield Sec 11(a) taxable = 39,100 - 30,000 = 9,100
       const result = calculateRentalTaxProvision(distressedProperty, -4_000);
 
       expect(result.annualCashflowZAR).toBe(0); // floored at 0
-      expect(result.taxableIncomeZAR).toBe(0); // 0 - 30,000 - 55,000 floored at 0
+      expect(result.taxableIncomeZAR).toBe(0); // 9,100 - 55,000 shield floored at 0
       expect(result.annualTaxZAR).toBe(0);
       expect(result.monthlyTaxZAR).toBe(0);
-      expect(result.taxSavingsZAR).toBe(0); // min(0, 55,000) * 0.27 = 0
+      expect(result.taxSavingsZAR).toBe(Math.round(9_100 * 0.27)); // min(9,100, 55,000) * 0.27 = 2,457
       expect(result.postTaxCashflowZAR).toBe(-4_000);
       expect(result.yieldPostTaxPercent).toBeLessThan(0);
     });
@@ -828,6 +844,193 @@ describe('Rentals Pure Calculations Engine', () => {
     it('returns Vacant for multi-unit property when ALL units are vacant', () => {
       const leases = [makeLease('1', 'Vacant'), makeLease('2', 'Vacant')];
       expect(reconcilePropertyStatus(leases)).toBe('Vacant');
+    });
+  });
+
+  describe('calculateRentalSec11aTax (Communal Services OpEx Deductibility)', () => {
+    it('includes monthlyCommunalServicesZAR in Section 11(a) deductible expenses', () => {
+      const withoutCommunal = calculateRentalSec11aTax({
+        rental: baseRental,
+        totalGrossZAR: 18_000,
+        leviesZAR: 2_400,
+        insuranceMonthlyZAR: 0,
+        agentFeeZAR: 0,
+        defaultTaxEntityType: 'Company (27%)',
+      });
+
+      const withCommunal = calculateRentalSec11aTax({
+        rental: { ...baseRental, monthlyCommunalServicesZAR: 1_500 }, // 18,000/yr
+        totalGrossZAR: 18_000,
+        leviesZAR: 2_400,
+        insuranceMonthlyZAR: 0,
+        agentFeeZAR: 0,
+        defaultTaxEntityType: 'Company (27%)',
+      });
+
+      expect(withCommunal.deductibleExpensesZAR - withoutCommunal.deductibleExpensesZAR).toBe(18_000);
+      expect(withoutCommunal.taxableIncomeZAR - withCommunal.taxableIncomeZAR).toBe(18_000);
+      expect(withCommunal.annualTaxZAR).toBe(Math.round((39_100 - 18_000) * 0.27));
+    });
+  });
+
+  describe('calculatePortfolioActualsVsBudgetYtd', () => {
+    const dec2026 = new Date(2026, 11, 7); // 7 Dec 2026 -> SA Tax Year 2026/27, Month 10 of 12
+
+    it('reconciles YTD budgeted monthly run-rate to the exact rand against active Rental Cards on INITIAL_RENTALS', () => {
+      const ytd = calculatePortfolioActualsVsBudgetYtd(INITIAL_RENTALS, dec2026);
+      const cardNetSum = INITIAL_RENTALS.filter((r) => r.status !== 'Sold').reduce(
+        (sum, r) => sum + calculateRentalCashflow(r).netMonthlyCashflowZAR,
+        0
+      );
+
+      expect(ytd.elapsedMonths).toBe(10);
+      expect(cardNetSum).toBe(9_554);
+      expect(ytd.budgetedNetCashflowYTD).toBe(cardNetSum * 10);
+    });
+
+    it('strips municipal utility recoveries from TenantPaymentRecord when computing YTD Collected Rent', () => {
+      const utilityProperty: RentalProperty = {
+        ...baseRental,
+        id: 'rental-util-strip',
+        purchaseDate: '2025-01-01',
+        monthlyGrossRentZAR: 18_500,
+        leases: [
+          {
+            id: 'lease-util-1',
+            unitName: 'Main Unit',
+            tenantName: 'Test Tenant',
+            leaseStartDate: '2025-01-01',
+            leaseEndDate: '2027-12-31',
+            monthlyRentZAR: 18_500,
+            depositHeldZAR: 18_500,
+            annualEscalationPercent: 6,
+            status: 'Occupied',
+          },
+        ],
+        paymentRecords: [
+          // Unallocated payment bundling R18,500 base rent + R1,493.05 municipal utilities
+          {
+            id: 'pay-unalloc-1',
+            propertyId: 'rental-util-strip',
+            leaseId: 'lease-util-1',
+            paymentDate: '2026-03-02',
+            periodMonth: '2026-03',
+            amountReceivedZAR: 19_993.05,
+            paymentMethod: 'EFT',
+            createdAt: '2026-03-02T08:00:00Z',
+          },
+          // Itemized payment explicitly tagging R1,200 utilities line alongside R18,500 rent
+          {
+            id: 'pay-itemized-1',
+            propertyId: 'rental-util-strip',
+            leaseId: 'lease-util-1',
+            paymentDate: '2026-04-02',
+            periodMonth: '2026-04',
+            amountReceivedZAR: 19_700,
+            paymentMethod: 'EFT',
+            createdAt: '2026-04-02T08:00:00Z',
+            allocations: [
+              { periodMonth: '2026-04', amountZAR: 18_500 },
+              { periodMonth: '2026-04', amountZAR: 1_200, category: 'utilities' } as any,
+            ],
+          },
+        ],
+      };
+
+      const ytd = calculatePortfolioActualsVsBudgetYtd([utilityProperty], dec2026);
+      // Both months strictly cap/strip utility recoveries -> 18,500 + 18,500 = 37,000 (not 39,693)
+      expect(ytd.effectiveActualRent).toBe(37_000);
+    });
+
+    it('pro-rates YTD budget rent, OpEx, and bond strictly over elapsed months >= purchaseDate', () => {
+      const midYearProperty: RentalProperty = {
+        ...baseRental,
+        id: 'rental-mid-year',
+        purchaseDate: '2026-07-01', // Owned Jul..Dec = 6 months in SA Tax Year 2026/27 (not 10)
+        monthlyGrossRentZAR: 18_000,
+        monthlyBondPaymentZAR: 11_700,
+      };
+      const cf = calculateRentalCashflow(midYearProperty);
+      const ytd = calculatePortfolioActualsVsBudgetYtd([midYearProperty], dec2026);
+
+      expect(ytd.elapsedMonths).toBe(10);
+      expect(ytd.budgetedGrossRentYTD).toBe(cf.totalGrossIncomeZAR * 6);
+      expect(ytd.budgetedOpexYTD).toBe(cf.monthlyOperatingExpensesZAR * 6);
+      expect(ytd.budgetedBondPaymentYTD).toBe(11_700 * 6);
+    });
+
+    it('replaces only the budgeted maintenance reserve slice with resolved SA tax-year maintenance invoices and flags estimated baselines when unlogged', () => {
+      // baseRental has monthlyMaintenanceReserveZAR = 600 -> 10 months = 6,000 budgeted maintenance reserve
+      // Fixed recurring OpEx = (2,400 levies + 1,200 rates) * 10 = 36,000; total budgeted OpEx = 42,000
+      const unloggedYtd = calculatePortfolioActualsVsBudgetYtd([baseRental], dec2026);
+      expect(unloggedYtd.isOpexEstimated).toBe(true);
+      expect(unloggedYtd.isInterestEstimated).toBe(true);
+      expect(unloggedYtd.resolvedMaintenanceYtdZAR).toBe(0);
+      expect(unloggedYtd.budgetedOpexYTD).toBe(42_000);
+      expect(unloggedYtd.effectiveActualOpex).toBe(42_000);
+
+      // Case 2 (over reserve): Resolved invoice R8,500 replaces R6,000 reserve -> 36,000 + 8,500 = 44,500 (+2,500 over budget)
+      // Open & prior-year invoices remain excluded.
+      const withOverReserveMaint: RentalProperty = {
+        ...baseRental,
+        maintenanceHistory: [
+          {
+            id: 'm-1',
+            dateLogged: '2026-06-15',
+            issueDescription: 'Geyser replacement',
+            category: 'Plumbing',
+            contractorName: 'Jozi Plumbers',
+            costZAR: 8_500,
+            status: 'Resolved',
+          },
+          {
+            id: 'm-2',
+            dateLogged: '2026-08-10',
+            issueDescription: 'Pending roof waterproof quote',
+            category: 'Structural',
+            contractorName: 'Apex Roofing',
+            costZAR: 12_000,
+            status: 'Open',
+          },
+          {
+            id: 'm-3',
+            dateLogged: '2026-02-15', // Prior SA tax year (2025/26)
+            issueDescription: 'Prior year plumbing',
+            category: 'Plumbing',
+            contractorName: 'Jozi Plumbers',
+            costZAR: 4_000,
+            status: 'Resolved',
+          },
+        ],
+      };
+
+      const overYtd = calculatePortfolioActualsVsBudgetYtd([withOverReserveMaint], dec2026);
+      expect(overYtd.resolvedMaintenanceYtdZAR).toBe(8_500);
+      expect(overYtd.isOpexEstimated).toBe(false);
+      expect(overYtd.effectiveActualOpex).toBe(44_500);
+      expect(overYtd.opexVarianceZAR).toBe(2_500);
+
+      // Case 3 (under reserve): Resolved invoice R2,000 replaces R6,000 reserve -> 36,000 + 2,000 = 38,000 (-4,000 under budget)
+      const withUnderReserveMaint: RentalProperty = {
+        ...baseRental,
+        maintenanceHistory: [
+          {
+            id: 'm-4',
+            dateLogged: '2026-09-10',
+            issueDescription: 'Tap washer & seal repair',
+            category: 'Plumbing',
+            contractorName: 'Jozi Plumbers',
+            costZAR: 2_000,
+            status: 'Resolved',
+          },
+        ],
+      };
+
+      const underYtd = calculatePortfolioActualsVsBudgetYtd([withUnderReserveMaint], dec2026);
+      expect(underYtd.resolvedMaintenanceYtdZAR).toBe(2_000);
+      expect(underYtd.isOpexEstimated).toBe(false);
+      expect(underYtd.effectiveActualOpex).toBe(38_000);
+      expect(underYtd.opexVarianceZAR).toBe(-4_000);
     });
   });
 });

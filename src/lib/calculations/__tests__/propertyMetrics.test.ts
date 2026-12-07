@@ -4,11 +4,14 @@ import {
   computeRentalPropertyMetrics,
   calculateDealMetrics,
   generateRentalLongTermProjection,
+  estimateRemainingBondMonths,
 } from '../propertyMetrics';
 import { calculateRentalMao } from '../maoSolver';
 import { RentalProperty } from '@/types';
 import { computePortfolioSummary } from '@/lib/store/selectors/portfolioSummarySelector';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { INITIAL_RENTALS } from '@/lib/store/initialData';
+import { formatCompactZAR } from '@/components/analytics/LongTermProjectionChart';
 
 describe('Property Metrics Calculation Engine & Communal Services OpEx', () => {
   const baseRental: RentalProperty = {
@@ -578,6 +581,64 @@ describe('Property Metrics Calculation Engine & Communal Services OpEx', () => {
       expect(summary.totalPrivateFundingLiability).toBe(80_000);
       // Liquid Capital Reserve remains R300,000 (not inflated by Phased Own-Cash)
       expect(summary.liquidCapitalReserve).toBe(300_000);
+    });
+  });
+
+  describe('20-Year Forecast Reconciliation, Seasoned Bond Payoff & Compact ZAR Formatting', () => {
+    it('eliminates double-counted agency VAT so Year 1 matches calculateRentalCashflow * 12 on Sandhurst Executive Suite', () => {
+      const sandhurst = INITIAL_RENTALS[0];
+      const cf = calculateRentalCashflow(sandhurst);
+      const projection = generateRentalLongTermProjection(sandhurst);
+      const yr1 = projection[0];
+
+      // Year 1 rent, OpEx, bond payment, and net cashflow reconcile exactly with monthly underwriting * 12
+      expect(yr1.rent).toBe(cf.totalGrossIncomeZAR * 12);
+      expect(yr1.costs).toBe(cf.monthlyOperatingExpensesZAR * 12);
+      expect(yr1.bondPayment).toBe(sandhurst.monthlyBondPaymentZAR * 12);
+      expect(yr1.netCashflow).toBe(cf.netMonthlyCashflowZAR * 12);
+    });
+
+    it('includes occupied leases, ancillaryIncomes, and monthlyCommunalServicesZAR in multi-let forecast (42 Kruger St)', () => {
+      const kruger = INITIAL_RENTALS.find((r) => r.id === 'rental-4') || INITIAL_RENTALS[3];
+      const cf = calculateRentalCashflow(kruger);
+      const projection = generateRentalLongTermProjection(kruger);
+      const yr1 = projection[0];
+
+      // Vacant Cottage B is excluded, occupied leases + ancillaryIncomes are included
+      expect(yr1.rent).toBe(cf.totalGrossIncomeZAR * 12);
+      expect(yr1.costs).toBe(cf.monthlyOperatingExpensesZAR * 12);
+      expect(yr1.netCashflow).toBe(cf.netMonthlyCashflowZAR * 12);
+    });
+
+    it('amortizes seasoned bonds using contractual monthlyBondPaymentZAR and pays off early instead of resetting to 20 years', () => {
+      // Principal R900,000 @ 11.5% with contractual payment R13,300/mo -> ~111 months (~9.25 years)
+      const remMonths = estimateRemainingBondMonths(900_000, 11.5, 13_300, 20);
+      expect(remMonths).toBeGreaterThanOrEqual(105);
+      expect(remMonths).toBeLessThanOrEqual(118);
+
+      const seasonedProperty: RentalProperty = {
+        ...baseRental,
+        id: 'seasoned-bond-prop',
+        outstandingBondBalanceZAR: 900_000,
+        bondInterestRatePercent: 11.5,
+        monthlyBondPaymentZAR: 13_300,
+        loanTermYears: 20,
+      };
+      const projection = generateRentalLongTermProjection(seasonedProperty);
+
+      // Bond is fully extinguished by Year 10 and incurs R0 bond payments in Year 11+
+      expect(projection[9].outstandingBond).toBe(0);
+      expect(projection[10].bondPayment).toBe(0);
+      expect(projection[10].outstandingBond).toBe(0);
+    });
+
+    it('formats negative compact ZAR values with leading minus sign (-R 29k, -R 1.5M)', () => {
+      expect(formatCompactZAR(-29_000)).toBe('-R 29k');
+      expect(formatCompactZAR(-1_500_000)).toBe('-R 1.5M');
+      expect(formatCompactZAR(-450)).toBe('-R 450');
+      expect(formatCompactZAR(29_000)).toBe('R 29k');
+      expect(formatCompactZAR(1_500_000)).toBe('R 1.5M');
+      expect(formatCompactZAR(0)).toBe('R 0');
     });
   });
 });

@@ -25,6 +25,7 @@ export interface RentalFinancialsTabProps {
   calculatedCashflow: {
     agencyCommissionZAR: number;
     netMonthlyCashflowZAR: number;
+    grossRentZAR?: number;
     totalGrossIncomeZAR: number;
     ancillaryIncomeZAR: number;
   };
@@ -271,15 +272,46 @@ export function RentalFinancialsTab({
 
       {/* Monthly P&L Breakdown */}
       <div className="p-3.5 sm:p-4 text-xs space-y-2.5 text-slate-600">
-        <div className="flex justify-between items-center">
-          <span className="font-semibold text-slate-800">Gross Monthly Rent:</span>
-          <InlineEditableAmount
-            value={property.monthlyGrossRentZAR || 0}
-            onSave={(val) => onUpdateProperty({ monthlyGrossRentZAR: val })}
-            title="Click to edit gross monthly rent inline"
-            prefix=""
-            className="text-slate-900 font-bold"
-          />
+        <div className="flex justify-between items-center gap-2">
+          <div>
+            <span className="font-semibold text-slate-800 block">Gross Monthly Rent:</span>
+            {(property.leases?.length || 0) > 1 && (
+              <span className="text-[10px] text-slate-400 block">
+                Edit individual unit leases
+              </span>
+            )}
+          </div>
+          {(property.leases?.length || 0) > 1 ? (
+            <span
+              className="text-slate-900 font-bold font-mono tabular-nums"
+              title="Multi-unit rent is aggregated from active unit leases — edit individual unit leases to update"
+            >
+              {formatZAR(calculatedCashflow.grossRentZAR ?? property.monthlyGrossRentZAR ?? 0)}
+            </span>
+          ) : (
+            <InlineEditableAmount
+              value={
+                (property.leases?.length || 0) === 1
+                  ? (property.leases![0].monthlyRentZAR ?? property.monthlyGrossRentZAR ?? 0)
+                  : (property.monthlyGrossRentZAR || 0)
+              }
+              onSave={(val) => {
+                if ((property.leases?.length || 0) === 1) {
+                  onUpdateProperty({
+                    monthlyGrossRentZAR: val,
+                    leases: property.leases!.map((l, idx) =>
+                      idx === 0 ? { ...l, monthlyRentZAR: val } : l
+                    ),
+                  });
+                } else {
+                  onUpdateProperty({ monthlyGrossRentZAR: val });
+                }
+              }}
+              title="Click to edit gross monthly rent inline"
+              prefix=""
+              className="text-slate-900 font-bold"
+            />
+          )}
         </div>
 
         {ancillaryIncomeZAR > 0 && (
