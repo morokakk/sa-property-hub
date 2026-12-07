@@ -99,11 +99,11 @@ export function FlipActivePipeline({
   const financials = propFinancials || calculateFlipFinancials(activeFlip);
   const fundingSummary = propFundingSummary || calculateFundingCampaignSummary(activeFlip, [], 0);
 
-  // Status metrics for tabs and cross-tab glance strip
-  const fundingRequired = activeFlip.fundingRequiredZAR || 0;
-  const fundingSecured = fundingSummary.totalCapitalSecuredZAR || 0;
-  const fundingPercent = fundingRequired > 0 ? Math.min(100, Math.round((fundingSecured / fundingRequired) * 100)) : 100;
-  const fundingShortfall = Math.max(0, fundingRequired - fundingSecured);
+  // Status metrics for tabs and cross-tab glance strip (single source of truth from fundingSummary)
+  const fundingRequired = fundingSummary.fundingRequiredZAR;
+  const fundingSecured = fundingSummary.capitalRaisedZAR;
+  const fundingPercent = fundingSummary.rawFundingProgressPercent;
+  const fundingShortfall = fundingSummary.capitalRemainingZAR;
 
   // CoC Status
   const cocValues = Object.values(activeFlip.cocChecklist || {});
@@ -191,8 +191,20 @@ export function FlipActivePipeline({
           </span>
           <span className="text-slate-300">
             Transfer Readiness:{' '}
-            <strong className={rccStatus === 'Certificate Issued' ? 'text-emerald-400' : 'text-amber-300'}>
-              {rccStatus === 'Certificate Issued' ? 'RCC Issued ✓' : 'RCC In Progress'}
+            <strong
+              className={
+                rccStatus === 'Certificate Issued'
+                  ? 'text-emerald-400'
+                  : rccStatus === 'Disputed'
+                  ? 'text-rose-400'
+                  : 'text-amber-300'
+              }
+            >
+              {rccStatus === 'Certificate Issued'
+                ? 'RCC Issued ✓'
+                : rccStatus === 'Disputed'
+                ? 'RCC Disputed'
+                : 'RCC In Progress'}
             </strong>{' '}
             • {certifiedCoCs.length}/{applicableCoCs.length} CoCs Certified
             {vaultLinksCount > 0 && <span className="text-slate-400 ml-1.5">• {vaultLinksCount} Docs in Vault</span>}
@@ -278,6 +290,7 @@ export function FlipActivePipeline({
             milestoneDraws={financials.milestoneDraws}
             milestoneTargets={financials.milestoneTargets}
             totalRetentionHeldZAR={financials.totalRetentionHeldZAR}
+            retentionHeldPercent={financials.retentionHeldPercent}
             drawSchedule={activeFlip.drawSchedule}
             onToggleDrawPhase={onToggleDrawPhase}
             onUpdateFlip={onUpdateFlip}

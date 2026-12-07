@@ -20,13 +20,18 @@ export function FlipOperationalMathBanner({
   onOpenDelayMatrix,
 }: FlipOperationalMathBannerProps) {
   const {
-    totalBOQActualZAR: totalBOQActual,
+    effectiveRenoCostZAR,
     flipHoldingMonths,
     flipMonthlyHoldingCostZAR: flipMonthlyHoldingCost,
     totalHoldingCostZAR: totalHoldingCost,
+    monthlySyndicateInterestZAR,
+    totalSyndicateInterestZAR,
     totalMunicipalClearanceOutlayZAR: totalMunicipalClearanceOutlay,
     exitCommissionPercent,
     exitCommissionZAR,
+    bondCancellationFeeZAR,
+    earlyPenaltyZAR,
+    totalExitLegalCostZAR,
     projectedNetProfitZAR: projectedNetProfit,
     projectedRoiPercent: projectedROI,
     taxEntityType: currentTaxMode,
@@ -41,6 +46,7 @@ export function FlipOperationalMathBanner({
     isBuildToRent,
   } = financials;
 
+  const hasBoqItems = (flip.boq?.length || 0) > 0;
   const preTaxProfit = projectedNetProfit;
   const isAfterTaxPositive = netProfitAfterTax >= 0;
   const isPreTaxPositive = projectedNetProfit >= 0;
@@ -54,7 +60,9 @@ export function FlipOperationalMathBanner({
           <span className="text-slate-400">−</span>
           <span>Acquisition ({formatZAR(flip.purchasePriceZAR + flip.acquisitionCostsZAR)})</span>
           <span className="text-slate-400">−</span>
-          <span>BOQ Spend ({formatZAR(totalBOQActual)})</span>
+          <span>
+            {hasBoqItems ? 'BOQ Spend' : 'Master Budget'} ({formatZAR(effectiveRenoCostZAR)})
+          </span>
           {totalMunicipalClearanceOutlay > 0 && (
             <>
               <span className="text-slate-400">−</span>
@@ -80,11 +88,33 @@ export function FlipOperationalMathBanner({
               </button>
             )}
           </span>
+          {totalSyndicateInterestZAR > 0 && (
+            <>
+              <span className="text-slate-400">−</span>
+              <span
+                className="font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded"
+                title="Accrued private syndicate debt interest on disbursed tranches across the project duration"
+              >
+                Syndicate Interest ({flipHoldingMonths} mos × {formatZAR(monthlySyndicateInterestZAR)}/mo = {formatZAR(totalSyndicateInterestZAR)})
+              </span>
+            </>
+          )}
           {exitCommissionZAR > 0 && (
             <>
               <span className="text-slate-400">−</span>
               <span className="font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded">
                 Exit Comm {exitCommissionPercent}% ({formatZAR(exitCommissionZAR)})
+              </span>
+            </>
+          )}
+          {totalExitLegalCostZAR > 0 && (
+            <>
+              <span className="text-slate-400">−</span>
+              <span
+                className="font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded"
+                title={`Bond Cancellation Fee: ${formatZAR(bondCancellationFeeZAR)}${earlyPenaltyZAR > 0 ? ` + 90-Day Early Penalty: ${formatZAR(earlyPenaltyZAR)}` : ''}`}
+              >
+                Exit Legal ({formatZAR(totalExitLegalCostZAR)})
               </span>
             </>
           )}

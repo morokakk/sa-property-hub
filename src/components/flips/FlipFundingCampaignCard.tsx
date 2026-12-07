@@ -26,6 +26,10 @@ export function FlipFundingCampaignCard({
     capitalRaisedZAR: capitalRaisedVal,
     capitalRemainingZAR: capitalRemainingVal,
     fundingProgressPercent,
+    rawFundingProgressPercent,
+    totalCapitalCommittedZAR,
+    totalCapitalDisbursedZAR,
+    totalCapitalUndrawnZAR,
   } = fundingSummary;
 
   return (
@@ -41,7 +45,7 @@ export function FlipFundingCampaignCard({
                 Funding Campaign &amp; Capital Progress
               </h3>
               <span className="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-emerald-400 font-semibold border border-slate-700 tabular-nums">
-                {fundingProgressPercent}% Raised
+                {rawFundingProgressPercent}% Raised
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
@@ -88,7 +92,11 @@ export function FlipFundingCampaignCard({
             <div className="text-base sm:text-lg font-bold text-emerald-400 tabular-nums tracking-tight mt-0.5">
               {formatZAR(capitalRaisedVal)}
             </div>
-            <span className="text-[10px] text-slate-400">Managed to raise</span>
+            <span className="text-[10px] text-slate-400">
+              {totalCapitalCommittedZAR > 0 && totalCapitalUndrawnZAR > 0
+                ? `${formatZAR(totalCapitalDisbursedZAR, { compact: true })} disbursed • ${formatZAR(totalCapitalUndrawnZAR, { compact: true })} undrawn`
+                : 'Committed to date'}
+            </span>
           </div>
 
           <div className="bg-slate-800/60 p-3 rounded-lg border border-slate-700/60">
@@ -115,7 +123,7 @@ export function FlipFundingCampaignCard({
           <div className="flex items-center justify-between text-xs mb-1.5">
             <span className="font-semibold text-slate-300 text-[11px]">Fundraising Progress</span>
             <span className="font-bold text-emerald-400 text-xs tabular-nums">
-              {formatZAR(capitalRaisedVal)} / {formatZAR(fundingRequiredVal)} ({fundingProgressPercent}%)
+              {formatZAR(capitalRaisedVal)} / {formatZAR(fundingRequiredVal)} ({rawFundingProgressPercent}%)
             </span>
           </div>
           <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden border border-slate-700/60">

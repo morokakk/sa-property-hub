@@ -17,6 +17,8 @@ export interface DelaySensitivityInput {
   taxRatePercent?: number; // 0 (Pre-tax), 27 (Corporate), 45 (Individual)
   sec118ArrearsZAR?: number; // Distressed municipal arrears
   advanceCouncilDepositZAR?: number; // 4-6 months advance municipal deposit
+  exitCommissionZAR?: number; // Estate agent exit commission (e.g. 5.75% of exit price)
+  exitLegalCostZAR?: number; // Bond cancellation legal fee + 90-day early termination penalty
 }
 
 export interface DelayScenarioRow {
@@ -89,6 +91,8 @@ export function calculateDelaySensitivityMatrix(
   const costBasis = Math.max(0, input.totalCostBasisZAR || 0);
   const sec118 = Math.max(0, input.sec118ArrearsZAR || 0);
   const advanceCouncil = Math.max(0, input.advanceCouncilDepositZAR || 0);
+  const exitCommission = Math.max(0, input.exitCommissionZAR || 0);
+  const exitLegalCost = Math.max(0, input.exitLegalCostZAR || 0);
   const taxRate = Math.max(0, input.taxRatePercent || 0);
 
   // Monthly private syndicate debt interest
@@ -102,7 +106,13 @@ export function calculateDelaySensitivityMatrix(
 
   // Base capital outlays
   const baselineTotalAllInCostZAR =
-    costBasis + baselineHoldingCostZAR + baselineDebtInterestZAR + sec118 + advanceCouncil;
+    costBasis +
+    baselineHoldingCostZAR +
+    baselineDebtInterestZAR +
+    sec118 +
+    advanceCouncil +
+    exitCommission +
+    exitLegalCost;
 
   const baselineGrossMarginZAR = exitPrice - baselineTotalAllInCostZAR;
   const baselineTaxZAR = Math.max(0, Math.round(baselineGrossMarginZAR * (taxRate / 100)));

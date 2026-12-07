@@ -31,6 +31,14 @@ export default function FlipsManagerPage() {
   const tasks = usePortfolioStore((state) => state.tasks);
 
   const [convertedRentalId, setConvertedRentalId] = React.useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = React.useState<string | null>(null);
+
+  const showSyncNotice = React.useCallback((message: string) => {
+    setSyncNotice(message);
+    window.setTimeout(() => {
+      setSyncNotice((prev) => (prev === message ? null : prev));
+    }, 4500);
+  }, []);
 
   const activeFlipTasksMeta = React.useMemo(() => {
     if (!active) return { openCount: 0, overdueCount: 0, missingCount: 0 };
@@ -82,6 +90,21 @@ export default function FlipsManagerPage() {
         }
       />
       <main className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
+        {syncNotice && (
+          <div
+            role="status"
+            className="bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm flex items-center justify-between gap-3"
+          >
+            <span>{syncNotice}</span>
+            <button
+              type="button"
+              onClick={() => setSyncNotice(null)}
+              className="text-slate-400 hover:text-white text-[11px] cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         <FlipProjectTabs
           activeFlips={selection.activeFlips}
           selectedFlipId={selection.selectedFlipId}
@@ -101,7 +124,21 @@ export default function FlipsManagerPage() {
             onDeleteBOQItem={(id) => active && usePortfolioStore.getState().deleteBOQItem(active.id, id)}
             onExportBOQCSV={() => active && exportFlipBOQCSV(active)}
             onToggleDrawPhase={(k) => active && usePortfolioStore.getState().updateFlip(active.id, { drawSchedule: { ...active.drawSchedule, [k]: !active.drawSchedule?.[k] } as any })}
-            onSyncLedgerToDeal={() => active && usePortfolioStore.getState().updateFlip(active.id, { capitalRaisedZAR: fundingSummary?.totalCapitalSecuredZAR })}
+            onSyncLedgerToDeal={() => {
+              if (!active) return;
+              const activeCount = fundingSummary?.activeFacilitiesCount ?? 0;
+              const committed = fundingSummary?.totalCapitalCommittedZAR ?? 0;
+              if (activeCount === 0 && (active.capitalRaisedZAR || 0) > 0) {
+                showSyncNotice(
+                  'No active linked facilities in Funding Ledger — manual Capital Raised kept intact.'
+                );
+                return;
+              }
+              usePortfolioStore.getState().updateFlip(active.id, { capitalRaisedZAR: committed });
+              showSyncNotice(
+                `Synced Capital Raised to R ${committed.toLocaleString('en-ZA')} from ${activeCount} active ledger ${activeCount === 1 ? 'facility' : 'facilities'}.`
+              );
+            }}
             onSwitchToArchive={() => selection.setViewTab('archive')}
             soldFlipsCount={selection.completedFlips.length}
             openTasksCount={activeFlipTasksMeta.openCount}
@@ -143,7 +180,7 @@ export default function FlipsManagerPage() {
             }}
           />
           <FlipFundingModal isOpen={modals.isOpen('funding')} flip={active} totalCostBasisZAR={financials?.totalCostBasisZAR || active.purchasePriceZAR} totalCapitalSecuredZAR={fundingSummary?.totalCapitalSecuredZAR || 0} onClose={modals.closeModal} />
-          {modals.isOpen('delayMatrix') && <DelayMatrixModal isOpen={modals.isOpen('delayMatrix')} flip={active} totalCostBasisZAR={financials?.totalCostBasisZAR || active.purchasePriceZAR} onClose={modals.closeModal} />}
+          {modals.isOpen('delayMatrix') && <DelayMatrixModal isOpen={modals.isOpen('delayMatrix')} flip={active} totalCostBasisZAR={financials?.totalCostBasisZAR || active.purchasePriceZAR} financials={financials} onClose={modals.closeModal} />}
           <ProjectTasksModal
             isOpen={modals.isOpen('tasks')}
             onClose={modals.closeModal}

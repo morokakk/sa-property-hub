@@ -18,8 +18,10 @@ export function FlipMetricsCards({
   const [showHoldingBreakdown, setShowHoldingBreakdown] = useState(false);
 
   const {
-    totalBOQActualZAR: totalBOQActual,
+    totalBOQBaselineZAR: boqBaselineTotal,
+    effectiveRenoCostZAR,
     totalBOQVarianceZAR: totalBOQVariance,
+    remainingContingencyBufferZAR,
     flipHoldingMonths,
     flipMonthlyHoldingCostZAR: flipMonthlyHoldingCost,
     totalHoldingCostZAR: totalHoldingCost,
@@ -35,12 +37,12 @@ export function FlipMetricsCards({
     isBuildToRent,
   } = financials;
   const isMultiUnit = (numberOfUnits || 1) > 1;
+  const hasBoqItems = (flip.boq?.length || 0) > 0;
+  const isOverMasterBudget =
+    (flip.baselineRenovationBudgetZAR || 0) > 0 &&
+    effectiveRenoCostZAR > (flip.baselineRenovationBudgetZAR || 0);
   const displayedUpside = effectiveTaxRate > 0 ? netProfitAfterTax : projectedNetProfit;
   const isUpsidePositive = displayedUpside >= 0;
-
-  // Calculate BOQ Baseline vs Master Budget Contingency
-  const boqBaselineTotal = (flip.boq || []).reduce((acc, item) => acc + (item.baselineTotalZAR || 0), 0);
-  const contingencyBufferZAR = Math.max(0, flip.baselineRenovationBudgetZAR - boqBaselineTotal);
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
@@ -72,22 +74,40 @@ export function FlipMetricsCards({
       {/* 2. BOQ Renovation Spend */}
       <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col justify-between min-h-[112px]">
         <div>
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">BOQ Renovation Spend</span>
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {hasBoqItems ? 'BOQ Renovation Spend' : 'Renovation Master Budget'}
+          </span>
           <div className="text-xl font-bold text-slate-900 tabular-nums tracking-tight mt-0.5">
-            {formatZAR(totalBOQActual)}
+            {formatZAR(effectiveRenoCostZAR)}
           </div>
         </div>
         <div
           className="text-[11px] text-slate-500 mt-1 leading-tight"
-          title={`Master Budget: ${formatZAR(flip.baselineRenovationBudgetZAR)} (${formatZAR(boqBaselineTotal)} allocated BOQ baseline + ${formatZAR(contingencyBufferZAR)} unallocated contingency buffer)${isMultiUnit ? ` • Build Cost / Unit: ${formatZAR(rehabCostPerUnitZAR)}` : ''}`}
+          title={`Master Budget: ${formatZAR(flip.baselineRenovationBudgetZAR)} (${formatZAR(boqBaselineTotal)} allocated BOQ baseline • ${formatZAR(remainingContingencyBufferZAR)} remaining contingency buffer)${isMultiUnit ? ` • Build Cost / Unit: ${formatZAR(rehabCostPerUnitZAR)}` : ''}`}
         >
-          <div>BOQ Baseline: {formatZAR(boqBaselineTotal, { compact: true })}</div>
+          <div>
+            {hasBoqItems
+              ? `BOQ Baseline: ${formatZAR(boqBaselineTotal, { compact: true })}`
+              : 'No BOQ items logged yet'}
+          </div>
           {isMultiUnit ? (
             <div className="text-[10px] text-slate-600 font-semibold">
               Build: {formatZAR(rehabCostPerUnitZAR, { compact: true })} / unit
             </div>
           ) : (
-            <div className="text-[10px] text-emerald-600 font-medium">Contingency: {formatZAR(contingencyBufferZAR, { compact: true })} Buffer</div>
+            <div
+              className={`text-[10px] font-medium ${
+                isOverMasterBudget
+                  ? 'text-rose-600'
+                  : remainingContingencyBufferZAR > 0
+                  ? 'text-emerald-600'
+                  : 'text-amber-700'
+              }`}
+            >
+              {isOverMasterBudget
+                ? 'Contingency Depleted'
+                : `Contingency: ${formatZAR(remainingContingencyBufferZAR, { compact: true })} Buffer`}
+            </div>
           )}
         </div>
       </div>
@@ -165,8 +185,18 @@ export function FlipMetricsCards({
           title={`Net Trade Variance vs ${formatZAR(boqBaselineTotal)} BOQ Baseline: ${formatZAR(totalBOQVariance)}`}
         >
           <div>{totalBOQVariance <= 0 ? 'Under BOQ Baseline' : 'Over BOQ Baseline'}</div>
-          <div className="text-[10px] text-emerald-600 font-medium">
-            {formatZAR(contingencyBufferZAR, { compact: true })} Buffer Intact
+          <div
+            className={`text-[10px] font-medium ${
+              isOverMasterBudget
+                ? 'text-rose-600'
+                : remainingContingencyBufferZAR > 0
+                ? 'text-emerald-600'
+                : 'text-amber-700'
+            }`}
+          >
+            {isOverMasterBudget
+              ? 'Master Budget Exceeded'
+              : `${formatZAR(remainingContingencyBufferZAR, { compact: true })} Buffer Remaining`}
           </div>
         </div>
       </div>

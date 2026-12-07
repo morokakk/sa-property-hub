@@ -135,20 +135,19 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
     ],
   };
 
-  it('accurately calculates ringFencedWorkingCapital (retentions + pending draws + advance council deposits)', () => {
-    // Flip 1:
-    // Advance Council Deposit: 30,000
+  it('accurately calculates ringFencedWorkingCapital (retentions + pending draws + unpaid advance council deposits)', () => {
+    // Flip 1 (rccStatus: 'Certificate Issued' -> 30,000 advance council deposit already paid & released):
     // Retentions: b-2 completed (10% of 100k = 10,000) + b-3 in progress (10% of 200k = 20,000) = 30,000
     // Pending draws: b-3 in progress (90% of 200k = 180,000)
-    // Flip 1 ring-fenced = 30,000 + 30,000 + 180,000 = 240,000
+    // Flip 1 ring-fenced = 30,000 + 180,000 = 210,000
     //
-    // Flip 2:
+    // Flip 2 (rccStatus: 'Disputed' -> 25,000 advance council deposit still ring-fenced):
     // Advance Council Deposit: 25,000
     // Retentions: b-4 in progress (10% of 80k = 8,000)
     // Pending draws: b-4 in progress (90% of 80k = 72,000)
     // Flip 2 ring-fenced = 25,000 + 8,000 + 72,000 = 105,000
     //
-    // Total Ring-Fenced = 240,000 + 105,000 = 345,000
+    // Total Ring-Fenced = 210,000 + 105,000 = 315,000
     const summary = computePortfolioSummary({
       rentals: [],
       flips: [sampleFlip1, sampleFlip2],
@@ -156,9 +155,9 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
       liquidCapitalReserve: 1_000_000,
     });
 
-    expect(summary.ringFencedWorkingCapital).toBe(345_000);
-    // Free unallocated cash = 1,000,000 - 345,000 = 655,000
-    expect(summary.freeUnallocatedCash).toBe(655_000);
+    expect(summary.ringFencedWorkingCapital).toBe(315_000);
+    // Free unallocated cash = 1,000,000 - 315,000 = 685,000
+    expect(summary.freeUnallocatedCash).toBe(685_000);
   });
 
   it('handles negative freeUnallocatedCash by clamping at 0 when reserves are insufficient', () => {
@@ -166,10 +165,10 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
       rentals: [],
       flips: [sampleFlip1, sampleFlip2],
       funding: [],
-      liquidCapitalReserve: 200_000, // Less than 345,000 ring-fenced
+      liquidCapitalReserve: 200_000, // Less than 315,000 ring-fenced
     });
 
-    expect(summary.ringFencedWorkingCapital).toBe(345_000);
+    expect(summary.ringFencedWorkingCapital).toBe(315_000);
     expect(summary.freeUnallocatedCash).toBe(0);
   });
 
@@ -191,12 +190,12 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
       liquidCapitalReserve: 1_000_000,
     });
 
-    // Advance council: 30,000
+    // Advance council: 0 (Certificate Issued -> already paid)
     // Retentions: 0 (released)
     // Pending draws: b-3 (90% of 200k = 180,000)
-    // Total = 210,000
-    expect(summary.ringFencedWorkingCapital).toBe(210_000);
-    expect(summary.freeUnallocatedCash).toBe(790_000);
+    // Total = 180,000
+    expect(summary.ringFencedWorkingCapital).toBe(180_000);
+    expect(summary.freeUnallocatedCash).toBe(820_000);
   });
 
   it('accurately computes pre-tax profits and 27% SARS corporate provisional tax reserve', () => {
@@ -462,17 +461,17 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
     expect(summary.liquidCapitalReserve).toBe(650_000);
     expect(summary.unallocatedFundingReserve).toBe(450_000);
 
-    // 2. Active flips ring-fenced working capital is R 757,150 (contractor draws, retentions, council deposits)
-    expect(summary.ringFencedWorkingCapital).toBe(757_150);
+    // 2. Active flips ring-fenced working capital is R 707,150 (contractor draws, retentions, unpaid council deposits; paid/issued council deposits released)
+    expect(summary.ringFencedWorkingCapital).toBe(707_150);
 
-    // 3. Free Unallocated Cash is clamped to R 0 because 650k < 757,150
+    // 3. Free Unallocated Cash is clamped to R 0 because 650k < 707,150
     expect(summary.freeUnallocatedCash).toBe(0);
 
     // 4. Net Purchasing Power is strictly free cash (0) + unallocated facilities (450k) = 450,000
     expect(summary.totalAvailablePurchasingPower).toBe(450_000);
 
     // 5. Deduction bridge equation holds:
-    // Gross War Chest (1,100,000) - Ring-Fenced (757,150 clamped against cash) yields Net Deployable Purchasing Power (450,000)
+    // Gross War Chest (1,100,000) - Ring-Fenced (707,150 clamped against cash) yields Net Deployable Purchasing Power (450,000)
     const effectivePurchasingPower = Math.max(0, summary.liquidCapitalReserve - summary.ringFencedWorkingCapital) + summary.unallocatedFundingReserve;
     expect(summary.totalAvailablePurchasingPower).toBe(effectivePurchasingPower);
   });
@@ -480,18 +479,18 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
   it('dynamically adapts Unified Net & Gross bridge when seed reserve increases or decreases', () => {
     const baseState = usePortfolioStore.getState();
 
-    // Case A: Increased liquid reserve to R 1,000,000 (exceeding R 757,150 ring-fenced capital)
+    // Case A: Increased liquid reserve to R 1,000,000 (exceeding R 707,150 ring-fenced capital)
     const surplusSummary = computePortfolioSummary({
       ...baseState,
       liquidCapitalReserve: 1_000_000,
     });
     // Gross War Chest: 1M cash + 450k standby = 1,450,000
     expect(surplusSummary.deployableWarChest).toBe(1_450_000);
-    // Free cash: 1,000,000 - 757,150 = 242,850
-    expect(surplusSummary.freeUnallocatedCash).toBe(242_850);
-    // Net purchasing power: 242,850 + 450,000 = 692,850
-    expect(surplusSummary.totalAvailablePurchasingPower).toBe(692_850);
-    // Exact gross-to-net bridge equation holds: 1,450,000 - 757,150 = 692,850
+    // Free cash: 1,000,000 - 707,150 = 292,850
+    expect(surplusSummary.freeUnallocatedCash).toBe(292_850);
+    // Net purchasing power: 292,850 + 450,000 = 742,850
+    expect(surplusSummary.totalAvailablePurchasingPower).toBe(742_850);
+    // Exact gross-to-net bridge equation holds: 1,450,000 - 707,150 = 742,850
     expect(surplusSummary.deployableWarChest - surplusSummary.ringFencedWorkingCapital).toBe(surplusSummary.totalAvailablePurchasingPower);
 
     // Case B: Zero cash reserve (all liquidity relies on pre-approved facilities)

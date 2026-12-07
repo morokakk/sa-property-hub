@@ -3,7 +3,7 @@
 import React from 'react';
 import { FlipProject } from '@/types';
 import { formatZAR } from '@/lib/formatters';
-import { calculateMilestonePhaseTargets } from '@/lib/calculations/flips';
+import { calculateFlipFinancials, calculateMilestonePhaseTargets } from '@/lib/calculations/flips';
 import { Hammer, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 
@@ -12,6 +12,7 @@ export interface FlipMilestoneDrawdownCardProps {
   milestoneDraws: { deposit: number; firstFix: number; finishes: number; retention: number };
   milestoneTargets?: { deposit: number; firstFix: number; finishes: number; retention: number };
   totalRetentionHeldZAR?: number;
+  retentionHeldPercent?: number;
   drawSchedule?: FlipProject['drawSchedule'];
   onToggleDrawPhase: (phaseKey: keyof NonNullable<FlipProject['drawSchedule']>) => void;
   onUpdateFlip?: (updates: Partial<FlipProject>) => void;
@@ -22,6 +23,7 @@ export function FlipMilestoneDrawdownCard({
   milestoneDraws,
   milestoneTargets: explicitTargets,
   totalRetentionHeldZAR: explicitRetentionHeld,
+  retentionHeldPercent: explicitRetentionPercent,
   drawSchedule,
   onToggleDrawPhase,
   onUpdateFlip,
@@ -38,13 +40,20 @@ export function FlipMilestoneDrawdownCard({
   const milestoneTargets =
     explicitTargets || calculateMilestonePhaseTargets(flip.baselineRenovationBudgetZAR || 0);
 
+  const fallbackFinancials =
+    explicitRetentionHeld === undefined || explicitRetentionPercent === undefined
+      ? calculateFlipFinancials(flip)
+      : null;
+
   const totalRetentionHeldZAR =
     explicitRetentionHeld !== undefined
       ? explicitRetentionHeld
-      : (flip.boq || []).reduce((sum, item) => {
-          const retPct = item.retentionPercent || 0;
-          return sum + (item.actualCostZAR || item.baselineTotalZAR || 0) * (retPct / 100);
-        }, 0);
+      : fallbackFinancials?.totalRetentionHeldZAR ?? 0;
+
+  const retentionHeldPercent =
+    explicitRetentionPercent !== undefined
+      ? explicitRetentionPercent
+      : fallbackFinancials?.retentionHeldPercent ?? 0;
 
   const evictionActive = flip.occupantRisk ? isEvictionActive(flip.occupantRisk) : false;
 
@@ -74,7 +83,9 @@ export function FlipMilestoneDrawdownCard({
               }`}
             >
               {formatZAR(totalRetentionHeldZAR)}{' '}
-              {currentDrawSchedule.retentionReleased ? '✓ Released' : 'Held (20%)'}
+              {currentDrawSchedule.retentionReleased
+                ? '✓ Released'
+                : `Held (${retentionHeldPercent}%)`}
             </span>
           </div>
         </div>
@@ -101,7 +112,7 @@ export function FlipMilestoneDrawdownCard({
             </div>
             <p className="text-[10px] text-slate-500 mb-2">Mobilization, prep & materials deposit</p>
             <div className="text-base font-extrabold text-slate-900">
-              {formatZAR(milestoneDraws.deposit || milestoneTargets.deposit)}
+              {formatZAR(milestoneDraws.deposit)}
             </div>
             <span className="text-[10px] text-slate-400">Target: {formatZAR(milestoneTargets.deposit)}</span>
 
@@ -174,7 +185,7 @@ export function FlipMilestoneDrawdownCard({
             </div>
             <p className="text-[10px] text-slate-500 mb-2">Plumbing rough-in, electrical conduit & wet works</p>
             <div className="text-base font-extrabold text-slate-900">
-              {formatZAR(milestoneDraws.firstFix || milestoneTargets.firstFix)}
+              {formatZAR(milestoneDraws.firstFix)}
             </div>
             <span className="text-[10px] text-slate-400">Target: {formatZAR(milestoneTargets.firstFix)}</span>
           </div>
@@ -209,7 +220,7 @@ export function FlipMilestoneDrawdownCard({
             </div>
             <p className="text-[10px] text-slate-500 mb-2">Tiling, joinery, sanitaryware, ceilings & paint</p>
             <div className="text-base font-extrabold text-slate-900">
-              {formatZAR(milestoneDraws.finishes || milestoneTargets.finishes)}
+              {formatZAR(milestoneDraws.finishes)}
             </div>
             <span className="text-[10px] text-slate-400">Target: {formatZAR(milestoneTargets.finishes)}</span>
           </div>
@@ -244,7 +255,7 @@ export function FlipMilestoneDrawdownCard({
             </div>
             <p className="text-[10px] text-slate-500 mb-2">Snag list completion, CoC delivery & handover</p>
             <div className="text-base font-extrabold text-amber-900">
-              {formatZAR(milestoneDraws.retention || milestoneTargets.retention)}
+              {formatZAR(milestoneDraws.retention)}
             </div>
             <span className="text-[10px] text-amber-800 font-semibold">Withheld until 100% snag-free</span>
           </div>

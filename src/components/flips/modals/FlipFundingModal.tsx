@@ -84,8 +84,11 @@ export const FlipFundingModal: React.FC<FlipFundingModalProps> = ({
 
   useEffect(() => {
     if (flip && isOpen && propFundingRequired === undefined) {
-      setLocalFundingRequired(flip.fundingRequiredZAR || Math.round((flip.purchasePriceZAR + flip.acquisitionCostsZAR + flip.baselineRenovationBudgetZAR) * 0.7));
-      setLocalCapitalRaised(flip.capitalRaisedZAR || 0);
+      setLocalFundingRequired(
+        flip.fundingRequiredZAR ??
+          Math.round((flip.purchasePriceZAR + flip.acquisitionCostsZAR + flip.baselineRenovationBudgetZAR) * 0.7)
+      );
+      setLocalCapitalRaised(flip.capitalRaisedZAR ?? 0);
       setLocalPrimaryFunderName(flip.primaryFunderName || '');
       setLocalPrimaryFunderContact(flip.primaryFunderContact || '');
       setLocalPrimaryFunderType(flip.primaryFunderType || 'Private Lender');
@@ -145,11 +148,14 @@ export const FlipFundingModal: React.FC<FlipFundingModalProps> = ({
       if (promisedReturnRatePercent === 50) {
         setPromisedReturnRatePercent(14);
       }
+    } else if (newStructure === 'Zero Interest') {
+      setPromisedPayoutSchedule('At Exit (Maturity)');
+      setPromisedReturnRatePercent(0);
     } else if (newStructure === 'Fixed Interest') {
       if (promisedPayoutSchedule === 'At Exit (Maturity)') {
         setPromisedPayoutSchedule('Monthly Interest');
       }
-      if (promisedReturnRatePercent === 50) {
+      if (promisedReturnRatePercent === 50 || promisedReturnRatePercent === 0) {
         setPromisedReturnRatePercent(14);
       }
     }
@@ -306,6 +312,7 @@ export const FlipFundingModal: React.FC<FlipFundingModalProps> = ({
                 <option value="Equity Profit Split">Equity Profit Split (% of Net Flip)</option>
                 <option value="Monthly Coupon">Monthly Coupon</option>
                 <option value="Bullet Repayment">Bullet Repayment</option>
+                <option value="Zero Interest">Zero Interest (0%)</option>
               </select>
             </div>
             <div>

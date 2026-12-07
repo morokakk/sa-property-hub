@@ -10,6 +10,13 @@ export interface FlipFinancialSummary {
   flipMonthlyHoldingCostZAR: number;
   totalHoldingCostZAR: number;
 
+  syndicateDebtDrawnPrincipalZAR: number;
+  effectiveSyndicateRatePercent: number;
+  monthlySyndicateInterestZAR: number;
+  totalSyndicateInterestZAR: number;
+
+  remainingContingencyBufferZAR: number;
+
   totalCostBasisZAR: number;
   numberOfUnits: number;
   rehabCostPerUnitZAR: number;
@@ -54,6 +61,7 @@ export interface FlipFinancialSummary {
   };
   milestoneTargets: MilestonePhaseTargets;
   totalRetentionHeldZAR: number;
+  retentionHeldPercent: number;
 }
 
 export interface MilestonePhaseTargets {
@@ -68,7 +76,12 @@ export interface FundingCampaignSummary {
   capitalRaisedZAR: number;
   capitalRemainingZAR: number;
   fundingProgressPercent: number;
+  rawFundingProgressPercent: number;
   totalCapitalSecuredZAR: number;
+  totalCapitalCommittedZAR: number;
+  totalCapitalDisbursedZAR: number;
+  totalCapitalUndrawnZAR: number;
+  activeFacilitiesCount: number;
   isFullyFunded: boolean;
 }
 
@@ -105,12 +118,94 @@ export function calculateMilestonePhaseTargets(
 }
 
 /**
+ * Canonical effective line-item cost helper shared across Operational Math, BOQ table,
+ * milestone draws, and ring-fenced working capital:
+ * - 100%-sponsored / barter items honor `actualCashOutflowZAR` (including R 0 cash outflow).
+ * - Invoiced items (`actualCostZAR > 0`) use `actualCostZAR`.
+ * - Unstarted / Quoted items (`actualCostZAR === 0` or undefined) use `baselineTotalZAR`
+ *   so uninvoiced lines never render as fake under-budget savings.
+ */
+export function getEffectiveBoqItemCostZAR(item: BOQItem): number {
+  if (item.isSponsoredOrBarter && item.actualCashOutflowZAR !== undefined) {
+    return Math.max(0, item.actualCashOutflowZAR);
+  }
+  if (item.actualCostZAR !== undefined && item.actualCostZAR > 0) {
+    return item.actualCostZAR;
+  }
+  return item.baselineTotalZAR || 0;
+}
+
+export interface LinkedSyndicateDebtMetrics {
+  syndicateDebtDrawnPrincipalZAR: number;
+  effectiveSyndicateRatePercent: number;
+  monthlySyndicateInterestZAR: number;
+}
+
+/**
+ * Computes active interest-bearing syndicate debt drawn principal and monthly interest
+ * strictly from disbursed tranches (matching portfolioSummarySelector's drawn-liability rule).
+ * Excludes Settled, Standby, Phased Own-Cash, Equity Profit Split, and Zero Interest lines.
+ */
+export function calculateLinkedSyndicateDebtMetrics(
+  linkedFunding: FundingSource[] = []
+): LinkedSyndicateDebtMetrics {
+  let syndicateDebtDrawnPrincipalZAR = 0;
+  let weightedRateNumerator = 0;
+  let monthlySyndicateInterestZAR = 0;
+
+  (linkedFunding || []).forEach((f) => {
+    if (
+      !f ||
+      f.status === 'Settled' ||
+      f.status === 'Standby' ||
+      (f.status as string) === 'Repaid' ||
+      f.fundingType === 'Phased Own-Cash (Brick-by-Brick)'
+    ) {
+      return;
+    }
+
+    const isInterestBearing =
+      f.returnTermsType !== 'Equity Profit Split' &&
+      f.returnTermsType !== 'Zero Interest' &&
+      (f.returnRatePercent || 0) > 0;
+    if (!isInterestBearing) return;
+
+    const rawDrawn =
+      f.tranches && f.tranches.length > 0
+        ? f.tranches
+            .filter((t) => t.isDisbursed)
+            .reduce((s, t) => s + (t.amountZAR || 0), 0)
+        : f.capitalAmountZAR || 0;
+    const drawnPrincipal = Math.max(0, rawDrawn - (f.totalRepaidZAR || 0));
+    if (drawnPrincipal <= 0) return;
+
+    syndicateDebtDrawnPrincipalZAR += drawnPrincipal;
+    weightedRateNumerator += drawnPrincipal * f.returnRatePercent;
+    monthlySyndicateInterestZAR += Math.round(
+      (drawnPrincipal * (f.returnRatePercent / 100)) / 12
+    );
+  });
+
+  const effectiveSyndicateRatePercent =
+    syndicateDebtDrawnPrincipalZAR > 0
+      ? Number((weightedRateNumerator / syndicateDebtDrawnPrincipalZAR).toFixed(2))
+      : 0;
+
+  return {
+    syndicateDebtDrawnPrincipalZAR,
+    effectiveSyndicateRatePercent,
+    monthlySyndicateInterestZAR,
+  };
+}
+
+/**
  * Pure calculation of comprehensive financial metrics for an active Flip project.
  * Extracted from lines 517–593 of src/app/flips/page.tsx.
  */
 export function calculateFlipFinancials(
   flip?: FlipProject | null,
-  defaultBondCancellationFeeZAR: number = 5200
+  defaultBondCancellationFeeZAR: number = 5200,
+  linkedFunding: FundingSource[] = []
 ): FlipFinancialSummary {
   if (!flip) {
     return {
@@ -121,6 +216,11 @@ export function calculateFlipFinancials(
       flipHoldingMonths: 6,
       flipMonthlyHoldingCostZAR: 0,
       totalHoldingCostZAR: 0,
+      syndicateDebtDrawnPrincipalZAR: 0,
+      effectiveSyndicateRatePercent: 0,
+      monthlySyndicateInterestZAR: 0,
+      totalSyndicateInterestZAR: 0,
+      remainingContingencyBufferZAR: 0,
       totalCostBasisZAR: 0,
       numberOfUnits: 1,
       rehabCostPerUnitZAR: 0,
@@ -153,19 +253,32 @@ export function calculateFlipFinancials(
       milestoneDraws: { deposit: 0, firstFix: 0, finishes: 0, retention: 0 },
       milestoneTargets: { deposit: 0, firstFix: 0, finishes: 0, retention: 0 },
       totalRetentionHeldZAR: 0,
+      retentionHeldPercent: 0,
     };
   }
 
   const boq = flip.boq || [];
   const totalBOQBaselineZAR = boq.reduce((s, i) => s + (i.baselineTotalZAR || 0), 0);
-  const totalBOQActualZAR = boq.reduce((s, i) => s + (i.actualCostZAR || i.baselineTotalZAR || 0), 0);
+  const totalBOQActualZAR = boq.reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0);
   const totalBOQVarianceZAR = totalBOQActualZAR - totalBOQBaselineZAR;
 
-  const effectiveRenoCostZAR = totalBOQActualZAR > 0 ? totalBOQActualZAR : (flip.baselineRenovationBudgetZAR || 0);
+  const effectiveRenoCostZAR =
+    boq.length > 0 ? totalBOQActualZAR : (flip.baselineRenovationBudgetZAR || 0);
+  const remainingContingencyBufferZAR = Math.max(
+    0,
+    (flip.baselineRenovationBudgetZAR || 0) - effectiveRenoCostZAR
+  );
 
   const flipHoldingMonths = flip.estimatedDurationMonths ?? 6;
   const flipMonthlyHoldingCostZAR = flip.monthlyHoldingCostZAR ?? 0;
   const totalHoldingCostZAR = flipHoldingMonths * flipMonthlyHoldingCostZAR;
+
+  const {
+    syndicateDebtDrawnPrincipalZAR,
+    effectiveSyndicateRatePercent,
+    monthlySyndicateInterestZAR,
+  } = calculateLinkedSyndicateDebtMetrics(linkedFunding);
+  const totalSyndicateInterestZAR = flipHoldingMonths * monthlySyndicateInterestZAR;
 
   const totalCostBasisZAR = (flip.purchasePriceZAR || 0) + (flip.acquisitionCostsZAR || 0) + effectiveRenoCostZAR;
   const numberOfUnits = Math.max(1, flip.numberOfUnits || 1);
@@ -206,6 +319,7 @@ export function calculateFlipFinancials(
   const totalAllInCostZAR =
     totalCostBasisZAR +
     totalHoldingCostZAR +
+    totalSyndicateInterestZAR +
     totalMunicipalClearanceOutlayZAR +
     exitCommissionZAR +
     totalExitLegalCostZAR;
@@ -230,29 +344,32 @@ export function calculateFlipFinancials(
   const sponsoredItems = boq.filter((i) => i.isSponsoredOrBarter);
   const totalSponsorItemsCount = sponsoredItems.length;
   const sponsorRetailTotalZAR = sponsoredItems.reduce((s, i) => s + (i.commercialRetailValueZAR || i.baselineTotalZAR || 0), 0);
-  const sponsorCashTotalZAR = sponsoredItems.reduce((s, i) => s + (i.actualCashOutflowZAR !== undefined ? i.actualCashOutflowZAR : (i.actualCostZAR || i.baselineTotalZAR || 0)), 0);
+  const sponsorCashTotalZAR = sponsoredItems.reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0);
   const totalSponsorSavingsZAR = Math.max(0, sponsorRetailTotalZAR - sponsorCashTotalZAR);
   const totalRetailBOQZAR = boq.reduce((s, i) => {
     if (i.isSponsoredOrBarter) return s + (i.commercialRetailValueZAR || i.baselineTotalZAR || 0);
-    return s + (i.actualCostZAR || i.baselineTotalZAR || 0);
+    return s + getEffectiveBoqItemCostZAR(i);
   }, 0);
   const totalActualCashBOQZAR = totalBOQActualZAR;
 
-  // Milestone Drawdown Allocations & Retention Pool (matching src/app/flips/page.tsx:574–592)
+  // Milestone Drawdown Allocations (gross trade totals per phase) & Unified Retention Pool
   const milestoneDraws = {
-    deposit: boq.filter((i) => i.milestonePhase === 'Deposit').reduce((s, i) => s + (i.actualCostZAR || i.baselineTotalZAR || 0), 0),
-    firstFix: boq.filter((i) => i.milestonePhase === 'First Fix / Wet Works').reduce((s, i) => s + (i.actualCostZAR || i.baselineTotalZAR || 0), 0),
-    finishes: boq.filter((i) => i.milestonePhase === 'Finishes').reduce((s, i) => s + (i.actualCostZAR || i.baselineTotalZAR || 0), 0),
-    retention: boq.filter((i) => i.milestonePhase === 'Retention').reduce((s, i) => s + (i.actualCostZAR || i.baselineTotalZAR || 0), 0),
+    deposit: boq.filter((i) => i.milestonePhase === 'Deposit').reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0),
+    firstFix: boq.filter((i) => i.milestonePhase === 'First Fix / Wet Works').reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0),
+    finishes: boq.filter((i) => i.milestonePhase === 'Finishes').reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0),
+    retention: boq.filter((i) => i.milestonePhase === 'Retention').reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0),
   };
   const milestoneTargets = calculateMilestonePhaseTargets(flip.baselineRenovationBudgetZAR || 0);
   const totalRetentionHeldZAR = boq.reduce((s, i) => {
-    if (i.milestonePhase === 'Retention') return s + (i.actualCostZAR || i.baselineTotalZAR || 0);
-    if (i.retentionPercent && i.retentionPercent > 0) {
-      return s + Math.round((i.actualCostZAR || i.baselineTotalZAR || 0) * (i.retentionPercent / 100));
-    }
-    return s;
-  }, 0) || Math.round(totalBOQActualZAR * 0.2);
+    if (i.status !== 'In Progress' && i.status !== 'Completed') return s;
+    const retPct = i.retentionPercent || 0;
+    if (retPct <= 0) return s;
+    return s + Math.round(getEffectiveBoqItemCostZAR(i) * (retPct / 100));
+  }, 0);
+  const retentionHeldPercent =
+    totalBOQActualZAR > 0
+      ? Number(((totalRetentionHeldZAR / totalBOQActualZAR) * 100).toFixed(1))
+      : 0;
 
   return {
     totalBOQBaselineZAR,
@@ -262,6 +379,11 @@ export function calculateFlipFinancials(
     flipHoldingMonths,
     flipMonthlyHoldingCostZAR,
     totalHoldingCostZAR,
+    syndicateDebtDrawnPrincipalZAR,
+    effectiveSyndicateRatePercent,
+    monthlySyndicateInterestZAR,
+    totalSyndicateInterestZAR,
+    remainingContingencyBufferZAR,
     totalCostBasisZAR,
     numberOfUnits,
     rehabCostPerUnitZAR,
@@ -294,33 +416,73 @@ export function calculateFlipFinancials(
     milestoneDraws,
     milestoneTargets,
     totalRetentionHeldZAR,
+    retentionHeldPercent,
   };
 }
 
 /**
- * Computes funding campaign progress and targets against linked debt tranches.
- * Operates on flat fields of FlipProject from src/types/index.ts (lines 304–305)
- * matching src/app/flips/page.tsx:637–641.
+ * Computes funding campaign progress and targets against active linked debt tranches.
+ * Excludes Settled/Repaid and Standby facilities, distinguishes Committed vs. Disbursed
+ * tranches, and preserves explicit fundingRequiredZAR === 0 (self-funded deals).
  */
 export function calculateFundingCampaignSummary(
   flip: FlipProject | null | undefined,
   linkedFunding: FundingSource[] = [],
   totalCostBasisZAR: number = 0
 ): FundingCampaignSummary {
-  const fundingList = linkedFunding || [];
-  const totalCapitalSecuredZAR = fundingList.reduce((s, f) => s + (f?.capitalAmountZAR || 0), 0);
-  const fundingRequiredZAR = flip?.fundingRequiredZAR ?? Math.round((totalCostBasisZAR || 0) * 0.70);
-  const capitalRaisedZAR = flip?.capitalRaisedZAR ?? totalCapitalSecuredZAR;
+  const activeFundingList = (linkedFunding || []).filter(
+    (f) =>
+      f &&
+      f.status !== 'Settled' &&
+      f.status !== 'Standby' &&
+      (f.status as string) !== 'Repaid'
+  );
+  const totalCapitalCommittedZAR = activeFundingList.reduce(
+    (s, f) => s + (f.capitalAmountZAR || 0),
+    0
+  );
+  const totalCapitalDisbursedZAR = activeFundingList.reduce((s, f) => {
+    if (f.tranches && f.tranches.length > 0) {
+      return (
+        s +
+        f.tranches
+          .filter((t) => t.isDisbursed)
+          .reduce((ts, t) => ts + (t.amountZAR || 0), 0)
+      );
+    }
+    return s + (f.capitalAmountZAR || 0);
+  }, 0);
+  const totalCapitalUndrawnZAR = Math.max(
+    0,
+    totalCapitalCommittedZAR - totalCapitalDisbursedZAR
+  );
+  const totalCapitalSecuredZAR = totalCapitalCommittedZAR;
+
+  const fundingRequiredZAR =
+    flip?.fundingRequiredZAR ?? Math.round((totalCostBasisZAR || 0) * 0.70);
+  const capitalRaisedZAR = flip?.capitalRaisedZAR ?? totalCapitalCommittedZAR;
   const capitalRemainingZAR = Math.max(0, fundingRequiredZAR - capitalRaisedZAR);
-  const fundingProgressPercent = fundingRequiredZAR > 0 ? Math.min(100, Math.round((capitalRaisedZAR / fundingRequiredZAR) * 100)) : 0;
-  const isFullyFunded = capitalRaisedZAR >= fundingRequiredZAR;
+  const rawFundingProgressPercent =
+    fundingRequiredZAR > 0
+      ? Math.round((capitalRaisedZAR / fundingRequiredZAR) * 100)
+      : capitalRaisedZAR > 0
+      ? 100
+      : 0;
+  const fundingProgressPercent = Math.min(100, rawFundingProgressPercent);
+  const isFullyFunded =
+    fundingRequiredZAR === 0 ? true : capitalRaisedZAR >= fundingRequiredZAR;
 
   return {
     fundingRequiredZAR,
     capitalRaisedZAR,
     capitalRemainingZAR,
     fundingProgressPercent,
+    rawFundingProgressPercent,
     totalCapitalSecuredZAR,
+    totalCapitalCommittedZAR,
+    totalCapitalDisbursedZAR,
+    totalCapitalUndrawnZAR,
+    activeFacilitiesCount: activeFundingList.length,
     isFullyFunded,
   };
 }
@@ -411,14 +573,19 @@ export function calculateArchivedFlipFinancials(
  */
 export function calculateRingFencedWorkingCapital(activeFlips: FlipProject[]): number {
   return (activeFlips || []).reduce((sum, f) => {
-    const advanceCouncil = f.municipalClearance?.advanceCouncilDepositZAR || 0;
+    const rccStatus = f.municipalClearance?.rccStatus;
+    const isAdvanceCouncilPaid =
+      rccStatus === 'Paid & Awaiting Certificate' || rccStatus === 'Certificate Issued';
+    const advanceCouncil = isAdvanceCouncilPaid
+      ? 0
+      : (f.municipalClearance?.advanceCouncilDepositZAR || 0);
     const isRetentionReleased = f.drawSchedule?.retentionReleased === true;
 
     let retentionPool = 0;
     let pendingMilestoneDraws = 0;
 
     (f.boq || []).forEach((b) => {
-      const itemCost = b.actualCostZAR || b.baselineTotalZAR || 0;
+      const itemCost = getEffectiveBoqItemCostZAR(b);
       const retentionPct = b.retentionPercent || 0;
       const retentionAmount = Math.round(itemCost * (retentionPct / 100));
 

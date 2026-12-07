@@ -7,7 +7,10 @@ import {
   calculateRingFencedWorkingCapital,
   buildFourPhaseBoqTranches,
   getTrancheBoqSignOffStatus,
+  getEffectiveBoqItemCostZAR,
 } from '../flips';
+import { calculateDelaySensitivityMatrix } from '../holdingSensitivity';
+import { INITIAL_FLIPS, INITIAL_FUNDING } from '@/lib/store/initialData';
 import { FlipProject, BOQItem, FundingSource, FundingTranche } from '@/types';
 
 describe('Flips Pure Calculations Engine', () => {
@@ -115,17 +118,17 @@ describe('Flips Pure Calculations Engine', () => {
       // BOQ totals:
       // baseline = 40,000 + 80,000 + 60,000 + 20,000 = 200,000
       expect(fin.totalBOQBaselineZAR).toBe(200_000);
-      // actual = 45,000 + 75,000 + 30,000 + 20,000 = 170,000
-      expect(fin.totalBOQActualZAR).toBe(170_000);
-      expect(fin.totalBOQVarianceZAR).toBe(-30_000); // 170k - 200k
-      expect(fin.effectiveRenoCostZAR).toBe(170_000);
+      // effective actual (honoring boq-3 sponsored actualCashOutflowZAR = 25,000): 45k + 75k + 25k + 20k = 165,000
+      expect(fin.totalBOQActualZAR).toBe(165_000);
+      expect(fin.totalBOQVarianceZAR).toBe(-35_000); // 165k - 200k
+      expect(fin.effectiveRenoCostZAR).toBe(165_000);
 
       // Holding costs: 6 months * 15,000 = 90,000
       expect(fin.flipHoldingMonths).toBe(6);
       expect(fin.totalHoldingCostZAR).toBe(90_000);
 
-      // Cost basis: 2,000,000 (purchase) + 160,000 (acquisition) + 170,000 (reno) = 2,330,000
-      expect(fin.totalCostBasisZAR).toBe(2_330_000);
+      // Cost basis: 2,000,000 (purchase) + 160,000 (acquisition) + 165,000 (reno) = 2,325,000
+      expect(fin.totalCostBasisZAR).toBe(2_325_000);
 
       // Municipal clearance: 12,000 + 24,000 = 36,000
       expect(fin.sec118ArrearsZAR).toBe(12_000);
@@ -137,19 +140,19 @@ describe('Flips Pure Calculations Engine', () => {
       // Exit commission: 3,200,000 * 5.75% = 184,000
       expect(fin.exitCommissionZAR).toBe(184_000);
 
-      // All-in cost: 2,330,000 + 90,000 + 36,000 + 184,000 = 2,640,000
-      expect(fin.totalAllInCostZAR).toBe(2_640_000);
+      // All-in cost: 2,325,000 + 90,000 + 36,000 + 184,000 = 2,635,000
+      expect(fin.totalAllInCostZAR).toBe(2_635_000);
 
-      // Projected net profit: 3,200,000 - 2,640,000 = 560,000
-      expect(fin.projectedNetProfitZAR).toBe(560_000);
-      // ROI: (560,000 / 2,640,000) * 100 = ~21.21%
-      expect(fin.projectedRoiPercent).toBeCloseTo((560_000 / 2_640_000) * 100, 2);
+      // Projected net profit: 3,200,000 - 2,635,000 = 565,000
+      expect(fin.projectedNetProfitZAR).toBe(565_000);
+      // ROI: (565,000 / 2,635,000) * 100 = ~21.44%
+      expect(fin.projectedRoiPercent).toBeCloseTo((565_000 / 2_635_000) * 100, 2);
 
       // Tax calculations: Company 27%
       expect(fin.effectiveTaxRatePercent).toBe(27);
-      expect(fin.estimatedTaxProvisionZAR).toBe(Math.round(560_000 * 0.27)); // 151,200
-      expect(fin.netProfitAfterTaxZAR).toBe(560_000 - 151_200); // 408,800
-      expect(fin.afterTaxRoiPercent).toBeCloseTo((408_800 / 2_640_000) * 100, 2);
+      expect(fin.estimatedTaxProvisionZAR).toBe(Math.round(565_000 * 0.27)); // 152,550
+      expect(fin.netProfitAfterTaxZAR).toBe(565_000 - 152_550); // 412,450
+      expect(fin.afterTaxRoiPercent).toBeCloseTo((412_450 / 2_635_000) * 100, 2);
     });
 
     it('handles sponsor barter dual accounting accurately', () => {
@@ -161,7 +164,7 @@ describe('Flips Pure Calculations Engine', () => {
       expect(fin.totalSponsorSavingsZAR).toBe(45_000); // 70k - 25k
       // Retail BOQ: 45k + 75k + 70k (sponsored retail) + 20k = 210,000
       expect(fin.totalRetailBOQZAR).toBe(210_000);
-      expect(fin.totalActualCashBOQZAR).toBe(170_000);
+      expect(fin.totalActualCashBOQZAR).toBe(165_000);
     });
 
     it('aggregates milestone drawdown allocations and retention pool', () => {
@@ -171,14 +174,15 @@ describe('Flips Pure Calculations Engine', () => {
       expect(fin.milestoneDraws.deposit).toBe(45_000);
       // First Fix: boq-2 = 75,000
       expect(fin.milestoneDraws.firstFix).toBe(75_000);
-      // Finishes: boq-3 = 30,000
-      expect(fin.milestoneDraws.finishes).toBe(30_000);
-      // Retention: boq-4 = 20,000
+      // Finishes: boq-3 (sponsored cash outflow) = 25,000
+      expect(fin.milestoneDraws.finishes).toBe(25_000);
+      // Retention phase trade sum: boq-4 = 20,000
       expect(fin.milestoneDraws.retention).toBe(20_000);
 
-      // Total retention held:
-      // boq-2 (10% of 75k = 7,500) + boq-3 (10% of 30k = 3,000) + boq-4 (retention phase = 20,000) = 30,500
-      expect(fin.totalRetentionHeldZAR).toBe(30_500);
+      // Unified retention held (strictly In Progress & Completed items * retentionPercent):
+      // boq-2 (10% of 75k = 7,500) + boq-3 (10% of 25k = 2,500) = 10,000 (boq-4 Not Started excluded)
+      expect(fin.totalRetentionHeldZAR).toBe(10_000);
+      expect(fin.retentionHeldPercent).toBe(Number(((10_000 / 165_000) * 100).toFixed(1)));
     });
 
     it('falls back to baselineRenovationBudgetZAR when BOQ is empty', () => {
@@ -201,7 +205,7 @@ describe('Flips Pure Calculations Engine', () => {
       };
       const finInd = calculateFlipFinancials(individualFlip);
       expect(finInd.effectiveTaxRatePercent).toBe(45);
-      expect(finInd.estimatedTaxProvisionZAR).toBe(Math.round(560_000 * 0.45));
+      expect(finInd.estimatedTaxProvisionZAR).toBe(Math.round(565_000 * 0.45));
 
       const preTaxFlip: FlipProject = {
         ...sampleFlip,
@@ -210,7 +214,7 @@ describe('Flips Pure Calculations Engine', () => {
       const finPre = calculateFlipFinancials(preTaxFlip);
       expect(finPre.effectiveTaxRatePercent).toBe(0);
       expect(finPre.estimatedTaxProvisionZAR).toBe(0);
-      expect(finPre.netProfitAfterTaxZAR).toBe(560_000);
+      expect(finPre.netProfitAfterTaxZAR).toBe(565_000);
     });
 
     it('floors tax provision to 0 when flip is projected at a net loss', () => {
@@ -304,16 +308,16 @@ describe('Flips Pure Calculations Engine', () => {
       expect(fin.effectiveTaxRatePercent).toBe(0);
       expect(fin.estimatedTaxProvisionZAR).toBe(0);
 
-      // Total All-In Cost for build_to_rent: 2,330,000 (cost basis) + 90,000 (holding) + 36,000 (municipal) = 2,456,000
-      expect(fin.totalAllInCostZAR).toBe(2_456_000);
-      // Post-Build Equity Created: 3,200,000 - 2,456,000 = 744,000
-      expect(fin.projectedNetProfitZAR).toBe(744_000);
-      expect(fin.netProfitAfterTaxZAR).toBe(744_000);
+      // Total All-In Cost for build_to_rent: 2,325,000 (cost basis) + 90,000 (holding) + 36,000 (municipal) = 2,451,000
+      expect(fin.totalAllInCostZAR).toBe(2_451_000);
+      // Post-Build Equity Created: 3,200,000 - 2,451,000 = 749,000
+      expect(fin.projectedNetProfitZAR).toBe(749_000);
+      expect(fin.netProfitAfterTaxZAR).toBe(749_000);
 
       // Unit economics across 8 units:
       expect(fin.numberOfUnits).toBe(8);
-      expect(fin.rehabCostPerUnitZAR).toBe(Math.round(170_000 / 8)); // 21,250
-      expect(fin.allInCostPerUnitZAR).toBe(Math.round(2_456_000 / 8)); // 307,000
+      expect(fin.rehabCostPerUnitZAR).toBe(Math.round(165_000 / 8)); // 20,625
+      expect(fin.allInCostPerUnitZAR).toBe(Math.round(2_451_000 / 8)); // 306,375
     });
   });
 
@@ -623,9 +627,10 @@ describe('Flips Pure Calculations Engine', () => {
         ],
       };
 
-      // Council = 30k, Retentions = 10k + 20k = 30k, Pending draws = 180k -> Total = 240,000
+      // Certificate Issued releases the already-paid 30k advance council deposit;
+      // Retentions = 10k + 20k = 30k, Pending draws = 180k -> Total = 210,000
       const ringFenced = calculateRingFencedWorkingCapital([flip1]);
-      expect(ringFenced).toBe(240_000);
+      expect(ringFenced).toBe(210_000);
     });
 
     it('excludes retentions when retentionReleased is true on drawSchedule', () => {
@@ -660,9 +665,9 @@ describe('Flips Pure Calculations Engine', () => {
         ],
       };
 
-      // 30k council + 180k pending draw = 210,000
+      // Certificate Issued releases 30k council deposit; only 180k pending draw remains
       const ringFenced = calculateRingFencedWorkingCapital([flipReleased]);
-      expect(ringFenced).toBe(210_000);
+      expect(ringFenced).toBe(180_000);
     });
 
     it('returns 0 for empty active flips array or flips without BOQ', () => {
@@ -831,6 +836,220 @@ describe('Flips Pure Calculations Engine', () => {
       );
       expect(verifiedOverride.isBoqSignedOff).toBe(true);
       expect(verifiedOverride.statusKey).toBe('signed_disbursed');
+    });
+  });
+
+  describe('Flips Pass 1 Regressions: Effective BOQ, Unified Retention, Sec 118 Release, Syndicate Debt & Funding Tranches', () => {
+    it('getEffectiveBoqItemCostZAR treats Quoted actualCostZAR=0 as baseline while preserving 100%-sponsored actualCashOutflowZAR=0', () => {
+      const quotedItem: BOQItem = {
+        id: 'q-1',
+        category: 'Painting & Finishes',
+        itemDescription: 'Exterior paint quote',
+        unit: 'lump sum',
+        quantity: 1,
+        baselineUnitCostZAR: 50_000,
+        baselineTotalZAR: 50_000,
+        actualCostZAR: 0,
+        varianceZAR: -50_000,
+        supplierOrContractor: 'ProCoat',
+        status: 'Quoted',
+      };
+      const fullySponsoredItem: BOQItem = {
+        id: 's-1',
+        category: 'Flooring & Tiling',
+        itemDescription: '100% Barter Tiles',
+        unit: 'm2',
+        quantity: 100,
+        baselineUnitCostZAR: 500,
+        baselineTotalZAR: 50_000,
+        actualCostZAR: 0,
+        actualCashOutflowZAR: 0,
+        commercialRetailValueZAR: 65_000,
+        isSponsoredOrBarter: true,
+        varianceZAR: -50_000,
+        supplierOrContractor: 'Tile Partner',
+        status: 'Completed',
+      };
+
+      expect(getEffectiveBoqItemCostZAR(quotedItem)).toBe(50_000);
+      expect(getEffectiveBoqItemCostZAR(fullySponsoredItem)).toBe(0);
+    });
+
+    it('unifies Retention Pool on Kloof Street (R 55 120 / 8.3%) matching calculateRingFencedWorkingCapital and excluding Quoted Painting', () => {
+      const kloof = INITIAL_FLIPS[0];
+      const fin = calculateFlipFinancials(kloof);
+
+      // 10% of (148,000 + 91,200 + 188,000 + 124,000) = 55,120; boq-6 (Quoted Painting 70k) excluded
+      expect(fin.totalRetentionHeldZAR).toBe(55_120);
+      expect(fin.retentionHeldPercent).toBe(8.3);
+
+      // Ring-fenced working capital on Kloof Street:
+      // Certificate Issued releases R 26k advance council deposit;
+      // 4 In Progress items sum to 551,200 -> 55,120 retention + 496,080 pending draws = 551,200
+      const ringFenced = calculateRingFencedWorkingCapital([kloof]);
+      expect(ringFenced).toBe(551_200);
+    });
+
+    it('releases advanceCouncilDepositZAR from ring-fenced working capital once Paid & Awaiting Certificate or Certificate Issued', () => {
+      const baseNoBoq: FlipProject = {
+        ...sampleFlip,
+        boq: [],
+        municipalClearance: {
+          sec118ArrearsZAR: 15_000,
+          advanceCouncilDepositZAR: 26_000,
+          rccStatus: 'Pending Application',
+        },
+      };
+
+      // Unpaid statuses keep R 26k ring-fenced
+      expect(calculateRingFencedWorkingCapital([baseNoBoq])).toBe(26_000);
+      expect(
+        calculateRingFencedWorkingCapital([
+          { ...baseNoBoq, municipalClearance: { ...baseNoBoq.municipalClearance!, rccStatus: 'Figures Issued' } },
+        ])
+      ).toBe(26_000);
+      expect(
+        calculateRingFencedWorkingCapital([
+          { ...baseNoBoq, municipalClearance: { ...baseNoBoq.municipalClearance!, rccStatus: 'Disputed' } },
+        ])
+      ).toBe(26_000);
+
+      // Paid / Issued statuses release R 26k from ring-fenced working capital while keeping it in totalAllInCostZAR
+      const paidFlip: FlipProject = {
+        ...baseNoBoq,
+        municipalClearance: { ...baseNoBoq.municipalClearance!, rccStatus: 'Paid & Awaiting Certificate' },
+      };
+      const issuedFlip: FlipProject = {
+        ...baseNoBoq,
+        municipalClearance: { ...baseNoBoq.municipalClearance!, rccStatus: 'Certificate Issued' },
+      };
+      expect(calculateRingFencedWorkingCapital([paidFlip])).toBe(0);
+      expect(calculateRingFencedWorkingCapital([issuedFlip])).toBe(0);
+      expect(calculateFlipFinancials(issuedFlip).totalMunicipalClearanceOutlayZAR).toBe(41_000);
+    });
+
+    it('reconciles Operational Math (with custom defaultBondCancellationFeeZAR and linked disbursed syndicate debt) 1:1 with DelayMatrixModal +0d Baseline', () => {
+      const kloof = INITIAL_FLIPS[0];
+      const kloofFunding = INITIAL_FUNDING.filter(
+        (f) => f.linkedDealId === kloof.id || (kloof.linkedFundingIds || []).includes(f.id)
+      );
+      const customBondCancelFee = 7_500;
+
+      const fin = calculateFlipFinancials(kloof, customBondCancelFee, kloofFunding);
+      // fund-1 has R 1.3M disbursed (Tranches 1+2) @ 14% = R 15,167/mo -> 6 mos = R 91,002
+      expect(fin.syndicateDebtDrawnPrincipalZAR).toBe(1_300_000);
+      expect(fin.effectiveSyndicateRatePercent).toBe(14);
+      expect(fin.monthlySyndicateInterestZAR).toBe(15_167);
+      expect(fin.totalSyndicateInterestZAR).toBe(91_002);
+      expect(fin.bondCancellationFeeZAR).toBe(7_500);
+
+      // Visible Operational Math equation sums to projectedNetProfitZAR to the exact rand
+      const reconstructedPreTax =
+        kloof.targetExitPriceZAR -
+        (kloof.purchasePriceZAR + kloof.acquisitionCostsZAR) -
+        fin.effectiveRenoCostZAR -
+        fin.totalMunicipalClearanceOutlayZAR -
+        fin.totalHoldingCostZAR -
+        fin.totalSyndicateInterestZAR -
+        fin.exitCommissionZAR -
+        fin.totalExitLegalCostZAR;
+      expect(reconstructedPreTax).toBe(fin.projectedNetProfitZAR);
+
+      // DelayMatrixModal +0d Baseline matches calculateFlipFinancials netProfitAfterTaxZAR to the exact rand
+      const matrix = calculateDelaySensitivityMatrix({
+        baselineDurationMonths: fin.flipHoldingMonths,
+        monthlyHoldingBurnZAR: fin.flipMonthlyHoldingCostZAR,
+        syndicateDebtBalanceZAR: fin.syndicateDebtDrawnPrincipalZAR,
+        syndicateInterestRatePercent: fin.effectiveSyndicateRatePercent,
+        targetExitPriceZAR: kloof.targetExitPriceZAR,
+        totalCostBasisZAR: fin.totalCostBasisZAR,
+        taxRatePercent: fin.effectiveTaxRatePercent,
+        sec118ArrearsZAR: fin.sec118ArrearsZAR,
+        advanceCouncilDepositZAR: fin.advanceCouncilDepositZAR,
+        exitCommissionZAR: fin.exitCommissionZAR,
+        exitLegalCostZAR: fin.totalExitLegalCostZAR,
+      });
+
+      expect(matrix.baselineNetProfitZAR).toBe(fin.netProfitAfterTaxZAR);
+      expect(matrix.scenarios[0].totalAllInCostZAR).toBe(fin.totalAllInCostZAR);
+    });
+
+    it('calculateFundingCampaignSummary excludes Settled/Standby, separates Committed vs Disbursed tranches, preserves 0 target, and exposes uncapped rawFundingProgressPercent', () => {
+      const mixedFacilities: FundingSource[] = [
+        {
+          id: 'f-active-tranched',
+          lenderName: 'Johan Meyer',
+          entityOrContact: 'Meyer Trust',
+          emailPhone: '',
+          fundingType: 'Private Lender',
+          capitalAmountZAR: 1_500_000,
+          disbursementDate: '2026-03-01',
+          maturityDate: '2027-02-28',
+          returnTermsType: 'Fixed Interest',
+          returnRatePercent: 14,
+          paymentSchedule: 'Monthly Interest',
+          totalRepaidZAR: 0,
+          status: 'Active',
+          tranches: [
+            { id: 't1', name: 'T1', amountZAR: 900_000, isDisbursed: true },
+            { id: 't2', name: 'T2', amountZAR: 400_000, isDisbursed: true },
+            { id: 't3', name: 'T3', amountZAR: 200_000, isDisbursed: false },
+          ],
+        },
+        {
+          id: 'f-settled',
+          lenderName: 'Old Bridge',
+          entityOrContact: '',
+          emailPhone: '',
+          fundingType: 'Private Lender',
+          capitalAmountZAR: 500_000,
+          disbursementDate: '2025-01-01',
+          maturityDate: '2025-12-31',
+          returnTermsType: 'Fixed Interest',
+          returnRatePercent: 15,
+          paymentSchedule: 'At Exit (Maturity)',
+          totalRepaidZAR: 500_000,
+          status: 'Settled',
+        },
+        {
+          id: 'f-standby',
+          lenderName: 'Standby Line',
+          entityOrContact: '',
+          emailPhone: '',
+          fundingType: 'Private Lender',
+          capitalAmountZAR: 400_000,
+          disbursementDate: '2026-01-01',
+          maturityDate: '2027-01-01',
+          returnTermsType: 'Fixed Interest',
+          returnRatePercent: 12,
+          paymentSchedule: 'At Exit (Maturity)',
+          totalRepaidZAR: 0,
+          status: 'Standby',
+        },
+      ];
+
+      // Oversubscribed raise (R 1.5M raised vs R 1.2M required -> 125% raw, 100% capped bar)
+      const oversubscribed = calculateFundingCampaignSummary(
+        { ...sampleFlip, fundingRequiredZAR: 1_200_000, capitalRaisedZAR: undefined },
+        mixedFacilities,
+        2_000_000
+      );
+      expect(oversubscribed.activeFacilitiesCount).toBe(1);
+      expect(oversubscribed.totalCapitalCommittedZAR).toBe(1_500_000);
+      expect(oversubscribed.totalCapitalDisbursedZAR).toBe(1_300_000);
+      expect(oversubscribed.totalCapitalUndrawnZAR).toBe(200_000);
+      expect(oversubscribed.rawFundingProgressPercent).toBe(125);
+      expect(oversubscribed.fundingProgressPercent).toBe(100);
+      expect(oversubscribed.isFullyFunded).toBe(true);
+
+      // Explicit fundingRequiredZAR = 0 (self-funded deal) stays 0 instead of falling back to 70%
+      const selfFunded = calculateFundingCampaignSummary(
+        { ...sampleFlip, fundingRequiredZAR: 0, capitalRaisedZAR: 0 },
+        [],
+        2_000_000
+      );
+      expect(selfFunded.fundingRequiredZAR).toBe(0);
+      expect(selfFunded.isFullyFunded).toBe(true);
     });
   });
 });

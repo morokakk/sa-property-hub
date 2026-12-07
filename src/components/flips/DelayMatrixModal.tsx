@@ -7,6 +7,7 @@ import {
   calculateDelaySensitivityMatrix,
   DelaySensitivityInput,
 } from '@/lib/calculations/holdingSensitivity';
+import { FlipFinancialSummary } from '@/lib/calculations/flips';
 import {
   Clock,
   AlertTriangle,
@@ -28,6 +29,7 @@ interface DelayMatrixModalProps {
   onClose: () => void;
   flip: FlipProject;
   totalCostBasisZAR: number;
+  financials?: FlipFinancialSummary | null;
 }
 
 export default function DelayMatrixModal({
@@ -35,8 +37,9 @@ export default function DelayMatrixModal({
   onClose,
   flip,
   totalCostBasisZAR,
+  financials,
 }: DelayMatrixModalProps) {
-  // Local adjustable simulation state
+  // Local adjustable simulation state seeded from canonical flip financials
   const operationalRatesAndLevies =
     (flip.monthlyRatesTaxesZAR || 0) +
     (flip.propertyType === 'Freehold House' ? 0 : flip.monthlyLeviesZAR || 0) +
@@ -44,40 +47,58 @@ export default function DelayMatrixModal({
     (flip.monthlyBondPaymentZAR || 0);
 
   const defaultHoldingBurn =
-    operationalRatesAndLevies > 0
+    financials !== undefined && financials !== null
+      ? financials.flipMonthlyHoldingCostZAR
+      : flip.monthlyHoldingCostZAR !== undefined
+      ? flip.monthlyHoldingCostZAR
+      : operationalRatesAndLevies > 0
       ? operationalRatesAndLevies
-      : (flip.monthlyHoldingCostZAR || 0) || 6500;
+      : 6500;
+
+  const defaultDebtPrincipal =
+    financials !== undefined && financials !== null
+      ? financials.syndicateDebtDrawnPrincipalZAR
+      : flip.capitalRaisedZAR || flip.fundingRequiredZAR || Math.round(totalCostBasisZAR * 0.6);
+
+  const defaultDebtRate =
+    financials !== undefined && financials !== null && financials.syndicateDebtDrawnPrincipalZAR > 0
+      ? financials.effectiveSyndicateRatePercent
+      : flip.promisedReturnRatePercent ?? 14.0;
 
   const [monthlyHoldingBurn, setMonthlyHoldingBurn] = useState<number>(defaultHoldingBurn);
-  const [debtPrincipal, setDebtPrincipal] = useState<number>(
-    flip.capitalRaisedZAR || flip.fundingRequiredZAR || Math.round(totalCostBasisZAR * 0.6)
-  );
-  const [debtInterestRate, setDebtInterestRate] = useState<number>(
-    flip.promisedReturnRatePercent ?? 14.0
-  );
+  const [debtPrincipal, setDebtPrincipal] = useState<number>(defaultDebtPrincipal);
+  const [debtInterestRate, setDebtInterestRate] = useState<number>(defaultDebtRate);
   const [taxEntity, setTaxEntity] = useState<'Company (27%)' | 'Individual (45%)' | 'Pre-Tax'>(
     flip.taxEntityType || 'Company (27%)'
   );
 
   const handleResetToDefaults = () => {
     setMonthlyHoldingBurn(defaultHoldingBurn);
-    setDebtPrincipal(
-      flip.capitalRaisedZAR || flip.fundingRequiredZAR || Math.round(totalCostBasisZAR * 0.6)
-    );
-    setDebtInterestRate(flip.promisedReturnRatePercent ?? 14.0);
+    setDebtPrincipal(defaultDebtPrincipal);
+    setDebtInterestRate(defaultDebtRate);
     setTaxEntity(flip.taxEntityType || 'Company (27%)');
   };
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (isOpen) {
       handleResetToDefaults();
     }
-  }, [isOpen, flip.id]);
+  }, [isOpen, flip.id, defaultHoldingBurn, defaultDebtPrincipal, defaultDebtRate]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const { sheetStyle, dragHandleProps } = useBottomSheetDragToDismiss({ onClose });
 
   if (!isOpen) return null;
 
+  const municipalityLabel = flip.city?.trim() ? flip.city.trim() : 'Municipal';
   const taxRate = taxEntity === 'Company (27%)' ? 27 : taxEntity === 'Individual (45%)' ? 45 : 0;
   const sec118Arrears = flip.municipalClearance?.sec118ArrearsZAR || 0;
   const advanceCouncil = flip.municipalClearance?.advanceCouncilDepositZAR || 0;
@@ -97,6 +118,8 @@ export default function DelayMatrixModal({
     taxRatePercent: taxRate,
     sec118ArrearsZAR: sec118Arrears,
     advanceCouncilDepositZAR: advanceCouncil,
+    exitCommissionZAR: financials?.exitCommissionZAR ?? 0,
+    exitLegalCostZAR: financials?.totalExitLegalCostZAR ?? 0,
   };
 
   const matrixResult = calculateDelaySensitivityMatrix(matrixInput);
@@ -109,15 +132,6 @@ export default function DelayMatrixModal({
     baselineNetProfitZAR,
     baselineAnnualizedRoiPercent,
   } = matrixResult;
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   return (
     <div
@@ -150,7 +164,7 @@ export default function DelayMatrixModal({
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Stress-test <strong>{flip.title}</strong> against City of Johannesburg / Deeds Office transfer delays and compounding 14% private syndicate debt.
+                Stress-test <strong>{flip.title}</strong> against {municipalityLabel} municipal / Deeds Office transfer delays and {debtInterestRate}% private syndicate debt.
               </p>
             </div>
           </div>
@@ -272,8 +286,8 @@ export default function DelayMatrixModal({
               <span className="ml-0.5 text-xs font-normal text-amber-700/80">/mo</span>
             </div>
             <div className="text-[11px] text-amber-800/90 mt-1 space-y-0.5">
-              <div>• Holding Burn: <strong>{formatZAR(matrixInput.monthlyHoldingBurnZAR)}/m</strong></div>
-              <div>• 14% Syndicate Debt: <strong>{formatZAR(monthlyDebtInterestZAR)}/m</strong></div>
+              <div>• Holding Burn: <strong>{formatZAR(matrixInput.monthlyHoldingBurnZAR)}/mo</strong></div>
+              <div>• {debtInterestRate}% Syndicate Debt: <strong>{formatZAR(monthlyDebtInterestZAR)}/mo</strong></div>
               <div className="font-semibold text-amber-950 pt-0.5">Burn Rate: ~{formatZAR(dailyDelayBurnZAR)} / day</div>
             </div>
           </div>
@@ -355,8 +369,8 @@ export default function DelayMatrixModal({
                             </span>
                           )}
                           {isDispute && (
-                            <span className="text-[9px] bg-amber-200 text-amber-900 font-bold px-1.5 py-0.2 rounded" title="Typical CoJ Rates Clearance Dispute">
-                              CoJ Dispute
+                            <span className="text-[9px] bg-amber-200 text-amber-900 font-bold px-1.5 py-0.2 rounded" title={`Typical ${municipalityLabel} Rates Clearance Dispute`}>
+                              RCC Dispute
                             </span>
                           )}
                           {isCritical && (

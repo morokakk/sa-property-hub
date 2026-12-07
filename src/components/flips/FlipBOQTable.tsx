@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { FlipProject, BOQItem } from '@/types';
 import { formatZAR } from '@/lib/formatters';
+import { getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
 import { FileSpreadsheet, Plus, Trash2, CheckCircle2, Search, X } from 'lucide-react';
 
 export interface FlipBOQTableProps {
@@ -42,19 +43,21 @@ export function FlipBOQTable({
     );
   }, [boqItems, searchQuery]);
 
-  // Table summary calculations (always across full BOQ items)
+  // Table summary calculations (always across full BOQ items using canonical effective cost helper)
   const totalBaselineZAR = boqItems.reduce((acc, i) => acc + (i.baselineTotalZAR || 0), 0);
-  const totalActualCostZAR = boqItems.reduce((acc, i) => acc + (i.actualCostZAR || 0), 0);
+  const totalActualCostZAR = boqItems.reduce((acc, i) => acc + getEffectiveBoqItemCostZAR(i), 0);
   const totalVarianceZAR = totalActualCostZAR - totalBaselineZAR;
   const totalSponsorSavingsZAR = boqItems.reduce((acc, i) => {
     if (!i.isSponsoredOrBarter) return acc;
     const retail = i.commercialRetailValueZAR || i.baselineTotalZAR || 0;
-    return acc + Math.max(0, retail - (i.actualCostZAR || 0));
+    return acc + Math.max(0, retail - getEffectiveBoqItemCostZAR(i));
   }, 0);
-  const contingencyBufferZAR = Math.max(0, flip.baselineRenovationBudgetZAR - totalBaselineZAR);
+  const contingencyBufferZAR = Math.max(0, flip.baselineRenovationBudgetZAR - totalActualCostZAR);
 
   const completedCount = boqItems.filter((i) => i.status === 'Completed').length;
   const inProgressCount = boqItems.filter((i) => i.status === 'In Progress').length;
+  const quotedCount = boqItems.filter((i) => i.status === 'Quoted').length;
+  const notStartedCount = boqItems.filter((i) => i.status === 'Not Started').length;
 
   return (
     <div id="flips-boq" className="scroll-mt-20 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
@@ -216,21 +219,40 @@ export function FlipBOQTable({
                   {formatZAR(item.baselineTotalZAR)}
                 </td>
                 <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
-                  <div className="leading-snug">{formatZAR(item.actualCostZAR)}</div>
-                  {item.isSponsoredOrBarter && (
-                    <div className="text-[9px] text-slate-500 font-normal">
-                      Retail: {formatZAR(item.commercialRetailValueZAR || item.baselineTotalZAR)}
-                    </div>
-                  )}
+                  {(() => {
+                    const effectiveCost = getEffectiveBoqItemCostZAR(item);
+                    const isUninvoicedEstimate =
+                      !item.isSponsoredOrBarter && (!item.actualCostZAR || item.actualCostZAR <= 0);
+                    return (
+                      <>
+                        <div className={`leading-snug ${isUninvoicedEstimate ? 'text-slate-500 font-medium' : ''}`}>
+                          {isUninvoicedEstimate ? `Est. ${formatZAR(effectiveCost)}` : formatZAR(effectiveCost)}
+                        </div>
+                        {item.isSponsoredOrBarter && (
+                          <div className="text-[9px] text-slate-500 font-normal">
+                            Retail: {formatZAR(item.commercialRetailValueZAR || item.baselineTotalZAR)}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                 </td>
                 <td className="py-2.5 px-3 whitespace-nowrap">
-                  <span
-                    className={`font-bold leading-snug ${
-                      item.varianceZAR <= 0 ? 'text-emerald-700' : 'text-rose-600'
-                    }`}
-                  >
-                    {item.varianceZAR > 0 ? `+${formatZAR(item.varianceZAR)}` : formatZAR(item.varianceZAR)}
-                  </span>
+                  {(() => {
+                    const effectiveVariance =
+                      getEffectiveBoqItemCostZAR(item) - (item.baselineTotalZAR || 0);
+                    return (
+                      <span
+                        className={`font-bold leading-snug ${
+                          effectiveVariance <= 0 ? 'text-emerald-700' : 'text-rose-600'
+                        }`}
+                      >
+                        {effectiveVariance > 0
+                          ? `+${formatZAR(effectiveVariance)}`
+                          : formatZAR(effectiveVariance)}
+                      </span>
+                    );
+                  })()}
                 </td>
                 <td className="py-2.5 px-3 text-slate-600 font-medium max-w-[180px] truncate" title={item.supplierOrContractor}>
                   {item.supplierOrContractor}
@@ -327,7 +349,16 @@ export function FlipBOQTable({
               <td className="py-2.5 px-3 text-[10px] text-slate-600 whitespace-nowrap">
                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">
                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                  <span>{completedCount} Done • {inProgressCount} Active</span>
+                  <span>
+                    {[
+                      `${completedCount} Done`,
+                      `${inProgressCount} Active`,
+                      quotedCount > 0 ? `${quotedCount} Quoted` : null,
+                      notStartedCount > 0 ? `${notStartedCount} Pending` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </span>
                 </span>
               </td>
               <td className="py-2.5 px-3 pr-4 text-right text-slate-400">

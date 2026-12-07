@@ -3,6 +3,8 @@ import {
   calculateDelaySensitivityMatrix,
   calculateZeroMarginDelayDays,
 } from '../holdingSensitivity';
+import { calculateFlipFinancials } from '../flips';
+import { INITIAL_FLIPS, INITIAL_FUNDING } from '@/lib/store/initialData';
 
 describe('Holding Delay Sensitivity & Carrying Burn Engine', () => {
   const baseInput = {
@@ -128,5 +130,31 @@ describe('Holding Delay Sensitivity & Carrying Burn Engine', () => {
 
     // When monthly burn is zero
     expect(calculateZeroMarginDelayDays(100_000, 0)).toBe(9999);
+  });
+
+  it('includes exitCommissionZAR and exitLegalCostZAR so +0d Baseline reconciles with calculateFlipFinancials on Kloof Street', () => {
+    const kloof = INITIAL_FLIPS[0];
+    const linked = INITIAL_FUNDING.filter(
+      (f) => f.linkedDealId === kloof.id || (kloof.linkedFundingIds || []).includes(f.id)
+    );
+    const fin = calculateFlipFinancials(kloof, 5_200, linked);
+
+    const result = calculateDelaySensitivityMatrix({
+      baselineDurationMonths: fin.flipHoldingMonths,
+      monthlyHoldingBurnZAR: fin.flipMonthlyHoldingCostZAR,
+      syndicateDebtBalanceZAR: fin.syndicateDebtDrawnPrincipalZAR,
+      syndicateInterestRatePercent: fin.effectiveSyndicateRatePercent,
+      targetExitPriceZAR: kloof.targetExitPriceZAR,
+      totalCostBasisZAR: fin.totalCostBasisZAR,
+      taxRatePercent: fin.effectiveTaxRatePercent,
+      sec118ArrearsZAR: fin.sec118ArrearsZAR,
+      advanceCouncilDepositZAR: fin.advanceCouncilDepositZAR,
+      exitCommissionZAR: fin.exitCommissionZAR,
+      exitLegalCostZAR: fin.totalExitLegalCostZAR,
+    });
+
+    expect(result.baselineNetProfitZAR).toBe(fin.netProfitAfterTaxZAR);
+    expect(result.scenarios[0].grossMarginPreTaxZAR).toBe(fin.projectedNetProfitZAR);
+    expect(result.scenarios[0].totalAllInCostZAR).toBe(fin.totalAllInCostZAR);
   });
 });

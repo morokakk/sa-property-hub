@@ -205,7 +205,10 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
   const defaultBondCancellationFeeZAR = state?.investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
 
   activeFlips.forEach((f) => {
-    const fin = calculateFlipFinancials(f, defaultBondCancellationFeeZAR);
+    const linkedFlipFunding = funding.filter(
+      (fs) => fs && (fs.linkedDealId === f.id || (f.linkedFundingIds || []).includes(fs.id))
+    );
+    const fin = calculateFlipFinancials(f, defaultBondCancellationFeeZAR, linkedFlipFunding);
     totalGrossProjectedFlipProfits += fin.projectedNetProfitZAR;
     totalSarsFlipTaxReserve += fin.estimatedTaxProvisionZAR;
   });

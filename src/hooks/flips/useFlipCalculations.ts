@@ -21,6 +21,9 @@ export function useFlipCalculations(
   fundingProp?: FundingSource[]
 ): UseFlipCalculationsReturn {
   const storeFunding = usePortfolioStore((state) => state.funding);
+  const defaultBondCancellationFeeZAR = usePortfolioStore(
+    (state) => state.investorProfile?.defaultBondCancellationFeeZAR ?? 5200
+  );
   const funding = fundingProp ?? storeFunding;
 
   return useMemo(() => {
@@ -32,10 +35,14 @@ export function useFlipCalculations(
       };
     }
 
-    const financials = calculateFlipFinancials(activeFlip);
-
     const linkedFunding = funding.filter(
       (f) => f.linkedDealId === activeFlip.id || (activeFlip.linkedFundingIds || []).includes(f.id)
+    );
+
+    const financials = calculateFlipFinancials(
+      activeFlip,
+      defaultBondCancellationFeeZAR,
+      linkedFunding
     );
 
     const fundingSummary = calculateFundingCampaignSummary(
@@ -53,5 +60,5 @@ export function useFlipCalculations(
       fundingSummary,
       milestoneTargets,
     };
-  }, [activeFlip, funding]);
+  }, [activeFlip, funding, defaultBondCancellationFeeZAR]);
 }
