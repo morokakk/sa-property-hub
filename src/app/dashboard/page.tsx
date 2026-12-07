@@ -681,7 +681,7 @@ export default function GlobalDashboardPage() {
             </div>
             <Link
               href="/funding"
-              className="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors border border-slate-700 shadow-xs"
+              className="bg-white hover:bg-slate-100 text-slate-900 text-xs font-semibold px-3 py-2 rounded-lg transition-colors shadow-xs"
             >
               Manage Ledger
             </Link>
