@@ -29,6 +29,7 @@ export interface AnalyzerStickyRibbonProps {
   devGdvInclVatZAR?: number;
   devNetProfitBeforeTaxZAR?: number;
   devPocPercent?: number;
+  minDevPocHurdle?: number;
   devUnitsRequiredForDebtWipeout?: number;
   devIsSection13SexEligible?: boolean;
   isEditing?: boolean;
@@ -65,6 +66,7 @@ export function AnalyzerStickyRibbon({
   devGdvInclVatZAR = 0,
   devNetProfitBeforeTaxZAR = 0,
   devPocPercent = 0,
+  minDevPocHurdle = 20.0,
   devUnitsRequiredForDebtWipeout = 0,
   devIsSection13SexEligible = false,
   isEditing = false,
@@ -78,6 +80,7 @@ export function AnalyzerStickyRibbon({
   municipalArrears,
 }: AnalyzerStickyRibbonProps) {
   const [showBreakdownPopover, setShowBreakdownPopover] = useState(false);
+  const meetsDevPocHurdle = devPocPercent >= minDevPocHurdle;
   const popoverRef = useRef<HTMLDivElement>(null);
   const popoverPosition = useViewportDropdownPosition(popoverRef, showBreakdownPopover, {
     width: 320,
@@ -127,13 +130,21 @@ export function AnalyzerStickyRibbon({
               </div>
               <div className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0">
                 <span className="text-[10px] text-slate-400 block uppercase font-medium">Net Dev Profit / POC</span>
-                <span className={`font-bold font-mono ${devNetProfitBeforeTaxZAR >= 0 ? 'text-amber-300' : 'text-rose-400'}`}>
+                <span
+                  className={`font-bold font-mono ${
+                    devNetProfitBeforeTaxZAR < 0
+                      ? 'text-rose-400'
+                      : meetsDevPocHurdle
+                      ? 'text-emerald-400'
+                      : 'text-amber-400'
+                  }`}
+                >
                   {formatZAR(devNetProfitBeforeTaxZAR)} ({formatPercent(devPocPercent)})
                 </span>
               </div>
               <div className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0">
                 <span className="text-[10px] text-slate-400 block uppercase font-medium">Debt Wipeout / Tax</span>
-                <span className="font-bold text-teal-300 font-mono">
+                <span className="font-bold text-white font-mono">
                   {devUnitsRequiredForDebtWipeout}u Breakeven{devIsSection13SexEligible ? ' • Sec 13sex ✓' : ''}
                 </span>
               </div>
@@ -175,7 +186,7 @@ export function AnalyzerStickyRibbon({
                 <span className="text-[10px] text-slate-400 block uppercase font-medium">
                   {dscr === null ? 'DSCR / 5Y IRR' : 'DSCR / 5Y IRR'}
                 </span>
-                <span className="font-bold text-teal-300 font-mono">
+                <span className="font-bold text-white font-mono">
                   {dscr === null ? 'N/A (Cash)' : `${dscr.toFixed(2)}x`} &bull; {formatPercent(fiveYearIrrPercent)} IRR
                 </span>
               </div>
@@ -193,7 +204,7 @@ export function AnalyzerStickyRibbon({
               </div>
               <div className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0">
                 <span className="text-[10px] text-slate-400 block uppercase font-medium">Flip Profit / ROI (Ann.)</span>
-                <span className="font-bold text-amber-300 font-mono">
+                <span className={`font-bold font-mono ${projectedFlipProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {formatZAR(projectedFlipProfit)} ({formatPercent(projectedFlipROI)} &bull; {formatPercent(annualizedFlipROI)}/yr)
                 </span>
               </div>
@@ -211,7 +222,7 @@ export function AnalyzerStickyRibbon({
               </div>
               <div className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0">
                 <span className="text-[10px] text-slate-400 block uppercase font-medium">Cash Left / Extracted</span>
-                <span className="font-bold text-purple-300 font-mono">
+                <span className={`font-bold font-mono ${brrrrCashLeftInDealZAR === 0 ? 'text-emerald-400' : 'text-white'}`}>
                   {brrrrCashLeftInDealZAR === 0 ? 'R 0 (Infinite ROI)' : formatZAR(brrrrCashLeftInDealZAR)} &bull; +{formatZAR(brrrrEquityExtractedZAR)}
                 </span>
               </div>
@@ -266,7 +277,7 @@ export function AnalyzerStickyRibbon({
                 {rehabCost !== undefined && (
                   <div className="flex justify-between text-slate-300">
                     <span>Renovation / Capex:</span>
-                    <span className="font-semibold text-amber-400 font-mono">{formatZAR(rehabCost)}</span>
+                    <span className="font-semibold text-slate-200 font-mono">{formatZAR(rehabCost)}</span>
                   </div>
                 )}
                 {auctioneerCommission !== undefined && auctioneerCommission > 0 && (
@@ -293,9 +304,9 @@ export function AnalyzerStickyRibbon({
                 <button
                   type="button"
                   onClick={handleJumpToResults}
-                  className="w-full mt-3 bg-slate-800 hover:bg-slate-700 text-teal-300 hover:text-white border border-slate-600 rounded-lg py-2 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                  className="w-full mt-3 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-600 rounded-lg py-2 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                 >
-                  <ArrowDownCircle className="w-3.5 h-3.5 text-teal-400" />
+                  <ArrowDownCircle className="w-3.5 h-3.5 text-slate-400" />
                   <span>Jump to Full Results &amp; Projections ↓</span>
                 </button>
               )}
@@ -318,7 +329,7 @@ export function AnalyzerStickyRibbon({
             }`}
             title="Inspect itemized cost and capital breakdown"
           >
-            <ArrowDownCircle className="w-3.5 h-3.5 text-teal-400" />
+            <ArrowDownCircle className="w-3.5 h-3.5 text-slate-400" />
             <span>Breakdown ▾</span>
           </button>
 

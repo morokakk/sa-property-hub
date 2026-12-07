@@ -1198,16 +1198,16 @@ export function evaluateNodeBenchmarks(
         metric: 'monthlyRates',
         label: 'Municipal Rates',
         status: 'optimistic',
-        message: `R${actualRates.toLocaleString('en-ZA')}/m is low vs. ~R${expectedRates.toLocaleString('en-ZA')}/m node estimate`,
-        benchmarkLabel: `~R${expectedRates.toLocaleString('en-ZA')}/m`,
+        message: `R${actualRates.toLocaleString('en-ZA')}/mo is low vs. ~R${expectedRates.toLocaleString('en-ZA')}/mo node estimate`,
+        benchmarkLabel: `~R${expectedRates.toLocaleString('en-ZA')}/mo`,
       });
     } else {
       items.push({
         metric: 'monthlyRates',
         label: 'Municipal Rates',
         status: 'aligned',
-        message: `R${actualRates.toLocaleString('en-ZA')}/m aligns with ~R${expectedRates.toLocaleString('en-ZA')}/m node estimate`,
-        benchmarkLabel: `~R${expectedRates.toLocaleString('en-ZA')}/m`,
+        message: `R${actualRates.toLocaleString('en-ZA')}/mo aligns with ~R${expectedRates.toLocaleString('en-ZA')}/mo node estimate`,
+        benchmarkLabel: `~R${expectedRates.toLocaleString('en-ZA')}/mo`,
       });
     }
   }

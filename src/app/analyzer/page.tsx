@@ -4647,6 +4647,7 @@ export default function OpportunityAnalyzerPage() {
             devGdvInclVatZAR={calculatedMetrics.devGdvInclVatZAR}
             devNetProfitBeforeTaxZAR={calculatedMetrics.devNetProfitBeforeTaxZAR}
             devPocPercent={calculatedMetrics.devPocPercent}
+            minDevPocHurdle={investorProfile?.minDevPocPercent ?? investorProfile?.minDevelopmentPocPercent ?? 20}
             devUnitsRequiredForDebtWipeout={calculatedMetrics.devUnitsRequiredForDebtWipeout}
             devIsSection13SexEligible={calculatedMetrics.devIsSection13SexEligible}
             isEditing={Boolean(editingDealId)}
