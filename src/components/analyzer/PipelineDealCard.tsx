@@ -202,18 +202,12 @@ function PipelineDealCard({
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                 {node && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                    <MapPin className="w-2.5 h-2.5 text-emerald-600" />
+                    <MapPin className="w-2.5 h-2.5 text-slate-500" />
                     {node.regionGroup.split('—')[1]?.trim() || node.regionGroup}
                   </span>
                 )}
                 <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                    compliance.zone === 'western_cape'
-                      ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
-                      : compliance.zone === 'coastal'
-                      ? 'bg-blue-50 text-blue-800 border-blue-200'
-                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  }`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border bg-slate-100 text-slate-700 border-slate-200"
                 >
                   <ShieldCheck className="w-2.5 h-2.5" />
                   {compliance.zone === 'western_cape'
@@ -294,7 +288,7 @@ function PipelineDealCard({
                   }}
                   className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
                 >
-                  <Pencil className="w-3.5 h-3.5 text-blue-600" />
+                  <Pencil className="w-3.5 h-3.5 text-slate-500" />
                   <span>Edit in Calculator</span>
                 </button>
 
@@ -306,7 +300,7 @@ function PipelineDealCard({
                   }}
                   className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
                 >
-                  <Copy className="w-3.5 h-3.5 text-purple-600" />
+                  <Copy className="w-3.5 h-3.5 text-slate-500" />
                   <span>Duplicate Scenario</span>
                 </button>
 
@@ -331,9 +325,9 @@ function PipelineDealCard({
                         onPromoteToRental(deal.id);
                       }
                     }}
-                    className="w-full px-3 py-2 text-left text-teal-800 hover:bg-teal-50 flex items-center gap-2 cursor-pointer font-medium border-t border-slate-100"
+                    className="w-full px-3 py-2 text-left text-emerald-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer font-medium border-t border-slate-100"
                   >
-                    <Building2 className="w-3.5 h-3.5 text-teal-600" />
+                    <Building2 className="w-3.5 h-3.5 text-emerald-600" />
                     <span>Promote to Rental</span>
                   </button>
                 ) : (
@@ -345,9 +339,9 @@ function PipelineDealCard({
                         onPromoteToFlip(deal.id);
                       }
                     }}
-                    className="w-full px-3 py-2 text-left text-indigo-800 hover:bg-indigo-50 flex items-center gap-2 cursor-pointer font-medium border-t border-slate-100"
+                    className="w-full px-3 py-2 text-left text-emerald-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer font-medium border-t border-slate-100"
                   >
-                    <Hammer className="w-3.5 h-3.5 text-indigo-600" />
+                    <Hammer className="w-3.5 h-3.5 text-emerald-600" />
                     <span>Promote to Flip</span>
                   </button>
                 )}
@@ -422,14 +416,24 @@ function PipelineDealCard({
               : 'Net Monthly Cashflow'}
           </span>
           {isDevelopmentStrategy ? (
-            <div className="text-base sm:text-lg font-extrabold tabular-nums tracking-tight text-indigo-700 mt-0.5">
+            <div
+              className={`text-base sm:text-lg font-extrabold tabular-nums tracking-tight mt-0.5 ${
+                (deal.projectedDevNetProfitZAR ?? deal.projectedFlipNetProfit) >= 0
+                  ? 'text-emerald-700'
+                  : 'text-rose-600'
+              }`}
+            >
               {formatZAR(deal.projectedDevNetProfitZAR ?? deal.projectedFlipNetProfit)}
               <span className="text-xs font-bold ml-1.5">
                 ({formatPercent(deal.projectedDevPocPercent ?? deal.projectedFlipRoi)} POC)
               </span>
             </div>
           ) : isFlipStrategy ? (
-            <div className="text-base sm:text-lg font-extrabold tabular-nums tracking-tight text-indigo-700 mt-0.5">
+            <div
+              className={`text-base sm:text-lg font-extrabold tabular-nums tracking-tight mt-0.5 ${
+                deal.projectedFlipNetProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+              }`}
+            >
               {formatZAR(deal.projectedFlipNetProfit)}
               <span className="text-xs font-bold ml-1.5">
                 ({formatPercent(deal.projectedFlipRoi)} ROI)
@@ -496,14 +500,30 @@ function PipelineDealCard({
               scorecard.compositeGrade === 'A-Grade (Prime Hub)'
                 ? 'bg-emerald-100/70 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
                 : scorecard.compositeGrade === 'B-Grade (Accessible)'
-                ? 'bg-teal-100/70 text-teal-800 border-teal-300 hover:bg-teal-100'
+                ? 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
                 : 'bg-amber-100/70 text-amber-800 border-amber-300 hover:bg-amber-100'
             }`}
             title="Click to view itemized proximity distances"
           >
-            <MapPin className="w-3 h-3 text-emerald-700" />
+            <MapPin
+              className={`w-3 h-3 ${
+                scorecard.compositeGrade === 'A-Grade (Prime Hub)'
+                  ? 'text-emerald-700'
+                  : scorecard.compositeGrade === 'B-Grade (Accessible)'
+                  ? 'text-slate-500'
+                  : 'text-amber-700'
+              }`}
+            />
             <span>{scorecard.compositeGrade} ({scorecard.compositeScore}/12)</span>
-            <ChevronDown className={`w-3 h-3 text-emerald-700 transition-transform ${isProximityOpen ? 'rotate-180' : ''}`} />
+            <ChevronDown
+              className={`w-3 h-3 transition-transform ${
+                scorecard.compositeGrade === 'A-Grade (Prime Hub)'
+                  ? 'text-emerald-700'
+                  : scorecard.compositeGrade === 'B-Grade (Accessible)'
+                  ? 'text-slate-500'
+                  : 'text-amber-700'
+              } ${isProximityOpen ? 'rotate-180' : ''}`}
+            />
           </button>
 
           {isProximityOpen && (
@@ -574,7 +594,15 @@ function PipelineDealCard({
           <span className="text-[10px] text-slate-400 block font-medium">
             {isDevelopmentStrategy ? 'Dev Profit / POC' : 'Flip Profit / ROI'}
           </span>
-          <span className="font-bold text-indigo-700">
+          <span
+            className={`font-bold ${
+              (isDevelopmentStrategy
+                ? (deal.projectedDevNetProfitZAR ?? deal.projectedFlipNetProfit)
+                : deal.projectedFlipNetProfit) >= 0
+                ? 'text-emerald-700'
+                : 'text-rose-600'
+            }`}
+          >
             {isDevelopmentStrategy
               ? `${formatZAR(deal.projectedDevNetProfitZAR ?? deal.projectedFlipNetProfit)} (${formatPercent(deal.projectedDevPocPercent ?? deal.projectedFlipRoi)} POC)`
               : `${formatZAR(deal.projectedFlipNetProfit)} (${formatPercent(deal.projectedFlipRoi)})`}
@@ -624,9 +652,9 @@ function PipelineDealCard({
               type="button"
               onClick={() => onAdvanceStage(deal.id)}
               title={deal.status === 'Screening' ? 'Advance to Offer Submitted' : 'Advance to Due Diligence'}
-              className="px-3 py-1.5 text-xs font-bold bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-300 rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
+              className="px-3 py-1.5 text-xs font-bold bg-white text-slate-800 hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
-              <ArrowRight className="w-3.5 h-3.5 text-sky-600" />
+              <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
               <span>{deal.status === 'Screening' ? 'Submit Offer ➔' : 'Begin DD ➔'}</span>
             </button>
           )}
@@ -645,7 +673,7 @@ function PipelineDealCard({
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer ${
                   deal.status === 'Due Diligence'
                     ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                    : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300'
+                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300'
                 }`}
               >
                 <HardHat className="w-3.5 h-3.5" />
@@ -663,7 +691,7 @@ function PipelineDealCard({
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer ${
                   deal.status === 'Due Diligence'
                     ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                    : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200'
+                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300'
                 }`}
               >
                 <Hammer className="w-3.5 h-3.5" />
@@ -681,7 +709,7 @@ function PipelineDealCard({
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer ${
                   deal.status === 'Due Diligence'
                     ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                    : 'bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200'
+                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300'
                 }`}
               >
                 <Building2 className="w-3.5 h-3.5" />
@@ -693,10 +721,10 @@ function PipelineDealCard({
           {/* Pitch Deck Link */}
           <Link
             href={`/proposal?dealId=${deal.id}`}
-            className="px-2.5 py-1.5 text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors flex items-center gap-1 shadow-2xs"
+            className="px-2.5 py-1.5 text-xs font-semibold bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors flex items-center gap-1 shadow-2xs"
             title="Generate investor proposal pitch deck"
           >
-            <FileText className="w-3.5 h-3.5 text-amber-700" />
+            <FileText className="w-3.5 h-3.5 text-slate-500" />
             <span>Pitch Deck</span>
           </Link>
 

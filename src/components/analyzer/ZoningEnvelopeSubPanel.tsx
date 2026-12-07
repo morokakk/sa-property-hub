@@ -94,7 +94,7 @@ export function ZoningEnvelopeSubPanel({
   }, [zoningProfile, plannedBuildableSqm, plannedUnits]);
 
   return (
-    <div className="p-3.5 rounded-xl bg-white border border-amber-200/80 space-y-3 shadow-2xs">
+    <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-3 shadow-2xs">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -139,7 +139,7 @@ export function ZoningEnvelopeSubPanel({
             <button
               type="button"
               onClick={() => setIsOpen(!isOpen)}
-              className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded cursor-pointer transition-colors"
+              className="text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 px-2 py-0.5 rounded cursor-pointer transition-colors"
             >
               {isOpen ? 'Hide Controls ▴' : 'Edit Parameters ▾'}
             </button>

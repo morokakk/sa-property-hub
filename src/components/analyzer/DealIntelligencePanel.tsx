@@ -226,7 +226,7 @@ export function DealIntelligencePanel({
                     </span>
                   )}
                   {isRecommended && (
-                    <span className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.2 rounded bg-teal-500/20 text-teal-300 border border-teal-500/40">
+                    <span className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">
                       Top Score
                     </span>
                   )}
@@ -354,14 +354,14 @@ export function DealIntelligencePanel({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-1.5">
                       <span className="text-[11px] font-bold text-white flex items-center gap-1">
-                        <Target className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <Target className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span>{lever.label}</span>
                       </span>
                       <span
                         className={`text-[9px] font-bold px-1.5 py-0.2 rounded shrink-0 ${
                           lever.fixesAllHurdles
-                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
-                            : 'bg-slate-800 text-slate-200 border border-slate-600'
+                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/60'
+                            : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                         }`}
                       >
                         {lever.fixesAllHurdles ? 'Fixes Buy-Box' : 'Improves Hurdles'}
@@ -408,7 +408,7 @@ export function DealIntelligencePanel({
                     <div className="flex items-baseline justify-between gap-2 pt-0.5 font-mono">
                       <span className="text-[10px] text-slate-400 line-through">{lever.currentValueLabel}</span>
                       <span className="text-xs font-extrabold text-emerald-400">{lever.targetValueLabel}</span>
-                      <span className="text-[10px] font-bold text-amber-300">({lever.deltaLabel})</span>
+                      <span className="text-[10px] font-bold text-slate-300">({lever.deltaLabel})</span>
                     </div>
 
                     <p className="text-[10px] text-slate-400 leading-relaxed">

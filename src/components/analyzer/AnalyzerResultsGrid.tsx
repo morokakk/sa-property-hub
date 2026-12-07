@@ -58,6 +58,7 @@ export interface AnalyzerResultsGridProps {
   devIsSection13SexEligible?: boolean;
   devSection13SexAnnualShieldZAR?: number;
   minDevPocHurdle?: number;
+  minDevYocHurdle?: number;
 }
 
 export function AnalyzerResultsGrid({
@@ -111,11 +112,13 @@ export function AnalyzerResultsGrid({
   devIsSection13SexEligible = false,
   devSection13SexAnnualShieldZAR = 0,
   minDevPocHurdle = 20.0,
+  minDevYocHurdle = 12.0,
 }: AnalyzerResultsGridProps) {
   const meetsRoiHurdle = netRoi >= minNetRoiHurdle;
   const isCashDeal = dscr === null;
   const meetsDscrHurdle = isCashDeal || dscr >= minDscrHurdle - 1e-4;
   const meetsDevPocHurdle = devPocPercent >= minDevPocHurdle;
+  const meetsDevYocHurdle = devYieldOnCostPercent >= minDevYocHurdle;
 
   if (strategy === 'Development') {
     return (
@@ -142,7 +145,7 @@ export function AnalyzerResultsGrid({
             <div className="text-sm sm:text-base font-bold text-white font-mono">
               {formatZAR(devTdcZAR)}
             </div>
-            <span className="text-[10px] text-indigo-300 font-mono block truncate">
+            <span className="text-[10px] text-slate-400 font-mono block truncate">
               {formatZAR(devTdcPerSqmZAR)}/m² &bull; {formatZAR(devTdcPerUnitZAR)}/u
             </span>
           </div>
@@ -196,7 +199,7 @@ export function AnalyzerResultsGrid({
             <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
               Carrying &amp; Contingency
             </span>
-            <div className="text-sm sm:text-base font-bold text-amber-300 font-mono">
+            <div className="text-sm sm:text-base font-bold text-white font-mono">
               {formatZAR(devTotalCarryingCostZAR + devContingencyZAR)}
             </div>
             <span className="text-[10px] text-slate-400 block truncate">
@@ -209,7 +212,7 @@ export function AnalyzerResultsGrid({
             <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
               Debt Wipeout Breakeven
             </span>
-            <div className="text-sm sm:text-base font-bold text-teal-300 font-mono">
+            <div className="text-sm sm:text-base font-bold text-white font-mono">
               {devUnitsRequiredForDebtWipeout} of {numberOfUnits} Units
             </div>
             <span className="text-[10px] text-slate-400 block truncate">
@@ -219,10 +222,29 @@ export function AnalyzerResultsGrid({
 
           {/* Dev Metric 8: Yield on TDC & Section 13sex */}
           <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700/80 flex flex-col justify-between min-h-[76px]">
-            <span className="text-teal-400 block text-[10px] font-semibold uppercase tracking-wide">
-              Dev Yield on Cost (BTR)
-            </span>
-            <div className="text-sm sm:text-base font-bold text-teal-300 font-mono">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
+                Dev Yield on Cost (BTR)
+              </span>
+              <span
+                className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
+                  meetsDevYocHurdle
+                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
+                    : 'bg-amber-950 text-amber-300 border border-amber-700/60'
+                }`}
+              >
+                {meetsDevYocHurdle ? `≥${minDevYocHurdle}%` : `<${minDevYocHurdle}%`}
+              </span>
+            </div>
+            <div
+              className={`text-sm sm:text-base font-bold font-mono ${
+                meetsDevYocHurdle
+                  ? 'text-emerald-400'
+                  : devYieldOnCostPercent >= 0
+                  ? 'text-amber-400'
+                  : 'text-rose-400'
+              }`}
+            >
               {formatPercent(devYieldOnCostPercent)}
             </div>
             <span className="text-[10px] text-slate-400 block truncate">
@@ -279,7 +301,7 @@ export function AnalyzerResultsGrid({
             </span>
             {numberOfUnits > 1 && allInCostPerUnit > 0 && (
               <span
-                className="text-[9px] text-indigo-300 font-mono block truncate"
+                className="text-[9px] text-slate-400 font-mono block truncate"
                 title={`All-In Cost per Unit: ${formatZAR(allInCostPerUnit)} (${numberOfUnits} units)${rehabCostPerUnit > 0 ? ` • Rehab/Build per Unit: ${formatZAR(rehabCostPerUnit)}` : ''}`}
               >
                 All-In {formatZAR(allInCostPerUnit)}/u{rehabCostPerUnit > 0 ? ` • Build ${formatZAR(rehabCostPerUnit)}/u` : ''}
@@ -306,7 +328,7 @@ export function AnalyzerResultsGrid({
           <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
             Cap Rate (Net Yield)
           </span>
-          <div className="text-sm sm:text-base font-bold text-teal-300 font-mono">
+          <div className="text-sm sm:text-base font-bold text-emerald-400 font-mono">
             {formatPercent(capRate)}
           </div>
           <span className="text-[10px] text-slate-400 block">
@@ -368,14 +390,14 @@ export function AnalyzerResultsGrid({
 
             {/* Metric 8: 20Y Net Equity (with 5Y Est. IRR subtitle) */}
             <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700/80 flex flex-col justify-between min-h-[76px]">
-              <span className="text-teal-400 block text-[10px] font-semibold uppercase tracking-wide">
+              <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
                 {bondTermYears}Y Net Equity
               </span>
-              <div className="text-sm sm:text-base font-bold text-teal-300 font-mono">
+              <div className="text-sm sm:text-base font-bold text-emerald-400 font-mono">
                 {formatZAR(netEquityFinal)}
               </div>
               <span className="text-[10px] text-slate-400 block">
-                5Y Est. IRR: <strong className="text-teal-300 font-mono">{formatPercent(fiveYearIrrPercent)}</strong>
+                5Y Est. IRR: <strong className="text-slate-200 font-mono">{formatPercent(fiveYearIrrPercent)}</strong>
               </span>
             </div>
           </>
@@ -401,7 +423,7 @@ export function AnalyzerResultsGrid({
               <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
                 Projected Flip Profit
               </span>
-              <div className={`text-sm sm:text-base font-bold font-mono ${projectedFlipNetProfit >= 0 ? 'text-amber-300' : 'text-rose-400'}`}>
+              <div className={`text-sm sm:text-base font-bold font-mono ${projectedFlipNetProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {formatZAR(projectedFlipNetProfit)}
               </div>
               <span className="text-[10px] text-slate-400 block">
@@ -424,10 +446,10 @@ export function AnalyzerResultsGrid({
 
             {/* Metric 8: Annualized Flip ROI */}
             <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700/80 flex flex-col justify-between min-h-[76px]">
-              <span className="text-amber-400 block text-[10px] font-semibold uppercase tracking-wide">
+              <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
                 Annualized Flip ROI
               </span>
-              <div className="text-sm sm:text-base font-bold text-amber-300 font-mono">
+              <div className={`text-sm sm:text-base font-bold font-mono ${projectedFlipNetProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {formatPercent(annualizedFlipRoi)}
               </div>
               <span className="text-[10px] text-slate-400 block">
@@ -457,7 +479,7 @@ export function AnalyzerResultsGrid({
               <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
                 Refi Cash Extracted
               </span>
-              <div className="text-sm sm:text-base font-bold text-purple-300 font-mono">
+              <div className={`text-sm sm:text-base font-bold font-mono ${brrrrEquityExtractedZAR > 0 ? 'text-emerald-400' : 'text-white'}`}>
                 {formatZAR(brrrrEquityExtractedZAR)}
               </div>
               <span className="text-[10px] text-slate-400 block">
@@ -487,10 +509,10 @@ export function AnalyzerResultsGrid({
 
             {/* Metric 8: 20Y Net Equity */}
             <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700/80 flex flex-col justify-between min-h-[76px]">
-              <span className="text-teal-400 block text-[10px] font-semibold uppercase tracking-wide">
+              <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
                 {bondTermYears}Y Net Equity
               </span>
-              <div className="text-sm sm:text-base font-bold text-teal-300 font-mono">
+              <div className="text-sm sm:text-base font-bold text-emerald-400 font-mono">
                 {formatZAR(netEquityFinal)}
               </div>
               <span className="text-[10px] text-slate-400 block">

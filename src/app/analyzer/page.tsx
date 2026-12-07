@@ -1326,7 +1326,7 @@ export default function OpportunityAnalyzerPage() {
       monthlyRates: estRates,
     });
     setFeeResetToast(
-      `Applied ${city} benchmarks: ${benchmarks.typicalVacancyPercent}% Vacancy, ${benchmarks.typicalCapitalGrowthPercent}% Capital Growth, and R${estRates.toLocaleString('en-ZA')}/m Rates.`
+      `Applied ${city} benchmarks: ${benchmarks.typicalVacancyPercent}% Vacancy, ${benchmarks.typicalCapitalGrowthPercent}% Capital Growth, and R${estRates.toLocaleString('en-ZA')}/mo Rates.`
     );
   }, [openMarketValue, purchasePrice, monthlyRates, city, updateAnalyzerDraft]);
 
@@ -1354,7 +1354,7 @@ export default function OpportunityAnalyzerPage() {
     } else if (lever.id === 'rent' && lever.targetMonthlyRentZAR !== undefined) {
       setMonthlyRent(lever.targetMonthlyRentZAR);
       updateAnalyzerDraft({ monthlyRent: lever.targetMonthlyRentZAR });
-      setFeeResetToast(`Applied Target Monthly Rent: ${formatZAR(lever.targetMonthlyRentZAR)}/m`);
+      setFeeResetToast(`Applied Target Monthly Rent: ${formatZAR(lever.targetMonthlyRentZAR)}/mo`);
     } else if (lever.id === 'ltv') {
       if (lever.targetSeniorDebtLtcPercent !== undefined) {
         setSeniorDebtLtcPercent(lever.targetSeniorDebtLtcPercent);
@@ -1474,7 +1474,7 @@ export default function OpportunityAnalyzerPage() {
       },
       longTermProjections: {
         active: extraMonthlyPayment > 0 || annualCapitalGrowth !== 5.0 || annualRentalEscalation !== 6.0 || annualExpenseInflation !== 6.0,
-        label: extraMonthlyPayment > 0 ? `+${formatZAR(extraMonthlyPayment)}/m extra bond` : 'Non-default growth/escalation',
+        label: extraMonthlyPayment > 0 ? `+${formatZAR(extraMonthlyPayment)}/mo extra bond` : 'Non-default growth/escalation',
       },
       stressTaxOverrides: {
         active: overrideTax || overrideLegal || isSection13Eligible,
@@ -2096,10 +2096,10 @@ export default function OpportunityAnalyzerPage() {
       case 'capexRehabStack':
         if (strategy === 'Development') {
           return (
-            <div key="capexRehabStack" data-section-id="capexRehabStack" className="p-4 sm:p-5 rounded-xl bg-amber-50/40 border border-amber-200/80 space-y-4 shadow-2xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-amber-200/80">
+            <div key="capexRehabStack" data-section-id="capexRehabStack" className="p-4 sm:p-5 rounded-xl bg-white border border-slate-200 space-y-4 shadow-2xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-amber-100 text-amber-800 rounded-lg">
+                  <div className="p-1.5 bg-slate-100 text-slate-600 rounded-lg">
                     <HardHat className="w-4 h-4" />
                   </div>
                   <div>
@@ -2112,13 +2112,13 @@ export default function OpportunityAnalyzerPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="font-bold text-slate-900 bg-white px-2.5 py-0.5 rounded border border-amber-200 tabular-nums">
+                  <span className="font-bold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200 tabular-nums">
                     Hard Build: {formatZAR(calculatedMetrics.devHardBuildCostZAR)}
                   </span>
-                  <span className="font-bold text-indigo-900 bg-indigo-50 px-2.5 py-0.5 rounded border border-indigo-200 tabular-nums">
+                  <span className="font-bold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200 tabular-nums">
                     Soft &amp; Bulk: {formatZAR(calculatedMetrics.devSoftCostsZAR)}
                   </span>
-                  <span className="font-bold text-amber-900 bg-amber-100/80 px-2.5 py-0.5 rounded border border-amber-300 tabular-nums">
+                  <span className="font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-300 tabular-nums">
                     Total TDC: {formatZAR(calculatedMetrics.devTdcZAR)}
                   </span>
                 </div>
@@ -2132,7 +2132,7 @@ export default function OpportunityAnalyzerPage() {
                     <label className="text-[11px] font-semibold text-slate-700">
                       Hard Build Rate (ZAR / m²) *
                     </label>
-                    <span className="text-[10px] font-bold text-amber-800 bg-amber-100/70 px-1.5 py-0.5 rounded tabular-nums">
+                    <span className="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded tabular-nums">
                       {formatZAR(calculatedMetrics.devHardBuildCostZAR)}
                     </span>
                   </div>
@@ -2201,7 +2201,7 @@ export default function OpportunityAnalyzerPage() {
                     <button
                       type="button"
                       onClick={() => setIsSoftCostsDrawerOpen(!isSoftCostsDrawerOpen)}
-                      className="text-[10px] font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-1.5 py-0.5 rounded cursor-pointer transition-colors"
+                      className="text-[10px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded cursor-pointer transition-colors"
                     >
                       {isSoftCostsDrawerOpen ? 'Hide 8-Item Breakdown' : '8-Item Override ▾'}
                     </button>
@@ -2244,9 +2244,9 @@ export default function OpportunityAnalyzerPage() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-[11px] font-semibold text-slate-700">
-                      Est. Scheme Gross Rent (ZAR/m)
+                      Est. Scheme Gross Rent (ZAR/mo)
                     </label>
-                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/80 px-1.5 py-0.5 rounded tabular-nums">
+                    <span className="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded tabular-nums">
                       YoC: {formatPercent(calculatedMetrics.devYieldOnCostPercent)}
                     </span>
                   </div>
@@ -2268,14 +2268,14 @@ export default function OpportunityAnalyzerPage() {
                     />
                   </div>
                   <p className="text-[10px] text-slate-500 mt-1">
-                    Avg {formatZAR(Math.round(monthlyRent / Math.max(1, numberOfUnits)))}/m per unit ({numberOfUnits} units).
+                    Avg {formatZAR(Math.round(monthlyRent / Math.max(1, numberOfUnits)))}/mo per unit ({numberOfUnits} units).
                   </p>
                 </div>
               </div>
 
               {/* Expandable 8-Item Soft Costs & SPLUMA Sec 42 Bulk Override Drawer */}
               {isSoftCostsDrawerOpen && (
-                <div className="p-3.5 rounded-xl bg-white border border-indigo-200 space-y-3 animate-in fade-in duration-150">
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-3 animate-in fade-in duration-150">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
                     <div className="flex items-center gap-2">
                       <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer select-none">
@@ -2303,12 +2303,12 @@ export default function OpportunityAnalyzerPage() {
                               });
                             }
                           }}
-                          className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                          className="w-3.5 h-3.5 rounded text-slate-700 focus:ring-slate-500 cursor-pointer"
                         />
                         <span>Override with Itemized 8-Line Professional Team &amp; SPLUMA Sec 42 Schedule</span>
                       </label>
                     </div>
-                    <span className="text-xs font-bold text-indigo-900 bg-indigo-50 px-2.5 py-0.5 rounded border border-indigo-200 tabular-nums">
+                    <span className="text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200 tabular-nums">
                       Total Soft &amp; Bulk: {formatZAR(calculatedMetrics.devSoftCostsZAR)}
                     </span>
                   </div>
@@ -2381,7 +2381,7 @@ export default function OpportunityAnalyzerPage() {
               />
 
               {/* Row 2: 2-Stage Development Timeline & Holding Burn */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-amber-200/70">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-200">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-[11px] font-semibold text-slate-700">
@@ -2477,8 +2477,8 @@ export default function OpportunityAnalyzerPage() {
                     <label className="text-[11px] font-semibold text-slate-700">
                       Stage 2 Burn (ZAR / mo)
                     </label>
-                    <span className="text-[10px] font-semibold text-amber-800 tabular-nums">
-                      +{formatZAR(calculatedMetrics.devMonthlySCurveInterestZAR)}/m S-Curve Int.
+                    <span className="text-[10px] font-semibold text-slate-600 tabular-nums">
+                      +{formatZAR(calculatedMetrics.devMonthlySCurveInterestZAR)}/mo S-Curve Int.
                     </span>
                   </div>
                   <div className="relative">
@@ -2500,7 +2500,7 @@ export default function OpportunityAnalyzerPage() {
               </div>
 
               {/* Row 3: 3-Mode Development Exit Selector */}
-              <div className="p-3.5 rounded-xl bg-white border border-amber-200 space-y-3">
+              <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold text-slate-900 uppercase tracking-wider block">
@@ -2554,7 +2554,7 @@ export default function OpportunityAnalyzerPage() {
                         <span className="font-semibold text-slate-700">
                           Units Sold vs. Retained for Rental Portfolio
                         </span>
-                        <span className="font-bold text-indigo-900 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                        <span className="font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                           Sell {calculatedMetrics.devUnitsForSaleCount} Units &bull; Retain {calculatedMetrics.devUnitsRetainedCount} Units
                         </span>
                       </div>
@@ -2569,7 +2569,7 @@ export default function OpportunityAnalyzerPage() {
                           setUnitsRetainedCount(val);
                           updateAnalyzerDraft({ unitsRetainedCount: val });
                         }}
-                        className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
+                        className="w-full accent-slate-700 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
                       />
                     </div>
                     <div className="md:col-span-5 grid grid-cols-2 gap-2 text-xs">
@@ -2584,7 +2584,7 @@ export default function OpportunityAnalyzerPage() {
                       <div className="p-2 rounded-lg bg-slate-50 border border-slate-200">
                         <span className="text-[10px] text-slate-500 block">Retained Rental Income</span>
                         <span className="font-bold text-emerald-700 font-mono">
-                          {formatZAR(calculatedMetrics.devRetainedMonthlyRentZAR)}/m
+                          {formatZAR(calculatedMetrics.devRetainedMonthlyRentZAR)}/mo
                         </span>
                       </div>
                     </div>
@@ -2643,7 +2643,7 @@ export default function OpportunityAnalyzerPage() {
                 <span className="font-bold text-slate-800 bg-white px-2.5 py-0.5 rounded border border-slate-200 tabular-nums">
                   Rehab Capex: {formatZAR(rehabCost)}
                 </span>
-                <span className="font-bold text-indigo-900 bg-indigo-50 px-2.5 py-0.5 rounded border border-indigo-200 tabular-nums">
+                <span className="font-bold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200 tabular-nums">
                   Target Exit: {formatZAR(targetExitPrice)}
                 </span>
               </div>
@@ -2670,8 +2670,8 @@ export default function OpportunityAnalyzerPage() {
                   />
                 </div>
                 {numberOfUnits > 1 && (
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-indigo-700">
-                    <span className="bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded tabular-nums">
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-700">
+                    <span className="bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded tabular-nums">
                       Build / Unit: {formatZAR(calculatedMetrics.rehabCostPerUnit)}
                     </span>
                     <span className="bg-slate-100 border border-slate-200 text-slate-700 px-1.5 py-0.5 rounded tabular-nums">
@@ -2698,7 +2698,7 @@ export default function OpportunityAnalyzerPage() {
                         setTargetExitPrice(0);
                         updateAnalyzerDraft({ targetExitPrice: 0 });
                       }}
-                      className="text-[9px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                      className="text-[9px] font-bold text-slate-600 hover:underline cursor-pointer"
                     >
                       Auto 5Y
                     </button>
@@ -2767,7 +2767,7 @@ export default function OpportunityAnalyzerPage() {
                     calculatedAmenityScorecard.compositeGrade === 'A-Grade (Prime Hub)'
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                       : calculatedAmenityScorecard.compositeGrade === 'B-Grade (Accessible)'
-                      ? 'bg-teal-100 text-teal-800 border border-teal-300'
+                      ? 'bg-slate-100 text-slate-700 border border-slate-200'
                       : 'bg-amber-100 text-amber-800 border border-amber-300'
                   }`}
                 >
@@ -2784,7 +2784,7 @@ export default function OpportunityAnalyzerPage() {
                   {/* 1. Schools */}
                   <div className="bg-white p-3 rounded-lg border border-slate-200 shadow-2xs space-y-1.5">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                      <GraduationCap className="w-4 h-4 text-indigo-600" />
+                      <GraduationCap className="w-4 h-4 text-slate-500" />
                       <span>Schools & Education</span>
                     </div>
                     <div className="grid grid-cols-3 gap-1 pt-1">
@@ -2832,7 +2832,7 @@ export default function OpportunityAnalyzerPage() {
                   {/* 3. Hospital / Medical Clinic */}
                   <div className="bg-white p-3 rounded-lg border border-slate-200 shadow-2xs space-y-1.5">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                      <Stethoscope className="w-4 h-4 text-teal-600" />
+                      <Stethoscope className="w-4 h-4 text-slate-500" />
                       <span>Hospital / Medical Clinic</span>
                     </div>
                     <div className="grid grid-cols-3 gap-1 pt-1">
@@ -2894,7 +2894,7 @@ export default function OpportunityAnalyzerPage() {
                   className="w-full p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left hover:bg-slate-100/60 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <Sliders className="w-4 h-4 text-slate-500 shrink-0" />
                     <div>
                       <span className="text-xs font-bold text-slate-900 uppercase tracking-wider block">
                         Holding Period & Exit VAT Sensitivity
@@ -2903,7 +2903,7 @@ export default function OpportunityAnalyzerPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-indigo-900 bg-indigo-50 px-2.5 py-0.5 rounded border border-indigo-200">
+                    <span className="text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200">
                       {holdingPeriodMonths} Mos &bull; Exit Comm: {formatPercent(effectiveExitCommissionPercent)}
                     </span>
                     <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isHoldingOpen ? 'rotate-180' : ''}`} />
@@ -2915,7 +2915,7 @@ export default function OpportunityAnalyzerPage() {
                     <div>
                       <div className="flex items-center justify-between text-[11px] mb-1">
                         <span className="font-semibold text-slate-700">Holding Period Duration</span>
-                        <span className="font-mono font-bold text-indigo-800">{holdingPeriodMonths} Months</span>
+                        <span className="font-mono font-bold text-slate-900">{holdingPeriodMonths} Months</span>
                       </div>
                       <input
                         type="range"
@@ -2928,7 +2928,7 @@ export default function OpportunityAnalyzerPage() {
                           setHoldingPeriodMonths(val);
                           updateAnalyzerDraft({ holdingPeriodMonths: val });
                         }}
-                        className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
+                        className="w-full accent-slate-700 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
                       />
                       <div className="flex justify-between text-[9px] text-slate-400 font-medium px-0.5 mt-0.5">
                         <span>1 Mo (Quick Flip)</span>
@@ -3056,12 +3056,12 @@ export default function OpportunityAnalyzerPage() {
               <div className="p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                   <div className="flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-indigo-600" />
+                    <Sliders className="w-4 h-4 text-slate-500" />
                     <span className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                       Holding Period & Exit VAT Sensitivity
                     </span>
                   </div>
-                  <span className="text-xs font-bold text-indigo-900 bg-indigo-50 px-2.5 py-0.5 rounded border border-indigo-200 self-start sm:self-auto">
+                  <span className="text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200 self-start sm:self-auto">
                     {holdingPeriodMonths} Months Holding &bull; Exit Comm: {formatPercent(effectiveExitCommissionPercent)}
                   </span>
                 </div>
@@ -3069,7 +3069,7 @@ export default function OpportunityAnalyzerPage() {
                 <div>
                   <div className="flex items-center justify-between text-[11px] mb-1">
                     <span className="font-semibold text-slate-700">Holding Period Duration</span>
-                    <span className="font-mono font-bold text-indigo-800">{holdingPeriodMonths} Months</span>
+                    <span className="font-mono font-bold text-slate-900">{holdingPeriodMonths} Months</span>
                   </div>
                   <input
                     type="range"
@@ -3082,7 +3082,7 @@ export default function OpportunityAnalyzerPage() {
                       setHoldingPeriodMonths(val);
                       updateAnalyzerDraft({ holdingPeriodMonths: val });
                     }}
-                    className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
+                    className="w-full accent-slate-700 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
                   />
                   <div className="flex justify-between text-[9px] text-slate-400 font-medium px-0.5 mt-0.5">
                     <span>1 Mo (Quick Flip)</span>
@@ -3217,8 +3217,8 @@ export default function OpportunityAnalyzerPage() {
                 <label className="block text-[11px] font-semibold text-slate-700">
                   Vacancy & Credit Loss Buffer (%)
                 </label>
-                <span className="text-[10px] font-bold text-amber-800 bg-amber-100/80 px-1.5 py-0.5 rounded">
-                  -{formatZAR(Math.round(monthlyRent * (vacancyRate / 100)))}/pm
+                <span className="text-[10px] font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded">
+                  -{formatZAR(Math.round(monthlyRent * (vacancyRate / 100)))}/mo
                 </span>
               </div>
               <div className="relative">
@@ -3243,10 +3243,10 @@ export default function OpportunityAnalyzerPage() {
               <div className="pt-2">
                 <div className="flex items-center justify-between text-[10px] text-slate-500 mb-0.5">
                   <span className="font-semibold flex items-center gap-1 text-slate-700">
-                    <Sliders className="w-3 h-3 text-amber-600" />
+                    <Sliders className="w-3 h-3 text-slate-500" />
                     Vacancy Sensitivity (0–15%)
                   </span>
-                  <span className="font-bold text-amber-800">{vacancyRate}%</span>
+                  <span className="font-bold text-slate-800">{vacancyRate}%</span>
                 </div>
                 <input
                   type="range"
@@ -3259,7 +3259,7 @@ export default function OpportunityAnalyzerPage() {
                     setVacancyRate(val);
                     updateAnalyzerDraft({ vacancyRatePercent: val });
                   }}
-                  className="w-full accent-amber-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
+                  className="w-full accent-slate-700 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
                 />
                 <div className="flex justify-between text-[9px] text-slate-400 font-medium px-0.5 mt-0.5">
                   <span>0% (Full Occ.)</span>
@@ -3279,7 +3279,7 @@ export default function OpportunityAnalyzerPage() {
                   <label className="block text-[11px] font-semibold text-slate-700">
                     Managing Agent Fee (%)
                   </label>
-                  <label className="inline-flex items-center gap-1 cursor-pointer text-[10px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-1.5 py-0.5 rounded transition-colors select-none">
+                  <label className="inline-flex items-center gap-1 cursor-pointer text-[10px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-1.5 py-0.5 rounded transition-colors select-none">
                     <input
                       type="checkbox"
                       checked={agencyVatApplicable}
@@ -3288,19 +3288,19 @@ export default function OpportunityAnalyzerPage() {
                         setAgencyVatApplicable(checked);
                         updateAnalyzerDraft({ agencyVatApplicable: checked });
                       }}
-                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-3 h-3 cursor-pointer"
+                      className="rounded border-slate-300 text-slate-700 focus:ring-slate-500 w-3 h-3 cursor-pointer"
                     />
                     <span>+ 15% VAT</span>
                   </label>
                 </div>
-                <span className="text-[10px] font-bold text-indigo-800 bg-indigo-100/80 px-1.5 py-0.5 rounded">
+                <span className="text-[10px] font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded">
                   {agencyVatApplicable ? (
                     <>
-                      {managementFee}% + VAT = {(managementFee * 1.15).toFixed(1)}% &bull; -{formatZAR(Math.round(monthlyRent * (managementFee / 100) * 1.15))}/pm
+                      {managementFee}% + VAT = {(managementFee * 1.15).toFixed(1)}% &bull; -{formatZAR(Math.round(monthlyRent * (managementFee / 100) * 1.15))}/mo
                     </>
                   ) : (
                     <>
-                      {managementFee.toFixed(1)}% (VAT Incl.) &bull; -{formatZAR(Math.round(monthlyRent * (managementFee / 100)))}/pm
+                      {managementFee.toFixed(1)}% (VAT Incl.) &bull; -{formatZAR(Math.round(monthlyRent * (managementFee / 100)))}/mo
                     </>
                   )}
                 </span>
@@ -3352,7 +3352,7 @@ export default function OpportunityAnalyzerPage() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-semibold text-slate-700 bg-white px-2.5 py-0.5 rounded border border-slate-200">
-                  Total Reserves: <strong className="text-emerald-700">-{formatZAR(monthlyMaintenanceReserve + monthlyPrepaidVendingFee + (monthlyCommunalServices || 0) + (calculatedMetrics.monthlyPlacementFeeZAR || 0) + (calculatedMetrics.monthlySpvAdminZAR || 0))}/pm</strong>
+                  Total Reserves: <strong className="text-slate-900">-{formatZAR(monthlyMaintenanceReserve + monthlyPrepaidVendingFee + (monthlyCommunalServices || 0) + (calculatedMetrics.monthlyPlacementFeeZAR || 0) + (calculatedMetrics.monthlySpvAdminZAR || 0))}/mo</strong>
                 </span>
                 <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isOpExReservesOpen ? 'rotate-180' : ''}`} />
               </div>
@@ -3367,7 +3367,7 @@ export default function OpportunityAnalyzerPage() {
                         Monthly Maintenance Reserve (ZAR)
                       </label>
                       <span className="text-[10px] font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded">
-                        -{formatZAR(monthlyMaintenanceReserve)}/pm
+                        -{formatZAR(monthlyMaintenanceReserve)}/mo
                       </span>
                     </div>
                     <div className="relative">
@@ -3398,7 +3398,7 @@ export default function OpportunityAnalyzerPage() {
                         Prepaid Meter Vending Fee (ZAR)
                       </label>
                       <span className="text-[10px] font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded">
-                        -{formatZAR(monthlyPrepaidVendingFee)}/pm
+                        -{formatZAR(monthlyPrepaidVendingFee)}/mo
                       </span>
                     </div>
                     <div className="relative">
@@ -3429,7 +3429,7 @@ export default function OpportunityAnalyzerPage() {
                         Communal / Serviced OpEx (ZAR)
                       </label>
                       <span className="text-[10px] font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded">
-                        -{formatZAR(monthlyCommunalServices)}/pm
+                        -{formatZAR(monthlyCommunalServices)}/mo
                       </span>
                     </div>
                     <div className="relative">
@@ -3461,7 +3461,7 @@ export default function OpportunityAnalyzerPage() {
                         Tenant Placement Fee (% Rent)
                       </label>
                       <span className="text-[10px] font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded">
-                        -{formatZAR(calculatedMetrics.monthlyPlacementFeeZAR)}/pm
+                        -{formatZAR(calculatedMetrics.monthlyPlacementFeeZAR)}/mo
                       </span>
                     </div>
                     <div className="relative">
@@ -3494,7 +3494,7 @@ export default function OpportunityAnalyzerPage() {
                         Annual SPV Audit / Admin (ZAR/yr)
                       </label>
                       <span className="text-[10px] font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded">
-                        -{formatZAR(calculatedMetrics.monthlySpvAdminZAR)}/pm
+                        -{formatZAR(calculatedMetrics.monthlySpvAdminZAR)}/mo
                       </span>
                     </div>
                     <div className="relative">
@@ -3652,10 +3652,10 @@ export default function OpportunityAnalyzerPage() {
       case 'mortgageEngine':
         if (strategy === 'Development') {
           return (
-            <div key="mortgageEngine" data-section-id="mortgageEngine" className="p-4 sm:p-5 rounded-xl border border-amber-200 bg-white shadow-2xs space-y-4">
+            <div key="mortgageEngine" data-section-id="mortgageEngine" className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-white shadow-2xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-amber-50 rounded-lg text-amber-700 border border-amber-200">
+                  <div className="p-1.5 bg-slate-100 rounded-lg text-slate-600 border border-slate-200">
                     <HardHat className="w-4 h-4" />
                   </div>
                   <div>
@@ -3676,9 +3676,9 @@ export default function OpportunityAnalyzerPage() {
                       {formatZAR(calculatedMetrics.devSeniorFacilityLimitZAR)}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                    <span className="text-[11px] text-emerald-700 font-medium">Developer Equity Req:</span>
-                    <span className="text-xs font-black text-emerald-900 font-mono">
+                  <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
+                    <span className="text-[11px] text-slate-500 font-medium">Developer Equity Req:</span>
+                    <span className="text-xs font-black text-slate-900 font-mono">
                       {formatZAR(calculatedMetrics.devEquityRequiredZAR)}
                     </span>
                   </div>
@@ -3692,7 +3692,7 @@ export default function OpportunityAnalyzerPage() {
                     <label className="text-xs font-bold text-slate-800">
                       Senior Debt Loan-to-Cost (LTC %)
                     </label>
-                    <span className="text-xs font-extrabold text-amber-900 font-mono bg-amber-100/80 px-2 py-0.5 rounded border border-amber-300">
+                    <span className="text-xs font-extrabold text-slate-900 font-mono bg-white px-2 py-0.5 rounded border border-slate-200">
                       {seniorDebtLtcPercent}% LTC
                     </span>
                   </div>
@@ -3708,7 +3708,7 @@ export default function OpportunityAnalyzerPage() {
                       setSeniorDebtLtcPercent(val);
                       updateAnalyzerDraft({ seniorDebtLtcPercent: val });
                     }}
-                    className="w-full accent-amber-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
+                    className="w-full accent-slate-700 cursor-pointer h-2 bg-slate-200 rounded-lg"
                   />
                   <div className="flex justify-between text-[10px] text-slate-400 font-medium px-0.5">
                     <span>0% (All Equity)</span>
@@ -3734,7 +3734,7 @@ export default function OpportunityAnalyzerPage() {
                         }}
                         className={`flex-1 text-[10px] py-1 px-1.5 rounded-md font-semibold border transition-all cursor-pointer ${
                           seniorDebtLtcPercent === preset.ltc
-                            ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
+                            ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
                             : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                         }`}
                       >
@@ -3751,7 +3751,7 @@ export default function OpportunityAnalyzerPage() {
                       <label className="font-bold text-slate-800">
                         Avg S-Curve Drawdown Factor (%)
                       </label>
-                      <span className="font-mono font-bold text-indigo-800 bg-white px-2 py-0.5 rounded border border-slate-200">
+                      <span className="font-mono font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
                         {sCurveUtilizationPercent}% Drawn Avg
                       </span>
                     </div>
@@ -3766,7 +3766,7 @@ export default function OpportunityAnalyzerPage() {
                         setSCurveUtilizationPercent(val);
                         updateAnalyzerDraft({ sCurveUtilizationPercent: val });
                       }}
-                      className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
+                      className="w-full accent-slate-700 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
                     />
                     <span className="text-[10px] text-slate-500 block mt-0.5">
                       Progressive QS certification drawdown (Standard S-Curve: 55%–65%).
@@ -3778,7 +3778,7 @@ export default function OpportunityAnalyzerPage() {
                       <label className="font-bold text-slate-800">
                         Bank Pre-Sales Hurdle (% GDV)
                       </label>
-                      <span className="font-mono font-bold text-emerald-800 bg-white px-2 py-0.5 rounded border border-slate-200">
+                      <span className="font-mono font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
                         {preSalesHurdlePercent}% Pre-Sold
                       </span>
                     </div>
@@ -3793,7 +3793,7 @@ export default function OpportunityAnalyzerPage() {
                         setPreSalesHurdlePercent(val);
                         updateAnalyzerDraft({ preSalesHurdlePercent: val });
                       }}
-                      className="w-full accent-emerald-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
+                      className="w-full accent-slate-700 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
                     />
                     <span className="text-[10px] text-slate-500 block mt-0.5">
                       Required OTPs/guarantees before first construction draw: <strong>{formatZAR(Math.round(calculatedMetrics.devGdvInclVatZAR * (preSalesHurdlePercent / 100)))}</strong>
@@ -3826,7 +3826,7 @@ export default function OpportunityAnalyzerPage() {
                     <span className="text-[10px] text-slate-500 block">
                       Avg Monthly S-Curve Interest:
                     </span>
-                    <span className="text-xs font-black text-amber-800 font-mono block">
+                    <span className="text-xs font-black text-slate-900 font-mono block">
                       {seniorDebtLtcPercent > 0
                         ? `${formatZAR(calculatedMetrics.devMonthlySCurveInterestZAR)}/mo`
                         : 'R 0 (All-Equity Build)'}
@@ -3908,7 +3908,7 @@ export default function OpportunityAnalyzerPage() {
                     Bond Loan-to-Value (LTV)
                   </label>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-extrabold text-emerald-800 font-mono bg-white px-2 py-0.5 rounded border border-slate-200">
+                    <span className="text-xs font-extrabold text-slate-900 font-mono bg-white px-2 py-0.5 rounded border border-slate-200">
                       {loanToValue}%
                     </span>
                   </div>
@@ -3925,7 +3925,7 @@ export default function OpportunityAnalyzerPage() {
                     step="1"
                     value={loanToValue}
                     onChange={(e) => handleLTVChange(Number(e.target.value))}
-                    className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
+                    className="w-full accent-slate-700 cursor-pointer h-2 bg-slate-200 rounded-lg"
                   />
                   <div className="flex justify-between text-[10px] text-slate-400 font-medium px-0.5">
                     <span>0% (All Cash)</span>
@@ -3950,7 +3950,7 @@ export default function OpportunityAnalyzerPage() {
                       onClick={() => handleLTVChange(preset.ltv)}
                       className={`flex-1 text-[10px] py-1 px-1.5 rounded-md font-semibold border transition-all ${
                         loanToValue === preset.ltv
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
                           : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                       }`}
                     >
@@ -4092,7 +4092,7 @@ export default function OpportunityAnalyzerPage() {
                       <Sliders className="w-3 h-3 text-emerald-600" />
                       Prime Spread (±200 bps)
                     </span>
-                    <span className="font-mono font-bold text-emerald-800 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                    <span className="font-mono font-bold text-slate-800 bg-white px-1.5 py-0.5 rounded border border-slate-200">
                       {interestRateMargin >= 0 ? `+${interestRateMargin.toFixed(2)}%` : `${interestRateMargin.toFixed(2)}%`} ({((interestRateMargin) * 100).toFixed(0)} bps)
                     </span>
                   </div>
@@ -4109,7 +4109,7 @@ export default function OpportunityAnalyzerPage() {
                       setInterestRate(Number((prime + margin).toFixed(2)));
                       updateAnalyzerDraft({ interestRateMargin: margin });
                     }}
-                    className="w-full accent-emerald-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
+                    className="w-full accent-slate-700 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
                   />
                   <div className="flex justify-between text-[9px] text-slate-400 font-mono mt-0.5">
                     <span>-200 bps</span>
@@ -4121,7 +4121,7 @@ export default function OpportunityAnalyzerPage() {
                 <div className="p-2 rounded-lg bg-white border border-slate-200">
                   <span className="text-[10px] text-slate-500 block">Monthly Bond Repayment:</span>
                   <span className="text-xs font-black text-slate-900 font-mono">
-                    {loanToValue > 0 ? `${formatZAR(calculatedMetrics.monthlyBondPayment)}/pm` : 'R 0 (Cash Deal)'}
+                    {loanToValue > 0 ? `${formatZAR(calculatedMetrics.monthlyBondPayment)}/mo` : 'R 0 (Cash Deal)'}
                   </span>
                 </div>
               </div>
@@ -4144,7 +4144,7 @@ export default function OpportunityAnalyzerPage() {
               className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
+                <div className="p-1.5 bg-slate-100 text-slate-600 rounded-lg">
                   <TrendingUp className="w-4 h-4" />
                 </div>
                 <div>
@@ -4152,7 +4152,7 @@ export default function OpportunityAnalyzerPage() {
                     <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                       Advanced Assumptions & Long-Term Wealth Projections
                     </h4>
-                    <span className="text-[10px] font-semibold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full border border-indigo-200">
+                    <span className="text-[10px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full border border-slate-200">
                       {bondTermYears}-Year Model
                     </span>
                   </div>
@@ -4341,25 +4341,25 @@ export default function OpportunityAnalyzerPage() {
 
                 {/* Accelerated Paydown Impact Summary Banner */}
                 {paydownImpact && paydownImpact.monthsSaved > 0 && (
-                  <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <div className="space-y-0.5">
-                      <div className="flex items-center gap-1.5 font-bold text-indigo-950">
-                        <TrendingDown className="w-4 h-4 text-indigo-600 shrink-0" />
-                        <span>Accelerated Paydown Impact (+{formatZAR(extraMonthlyPayment)}/m)</span>
+                      <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                        <TrendingDown className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Accelerated Paydown Impact (+{formatZAR(extraMonthlyPayment)}/mo)</span>
                       </div>
-                      <p className="text-[11px] text-indigo-700">
+                      <p className="text-[11px] text-slate-600">
                         Bond settled in{' '}
-                        <strong className="font-semibold text-indigo-950">
+                        <strong className="font-semibold text-slate-900">
                           {Math.floor(paydownImpact.acceleratedMonths / 12)} yrs {paydownImpact.acceleratedMonths % 12} mos
                         </strong>{' '}
-                        (saves <strong className="font-semibold text-indigo-950">{paydownImpact.monthsSaved} months</strong> &amp;{' '}
-                        <strong className="font-semibold text-indigo-950">{formatZAR(paydownImpact.interestSaved)}</strong> in total bank interest).
+                        (saves <strong className="font-semibold text-slate-900">{paydownImpact.monthsSaved} months</strong> &amp;{' '}
+                        <strong className="font-semibold text-slate-900">{formatZAR(paydownImpact.interestSaved)}</strong> in total bank interest).
                       </p>
                     </div>
                     {paydownImpact.refiReadyYearAccelerated !== null && (
-                      <div className="shrink-0 bg-white px-2.5 py-1.5 rounded-lg border border-indigo-200 text-right">
+                      <div className="shrink-0 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-right">
                         <span className="block text-[10px] uppercase font-bold text-slate-400">BRRRR Refi-Ready (≤{refinanceLtvPercent}% LTV)</span>
-                        <span className="font-bold text-indigo-900">
+                        <span className="font-bold text-slate-900">
                           Year {paydownImpact.refiReadyYearAccelerated}{' '}
                           <span className="text-[10px] text-slate-500 font-normal">
                             {paydownImpact.refiReadyYearScheduled !== null && paydownImpact.refiReadyYearScheduled !== paydownImpact.refiReadyYearAccelerated
@@ -4689,10 +4689,10 @@ export default function OpportunityAnalyzerPage() {
                 <button
                   type="button"
                   onClick={() => setShowMaoSolver(!showMaoSolver)}
-                  className="bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-300 text-xs font-bold px-3 py-1.5 rounded-lg shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold px-3 py-1.5 rounded-lg shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
                   title="Solve Maximum Allowable Offer based on Target ROI% or Cap Rate"
                 >
-                  <Target className="w-4 h-4 text-violet-600" />
+                  <Target className="w-4 h-4 text-slate-500" />
                   <span>Solve Max Bid</span>
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMaoSolver ? 'rotate-180' : ''}`} />
                 </button>
@@ -4932,8 +4932,8 @@ export default function OpportunityAnalyzerPage() {
                 developmentExitMode={strategy === 'Development' ? developmentExitMode : undefined}
               />
 
-              <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full flex items-center gap-1">
-                <Scale className="w-3.5 h-3.5" /> SARS 2024–2026 Brackets
+              <span className="text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-full flex items-center gap-1">
+                <Scale className="w-3.5 h-3.5 text-slate-500" /> SARS 2024–2026 Brackets
               </span>
             </div>
           </div>
@@ -5092,12 +5092,12 @@ export default function OpportunityAnalyzerPage() {
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-1.5">
-                        <HardHat className="w-4 h-4 text-amber-600" />
+                        <HardHat className="w-4 h-4 text-slate-500" />
                         <label className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                           Development Scheme &amp; Tax Structure
                         </label>
                       </div>
-                      <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-amber-900 bg-amber-100/80 border border-amber-300 px-2 py-0.5 rounded-md cursor-pointer select-none">
+                      <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md cursor-pointer select-none">
                         <input
                           type="checkbox"
                           checked={isVatRegisteredDeveloper}
@@ -5106,7 +5106,7 @@ export default function OpportunityAnalyzerPage() {
                             setIsVatRegisteredDeveloper(checked);
                             updateAnalyzerDraft({ isVatRegisteredDeveloper: checked });
                           }}
-                          className="w-3 h-3 rounded text-amber-600 focus:ring-amber-500 cursor-pointer"
+                          className="w-3 h-3 rounded text-slate-700 focus:ring-slate-500 cursor-pointer"
                         />
                         <span>VAT-Registered Developer (15% Output VAT)</span>
                       </label>
@@ -5340,10 +5340,10 @@ export default function OpportunityAnalyzerPage() {
                     <div className="pt-2 border-t border-slate-200/80">
                       <div className="flex items-center justify-between mb-1">
                         <label className="block text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                          <Calendar className="w-3.5 h-3.5 text-slate-500" />
                           <span>Scheduled Body Corporate AGM Date</span>
                         </label>
-                        <span className="text-[10px] text-indigo-600 font-medium">
+                        <span className="text-[10px] text-slate-500 font-medium">
                           Auto-schedules reminder task 14 days prior to AGM
                         </span>
                       </div>
@@ -5655,9 +5655,9 @@ export default function OpportunityAnalyzerPage() {
                       />
                     </div>
                     {numberOfUnits > 1 && monthlyRent > 0 && (
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-emerald-700">
-                        <span className="bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded tabular-nums">
-                          Rent / Unit: {formatZAR(Math.round(monthlyRent / numberOfUnits))}/m
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-700">
+                        <span className="bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded tabular-nums">
+                          Rent / Unit: {formatZAR(Math.round(monthlyRent / numberOfUnits))}/mo
                         </span>
                       </div>
                     )}
@@ -5667,8 +5667,8 @@ export default function OpportunityAnalyzerPage() {
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label className="block text-[11px] font-semibold text-slate-700">Annual Building Insurance (ZAR)</label>
-                        <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100/70 px-1 rounded">
-                          R{Math.round((annualInsurance || 0) / 12).toLocaleString()}/pm
+                        <span className="text-[9px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1 rounded">
+                          R{Math.round((annualInsurance || 0) / 12).toLocaleString()}/mo
                         </span>
                       </div>
                       <div className="relative">
@@ -5760,10 +5760,10 @@ export default function OpportunityAnalyzerPage() {
 
             {/* Hybrid BRRRR Post-Rehab Refinance Modeling Panel */}
             {strategy === 'BRRRR' && (
-              <div className="p-4 rounded-xl bg-purple-50/70 border border-purple-200 space-y-3 shadow-2xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-purple-200/80 pb-2">
+              <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200 space-y-3 shadow-2xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2">
                   <div className="flex items-center gap-2">
-                    <RefreshCw className="w-4 h-4 text-purple-700 shrink-0" />
+                    <RefreshCw className="w-4 h-4 text-slate-500 shrink-0" />
                     <div>
                       <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                         Hybrid BRRRR Post-Rehab Refinance Engine
@@ -5774,10 +5774,10 @@ export default function OpportunityAnalyzerPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="font-bold text-purple-900 bg-white px-2.5 py-0.5 rounded border border-purple-200 font-mono">
+                    <span className="font-bold text-slate-800 bg-white px-2.5 py-0.5 rounded border border-slate-200 font-mono">
                       Refinance Loan: {formatZAR(calculatedMetrics.brrrrRefinanceLoanZAR)}
                     </span>
-                    <span className="font-bold text-indigo-900 bg-indigo-100/80 px-2.5 py-0.5 rounded border border-indigo-200 font-mono">
+                    <span className="font-bold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200 font-mono">
                       Cash Left in Deal: {formatZAR(calculatedMetrics.brrrrCashLeftInDealZAR)}
                     </span>
                     <span className={`font-bold px-2.5 py-0.5 rounded border font-mono ${
@@ -5785,7 +5785,7 @@ export default function OpportunityAnalyzerPage() {
                         ? 'text-emerald-900 bg-emerald-100/80 border-emerald-300'
                         : 'text-rose-900 bg-rose-100/80 border-rose-300'
                     }`}>
-                      Post-Refi Cashflow: {formatZAR(calculatedMetrics.brrrrPostRefiCashflowZAR)}/m
+                      Post-Refi Cashflow: {formatZAR(calculatedMetrics.brrrrPostRefiCashflowZAR)}/mo
                     </span>
                   </div>
                 </div>
@@ -5796,7 +5796,7 @@ export default function OpportunityAnalyzerPage() {
                       <label className="font-bold text-slate-800">
                         Post-Rehab Refinance LTV (%)
                       </label>
-                      <span className="font-mono font-extrabold text-purple-900 bg-white px-2 py-0.5 rounded border border-purple-200">
+                      <span className="font-mono font-extrabold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
                         {refinanceLtvPercent}% of ARV
                       </span>
                     </div>
@@ -5811,7 +5811,7 @@ export default function OpportunityAnalyzerPage() {
                         setRefinanceLtvPercent(val);
                         updateAnalyzerDraft({ refinanceLtvPercent: val });
                       }}
-                      className="w-full accent-purple-600 cursor-pointer h-1.5 bg-purple-200 rounded-lg"
+                      className="w-full accent-slate-700 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
                     />
                     <div className="flex justify-between text-[9px] text-slate-500 font-medium px-0.5">
                       <span>50% (Conservative)</span>
@@ -5823,16 +5823,16 @@ export default function OpportunityAnalyzerPage() {
                   </div>
 
                   <div className="md:col-span-5 grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-white p-2.5 rounded-lg border border-purple-200">
+                    <div className="bg-white p-2.5 rounded-lg border border-slate-200">
                       <span className="text-[10px] text-slate-500 block">Equity Recycled</span>
                       <span className="font-black text-emerald-700 font-mono">
                         {formatZAR(calculatedMetrics.brrrrEquityExtractedZAR)}
                       </span>
                     </div>
-                    <div className="bg-white p-2.5 rounded-lg border border-purple-200">
+                    <div className="bg-white p-2.5 rounded-lg border border-slate-200">
                       <span className="text-[10px] text-slate-500 block">Post-Refi Bond ({interestRate}%)</span>
                       <span className="font-black text-slate-900 font-mono">
-                        {formatZAR(calculatedMetrics.brrrrPostRefiBondPaymentZAR)}/m
+                        {formatZAR(calculatedMetrics.brrrrPostRefiBondPaymentZAR)}/mo
                       </span>
                     </div>
                   </div>
@@ -5902,7 +5902,7 @@ export default function OpportunityAnalyzerPage() {
                   <div className="lg:col-span-7 flex flex-wrap items-center gap-2 text-[11px] text-slate-300 bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
                     <span className="font-semibold text-slate-400">Development Capital Stack:</span>
                     <span className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 text-white tabular-nums">
-                      Total TDC: <strong className="text-amber-300 font-semibold">{formatZAR(calculatedMetrics.devTdcZAR)}</strong>
+                      Total TDC: <strong className="text-white font-semibold">{formatZAR(calculatedMetrics.devTdcZAR)}</strong>
                     </span>
                     <span className="text-slate-500">-</span>
                     <span className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 text-white tabular-nums">
@@ -6021,6 +6021,7 @@ export default function OpportunityAnalyzerPage() {
                 devIsSection13SexEligible={calculatedMetrics.devIsSection13SexEligible}
                 devSection13SexAnnualShieldZAR={calculatedMetrics.devSection13SexAnnualShieldZAR}
                 minDevPocHurdle={investorProfile?.minDevPocPercent ?? investorProfile?.minDevelopmentPocPercent ?? 20}
+                minDevYocHurdle={investorProfile?.minDevYocPercent ?? investorProfile?.minNetYieldPercent ?? 12}
               />
 
               {/* Deterministic 3-Strategy Verdict & Actionable Deal-Repair Levers */}
@@ -6455,7 +6456,7 @@ export default function OpportunityAnalyzerPage() {
                               </td>
                               <td className="py-2.5 px-3 sm:px-4 text-right tabular-nums hidden sm:table-cell whitespace-nowrap">
                                 <div className="inline-flex items-center justify-end gap-2">
-                                  <span className="font-bold text-indigo-700">
+                                  <span className="font-bold text-slate-800">
                                     {secondaryRate} <span className="text-[10px] text-slate-500 font-medium">{secondaryLabel}</span>
                                   </span>
                                   <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 cursor-pointer">
@@ -6607,9 +6608,7 @@ export default function OpportunityAnalyzerPage() {
                                 {deal.title}
                               </div>
                               <div className="flex items-center gap-1.5">
-                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                                  deal.strategy === 'Flip' ? 'bg-amber-100 text-amber-900' : deal.strategy === 'BRRRR' ? 'bg-purple-100 text-purple-900' : 'bg-indigo-100 text-indigo-900'
-                                }`}>
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
                                   {deal.strategy ?? 'Rental'}
                                 </span>
                                 <span className="text-[10px] text-slate-500">{deal.city}</span>
@@ -6677,7 +6676,7 @@ export default function OpportunityAnalyzerPage() {
                         .filter((d) => selectedDealIds.includes(d.id))
                         .map((deal) => (
                           <td key={deal.id} className={`p-3 font-bold border-l border-slate-100 font-mono ${deal.monthlyCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                            {formatZAR(deal.monthlyCashFlow)}/m
+                            {formatZAR(deal.monthlyCashFlow)}/mo
                           </td>
                         ))}
                     </tr>
@@ -6691,7 +6690,7 @@ export default function OpportunityAnalyzerPage() {
                           <td key={deal.id} className="p-3 text-slate-800 border-l border-slate-100">
                             <span className="font-semibold text-emerald-700">{formatPercent(deal.grossYield)}</span>
                             {' / '}
-                            <span className="font-semibold text-teal-700">{formatPercent(deal.capRate)}</span>
+                            <span className="font-semibold text-emerald-700">{formatPercent(deal.capRate)}</span>
                           </td>
                         ))}
                     </tr>

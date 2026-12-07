@@ -86,7 +86,7 @@ export const RateShockStrip: React.FC<RateShockStripProps> = ({
     >
       <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 print:bg-slate-100 print:border-slate-300 print:py-2">
         <div className="flex items-center gap-2">
-          <Activity className="w-4 h-4 text-indigo-600 shrink-0 print:text-slate-800" />
+          <Activity className="w-4 h-4 text-slate-400 shrink-0 print:text-slate-800" />
           <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
             {title}
           </h4>
@@ -145,7 +145,7 @@ export const RateShockStrip: React.FC<RateShockStripProps> = ({
                         <span className="text-[11px] font-medium">
                           Total Carrying Burn (Incl. +2 Mo Delay)
                         </span>
-                        <span className="font-bold text-amber-800 tabular-nums">
+                        <span className="font-bold text-slate-900 tabular-nums">
                           {formatZAR(scenario.totalCarryingBurnWithDelayZAR)}
                         </span>
                       </div>

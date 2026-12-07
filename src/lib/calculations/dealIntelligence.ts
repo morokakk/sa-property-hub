@@ -312,7 +312,7 @@ export function evaluateThreeStrategyMatrix(
       score: rentalScore,
       isNodeRecommended: rentalNodeMatch,
       primaryKpiLabel: 'Net Cashflow / CoC',
-      primaryKpiValue: `${formatCompactZAR(singleFacilityMetrics.monthlyCashFlow)}/m (${singleFacilityMetrics.netRoi.toFixed(1)}%)`,
+      primaryKpiValue: `${formatCompactZAR(singleFacilityMetrics.monthlyCashFlow)}/mo (${singleFacilityMetrics.netRoi.toFixed(1)}%)`,
       secondaryKpiLabel: 'Net Yield / DSCR',
       secondaryKpiValue: `${singleFacilityMetrics.capRate.toFixed(1)}% • ${singleFacilityMetrics.dscr === null ? 'Cash' : `${singleFacilityMetrics.dscr.toFixed(2)}x`}`,
       verdictBadge: buildVerdictBadge(
@@ -322,7 +322,7 @@ export function evaluateThreeStrategyMatrix(
         recommendedStrategy === 'Rental'
       ),
       summary: rentalBuyBox.meetsBuyBox
-        ? `Passes all ${rentalBuyBox.totalCount} rental hurdles with ${formatCompactZAR(singleFacilityMetrics.monthlyCashFlow)}/m cashflow.`
+        ? `Passes all ${rentalBuyBox.totalCount} rental hurdles with ${formatCompactZAR(singleFacilityMetrics.monthlyCashFlow)}/mo cashflow.`
         : `Meets ${rentalBuyBox.passedCount}/${rentalBuyBox.totalCount} hurdles (${singleFacilityMetrics.capRate.toFixed(1)}% Cap Rate).`,
     },
     Flip: {
@@ -352,7 +352,7 @@ export function evaluateThreeStrategyMatrix(
       score: brrrrScore,
       isNodeRecommended: brrrrNodeMatch,
       primaryKpiLabel: 'Post-Refi Cashflow',
-      primaryKpiValue: `${formatCompactZAR(singleFacilityMetrics.brrrrPostRefiCashflowZAR)}/m`,
+      primaryKpiValue: `${formatCompactZAR(singleFacilityMetrics.brrrrPostRefiCashflowZAR)}/mo`,
       secondaryKpiLabel: 'Cash Left in Deal',
       secondaryKpiValue:
         singleFacilityMetrics.brrrrCashLeftInDealZAR === 0
@@ -366,7 +366,7 @@ export function evaluateThreeStrategyMatrix(
       ),
       summary:
         singleFacilityMetrics.brrrrCashLeftInDealZAR === 0
-          ? `100% capital recycled on refi with ${formatCompactZAR(singleFacilityMetrics.brrrrPostRefiCashflowZAR)}/m post-refi flow.`
+          ? `100% capital recycled on refi with ${formatCompactZAR(singleFacilityMetrics.brrrrPostRefiCashflowZAR)}/mo post-refi flow.`
           : `Leaves ${formatCompactZAR(singleFacilityMetrics.brrrrCashLeftInDealZAR)} in deal post-refi (${singleFacilityMetrics.brrrrCapitalRecycledPercent.toFixed(0)}% recycled).`,
     },
   };
@@ -520,9 +520,9 @@ export function solveDealRepairLevers(
       failedHurdles.push({
         key: 'brrrrPostRefiCashflow',
         label: 'Post-Refi Cashflow',
-        actualLabel: `${formatCompactZAR(currentMetrics.brrrrPostRefiCashflowZAR)}/m`,
-        targetLabel: `≥ ${formatCompactZAR(minMonthlyCashflow)}/m`,
-        gapLabel: `${formatCompactZAR(currentMetrics.brrrrPostRefiCashflowZAR - minMonthlyCashflow)}/m`,
+        actualLabel: `${formatCompactZAR(currentMetrics.brrrrPostRefiCashflowZAR)}/mo`,
+        targetLabel: `≥ ${formatCompactZAR(minMonthlyCashflow)}/mo`,
+        gapLabel: `${formatCompactZAR(currentMetrics.brrrrPostRefiCashflowZAR - minMonthlyCashflow)}/mo`,
       });
     }
     if (!currentBuyBox.criteriaMap['brrrrPostRefiDscr']) {
@@ -614,9 +614,9 @@ export function solveDealRepairLevers(
       failedHurdles.push({
         key: 'minMonthlyCashflow',
         label: 'Monthly Net Cashflow',
-        actualLabel: `${formatCompactZAR(currentMetrics.monthlyCashFlow)}/m`,
-        targetLabel: `≥ ${formatCompactZAR(minMonthlyCashflow)}/m`,
-        gapLabel: `${formatCompactZAR(currentMetrics.monthlyCashFlow - minMonthlyCashflow)}/m`,
+        actualLabel: `${formatCompactZAR(currentMetrics.monthlyCashFlow)}/mo`,
+        targetLabel: `≥ ${formatCompactZAR(minMonthlyCashflow)}/mo`,
+        gapLabel: `${formatCompactZAR(currentMetrics.monthlyCashFlow - minMonthlyCashflow)}/mo`,
       });
     }
     if (!currentBuyBox.criteriaMap['minNetRoi']) {
@@ -789,9 +789,9 @@ export function solveDealRepairLevers(
           levers.push({
             id: 'rent',
             label: 'Target Gross Monthly Rent',
-            currentValueLabel: `${formatCompactZAR(workingParams.monthlyRentalEstimate)}/m`,
-            targetValueLabel: `${formatCompactZAR(solvedRent)}/m`,
-            deltaLabel: `+${formatCompactZAR(rentDelta)}/m (+${
+            currentValueLabel: `${formatCompactZAR(workingParams.monthlyRentalEstimate)}/mo`,
+            targetValueLabel: `${formatCompactZAR(solvedRent)}/mo`,
+            deltaLabel: `+${formatCompactZAR(rentDelta)}/mo (+${
               workingParams.monthlyRentalEstimate > 0
                 ? Math.round((rentDelta / workingParams.monthlyRentalEstimate) * 100)
                 : 100
