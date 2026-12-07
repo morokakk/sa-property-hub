@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   usePortfolioStore,
   computePortfolioSummary,
@@ -466,7 +466,14 @@ describe('Milestone 2: Development Slice & Cross-Module Bridges Test Suite', () 
   });
 
   describe('7. Statutory Approvals Task Sync (syncDevelopmentApprovalTasks)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('calculates 14-day prior warning date and maintains idempotency', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-06-01T12:00:00Z'));
+
       const approvals: PreConstructionApprovals = {
         splumaRezoningSubdivision: {
           status: 'Submitted',

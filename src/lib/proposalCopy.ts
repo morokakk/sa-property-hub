@@ -107,7 +107,32 @@ export function pruneProposalCopyOverrides(
     }
   }
 
-  if (countProposalOverrides(cleaned) === 0) {
+  if (
+    typeof overrides.facilityTermMonths === 'number' &&
+    Number.isFinite(overrides.facilityTermMonths) &&
+    overrides.facilityTermMonths >= 1
+  ) {
+    cleaned.facilityTermMonths = Math.min(360, Math.round(overrides.facilityTermMonths));
+  }
+  if (
+    overrides.fundingPosition === 'first_charge' ||
+    overrides.fundingPosition === 'second_charge'
+  ) {
+    cleaned.fundingPosition = overrides.fundingPosition;
+  }
+  if (
+    overrides.drawdownMode === 'lump_sum' ||
+    overrides.drawdownMode === 'phased_scurve'
+  ) {
+    cleaned.drawdownMode = overrides.drawdownMode;
+  }
+
+  const hasStructurerOverrides =
+    cleaned.facilityTermMonths !== undefined ||
+    cleaned.fundingPosition !== undefined ||
+    cleaned.drawdownMode !== undefined;
+
+  if (countProposalOverrides(cleaned) === 0 && !hasStructurerOverrides) {
     return undefined;
   }
 
@@ -162,6 +187,25 @@ export function sanitizeProposalOverridesMap(
         }
       }
       candidate.strategyIntro = intro;
+    }
+    if (
+      typeof entry.facilityTermMonths === 'number' &&
+      Number.isFinite(entry.facilityTermMonths) &&
+      entry.facilityTermMonths >= 1
+    ) {
+      candidate.facilityTermMonths = Math.min(360, Math.round(entry.facilityTermMonths));
+    }
+    if (
+      entry.fundingPosition === 'first_charge' ||
+      entry.fundingPosition === 'second_charge'
+    ) {
+      candidate.fundingPosition = entry.fundingPosition;
+    }
+    if (
+      entry.drawdownMode === 'lump_sum' ||
+      entry.drawdownMode === 'phased_scurve'
+    ) {
+      candidate.drawdownMode = entry.drawdownMode;
     }
     if (typeof entry.updatedAt === 'string') {
       candidate.updatedAt = entry.updatedAt;

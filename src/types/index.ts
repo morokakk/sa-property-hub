@@ -1447,5 +1447,8 @@ export interface ProposalCopyOverrides {
   customStrengths?: string[];
   customMitigants?: string[];
   customConditionsNote?: string;
+  facilityTermMonths?: number;
+  fundingPosition?: 'first_charge' | 'second_charge';
+  drawdownMode?: 'lump_sum' | 'phased_scurve';
   updatedAt?: string;
 }

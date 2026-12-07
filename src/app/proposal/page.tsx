@@ -48,7 +48,6 @@ import {
   Save,
   Copy,
   Share2,
-  SlidersHorizontal,
   Repeat,
   AlertTriangle,
   Users,
@@ -77,8 +76,13 @@ import {
   calculateCapitalStackSplit,
   calculateProposalStressScenarios,
   synthesizeStrengthsAndMitigants,
+  compareFundingStructures,
   FundingPresetOption,
+  FundingPositionMode,
+  DrawdownMode,
+  DevelopmentStructurerMetrics,
 } from '@/lib/calculations/proposalIntelligence';
+import { FacilityStructurerPanel } from '@/components/proposal/FacilityStructurerPanel';
 import { findInvestmentNode } from '@/lib/constants/investmentNodes';
 
 function getSafeLogoUri(uri?: string): string {
@@ -746,6 +750,38 @@ function ProposalGeneratorContent() {
   const [capitalRequested, setCapitalRequested] = useState<number>(
     deal ? Math.round((deal.purchasePrice + deal.acquisitionCosts + deal.renovationBudget) * 0.7) : 1000000
   );
+  const [fundingPosition, setFundingPosition] = useState<FundingPositionMode>(() => {
+    const savedPos = deal ? proposalOverridesByDealId[deal.id]?.fundingPosition : undefined;
+    if (savedPos) return savedPos;
+    if (deal?.type === 'rental' && (deal.rawRental?.outstandingBondBalanceZAR || 0) > 0) {
+      return 'second_charge';
+    }
+    if (deal?.type === 'development' && ((deal as any).rawDevelopment?.developmentFacilityDrawnZAR || 0) > 0) {
+      return 'second_charge';
+    }
+    return 'first_charge';
+  });
+  const [drawdownMode, setDrawdownMode] = useState<DrawdownMode>(() => {
+    const savedDrawdown = deal ? proposalOverridesByDealId[deal.id]?.drawdownMode : undefined;
+    if (savedDrawdown) return savedDrawdown;
+    return deal?.type === 'development' ? 'phased_scurve' : 'lump_sum';
+  });
+  const [facilityTermMonths, setFacilityTermMonths] = useState<number>(() => {
+    const savedTerm = deal ? proposalOverridesByDealId[deal.id]?.facilityTermMonths : undefined;
+    if (savedTerm !== undefined) return savedTerm;
+    if (!deal) return 6;
+    if (deal.type === 'development') {
+      const rawDev = (deal as any).rawDevelopment;
+      return Math.max(
+        1,
+        (rawDev?.preApprovalMonths || 0) + (rawDev?.constructionMonths || 0) ||
+          deal.holdingDurationMonths ||
+          12
+      );
+    }
+    if (deal.type === 'rental') return 12;
+    return deal.holdingDurationMonths || 6;
+  });
   const [isSavedFeedback, setIsSavedFeedback] = useState(false);
   const [isAddFundingModalOpen, setIsAddFundingModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -808,6 +844,37 @@ function ProposalGeneratorContent() {
       setFundingOfferType(defaultOfferType);
       setOfferedRate(defaultRate);
       setSecurityType(defaultSec);
+
+      const savedStructurerOverrides = proposalOverridesByDealId[deal.id];
+
+      const defaultPos: FundingPositionMode =
+        (deal.type === 'rental' && (deal.rawRental?.outstandingBondBalanceZAR || 0) > 0) ||
+        (deal.type === 'development' && ((deal as any).rawDevelopment?.developmentFacilityDrawnZAR || 0) > 0)
+          ? 'second_charge'
+          : 'first_charge';
+      setFundingPosition(savedStructurerOverrides?.fundingPosition ?? defaultPos);
+
+      const defaultDrawdown: DrawdownMode =
+        deal.type === 'development' ? 'phased_scurve' : 'lump_sum';
+      setDrawdownMode(savedStructurerOverrides?.drawdownMode ?? defaultDrawdown);
+
+      if (savedStructurerOverrides?.facilityTermMonths !== undefined) {
+        setFacilityTermMonths(savedStructurerOverrides.facilityTermMonths);
+      } else if (deal.type === 'development') {
+        const rawDev = (deal as any).rawDevelopment;
+        setFacilityTermMonths(
+          Math.max(
+            1,
+            (rawDev?.preApprovalMonths || 0) + (rawDev?.constructionMonths || 0) ||
+              deal.holdingDurationMonths ||
+              12
+          )
+        );
+      } else if (deal.type === 'rental') {
+        setFacilityTermMonths(12);
+      } else {
+        setFacilityTermMonths(deal.holdingDurationMonths || 6);
+      }
     }
   }, [selectedDealId]);
 
@@ -841,6 +908,11 @@ function ProposalGeneratorContent() {
         developmentFacilityLimitZAR: capitalRequested,
       });
     }
+    setProposalCopyOverride(deal.id, {
+      facilityTermMonths,
+      fundingPosition,
+      drawdownMode,
+    });
     setIsSavedFeedback(true);
     setTimeout(() => setIsSavedFeedback(false), 3000);
   };
@@ -988,6 +1060,55 @@ function ProposalGeneratorContent() {
     (deal?.ancillaryIncomes?.reduce((acc: number, curr: any) => acc + curr.monthlyRentZAR, 0) || 0) -
     monthlyBurnRate;
 
+  const detectedSeniorDebtZAR = useMemo(() => {
+    if (!deal) return 0;
+    if (deal.type === 'rental') {
+      return Math.max(0, deal.rawRental?.outstandingBondBalanceZAR || 0);
+    }
+    if (deal.type === 'development') {
+      const drawn = activeDevelopment?.developmentFacilityDrawnZAR || 0;
+      const limit = activeDevelopment?.developmentFacilityLimitZAR || 0;
+      return Math.max(0, drawn > 0 ? drawn : limit);
+    }
+    if (deal.type === 'opportunity') {
+      const ltv = deal.bondLTV ?? deal.loanToValue ?? 0;
+      if (ltv <= 0) return 0;
+      return Math.max(0, Math.round(deal.purchasePrice * (ltv / 100)));
+    }
+    return (deal.monthlyBondHolding || 0) > 0 ? Math.round(deal.purchasePrice * 0.8) : 0;
+  }, [deal, activeDevelopment]);
+
+  const effectiveSeniorDebtZAR = fundingPosition === 'second_charge' ? detectedSeniorDebtZAR : 0;
+  const drawdownUtilizationFactor = drawdownMode === 'phased_scurve' ? 0.6 : 1.0;
+  const effectiveMonthlyBurnRate =
+    !isDevelopment && fundingPosition === 'first_charge' && monthlyBond > 0
+      ? Math.max(0, monthlyBurnRate - monthlyBond)
+      : monthlyBurnRate;
+  const effectiveNetMonthlyCashflow =
+    (deal?.monthlyRent || 0) +
+    (deal?.ancillaryIncomes?.reduce((acc: number, curr: any) => acc + curr.monthlyRentZAR, 0) || 0) -
+    effectiveMonthlyBurnRate;
+
+  const devStructurerMetrics = useMemo<DevelopmentStructurerMetrics | undefined>(() => {
+    if (!isDevelopment || !activeDevelopment || !devFin) return undefined;
+    return {
+      tdcZAR: devFin.tdcZAR,
+      netRealizableGdvZAR: devFin.netRealizableGdvZAR,
+      gdvInclVatZAR: devFin.gdvInclVatZAR,
+      pocPercent: devFin.pocPercent,
+      totalUnitsCount: devFin.totalUnitsCount,
+      unitsRequiredForDebtWipeout: devFin.unitsRequiredForDebtWipeout,
+      totalDevMonths: holdingDuration,
+      developmentFacilityLimitZAR: activeDevelopment.developmentFacilityLimitZAR || 0,
+      developmentFacilityDrawnZAR: activeDevelopment.developmentFacilityDrawnZAR || 0,
+      isDeferredLandPaymentLAA: devFin.isDeferredLandPaymentLAA,
+      day1EquityOutlayZAR: devFin.day1EquityOutlayZAR,
+      overallBankable: devFin.bankReadiness?.overallBankable,
+      isVatRegisteredDeveloper: Boolean(activeDevelopment.isVatRegisteredDeveloper),
+      estimatedInputVatCreditZAR: devFin.estimatedInputVatCreditZAR ?? devFin.claimableInputVatZAR ?? 0,
+    };
+  }, [isDevelopment, activeDevelopment, devFin, holdingDuration]);
+
   // Intelligent Funding Recommendation, Capital Stack Split, Stress Scenarios & Narrative Synthesizer
   const fundingRecommendation = useMemo(() => {
     if (!deal) return null;
@@ -996,22 +1117,31 @@ function ProposalGeneratorContent() {
       totalProjectCostZAR: totalProjectCost,
       targetExitPriceZAR: deal.targetExitPrice || 0,
       projectedNetProfitZAR: projectedNetProfit,
-      holdingDurationMonths: totalHoldingDurationMonths,
+      holdingDurationMonths: facilityTermMonths || totalHoldingDurationMonths,
       monthlyRentZAR:
         (deal.monthlyRent || 0) +
         (deal.ancillaryIncomes?.reduce((acc: number, curr: any) => acc + curr.monthlyRentZAR, 0) || 0),
-      monthlyBurnRateZAR: monthlyBurnRate,
-      seniorDebtZAR: 0,
+      monthlyBurnRateZAR: effectiveMonthlyBurnRate,
+      seniorDebtZAR: effectiveSeniorDebtZAR,
+      detectedSeniorDebtZAR,
       isEviction,
+      dealSource: deal.source,
+      devFin: devStructurerMetrics,
+      investorProfile,
     });
   }, [
     deal,
     pitchStrategy,
     totalProjectCost,
     projectedNetProfit,
+    facilityTermMonths,
     totalHoldingDurationMonths,
-    monthlyBurnRate,
+    effectiveMonthlyBurnRate,
+    effectiveSeniorDebtZAR,
+    detectedSeniorDebtZAR,
     isEviction,
+    devStructurerMetrics,
+    investorProfile,
   ]);
 
   const capitalStackSplit = useMemo(() => {
@@ -1025,8 +1155,14 @@ function ProposalGeneratorContent() {
       targetExitPriceZAR: deal.targetExitPrice || 0,
       projectedNetProfitZAR: projectedNetProfit,
       holdingDurationMonths: totalHoldingDurationMonths,
-      netMonthlyCashflowBeforeLenderZAR: netMonthlyCashflow,
-      seniorDebtZAR: 0,
+      facilityTermMonths,
+      drawdownUtilizationFactor,
+      hasCapitalizedDevTdc: isDevelopment && Boolean(devFin),
+      refinanceLtvPercent: (deal as any).refinanceLtvPercent ?? 75,
+      devMetrics: devStructurerMetrics,
+      minDevPocPercent: investorProfile?.minDevPocPercent ?? investorProfile?.minDevelopmentPocPercent ?? 20,
+      netMonthlyCashflowBeforeLenderZAR: effectiveNetMonthlyCashflow,
+      seniorDebtZAR: effectiveSeniorDebtZAR,
     });
   }, [
     deal,
@@ -1037,7 +1173,14 @@ function ProposalGeneratorContent() {
     totalProjectCost,
     projectedNetProfit,
     totalHoldingDurationMonths,
-    netMonthlyCashflow,
+    facilityTermMonths,
+    drawdownUtilizationFactor,
+    isDevelopment,
+    devFin,
+    devStructurerMetrics,
+    investorProfile,
+    effectiveNetMonthlyCashflow,
+    effectiveSeniorDebtZAR,
   ]);
 
   const stressMatrix = useMemo(() => {
@@ -1049,8 +1192,8 @@ function ProposalGeneratorContent() {
       lenderReturnZAR: capitalStackSplit.lenderReturnZAR,
       exitCommissionPercent: isDevelopment ? 0 : exitCommissionPercent,
       exitLegalCostZAR: isDevelopment ? 0 : exitLegalCost,
-      monthlyBurnRateZAR: monthlyBurnRate,
-      seniorDebtZAR: 0,
+      monthlyBurnRateZAR: effectiveMonthlyBurnRate,
+      seniorDebtZAR: effectiveSeniorDebtZAR,
       fundingOfferType,
       offeredRatePercent: offeredRate,
       isDevelopment,
@@ -1064,12 +1207,58 @@ function ProposalGeneratorContent() {
     capitalRequested,
     exitCommissionPercent,
     exitLegalCost,
-    monthlyBurnRate,
+    effectiveMonthlyBurnRate,
+    effectiveSeniorDebtZAR,
     fundingOfferType,
     offeredRate,
     isDevelopment,
     activeDevelopment,
     devFin,
+  ]);
+
+  const comparedStructures = useMemo(() => {
+    if (!deal || !fundingRecommendation) return [];
+    return compareFundingStructures({
+      recommendation: fundingRecommendation,
+      strategy: pitchStrategy,
+      totalProjectCostZAR: totalProjectCost,
+      targetExitPriceZAR: deal.targetExitPrice || 0,
+      projectedNetProfitZAR: projectedNetProfit,
+      holdingDurationMonths: totalHoldingDurationMonths,
+      facilityTermMonths,
+      netMonthlyCashflowBeforeLenderZAR: effectiveNetMonthlyCashflow,
+      seniorDebtZAR: effectiveSeniorDebtZAR,
+      drawdownUtilizationFactor,
+      hasCapitalizedDevTdc: isDevelopment && Boolean(devFin),
+      refinanceLtvPercent: (deal as any).refinanceLtvPercent ?? 75,
+      devMetrics: devStructurerMetrics,
+      minDevPocPercent: investorProfile?.minDevPocPercent ?? investorProfile?.minDevelopmentPocPercent ?? 20,
+      exitCommissionPercent: isDevelopment ? 0 : exitCommissionPercent,
+      exitLegalCostZAR: isDevelopment ? 0 : exitLegalCost,
+      monthlyBurnRateZAR: effectiveMonthlyBurnRate,
+      isDevelopment,
+      isVatRegisteredDeveloper: Boolean(activeDevelopment?.isVatRegisteredDeveloper),
+      estimatedInputVatCreditZAR: devFin?.estimatedInputVatCreditZAR ?? devFin?.claimableInputVatZAR ?? 0,
+    });
+  }, [
+    deal,
+    fundingRecommendation,
+    pitchStrategy,
+    totalProjectCost,
+    projectedNetProfit,
+    totalHoldingDurationMonths,
+    facilityTermMonths,
+    effectiveNetMonthlyCashflow,
+    effectiveSeniorDebtZAR,
+    drawdownUtilizationFactor,
+    isDevelopment,
+    devFin,
+    devStructurerMetrics,
+    investorProfile,
+    exitCommissionPercent,
+    exitLegalCost,
+    effectiveMonthlyBurnRate,
+    activeDevelopment,
   ]);
 
   const strengthsAndMitigants = useMemo(() => {
@@ -1117,16 +1306,21 @@ function ProposalGeneratorContent() {
     investorProfile,
   ]);
 
-  const handleApplyFundingPreset = (preset: {
-    capitalRequestedZAR: number;
-    returnStructure: ReturnTermType;
-    offeredRatePercent: number;
-    securityOffered: string;
-  }) => {
+  const handleApplyFundingPreset = (preset: FundingPresetOption) => {
     setCapitalRequested(preset.capitalRequestedZAR);
     setFundingOfferType(preset.returnStructure);
     setOfferedRate(preset.offeredRatePercent);
     setSecurityType(preset.securityOffered);
+    if (preset.drawdownUtilizationFactor !== undefined) {
+      setDrawdownMode(preset.drawdownUtilizationFactor < 0.99 ? 'phased_scurve' : 'lump_sum');
+    }
+    if (preset.fundingPosition) {
+      if (preset.fundingPosition === 'second_charge' && detectedSeniorDebtZAR > 0) {
+        setFundingPosition('second_charge');
+      } else if (preset.fundingPosition === 'first_charge') {
+        setFundingPosition('first_charge');
+      }
+    }
   };
 
   const overrideCount = countProposalOverrides(activeOverrides);
@@ -1533,147 +1727,34 @@ function ProposalGeneratorContent() {
 
           {/* Intelligent Auto-Structurer & Lender vs. Sponsor Economics Strip */}
           {fundingRecommendation && capitalStackSplit && (
-            <div className="pt-3 border-t border-slate-100 space-y-3">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-slate-50/90 border border-slate-200/80 rounded-lg p-3">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      Intelligent Facility Structurer
-                    </span>
-                    <button
-                      type="button"
-                      data-testid="auto-structure-terms-btn"
-                      onClick={() => handleApplyFundingPreset(fundingRecommendation.recommended)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
-                    >
-                      <SlidersHorizontal className="w-3 h-3 shrink-0" />
-                      Auto-Structure Optimal Terms
-                    </button>
-                    <div className="flex flex-wrap items-center gap-1">
-                      {fundingRecommendation.presets.map((preset: FundingPresetOption) => {
-                        const isActivePreset =
-                          fundingOfferType === preset.returnStructure &&
-                          Math.abs(capitalRequested - preset.capitalRequestedZAR) < 1000 &&
-                          offeredRate === preset.offeredRatePercent;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            data-testid={`funding-preset-${preset.id}`}
-                            onClick={() => handleApplyFundingPreset(preset)}
-                            title={preset.rationale}
-                            className={`px-2 py-0.5 rounded border text-[10px] font-bold transition-colors cursor-pointer ${
-                              isActivePreset
-                                ? 'bg-slate-900 text-white border-slate-900'
-                                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <p className="text-[11px] text-slate-600 leading-snug">
-                    <strong className="text-slate-800">Underwriting Recommendation:</strong> {fundingRecommendation.recommended.rationale}
-                  </p>
-                </div>
-              </div>
-
-              {/* Live Lender vs. Sponsor Economics & Coverage Strip */}
-              <div
-                data-testid="lender-sponsor-split-strip"
-                data-sensitive="true"
-                className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs"
-              >
-                <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200">
-                  <span className="text-[10px] font-bold uppercase text-emerald-800 block">Lender Total Payout</span>
-                  <span className="text-sm font-extrabold text-emerald-950 font-mono block mt-0.5">
-                    {formatZAR(capitalStackSplit.lenderTotalPayoutZAR)}
-                  </span>
-                  <span className="text-[10px] text-emerald-700">
-                    +{formatZAR(capitalStackSplit.lenderReturnZAR)} return ({capitalStackSplit.lenderCoverageRatio}x coverage)
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] font-bold uppercase text-slate-600 block">
-                    {isDevelopment || pitchStrategy === 'Development'
-                      ? 'Sponsor Pre-Tax Margin'
-                      : pitchStrategy === 'Flip'
-                      ? 'Sponsor Net Take-Home'
-                      : 'Sponsor Monthly Cashflow'}
-                  </span>
-                  <span
-                    className={`text-sm font-extrabold font-mono block mt-0.5 ${
-                      (isDevelopment || pitchStrategy === 'Development'
-                        ? (devFin?.netProfitBeforeTaxZAR ?? capitalStackSplit.sponsorNetProfitFlipZAR)
-                        : pitchStrategy === 'Flip'
-                        ? capitalStackSplit.sponsorNetProfitFlipZAR
-                        : capitalStackSplit.sponsorNetMonthlyCashflowZAR) >= 0
-                        ? 'text-slate-900'
-                        : 'text-rose-700'
-                    }`}
-                  >
-                    {isDevelopment || pitchStrategy === 'Development'
-                      ? formatZAR(devFin?.netProfitBeforeTaxZAR ?? capitalStackSplit.sponsorNetProfitFlipZAR)
-                      : pitchStrategy === 'Flip'
-                      ? formatZAR(capitalStackSplit.sponsorNetProfitFlipZAR)
-                      : `${formatZAR(capitalStackSplit.sponsorNetMonthlyCashflowZAR)}/mo`}
-                  </span>
-                  <span className="text-[10px] text-slate-500">
-                    {isDevelopment || pitchStrategy === 'Development'
-                      ? `POC: ${(devFin?.pocPercent ?? 0).toFixed(1)}% • Realizable exit net of VAT`
-                      : pitchStrategy === 'Flip'
-                      ? `After ${formatZAR(capitalStackSplit.lenderReturnZAR)} lender return`
-                      : `After ${formatZAR(capitalStackSplit.monthlyLenderServiceZAR)}/mo facility service`}
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] font-bold uppercase text-slate-600 block">Sponsor Co-Investment</span>
-                  <span className="text-sm font-extrabold text-slate-900 font-mono block mt-0.5">
-                    {formatZAR(capitalStackSplit.sponsorCoInvestmentZAR)}
-                  </span>
-                  <span className="text-[10px] text-slate-500">
-                    Facility LTC: {formatPercent(capitalStackSplit.loanToCostPercent)} • Exit LTV: {formatPercent(capitalStackSplit.loanToExitValuePercent)}
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] font-bold uppercase text-slate-600 block">Principal Break-Even Exit</span>
-                  <span className="text-sm font-extrabold text-slate-900 font-mono block mt-0.5">
-                    {stressMatrix ? formatZAR(stressMatrix.principalBreakEvenExitZAR) : '—'}
-                  </span>
-                  <span
-                    className={`text-[10px] ${
-                      stressMatrix && stressMatrix.principalSafetyMarginPercent > 0
-                        ? 'text-emerald-700 font-medium'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    {stressMatrix && stressMatrix.principalSafetyMarginPercent > 0
-                      ? `${formatPercent(stressMatrix.principalSafetyMarginPercent)} below target ARV`
-                      : 'Requires upside exit to clear'}
-                  </span>
-                </div>
-              </div>
-
-              {capitalStackSplit.warnings.length > 0 && (
-                <div
-                  data-testid="capital-stack-warnings"
-                  className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-950 text-[11px] space-y-1"
-                >
-                  {capitalStackSplit.warnings.map((w, idx) => (
-                    <div key={idx} className="flex items-start gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                      <span>{w}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <FacilityStructurerPanel
+              pitchStrategy={pitchStrategy}
+              isDevelopmentDeal={isDevelopment}
+              devSummary={
+                devFin
+                  ? {
+                      netProfitBeforeTaxZAR: devFin.netProfitBeforeTaxZAR,
+                      pocPercent: devFin.pocPercent,
+                    }
+                  : undefined
+              }
+              fundingRecommendation={fundingRecommendation}
+              capitalStackSplit={capitalStackSplit}
+              stressMatrix={stressMatrix}
+              comparedStructures={comparedStructures}
+              capitalRequested={capitalRequested}
+              fundingOfferType={fundingOfferType}
+              offeredRate={offeredRate}
+              fundingPosition={fundingPosition}
+              detectedSeniorDebtZAR={detectedSeniorDebtZAR}
+              effectiveSeniorDebtZAR={effectiveSeniorDebtZAR}
+              facilityTermMonths={facilityTermMonths}
+              drawdownMode={drawdownMode}
+              onFundingPositionChange={setFundingPosition}
+              onFacilityTermMonthsChange={setFacilityTermMonths}
+              onDrawdownModeChange={setDrawdownMode}
+              onApplyPreset={handleApplyFundingPreset}
+            />
           )}
 
           {/* Strategy Selector */}
@@ -1719,9 +1800,19 @@ function ProposalGeneratorContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPitchStrategy('Development')}
+                  disabled={!isDevelopment}
+                  title={
+                    !isDevelopment
+                      ? 'Development strategy requires a Development project from /developments'
+                      : 'Model multi-unit construction staging, VAT input credits & bank debt extinguishment'
+                  }
+                  onClick={() => {
+                    if (isDevelopment) setPitchStrategy('Development');
+                  }}
                   className={`px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 text-center min-w-0 ${
-                    pitchStrategy === 'Development'
+                    !isDevelopment
+                      ? 'text-slate-400 opacity-60 cursor-not-allowed'
+                      : pitchStrategy === 'Development'
                       ? 'bg-white text-emerald-800 shadow-xs border border-slate-200/60 font-bold'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -3153,26 +3244,15 @@ function ProposalGeneratorContent() {
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-slate-700">Projected Lender Payout:</span>
                     <strong className="text-emerald-700 text-sm">
-                      {(() => {
-                        const durationMonths = holdingDuration || 6;
-                        const durationFactor = durationMonths / 12;
-                        if (fundingOfferType === 'Equity Profit Split') {
-                          const profitShare = Math.round(projectedNetProfit * (offeredRate / 100));
-                          return `${formatZAR(capitalRequested + profitShare)} (${formatZAR(profitShare)} profit share)`;
-                        }
-                        if (fundingOfferType === 'Monthly Coupon') {
-                          const monthlyCoupon = Math.round((capitalRequested * (offeredRate / 100)) / 12);
-                          const totalCoupon = monthlyCoupon * durationMonths;
-                          return `${formatZAR(monthlyCoupon)}/mo • Total ${formatZAR(capitalRequested + totalCoupon)}`;
-                        }
-                        if (fundingOfferType === 'Bullet Repayment') {
-                          const accruedReturn = Math.round(capitalRequested * (offeredRate / 100) * durationFactor);
-                          return `${formatZAR(capitalRequested + accruedReturn)} (accrued at exit)`;
-                        }
-                        // Fixed Interest
-                        const accruedReturn = Math.round(capitalRequested * (offeredRate / 100) * durationFactor);
-                        return formatZAR(capitalRequested + accruedReturn);
-                      })()}
+                      {capitalStackSplit
+                        ? fundingOfferType === 'Equity Profit Split'
+                          ? `${formatZAR(capitalStackSplit.lenderTotalPayoutZAR)} (${formatZAR(capitalStackSplit.lenderReturnZAR)} profit share)`
+                          : fundingOfferType === 'Monthly Coupon'
+                          ? `${formatZAR(capitalStackSplit.monthlyLenderServiceZAR)}/mo • Total ${formatZAR(capitalStackSplit.lenderTotalPayoutZAR)} (${capitalStackSplit.effectiveTermMonths} mo)`
+                          : fundingOfferType === 'Bullet Repayment'
+                          ? `${formatZAR(capitalStackSplit.lenderTotalPayoutZAR)} (accrued ${capitalStackSplit.effectiveTermMonths} mo${capitalStackSplit.drawdownUtilizationFactor < 1 ? ', S-curve' : ''})`
+                          : `${formatZAR(capitalStackSplit.lenderTotalPayoutZAR)} (${capitalStackSplit.effectiveTermMonths} mo)`
+                        : formatZAR(capitalRequested)}
                     </strong>
                   </div>
                 </div>

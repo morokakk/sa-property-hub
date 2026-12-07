@@ -288,4 +288,50 @@ describe('Proposal Copy Overrides (Store + Helpers + WhatsApp)', () => {
     expect(withConditions).toContain('*SPECIAL CONDITIONS / COVENANTS*');
     expect(withConditions).toContain('• Drawdown subject to QS Stage 1 certificate.');
   });
+
+  it('persists facilityTermMonths, fundingPosition, and drawdownMode without inflating copy override count and preserves them across narrative copy resets', () => {
+    usePortfolioStore.getState().setProposalCopyOverride('rental-3', {
+      executiveSummary: 'Custom narrative',
+      facilityTermMonths: 24,
+      fundingPosition: 'second_charge',
+      drawdownMode: 'phased_scurve',
+    });
+
+    const saved = usePortfolioStore.getState().proposalOverridesByDealId['rental-3'];
+    expect(saved).toBeDefined();
+    expect(saved.facilityTermMonths).toBe(24);
+    expect(saved.fundingPosition).toBe('second_charge');
+    expect(saved.drawdownMode).toBe('phased_scurve');
+    expect(countProposalOverrides(saved)).toBe(1);
+
+    // Sanitization preserves valid structurer fields and clamps invalid ones
+    const sanitized = sanitizeProposalOverridesMap({
+      'rental-3': {
+        facilityTermMonths: 24.4,
+        fundingPosition: 'second_charge',
+        drawdownMode: 'phased_scurve',
+      },
+      'bad-only': {
+        facilityTermMonths: -5,
+        fundingPosition: 'invalid_pos',
+        drawdownMode: 'invalid_mode',
+      },
+    });
+    expect(sanitized['rental-3']?.facilityTermMonths).toBe(24);
+    expect(sanitized['bad-only']).toBeUndefined();
+
+    // Resetting narrative copy preserves structurer settings
+    usePortfolioStore.getState().resetProposalCopyOverrides('rental-3');
+    const afterCopyReset = usePortfolioStore.getState().proposalOverridesByDealId['rental-3'];
+    expect(afterCopyReset).toBeDefined();
+    expect(afterCopyReset.executiveSummary).toBeUndefined();
+    expect(afterCopyReset.facilityTermMonths).toBe(24);
+    expect(afterCopyReset.fundingPosition).toBe('second_charge');
+    expect(afterCopyReset.drawdownMode).toBe('phased_scurve');
+    expect(countProposalOverrides(afterCopyReset)).toBe(0);
+
+    // Full store reset clears everything
+    usePortfolioStore.getState().resetToDemoData();
+    expect(usePortfolioStore.getState().proposalOverridesByDealId['rental-3']).toBeUndefined();
+  });
 });

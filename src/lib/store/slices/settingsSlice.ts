@@ -175,6 +175,27 @@ export const createSettingsSlice: StateCreator<
           }
         }
       }
+      if ('facilityTermMonths' in patch) {
+        if (patch.facilityTermMonths === undefined) {
+          delete nextEntry.facilityTermMonths;
+        } else {
+          nextEntry.facilityTermMonths = patch.facilityTermMonths;
+        }
+      }
+      if ('fundingPosition' in patch) {
+        if (patch.fundingPosition === undefined) {
+          delete nextEntry.fundingPosition;
+        } else {
+          nextEntry.fundingPosition = patch.fundingPosition;
+        }
+      }
+      if ('drawdownMode' in patch) {
+        if (patch.drawdownMode === undefined) {
+          delete nextEntry.drawdownMode;
+        } else {
+          nextEntry.drawdownMode = patch.drawdownMode;
+        }
+      }
 
       nextEntry.updatedAt = new Date().toISOString();
       const pruned = pruneProposalCopyOverrides(nextEntry);
@@ -221,9 +242,25 @@ export const createSettingsSlice: StateCreator<
 
   resetProposalCopyOverrides: (dealId) =>
     set((state) => {
-      if (!(dealId in state.proposalOverridesByDealId)) return state;
+      const existing = state.proposalOverridesByDealId[dealId];
+      if (!existing) return state;
+
+      const nextEntry: ProposalCopyOverrides = { ...existing };
+      delete nextEntry.executiveSummary;
+      delete nextEntry.dealThesisQuote;
+      delete nextEntry.sponsorMandate;
+      delete nextEntry.strategyIntro;
+      delete nextEntry.customStrengths;
+      delete nextEntry.customMitigants;
+      delete nextEntry.customConditionsNote;
+
+      const pruned = pruneProposalCopyOverrides(nextEntry);
       const nextMap = { ...state.proposalOverridesByDealId };
-      delete nextMap[dealId];
+      if (!pruned) {
+        delete nextMap[dealId];
+      } else {
+        nextMap[dealId] = pruned;
+      }
       return { proposalOverridesByDealId: nextMap };
     }),
 

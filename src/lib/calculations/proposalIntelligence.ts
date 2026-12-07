@@ -2,14 +2,42 @@ import { DealSource, DealStrategy, InvestorProfile, OccupantRiskProfile, ReturnT
 import { findInvestmentNode, evaluateNodeBenchmarks, getEffectiveNodeBenchmarks } from '@/lib/constants/investmentNodes';
 import { isEvictionActive } from './occupantRisk';
 import { RateShockScenario } from './propertyMetrics';
+import { calculateBondRegistrationFee } from './sarsTax';
 
 export type CanonicalProposalReturnType = Extract<
   ReturnTermType,
   'Fixed Interest' | 'Monthly Coupon' | 'Bullet Repayment' | 'Equity Profit Split'
 >;
 
+export type FundingPositionMode = 'first_charge' | 'second_charge';
+export type DrawdownMode = 'lump_sum' | 'phased_scurve';
+
+export interface DevelopmentStructurerMetrics {
+  tdcZAR: number;
+  netRealizableGdvZAR: number;
+  gdvInclVatZAR: number;
+  pocPercent: number;
+  totalUnitsCount: number;
+  unitsRequiredForDebtWipeout: number;
+  totalDevMonths: number;
+  developmentFacilityLimitZAR: number;
+  developmentFacilityDrawnZAR: number;
+  isDeferredLandPaymentLAA?: boolean;
+  day1EquityOutlayZAR?: number;
+  overallBankable?: boolean;
+  isVatRegisteredDeveloper?: boolean;
+  estimatedInputVatCreditZAR?: number;
+}
+
 export interface FundingPresetOption {
-  id: 'recommended' | 'bullet_bridge' | 'monthly_coupon' | 'jv_split';
+  id:
+    | 'recommended'
+    | 'bullet_bridge'
+    | 'monthly_coupon'
+    | 'jv_split'
+    | 'dev_senior_scurve'
+    | 'dev_mezz_gap'
+    | 'dev_equity_jv';
   badge: string;
   label: string;
   capitalRequestedZAR: number;
@@ -17,6 +45,10 @@ export interface FundingPresetOption {
   offeredRatePercent: number;
   securityOffered: string;
   rationale: string;
+  drawdownUtilizationFactor?: number;
+  fundingPosition?: FundingPositionMode;
+  effectiveSeniorDebtZAR?: number;
+  riskSpreadAppliedPercent?: number;
 }
 
 export interface OptimalFundingRecommendation {
@@ -37,6 +69,10 @@ export interface CapitalStackSplitResult {
   lenderCoverageRatio: number;
   healthBand: 'healthy' | 'watch' | 'deficit';
   warnings: string[];
+  effectiveTermMonths: number;
+  drawdownUtilizationFactor: number;
+  brrrrRefinanceLoanZAR?: number;
+  brrrrRefinanceShortfallZAR?: number;
 }
 
 export interface ProposalStressRow {
@@ -90,8 +126,46 @@ function formatCompactZAR(amount: number): string {
   return `${sign}R ${abs.toLocaleString('en-ZA')}`;
 }
 
+function roundTo10k(amount: number, minAmount: number = 100_000): number {
+  return Math.max(minAmount, Math.round(amount / 10_000) * 10_000);
+}
+
+function getMortgageSecurityLabel(seniorDebtZAR: number, suffix?: string): string {
+  const rank = seniorDebtZAR > 0 ? '2nd Mortgage Bond' : '1st Mortgage Bond';
+  if (!suffix) {
+    return `${rank} registered over title deed`;
+  }
+  return `${rank} + ${suffix}`;
+}
+
+function computeRiskAdjustedRate(
+  baseSpreadPercent: number,
+  ctx: {
+    primeRatePercent: number;
+    seniorDebtZAR: number;
+    combinedLtvPercent: number;
+    isEviction: boolean;
+    dealSource?: DealSource;
+  }
+): { ratePercent: number; riskSpreadAppliedPercent: number } {
+  let riskAddOn = 0;
+  if (ctx.seniorDebtZAR > 0) riskAddOn += 1.0;
+  if (ctx.combinedLtvPercent > 65) riskAddOn += 0.75;
+  if (ctx.isEviction) riskAddOn += 1.0;
+  if (ctx.dealSource === 'High-Street Auction') {
+    riskAddOn += 0.5;
+  }
+  const rawRate = ctx.primeRatePercent + baseSpreadPercent + riskAddOn;
+  const cappedRate = Math.min(22.0, Math.max(0, rawRate));
+  return {
+    ratePercent: Math.round(cappedRate * 100) / 100,
+    riskSpreadAppliedPercent: Math.round(riskAddOn * 100) / 100,
+  };
+}
+
 /**
- * Recommends optimal funding structure and 3 quick presets based on strategy, cashflow, and project outlay.
+ * Recommends optimal funding structure and 3 quick presets based on strategy, cashflow,
+ * senior debt position, risk profile, and development feasibility.
  * Enforces Guardrail #3: Strictly outputs canonical ReturnTermType values:
  * 'Fixed Interest' | 'Monthly Coupon' | 'Bullet Repayment' | 'Equity Profit Split'.
  */
@@ -104,7 +178,11 @@ export function recommendOptimalFundingStructure(params: {
   monthlyRentZAR: number;
   monthlyBurnRateZAR: number;
   seniorDebtZAR?: number;
+  detectedSeniorDebtZAR?: number;
   isEviction?: boolean;
+  dealSource?: DealSource;
+  devFin?: DevelopmentStructurerMetrics;
+  investorProfile?: Partial<InvestorProfile>;
 }): OptimalFundingRecommendation {
   const {
     strategy,
@@ -115,41 +193,209 @@ export function recommendOptimalFundingStructure(params: {
     monthlyRentZAR,
     monthlyBurnRateZAR,
     seniorDebtZAR = 0,
+    detectedSeniorDebtZAR = 0,
     isEviction = false,
+    dealSource,
+    devFin,
+    investorProfile,
   } = params;
+
+  const primeRatePercent = investorProfile?.defaultPrimeRatePercent ?? 10.75;
+  const minDscr = Math.max(1, investorProfile?.minDscr ?? 1.2);
+  const minDevPoc = investorProfile?.minDevPocPercent ?? investorProfile?.minDevelopmentPocPercent ?? 20.0;
 
   const safeCost = Math.max(1, totalProjectCostZAR);
   const safeExit = Math.max(safeCost, targetExitPriceZAR);
   const netMonthlyBeforeLender = monthlyRentZAR - monthlyBurnRateZAR;
 
+  // Dedicated Development Strategy Branch
+  if (strategy === 'Development') {
+    const effectiveTdc = devFin && devFin.tdcZAR > 0 ? devFin.tdcZAR : safeCost;
+    const effectiveExit = devFin && devFin.gdvInclVatZAR > 0 ? devFin.gdvInclVatZAR : safeExit;
+    const effectivePoc =
+      devFin?.pocPercent ?? (effectiveTdc > 0 ? (projectedNetProfitZAR / effectiveTdc) * 100 : 0);
+    const effectiveDevMonths =
+      devFin && devFin.totalDevMonths > 0 ? devFin.totalDevMonths : Math.max(1, holdingDurationMonths);
+    const isBankable = devFin?.overallBankable ?? true;
+
+    // 1. Senior S-Curve Facility (~65% TDC capped at 70% GDV, 1st-Charge, 60% phased utilization)
+    const seniorDevCap = Math.min(effectiveTdc * 0.65, effectiveExit * 0.7);
+    const seniorDevCapital = roundTo10k(seniorDevCap);
+    const seniorDevLtv = effectiveExit > 0 ? (seniorDevCapital / effectiveExit) * 100 : 0;
+    const seniorDevRate = computeRiskAdjustedRate(2.0, {
+      primeRatePercent,
+      seniorDebtZAR: 0,
+      combinedLtvPercent: seniorDevLtv,
+      isEviction,
+      dealSource,
+    });
+
+    const devSeniorPreset: FundingPresetOption = {
+      id: 'dev_senior_scurve',
+      badge: '60% S-Curve Draw',
+      label: 'Senior S-Curve Facility',
+      capitalRequestedZAR: seniorDevCapital,
+      returnStructure: 'Bullet Repayment',
+      offeredRatePercent: seniorDevRate.ratePercent,
+      securityOffered: '1st Mortgage Bond registered over Land & Works',
+      drawdownUtilizationFactor: 0.6,
+      fundingPosition: 'first_charge',
+      effectiveSeniorDebtZAR: 0,
+      riskSpreadAppliedPercent: seniorDevRate.riskSpreadAppliedPercent,
+      rationale: `Senior construction facility (${formatCompactZAR(seniorDevCapital)}, ~65% TDC) at ${seniorDevRate.ratePercent}% p.a. with 60% S-curve phased drawdowns over ${effectiveDevMonths} mos.`,
+    };
+
+    // 2. Mezzanine Gap Facility (bridges remaining TDC above senior debt, ~15–20% TDC, 2nd-Charge)
+    const seniorRef =
+      seniorDebtZAR > 0
+        ? seniorDebtZAR
+        : detectedSeniorDebtZAR > 0
+        ? detectedSeniorDebtZAR
+        : devFin?.developmentFacilityDrawnZAR || devFin?.developmentFacilityLimitZAR || seniorDevCapital;
+    const remainingTdcGap = Math.max(0, effectiveTdc - seniorRef);
+    const targetMezz = remainingTdcGap > 0 ? Math.min(remainingTdcGap, effectiveTdc * 0.2) : effectiveTdc * 0.15;
+    const mezzCapital = roundTo10k(targetMezz);
+    const mezzCombinedLtv = effectiveExit > 0 ? ((mezzCapital + seniorRef) / effectiveExit) * 100 : 0;
+    const mezzRate = computeRiskAdjustedRate(5.25, {
+      primeRatePercent,
+      seniorDebtZAR: seniorRef,
+      combinedLtvPercent: mezzCombinedLtv,
+      isEviction,
+      dealSource,
+    });
+    const mezzActiveSenior =
+      seniorDebtZAR > 0 ? seniorDebtZAR : detectedSeniorDebtZAR > 0 ? detectedSeniorDebtZAR : 0;
+
+    const devMezzPreset: FundingPresetOption = {
+      id: 'dev_mezz_gap',
+      badge: '2nd-Charge Mezz',
+      label: 'Mezzanine Gap Facility',
+      capitalRequestedZAR: mezzCapital,
+      returnStructure: 'Bullet Repayment',
+      offeredRatePercent: mezzRate.ratePercent,
+      securityOffered: '2nd Mortgage Bond + SPV Share Cession',
+      drawdownUtilizationFactor: 1.0,
+      fundingPosition: mezzActiveSenior > 0 ? 'second_charge' : 'first_charge',
+      effectiveSeniorDebtZAR: mezzActiveSenior,
+      riskSpreadAppliedPercent: mezzRate.riskSpreadAppliedPercent,
+      rationale: `Bridges ${formatCompactZAR(mezzCapital)} TDC equity gap above senior debt at ${mezzRate.ratePercent}% p.a. (Prime + 5.25% + 2nd-charge risk spread).`,
+    };
+
+    // 3. Co-Development Equity JV (sized to day1EquityOutlayZAR on LAA deals, else ~30% TDC)
+    const isLaaEquity = Boolean(devFin?.isDeferredLandPaymentLAA && (devFin.day1EquityOutlayZAR ?? 0) > 0);
+    const equityTarget = isLaaEquity ? devFin!.day1EquityOutlayZAR! : effectiveTdc * 0.3;
+    const devEquityCapital = roundTo10k(equityTarget);
+    const devEquitySharePct = effectivePoc < minDevPoc ? 50 : 45;
+    const devEquityPreset: FundingPresetOption = {
+      id: 'dev_equity_jv',
+      badge: isLaaEquity ? 'LAA Equity JV' : 'Co-Dev Equity',
+      label: 'Co-Development Equity JV',
+      capitalRequestedZAR: devEquityCapital,
+      returnStructure: 'Equity Profit Split',
+      offeredRatePercent: devEquitySharePct,
+      securityOffered: 'SPV Shareholding + 1st Capital Distribution Waterfall',
+      drawdownUtilizationFactor: 1.0,
+      fundingPosition: seniorDebtZAR > 0 ? 'second_charge' : 'first_charge',
+      effectiveSeniorDebtZAR: seniorDebtZAR,
+      riskSpreadAppliedPercent: 0,
+      rationale: `${isLaaEquity ? 'LAA-aligned Day-1 equity' : 'Sponsor equity'} co-investment of ${formatCompactZAR(devEquityCapital)} for ${devEquitySharePct}% net development profit share (${formatCompactZAR(Math.max(0, Math.round(projectedNetProfitZAR * (devEquitySharePct / 100))))} est. return).`,
+    };
+
+    let devRecommended: FundingPresetOption;
+    if (effectivePoc < minDevPoc || !isBankable) {
+      devRecommended = {
+        ...devEquityPreset,
+        id: 'recommended',
+        rationale: `${
+          effectivePoc < minDevPoc
+            ? `POC (${effectivePoc.toFixed(1)}%) sits below ${minDevPoc.toFixed(0)}% bank hurdle`
+            : 'Pre-bankability approvals/pre-sales still pending'
+        } — ${devEquityPreset.rationale}`,
+      };
+    } else if (seniorDebtZAR > 0) {
+      devRecommended = { ...devMezzPreset, id: 'recommended' };
+    } else {
+      devRecommended = { ...devSeniorPreset, id: 'recommended' };
+    }
+
+    return {
+      recommended: devRecommended,
+      presets: [devSeniorPreset, devMezzPreset, devEquityPreset],
+    };
+  }
+
   // Cap safe facility so (Facility + Senior Debt) <= 70% of Exit ARV and <= 75% of Total Cost
-  const maxSafeByArv = Math.max(0, Math.round(safeExit * 0.70 - seniorDebtZAR));
+  const maxSafeByArv = Math.max(0, Math.round(safeExit * 0.7 - seniorDebtZAR));
   const maxSafeByCost = Math.round(safeCost * 0.75);
-  const optimalCapital = Math.max(
-    100_000,
-    Math.round(Math.min(maxSafeByArv > 0 ? maxSafeByArv : maxSafeByCost, maxSafeByCost) / 10_000) * 10_000
+  const optimalCapital = roundTo10k(
+    Math.min(maxSafeByArv > 0 ? maxSafeByArv : maxSafeByCost, maxSafeByCost)
   );
+  const optimalCombinedLtv = safeExit > 0 ? ((optimalCapital + seniorDebtZAR) / safeExit) * 100 : 0;
+  const activePosition: FundingPositionMode = seniorDebtZAR > 0 ? 'second_charge' : 'first_charge';
 
   // Preset 1: Zero-Drag Bullet Bridge (Ideal for Flips & BRRRR Phase 1)
+  const bulletRate = computeRiskAdjustedRate(3.75, {
+    primeRatePercent,
+    seniorDebtZAR,
+    combinedLtvPercent: optimalCombinedLtv,
+    isEviction,
+    dealSource,
+  });
   const bulletPreset: FundingPresetOption = {
     id: 'bullet_bridge',
     badge: 'Zero Monthly Drag',
     label: 'Accrued Bullet Bridge',
     capitalRequestedZAR: optimalCapital,
     returnStructure: 'Bullet Repayment',
-    offeredRatePercent: 14.5,
-    securityOffered: '1st or 2nd Mortgage Bond registered over title deed',
-    rationale: `Accrues 14.5% p.a. to exit maturity (${holdingDurationMonths} mos), eliminating monthly debt-service drain during construction${isEviction ? ' and legal eviction' : ''}.`,
+    offeredRatePercent: bulletRate.ratePercent,
+    securityOffered: getMortgageSecurityLabel(seniorDebtZAR),
+    drawdownUtilizationFactor: 1.0,
+    fundingPosition: activePosition,
+    effectiveSeniorDebtZAR: seniorDebtZAR,
+    riskSpreadAppliedPercent: bulletRate.riskSpreadAppliedPercent,
+    rationale: `Accrues ${bulletRate.ratePercent}% p.a. to exit maturity (${holdingDurationMonths} mos), eliminating monthly debt-service drain during construction${isEviction ? ' and legal eviction' : ''}.`,
   };
 
   // Preset 2: Sustainable Monthly Coupon / Fixed Interest (Ideal for cash-flowing Rentals)
-  // Size rate or principal so monthly coupon <= 75% of net cashflow if positive
+  // Size principal so monthly coupon <= min(75%, 1 / minDscr) of net cashflow (floored to R10k)
+  const sustainableServiceRatio = Math.min(0.75, 1 / minDscr);
+  const couponRate = computeRiskAdjustedRate(2.25, {
+    primeRatePercent,
+    seniorDebtZAR,
+    combinedLtvPercent: optimalCombinedLtv,
+    isEviction,
+    dealSource,
+  });
+  const fixedRate = computeRiskAdjustedRate(1.75, {
+    primeRatePercent,
+    seniorDebtZAR,
+    combinedLtvPercent: optimalCombinedLtv,
+    isEviction,
+    dealSource,
+  });
+  const maxCouponCashflowCap =
+    netMonthlyBeforeLender > 0
+      ? Math.floor(
+          ((netMonthlyBeforeLender * sustainableServiceRatio * 12) /
+            Math.max(0.01, couponRate.ratePercent / 100)) /
+            10_000
+        ) * 10_000
+      : 0;
+  const maxFixedCashflowCap =
+    netMonthlyBeforeLender > 0
+      ? Math.floor(
+          ((netMonthlyBeforeLender * sustainableServiceRatio * 12) /
+            Math.max(0.01, fixedRate.ratePercent / 100)) /
+            10_000
+        ) * 10_000
+      : 0;
+
+  const isRentalCouponServiceable = strategy === 'Rental' && maxCouponCashflowCap >= 100_000;
   const couponCapital =
-    strategy === 'Rental' && netMonthlyBeforeLender > 2000
-      ? Math.min(
-          optimalCapital,
-          Math.max(100_000, Math.round(((netMonthlyBeforeLender * 0.8 * 12) / 0.13) / 10_000) * 10_000)
-        )
+    strategy === 'Rental'
+      ? isRentalCouponServiceable
+        ? Math.min(optimalCapital, maxCouponCashflowCap)
+        : Math.min(optimalCapital, 100_000)
       : optimalCapital;
   const couponPreset: FundingPresetOption = {
     id: 'monthly_coupon',
@@ -157,16 +403,22 @@ export function recommendOptimalFundingStructure(params: {
     label: 'Monthly Coupon Facility',
     capitalRequestedZAR: couponCapital,
     returnStructure: 'Monthly Coupon',
-    offeredRatePercent: 13.0,
-    securityOffered: '2nd Mortgage Bond + Cession of Gross Rental Income',
+    offeredRatePercent: couponRate.ratePercent,
+    securityOffered: getMortgageSecurityLabel(seniorDebtZAR, 'Cession of Gross Rental Income'),
+    drawdownUtilizationFactor: 1.0,
+    fundingPosition: activePosition,
+    effectiveSeniorDebtZAR: seniorDebtZAR,
+    riskSpreadAppliedPercent: couponRate.riskSpreadAppliedPercent,
     rationale:
-      strategy === 'Rental' && netMonthlyBeforeLender > 0
-        ? `Sized at ${formatCompactZAR(couponCapital)} (13.0% p.a.) so in-place net rental cashflow services the monthly coupon without sponsor shortfall.`
-        : `Provides predictable 13.0% p.a. monthly interest income backed by mortgage security and escrow reserve.`,
+      strategy === 'Rental'
+        ? isRentalCouponServiceable
+          ? `Sized at ${formatCompactZAR(couponCapital)} (${couponRate.ratePercent}% p.a.) so in-place net rental cashflow services the monthly coupon within ${(sustainableServiceRatio * 100).toFixed(0)}% coverage cap.`
+          : `In-place net rental cashflow (${formatCompactZAR(netMonthlyBeforeLender)}/mo) is below sustainable monthly coupon servicing at ${couponRate.ratePercent}% p.a.; requires sponsor top-up or escrow reserve.`
+        : `Provides predictable ${couponRate.ratePercent}% p.a. monthly interest income backed by mortgage security and escrow reserve.`,
   };
 
   // Preset 3: Aligned JV Equity Profit Split (Ideal for tighter margin or high-upside Flips)
-  const jvCapital = Math.round((safeCost * 0.80) / 10_000) * 10_000;
+  const jvCapital = roundTo10k(safeCost * 0.8);
   const jvPreset: FundingPresetOption = {
     id: 'jv_split',
     badge: 'Zero Debt Risk',
@@ -175,6 +427,10 @@ export function recommendOptimalFundingStructure(params: {
     returnStructure: 'Equity Profit Split',
     offeredRatePercent: 50,
     securityOffered: 'SPV Shareholding + 1st Capital Distribution Waterfall',
+    drawdownUtilizationFactor: 1.0,
+    fundingPosition: activePosition,
+    effectiveSeniorDebtZAR: seniorDebtZAR,
+    riskSpreadAppliedPercent: 0,
     rationale: `Eliminates fixed interest risk: funder provides ${formatCompactZAR(jvCapital)} (80% LTC) for a 50/50 split of net profit (${formatCompactZAR(Math.max(0, Math.round(projectedNetProfitZAR * 0.5)))} est. share).`,
   };
 
@@ -186,23 +442,39 @@ export function recommendOptimalFundingStructure(params: {
     recommended = {
       ...bulletPreset,
       id: 'recommended',
-      securityOffered: '1st Bridge Bond settled via Tier-1 Bank Refinance Guarantee',
-      rationale: `Zero monthly cash drag during Phase 1 rehab; 100% principal + accrued return settled from Phase 2 bank refinance proceeds.`,
+      securityOffered:
+        seniorDebtZAR > 0
+          ? '2nd Bridge Bond settled via Tier-1 Bank Refinance Guarantee'
+          : '1st Bridge Bond settled via Tier-1 Bank Refinance Guarantee',
+      rationale: `Zero monthly cash drag during Phase 1 rehab; 100% principal + accrued return (${bulletRate.ratePercent}% p.a.) settled from Phase 2 bank refinance proceeds.`,
     };
   } else {
-    recommended =
-      netMonthlyBeforeLender >= (optimalCapital * 0.13) / 12
-        ? { ...couponPreset, id: 'recommended' }
-        : {
-            id: 'recommended',
-            badge: 'Fixed Facility',
-            label: 'Fixed Interest Facility',
-            capitalRequestedZAR: couponCapital,
-            returnStructure: 'Fixed Interest',
-            offeredRatePercent: 12.5,
-            securityOffered: '2nd Mortgage Bond registered over title deed',
-            rationale: `Balanced ${formatCompactZAR(couponCapital)} facility at 12.5% p.a. Fixed Interest matched to long-term rental cashflow.`,
-          };
+    const couponMonthlyCostOnOptimal = (optimalCapital * (couponRate.ratePercent / 100)) / 12;
+    if (netMonthlyBeforeLender > 0 && netMonthlyBeforeLender * sustainableServiceRatio >= couponMonthlyCostOnOptimal) {
+      recommended = { ...couponPreset, id: 'recommended' };
+    } else if (maxFixedCashflowCap >= 100_000) {
+      const fixedCapital = Math.min(optimalCapital, maxFixedCashflowCap);
+      recommended = {
+        id: 'recommended',
+        badge: 'Fixed Facility',
+        label: 'Fixed Interest Facility',
+        capitalRequestedZAR: fixedCapital,
+        returnStructure: 'Fixed Interest',
+        offeredRatePercent: fixedRate.ratePercent,
+        securityOffered: getMortgageSecurityLabel(seniorDebtZAR),
+        drawdownUtilizationFactor: 1.0,
+        fundingPosition: activePosition,
+        effectiveSeniorDebtZAR: seniorDebtZAR,
+        riskSpreadAppliedPercent: fixedRate.riskSpreadAppliedPercent,
+        rationale: `Balanced ${formatCompactZAR(fixedCapital)} facility at ${fixedRate.ratePercent}% p.a. Fixed Interest matched to long-term rental cashflow (${(sustainableServiceRatio * 100).toFixed(0)}% cashflow cap).`,
+      };
+    } else {
+      recommended = {
+        ...bulletPreset,
+        id: 'recommended',
+        rationale: `In-place net rental cashflow (${formatCompactZAR(netMonthlyBeforeLender)}/mo) cannot sustainably service monthly interest; accrued ${bulletRate.ratePercent}% p.a. bullet terms eliminate monthly cashflow drag.`,
+      };
+    }
   }
 
   return {
@@ -225,6 +497,13 @@ export function calculateCapitalStackSplit(params: {
   holdingDurationMonths: number;
   netMonthlyCashflowBeforeLenderZAR: number;
   seniorDebtZAR?: number;
+  facilityTermMonths?: number;
+  drawdownUtilizationFactor?: number;
+  hasCapitalizedDevTdc?: boolean;
+  refinanceLtvPercent?: number;
+  refinanceCostsZAR?: number;
+  devMetrics?: Pick<DevelopmentStructurerMetrics, 'pocPercent' | 'totalUnitsCount' | 'unitsRequiredForDebtWipeout'>;
+  minDevPocPercent?: number;
 }): CapitalStackSplitResult {
   const {
     strategy,
@@ -237,12 +516,20 @@ export function calculateCapitalStackSplit(params: {
     holdingDurationMonths,
     netMonthlyCashflowBeforeLenderZAR,
     seniorDebtZAR = 0,
+    facilityTermMonths,
+    drawdownUtilizationFactor = 1.0,
+    hasCapitalizedDevTdc,
+    refinanceLtvPercent = 75,
+    refinanceCostsZAR,
+    devMetrics,
+    minDevPocPercent = 20,
   } = params;
 
   const principal = Math.max(0, capitalRequestedZAR || 0);
   const rate = Math.max(0, offeredRatePercent || 0);
-  const durationMonths = Math.max(1, holdingDurationMonths || 6);
-  const durationYears = durationMonths / 12;
+  const effectiveTermMonths = Math.max(1, facilityTermMonths ?? holdingDurationMonths ?? 6);
+  const durationYears = effectiveTermMonths / 12;
+  const util = Math.min(1, Math.max(0.1, drawdownUtilizationFactor || 1.0));
 
   let lenderReturnZAR = 0;
   let monthlyLenderServiceZAR = 0;
@@ -251,25 +538,26 @@ export function calculateCapitalStackSplit(params: {
     lenderReturnZAR = Math.max(0, Math.round(projectedNetProfitZAR * (rate / 100)));
     monthlyLenderServiceZAR = 0;
   } else if (fundingOfferType === 'Monthly Coupon') {
-    monthlyLenderServiceZAR = Math.round((principal * (rate / 100)) / 12);
-    lenderReturnZAR = monthlyLenderServiceZAR * durationMonths;
+    monthlyLenderServiceZAR = Math.round((principal * util * (rate / 100)) / 12);
+    lenderReturnZAR = monthlyLenderServiceZAR * effectiveTermMonths;
   } else if (fundingOfferType === 'Bullet Repayment') {
     monthlyLenderServiceZAR = 0;
-    lenderReturnZAR = Math.round(principal * (rate / 100) * durationYears);
+    lenderReturnZAR = Math.round(principal * util * (rate / 100) * durationYears);
   } else if (fundingOfferType === 'Zero Interest') {
     monthlyLenderServiceZAR = 0;
     lenderReturnZAR = 0;
   } else {
     // 'Fixed Interest'
-    monthlyLenderServiceZAR = Math.round((principal * (rate / 100)) / 12);
-    lenderReturnZAR = Math.round(principal * (rate / 100) * durationYears);
+    monthlyLenderServiceZAR = Math.round((principal * util * (rate / 100)) / 12);
+    lenderReturnZAR = Math.round(principal * util * (rate / 100) * durationYears);
   }
 
   const lenderTotalPayoutZAR = principal + lenderReturnZAR;
   const sponsorCoInvestmentZAR = Math.max(0, Math.round(totalProjectCostZAR - principal - seniorDebtZAR));
-  // In development projects, facility carrying interest is already capitalized within TDC; avoid double-deduction unless equity split
+  // Only skip deducting lender interest when Development TDC actually capitalizes finance costs
+  const devTdcCapitalized = hasCapitalizedDevTdc ?? strategy === 'Development';
   const sponsorNetProfitFlipZAR =
-    strategy === 'Development' && fundingOfferType !== 'Equity Profit Split'
+    strategy === 'Development' && devTdcCapitalized && fundingOfferType !== 'Equity Profit Split'
       ? projectedNetProfitZAR
       : Math.round(projectedNetProfitZAR - lenderReturnZAR);
   const sponsorNetMonthlyCashflowZAR = Math.round(netMonthlyCashflowBeforeLenderZAR - monthlyLenderServiceZAR);
@@ -301,14 +589,63 @@ export function calculateCapitalStackSplit(params: {
       `Monthly lender coupon (${formatCompactZAR(monthlyLenderServiceZAR)}/m) exceeds property net cashflow (${formatCompactZAR(netMonthlyCashflowBeforeLenderZAR)}/m), creating a ${formatCompactZAR(sponsorNetMonthlyCashflowZAR)}/m sponsor deficit.`
     );
   }
-  if (loanToExitValuePercent > 80) {
+
+  // BRRRR Refinance Take-Out Check
+  let brrrrRefinanceLoanZAR: number | undefined;
+  let brrrrRefinanceShortfallZAR: number | undefined;
+  if (strategy === 'BRRRR' && targetExitPriceZAR > 0) {
+    const effectiveRefiLtv = Math.min(100, Math.max(10, refinanceLtvPercent || 75));
+    brrrrRefinanceLoanZAR = Math.round(targetExitPriceZAR * (effectiveRefiLtv / 100));
+    const defaultRefiCosts = calculateBondRegistrationFee(brrrrRefinanceLoanZAR) + 6037; // LPC bond reg + R6,037 NCA bank initiation fee
+    const effectiveRefiCosts = refinanceCostsZAR ?? defaultRefiCosts;
+    const totalTakeoutRequirement = lenderTotalPayoutZAR + seniorDebtZAR + effectiveRefiCosts;
+    brrrrRefinanceShortfallZAR = Math.max(0, Math.round(totalTakeoutRequirement - brrrrRefinanceLoanZAR));
+    if (brrrrRefinanceShortfallZAR > 0) {
+      warnings.push(
+        `BRRRR refinance at ${effectiveRefiLtv}% LTV (${formatCompactZAR(brrrrRefinanceLoanZAR)}) falls short of lender payout + senior debt + ${formatCompactZAR(effectiveRefiCosts)} bond costs (${formatCompactZAR(totalTakeoutRequirement)}), requiring ${formatCompactZAR(brrrrRefinanceShortfallZAR)} cash-to-refinance.`
+      );
+    }
+  }
+
+  // Development Guardrails
+  const isDevPocDeficit = Boolean(
+    strategy === 'Development' && devMetrics && devMetrics.pocPercent < minDevPocPercent
+  );
+  if (isDevPocDeficit && devMetrics) {
+    warnings.push(
+      `Development Profit on Cost (${devMetrics.pocPercent.toFixed(1)}%) sits below the ${minDevPocPercent.toFixed(1)}% institutional hurdle.`
+    );
+  }
+
+  const devWipeoutPct =
+    strategy === 'Development' && devMetrics && devMetrics.totalUnitsCount > 0
+      ? (devMetrics.unitsRequiredForDebtWipeout / devMetrics.totalUnitsCount) * 100
+      : 0;
+  if (strategy === 'Development' && devMetrics && devWipeoutPct > 65) {
+    warnings.push(
+      `Pre-sales debt wipeout requires ${devMetrics.unitsRequiredForDebtWipeout} of ${devMetrics.totalUnitsCount} units (${devWipeoutPct.toFixed(0)}%), exceeding the 65% risk ceiling.`
+    );
+  }
+
+  if (strategy === 'Development' && loanToExitValuePercent > 75) {
+    warnings.push(
+      `Combined development debt-to-GDV (${loanToExitValuePercent}% Exit LTV) exceeds the 75% institutional development ceiling.`
+    );
+  } else if (loanToExitValuePercent > 80) {
     warnings.push(
       `Combined debt-to-exit-value (${loanToExitValuePercent}% LTV) exceeds typical 75–80% institutional collateral ceiling.`
     );
   }
 
   let healthBand: CapitalStackSplitResult['healthBand'] = 'healthy';
-  if (warnings.length > 0 && (sponsorNetProfitFlipZAR < 0 || (strategy === 'Rental' && sponsorNetMonthlyCashflowZAR < 0))) {
+  const hasDeficit =
+    (strategy === 'Flip' && sponsorNetProfitFlipZAR < 0) ||
+    (strategy === 'Rental' && monthlyLenderServiceZAR > 0 && sponsorNetMonthlyCashflowZAR < 0) ||
+    (strategy === 'BRRRR' && (brrrrRefinanceShortfallZAR ?? 0) > 0) ||
+    isDevPocDeficit ||
+    (strategy === 'Development' && !devTdcCapitalized && sponsorNetProfitFlipZAR < 0);
+
+  if (hasDeficit) {
     healthBand = 'deficit';
   } else if (warnings.length > 0 || loanToCostPercent > 85) {
     healthBand = 'watch';
@@ -327,6 +664,10 @@ export function calculateCapitalStackSplit(params: {
     lenderCoverageRatio,
     healthBand,
     warnings,
+    effectiveTermMonths,
+    drawdownUtilizationFactor: util,
+    brrrrRefinanceLoanZAR,
+    brrrrRefinanceShortfallZAR,
   };
 }
 
@@ -766,4 +1107,126 @@ export function synthesizeStrengthsAndMitigants(params: {
     strengths: strengths.slice(0, 4),
     riskMitigants: riskMitigants.slice(0, 4),
   };
+}
+
+export interface ComparedFundingStructureRow {
+  option: FundingPresetOption;
+  isRecommended: boolean;
+  split: CapitalStackSplitResult;
+  stress: ProposalStressMatrixResult;
+}
+
+/**
+ * Evaluates and deduplicates the recommended structure alongside all strategy presets
+ * so UI tables can compare Lender Payout, Sponsor Margin/Cashflow, Exit LTV, and Break-Even Cushion side-by-side.
+ */
+export function compareFundingStructures(params: {
+  recommendation: OptimalFundingRecommendation;
+  strategy: DealStrategy;
+  totalProjectCostZAR: number;
+  targetExitPriceZAR: number;
+  projectedNetProfitZAR: number;
+  holdingDurationMonths: number;
+  facilityTermMonths?: number;
+  netMonthlyCashflowBeforeLenderZAR: number;
+  seniorDebtZAR?: number;
+  drawdownUtilizationFactor?: number;
+  hasCapitalizedDevTdc?: boolean;
+  refinanceLtvPercent?: number;
+  refinanceCostsZAR?: number;
+  devMetrics?: Pick<DevelopmentStructurerMetrics, 'pocPercent' | 'totalUnitsCount' | 'unitsRequiredForDebtWipeout'>;
+  minDevPocPercent?: number;
+  exitCommissionPercent: number;
+  exitLegalCostZAR: number;
+  monthlyBurnRateZAR: number;
+  isDevelopment?: boolean;
+  isVatRegisteredDeveloper?: boolean;
+  estimatedInputVatCreditZAR?: number;
+}): ComparedFundingStructureRow[] {
+  const {
+    recommendation,
+    strategy,
+    totalProjectCostZAR,
+    targetExitPriceZAR,
+    projectedNetProfitZAR,
+    holdingDurationMonths,
+    facilityTermMonths,
+    netMonthlyCashflowBeforeLenderZAR,
+    seniorDebtZAR = 0,
+    drawdownUtilizationFactor = 1.0,
+    hasCapitalizedDevTdc,
+    refinanceLtvPercent = 75,
+    refinanceCostsZAR,
+    devMetrics,
+    minDevPocPercent = 20,
+    exitCommissionPercent,
+    exitLegalCostZAR,
+    monthlyBurnRateZAR,
+    isDevelopment = false,
+    isVatRegisteredDeveloper = false,
+    estimatedInputVatCreditZAR = 0,
+  } = params;
+
+  const rec = recommendation.recommended;
+  const makeKey = (opt: FundingPresetOption) =>
+    `${opt.returnStructure}|${Math.round(opt.capitalRequestedZAR / 1000)}|${opt.offeredRatePercent}|${opt.drawdownUtilizationFactor ?? 1.0}`;
+
+  const recKey = makeKey(rec);
+  const seen = new Set<string>();
+  const uniqueOptions: FundingPresetOption[] = [];
+
+  for (const candidate of [rec, ...recommendation.presets]) {
+    const k = makeKey(candidate);
+    if (!seen.has(k)) {
+      seen.add(k);
+      uniqueOptions.push(candidate);
+    }
+  }
+
+  return uniqueOptions.map((option) => {
+    const optionSeniorDebt = option.effectiveSeniorDebtZAR ?? seniorDebtZAR;
+    const optionUtil = option.drawdownUtilizationFactor ?? drawdownUtilizationFactor;
+    const split = calculateCapitalStackSplit({
+      strategy,
+      capitalRequestedZAR: option.capitalRequestedZAR,
+      fundingOfferType: option.returnStructure,
+      offeredRatePercent: option.offeredRatePercent,
+      totalProjectCostZAR,
+      targetExitPriceZAR,
+      projectedNetProfitZAR,
+      holdingDurationMonths,
+      netMonthlyCashflowBeforeLenderZAR,
+      seniorDebtZAR: optionSeniorDebt,
+      facilityTermMonths,
+      drawdownUtilizationFactor: optionUtil,
+      hasCapitalizedDevTdc,
+      refinanceLtvPercent,
+      refinanceCostsZAR,
+      devMetrics,
+      minDevPocPercent,
+    });
+
+    const stress = calculateProposalStressScenarios({
+      targetExitPriceZAR,
+      totalProjectCostZAR,
+      capitalRequestedZAR: option.capitalRequestedZAR,
+      lenderReturnZAR: split.lenderReturnZAR,
+      exitCommissionPercent: isDevelopment ? 0 : exitCommissionPercent,
+      exitLegalCostZAR: isDevelopment ? 0 : exitLegalCostZAR,
+      monthlyBurnRateZAR,
+      seniorDebtZAR: optionSeniorDebt,
+      fundingOfferType: option.returnStructure,
+      offeredRatePercent: option.offeredRatePercent,
+      isDevelopment,
+      isVatRegisteredDeveloper,
+      estimatedInputVatCreditZAR,
+    });
+
+    return {
+      option,
+      isRecommended: makeKey(option) === recKey,
+      split,
+      stress,
+    };
+  });
 }
