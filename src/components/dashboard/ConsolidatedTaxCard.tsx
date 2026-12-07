@@ -30,11 +30,11 @@ export default function ConsolidatedTaxCard({ summary, rentals }: ConsolidatedTa
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
-              <Coins className="w-4 h-4 text-amber-600" />
+            <div className="p-2 rounded-xl bg-slate-100 text-slate-600 border border-slate-200">
+              <Coins className="w-4 h-4 text-slate-500" />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100/70 px-2 py-0.5 rounded border border-amber-200">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                 SARS Provisional Tax & ITR12 Reserve
               </span>
               <h3 className="text-sm font-bold text-slate-900 mt-0.5">Total Provisional Tax Reserve</h3>
@@ -42,7 +42,7 @@ export default function ConsolidatedTaxCard({ summary, rentals }: ConsolidatedTa
           </div>
           <Link
             href="/rentals"
-            className="text-xs text-emerald-600 hover:text-emerald-700 font-medium"
+            className="text-xs text-emerald-700 hover:text-emerald-800 font-medium"
           >
             Audit Tax ➔
           </Link>
@@ -59,14 +59,14 @@ export default function ConsolidatedTaxCard({ summary, rentals }: ConsolidatedTa
         {/* 2-Column Tax Breakdown */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
           {/* Flips 27% Corporate Tax */}
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col justify-between">
+          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
             <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
               <span className="font-medium text-slate-600">Flips 27% Corporate Tax</span>
               <span className="text-[10px] font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
                 {summary.activeFlipsCount} Active
               </span>
             </div>
-            <div className="text-sm font-bold text-rose-600">
+            <div className="text-sm font-bold text-slate-900">
               {formatZAR(summary.totalSarsFlipTaxReserve)}
             </div>
             <p className="text-[10px] text-slate-400 mt-0.5">
@@ -75,18 +75,18 @@ export default function ConsolidatedTaxCard({ summary, rentals }: ConsolidatedTa
           </div>
 
           {/* Rentals Income Tax Reserve */}
-          <div className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-100 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-[11px] text-amber-900 mb-1">
-              <span className="font-medium">Rentals Net Cashflow Tax</span>
-              <span className="text-[10px] font-semibold text-amber-800 bg-amber-100/80 px-1.5 py-0.2 rounded border border-amber-200">
-                {formatZAR(summary.monthlyRentalTaxReserve)}/m
+          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+              <span className="font-medium text-slate-600">Rentals Net Cashflow Tax</span>
+              <span className="text-[10px] font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
+                {formatZAR(summary.monthlyRentalTaxReserve)}/mo
               </span>
             </div>
-            <div className="text-sm font-bold text-amber-900">
+            <div className="text-sm font-bold text-slate-900">
               <span>{formatZAR(summary.annualRentalTaxReserve)}</span>
-              <span className="ml-0.5 text-xs font-normal text-amber-700">/yr</span>
+              <span className="ml-0.5 text-xs font-normal text-slate-500">/yr</span>
             </div>
-            <p className="text-[10px] text-amber-700/80 mt-0.5">
+            <p className="text-[10px] text-slate-400 mt-0.5">
               Net taxable rental cashflow reserve
             </p>
           </div>

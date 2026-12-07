@@ -23,12 +23,12 @@ export default function PriorityTasksWidget() {
       <div>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <CheckSquare className="w-4 h-4 text-emerald-600" />
+            <CheckSquare className="w-4 h-4 text-slate-500" />
             <h3 className="font-semibold text-slate-900 text-sm">High-Priority Operational Tasks</h3>
           </div>
           <Link
             href="/tasks"
-            className="text-xs text-emerald-600 hover:text-emerald-700 font-medium flex items-center gap-0.5"
+            className="text-xs text-emerald-700 hover:text-emerald-800 font-medium flex items-center gap-0.5"
           >
             Manage <ArrowUpRight className="w-3 h-3" />
           </Link>

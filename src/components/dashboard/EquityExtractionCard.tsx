@@ -49,11 +49,11 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-teal-50 text-teal-700 border border-teal-200">
-              <Landmark className="w-4 h-4 text-teal-600" />
+            <div className="p-2 rounded-xl bg-slate-100 text-slate-600 border border-slate-200">
+              <Landmark className="w-4 h-4 text-slate-500" />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-teal-800 bg-teal-100/70 px-2 py-0.5 rounded border border-teal-200">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                 BRRRR Refinance Opportunities
               </span>
               <h3 className="text-sm font-bold text-slate-900 mt-0.5">Equity Extraction (Refinance)</h3>
@@ -61,7 +61,7 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
           </div>
           <Link
             href="/rentals"
-            className="text-xs text-teal-600 hover:text-teal-700 font-medium flex items-center gap-0.5"
+            className="text-xs text-emerald-700 hover:text-emerald-800 font-medium flex items-center gap-0.5"
           >
             Rentals <ArrowUpRight className="w-3.5 h-3.5" />
           </Link>
@@ -69,10 +69,16 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
 
         {/* Primary Headline */}
         <div className="flex items-baseline gap-2 mb-3">
-          <span className="text-2xl sm:text-3xl font-black text-teal-950 tracking-tight">
+          <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
             {formatZAR(totalExtractable)}
           </span>
-          <span className="text-xs font-semibold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
+          <span
+            className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
+              sortedAlerts.length > 0
+                ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                : 'text-slate-600 bg-slate-100 border-slate-200'
+            }`}
+          >
             {sortedAlerts.length} {sortedAlerts.length === 1 ? 'Property Ripe' : 'Properties Ripe'}
           </span>
         </div>
@@ -88,7 +94,7 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
             </div>
             {closestRental && (
               <p className="text-[11px] text-slate-500 pl-6 leading-tight">
-                Closest candidate: <span className="font-semibold text-slate-800">{closestRental.property.title}</span> sitting at <span className="font-bold text-teal-700">{formatPercent(closestRental.ltv * 100)} LTV</span>.
+                Closest candidate: <span className="font-semibold text-slate-800">{closestRental.property.title}</span> sitting at <span className="font-bold text-slate-800">{formatPercent(closestRental.ltv * 100)} LTV</span>.
               </p>
             )}
           </div>
@@ -97,7 +103,7 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
             {sortedAlerts.map((alert) => (
               <div
                 key={alert.propertyId}
-                className="p-2.5 rounded-xl border border-teal-200/80 bg-teal-50/40 hover:bg-teal-50/80 transition-colors flex items-center justify-between gap-3"
+                className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-100/80 transition-colors flex items-center justify-between gap-3"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
@@ -114,7 +120,7 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="text-xs font-bold text-teal-900">
+                  <div className="text-xs font-bold text-emerald-700">
                     +{formatZAR(alert.extractableEquityZAR)}
                   </div>
                   <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
@@ -134,11 +140,11 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
       {/* Footer */}
       <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
         <span className="flex items-center gap-1 text-[11px]">
-          <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" />
+          <CheckCircle2 className="w-3.5 h-3.5 text-slate-400" />
           Refinance threshold: &lt; 70% LTV &amp; 6m+ holding
         </span>
         {sortedAlerts.length > 2 && (
-          <span className="text-[10px] font-medium text-teal-700">
+          <span className="text-[10px] font-medium text-emerald-700">
             +{sortedAlerts.length - 2} more ripe
           </span>
         )}

@@ -223,7 +223,7 @@ export default function UpcomingDeadlines() {
           </div>
           <Link
             href="/tasks"
-            className="text-xs text-emerald-600 hover:text-emerald-700 font-medium"
+            className="text-xs text-emerald-700 hover:text-emerald-800 font-medium"
           >
             View Calendar ➔
           </Link>
