@@ -1282,14 +1282,34 @@ export default function OpportunityAnalyzerPage() {
     [investorProfile, liquidCapitalReserve]
   );
 
+  const [stressRepairEnabled, setStressRepairEnabled] = useState(false);
+  const [lastRepairSnapshot, setLastRepairSnapshot] = useState<{
+    label: string;
+    purchasePrice: number;
+    depositZAR: number;
+    loanToValue: number;
+    monthlyRent: number;
+    targetExitPrice: number;
+    rehabCost: number;
+    hardCostPerSqmZAR: number;
+    seniorDebtLtcPercent: number;
+    loanTermYears: number;
+    bondTermYears: number;
+    strategy: DealStrategy;
+  } | null>(null);
+
   const strategyMatrix = useMemo(
     () => evaluateThreeStrategyMatrix(dealMetricsParams, profileWithWarChest, city),
     [dealMetricsParams, profileWithWarChest, city]
   );
 
   const repairPrescription = useMemo(
-    () => solveDealRepairLevers(dealMetricsParams, profileWithWarChest, strategy, city),
-    [dealMetricsParams, profileWithWarChest, strategy, city]
+    () =>
+      solveDealRepairLevers(dealMetricsParams, profileWithWarChest, strategy, city, {
+        precomputedMatrix: strategyMatrix,
+        stressBufferBps: stressRepairEnabled ? 100 : 0,
+      }),
+    [dealMetricsParams, profileWithWarChest, strategy, city, strategyMatrix, stressRepairEnabled]
   );
 
   const handleApplyNodeBenchmarks = useCallback((benchmarks: NodeMarketBenchmarks) => {
@@ -1311,6 +1331,21 @@ export default function OpportunityAnalyzerPage() {
   }, [openMarketValue, purchasePrice, monthlyRates, city, updateAnalyzerDraft]);
 
   const handleApplyRepairLever = (lever: DealRepairLever) => {
+    setLastRepairSnapshot({
+      label: lever.label,
+      purchasePrice,
+      depositZAR,
+      loanToValue,
+      monthlyRent,
+      targetExitPrice,
+      rehabCost,
+      hardCostPerSqmZAR,
+      seniorDebtLtcPercent,
+      loanTermYears,
+      bondTermYears,
+      strategy,
+    });
+
     if (lever.id === 'price' && lever.targetPriceZAR !== undefined) {
       handlePurchasePriceChange(lever.targetPriceZAR);
       setFeeResetToast(
@@ -1335,10 +1370,55 @@ export default function OpportunityAnalyzerPage() {
       setTargetExitPrice(lever.targetExitPriceZAR);
       updateAnalyzerDraft({ targetExitPrice: lever.targetExitPriceZAR });
       setFeeResetToast(`Applied Target Exit Valuation: ${formatZAR(lever.targetExitPriceZAR)}`);
+    } else if (lever.id === 'bondTerm' && lever.targetBondTermYears !== undefined) {
+      handleBondTermChange(lever.targetBondTermYears);
+      setFeeResetToast(`Extended Bond Term to ${lever.targetBondTermYears} years (R 0 extra cash)`);
+    } else if (lever.id === 'capex') {
+      if (lever.targetHardCostPerSqmZAR !== undefined) {
+        setHardCostPerSqmZAR(lever.targetHardCostPerSqmZAR);
+        updateAnalyzerDraft({ hardCostPerSqmZAR: lever.targetHardCostPerSqmZAR });
+        setFeeResetToast(
+          `Applied Value-Engineered Build Rate: ${formatZAR(lever.targetHardCostPerSqmZAR)}/m²`
+        );
+      } else if (lever.targetCapexZAR !== undefined) {
+        setRehabCost(lever.targetCapexZAR);
+        updateAnalyzerDraft({ rehabCost: lever.targetCapexZAR });
+        setFeeResetToast(`Applied Capex Budget Cap: ${formatZAR(lever.targetCapexZAR)}`);
+      }
     } else if (lever.id === 'strategySwitch' && lever.targetStrategy) {
       handleStrategyChange(lever.targetStrategy);
       setFeeResetToast(`Switched Strategy to ${lever.targetStrategy}`);
     }
+  };
+
+  const handleUndoLastRepair = () => {
+    if (!lastRepairSnapshot) return;
+    const snap = lastRepairSnapshot;
+    setPurchasePrice(snap.purchasePrice);
+    setDepositZAR(snap.depositZAR);
+    setLoanToValue(snap.loanToValue);
+    setMonthlyRent(snap.monthlyRent);
+    setTargetExitPrice(snap.targetExitPrice);
+    setRehabCost(snap.rehabCost);
+    setHardCostPerSqmZAR(snap.hardCostPerSqmZAR);
+    setSeniorDebtLtcPercent(snap.seniorDebtLtcPercent);
+    setLoanTermYears(snap.loanTermYears);
+    setBondTermYears(snap.bondTermYears);
+    setStrategy(snap.strategy);
+    updateAnalyzerDraft({
+      purchasePrice: snap.purchasePrice,
+      depositZAR: snap.depositZAR,
+      loanToValue: snap.loanToValue,
+      monthlyRent: snap.monthlyRent,
+      targetExitPrice: snap.targetExitPrice,
+      rehabCost: snap.rehabCost,
+      hardCostPerSqmZAR: snap.hardCostPerSqmZAR,
+      seniorDebtLtcPercent: snap.seniorDebtLtcPercent,
+      bondTermYears: snap.bondTermYears,
+      strategy: snap.strategy,
+    });
+    setLastRepairSnapshot(null);
+    setFeeResetToast(`Reverted: ${snap.label}`);
   };
 
   const activeOverrides = useMemo<Partial<Record<AnalyzerSectionId, { active: boolean; label?: string }>>>(() => {
@@ -1604,6 +1684,7 @@ export default function OpportunityAnalyzerPage() {
     setSCurveUtilizationPercent(deal.sCurveUtilizationPercent ?? 60);
     setPreSalesHurdlePercent(deal.preSalesHurdlePercent ?? investorProfile?.defaultPreSalesHurdlePercent ?? 40);
     setZoningProfile(deal.zoningProfile ? structuredClone(deal.zoningProfile) : undefined);
+    setLastRepairSnapshot(null);
     setActiveWorkspaceTab('calculator');
     if (deal.strategy === 'Flip' || deal.strategy === 'BRRRR' || deal.strategy === 'Development') {
       setIsHoldingOpen(true);
@@ -1664,6 +1745,7 @@ export default function OpportunityAnalyzerPage() {
     setAgencyVatApplicable(analyzerDraft?.agencyVatApplicable ?? true);
     setOccupantRisk(analyzerDraft?.occupantRisk ?? getOccupantRiskDefaults('vacant'));
     setZoningProfile(analyzerDraft?.zoningProfile);
+    setLastRepairSnapshot(null);
   };
 
   const handleSaveOpportunity = (e: React.FormEvent) => {
@@ -5948,6 +6030,11 @@ export default function OpportunityAnalyzerPage() {
                 repairPrescription={repairPrescription}
                 onSelectStrategy={handleStrategyChange}
                 onApplyRepairLever={handleApplyRepairLever}
+                stressBufferBps={stressRepairEnabled ? 100 : 0}
+                onToggleStressBuffer={() => setStressRepairEnabled((prev) => !prev)}
+                canUndoLastRepair={Boolean(lastRepairSnapshot)}
+                lastRepairLabel={lastRepairSnapshot?.label ?? null}
+                onUndoLastRepair={handleUndoLastRepair}
               />
 
               {/* Interest Rate Stress-Test Strip (Rental, BRRRR & Development) */}
@@ -6719,6 +6806,15 @@ export default function OpportunityAnalyzerPage() {
           <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200">
             <Scale className="w-4 h-4 text-amber-400 shrink-0" />
             <span>{feeResetToast}</span>
+            {lastRepairSnapshot && (
+              <button
+                type="button"
+                onClick={handleUndoLastRepair}
+                className="ml-1 px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold border border-amber-500/40 cursor-pointer"
+              >
+                Undo
+              </button>
+            )}
           </div>
         )}
       </main>

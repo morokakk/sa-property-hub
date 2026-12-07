@@ -23,34 +23,55 @@ describe('Phase 1 & 2: Strategy-Aware Buy Box Hurdles & DSCR Evaluation', () => 
     marginalTaxRatePercent: 31.0,
   };
 
-  it('evaluates Flip strategy testing strictly minFlipRoi and maxDay1Cash hurdles', () => {
-    // Deal meeting both Flip criteria:
+  it('evaluates Flip strategy across minFlipRoi, maxDay1Cash, and 3-month flipDelaySurvival hurdles', () => {
+    // Deal meeting all 3 Flip criteria:
     const passingFlip = evaluateDealCriteria(
       {
         projectedFlipRoi: 22.0, // >= 18.0
         initialCapitalRequired: 350_000, // <= 400,000
+        projectedFlipNetProfit: 180_000,
+        monthlyHoldingBurnZAR: 15_000, // 180k - 45k = 135k > 0
       },
       mockProfile,
       'Flip'
     );
 
-    expect(passingFlip.totalCount).toBe(2);
-    expect(passingFlip.passedCount).toBe(2);
+    expect(passingFlip.totalCount).toBe(3);
+    expect(passingFlip.passedCount).toBe(3);
     expect(passingFlip.meetsBuyBox).toBe(true);
     expect(passingFlip.criteriaMap['minFlipRoi']).toBe(true);
     expect(passingFlip.criteriaMap['maxDay1Cash']).toBe(true);
+    expect(passingFlip.criteriaMap['flipDelaySurvival']).toBe(true);
+
+    // Thin Flip failing +3-month delay survival hurdle:
+    const thinFlip = evaluateDealCriteria(
+      {
+        projectedFlipRoi: 20.0,
+        initialCapitalRequired: 200_000,
+        projectedFlipNetProfit: 36_000,
+        monthlyHoldingBurnZAR: 15_000, // 36k - 45k = -9k <= 0
+      },
+      mockProfile,
+      'Flip'
+    );
+    expect(thinFlip.totalCount).toBe(3);
+    expect(thinFlip.passedCount).toBe(2);
+    expect(thinFlip.meetsBuyBox).toBe(false);
+    expect(thinFlip.criteriaMap['flipDelaySurvival']).toBe(false);
 
     // Deal failing on capital required:
     const failingFlip = evaluateDealCriteria(
       {
         projectedFlipRoi: 25.0,
         initialCapitalRequired: 450_000, // exceeds 400k max
+        projectedFlipNetProfit: 220_000,
+        monthlyHoldingBurnZAR: 10_000,
       },
       mockProfile,
       'Flip'
     );
 
-    expect(failingFlip.passedCount).toBe(1);
+    expect(failingFlip.passedCount).toBe(2);
     expect(failingFlip.meetsBuyBox).toBe(false);
     expect(failingFlip.criteriaMap['maxDay1Cash']).toBe(false);
   });

@@ -199,7 +199,10 @@ describe('dealIntelligence — 3-Strategy Matrix & Guardrail #1 (Exact Net-to-Gr
     expect(Object.keys(matrix.strategies)).toEqual(['Rental', 'Flip', 'BRRRR', 'Development']);
     expect(matrix.strategies.Development).toBeDefined();
     expect(matrix.strategies.Development?.primaryKpiLabel).toBe('Net Dev Profit / POC');
-    expect(matrix.recommendedStrategy).toBe('Development');
+    // Objective ranking: Development fails 2/4 hurdles, so it is no longer pinned to #1
+    expect(matrix.recommendedStrategy).toBe(matrix.orderedStrategies[0].strategy);
+    expect(matrix.recommendedStrategy).not.toBe('Development');
+    expect(matrix.strategies.Development?.isNodeRecommended).toBe(true);
     expect(matrix.strategies.Development?.buyBox.totalCount).toBe(4);
 
     const devMetrics = calculateDealMetrics(devDeal);
@@ -256,5 +259,177 @@ describe('dealIntelligence — 3-Strategy Matrix & Guardrail #1 (Exact Net-to-Gr
     expect(devRateShocks[2].totalCarryingBurnWithDelayZAR).toBeGreaterThan(
       devRateShocks[0].totalCarryingBurnWithDelayZAR
     );
+  });
+
+  it('LTV solver breaks partial ties by closest LTV and never silently breaks a passing Max Day-1 Cash hurdle', () => {
+    // 80% LTV deal passing Max Day-1 Cash (<= 500k) with tight DSCR (1.15x) — should NOT jump to 0% LTV (R 1.25M deposit)
+    const tightDscrRental: DealMetricsInputParams = {
+      ...baseFailingRentalDeal,
+      purchasePrice: 1_250_000,
+      openMarketValueZAR: 1_250_000,
+      estimatedRehabCost: 0,
+      monthlyRentalEstimate: 16_000,
+      monthlyLevies: 1_500,
+      monthlyRatesTaxes: 1_000,
+      annualInsurance: 6_000,
+      bondLTV: 80,
+      loanToValuePercent: 80,
+      depositZAR: 250_000,
+      interestRatePercent: 10.75,
+      loanTermYears: 20,
+      strategy: 'Rental',
+    };
+
+    const repairPlan = solveDealRepairLevers(tightDscrRental, mockInvestorProfile, 'Rental', 'Sandton');
+    const ltvLever = repairPlan.levers.find((l) => l.id === 'ltv');
+    if (ltvLever) {
+      expect(ltvLever.targetLtvPercent).toBeGreaterThan(0);
+      expect(ltvLever.hurdleDiff).toBeDefined();
+      expect(ltvLever.hurdleDiff!.newlyBrokenLabels).not.toContain('Max Day-1 Cash');
+    }
+  });
+
+  it('evaluates dedicated 4-hurdle BRRRR Buy-Box (post-refi cashflow, DSCR, trapped cash) and solves BRRRR Target ARV & Capex levers', () => {
+    const brrrrDeal: DealMetricsInputParams = {
+      ...baseFailingRentalDeal,
+      purchasePrice: 1_100_000,
+      openMarketValueZAR: 1_250_000,
+      estimatedRehabCost: 180_000,
+      monthlyRentalEstimate: 14_500,
+      bondLTV: 80,
+      loanToValuePercent: 80,
+      depositZAR: 220_000,
+      targetExitPrice: 1_300_000, // 75% refi = 975k vs ~1.15M+ outlay -> trapped equity + post-refi cashflow tension
+      refinanceLtvPercent: 75,
+      strategy: 'BRRRR',
+    };
+
+    const m = calculateDealMetrics(brrrrDeal);
+    expect(m.brrrrPostRefiDscr).not.toBeNull();
+    expect(m.brrrrCapitalRecycledPercent).toBeLessThan(100);
+
+    const evalBrrrr = evaluateDealCriteria(m, mockInvestorProfile, 'BRRRR');
+    expect(evalBrrrr.totalCount).toBe(4);
+    expect(Object.keys(evalBrrrr.criteriaMap)).toEqual([
+      'brrrrPostRefiCashflow',
+      'brrrrPostRefiDscr',
+      'brrrrTrappedCash',
+      'maxDay1Cash',
+    ]);
+
+    const repairPlan = solveDealRepairLevers(brrrrDeal, mockInvestorProfile, 'BRRRR', 'Sandton');
+    expect(repairPlan.totalCount).toBe(4);
+    const arvLever = repairPlan.levers.find((l) => l.id === 'exitPrice');
+    expect(arvLever).toBeDefined();
+    expect(arvLever!.label).toContain('ARV');
+    expect(arvLever!.targetExitPriceZAR).toBeGreaterThan(brrrrDeal.targetExitPrice!);
+
+    const capexLever = repairPlan.levers.find((l) => l.id === 'capex');
+    if (capexLever) {
+      expect(capexLever.targetCapexZAR).toBeLessThan(brrrrDeal.estimatedRehabCost);
+    }
+  });
+
+  it('offers zero-cash Bond Term extension (20 -> 30 yr), +100 bps stress-aware solving, and Node Realism badges', () => {
+    // Borderline Rental that passes 5/5 at 10.75% (20 yr) or fails DSCR at +100 bps (11.75%)
+    const borderlineRental: DealMetricsInputParams = {
+      ...baseFailingRentalDeal,
+      purchasePrice: 1_000_000,
+      openMarketValueZAR: 1_100_000,
+      estimatedRehabCost: 0,
+      monthlyRentalEstimate: 14_800,
+      monthlyLevies: 1_200,
+      monthlyRatesTaxes: 800,
+      annualInsurance: 4_800,
+      bondLTV: 80,
+      loanToValuePercent: 80,
+      depositZAR: 200_000,
+      interestRatePercent: 10.75,
+      loanTermYears: 20,
+      strategy: 'Rental',
+    };
+
+    const basePlan = solveDealRepairLevers(borderlineRental, mockInvestorProfile, 'Rental', 'Sandton');
+    const stressedPlan = solveDealRepairLevers(
+      borderlineRental,
+      mockInvestorProfile,
+      'Rental',
+      'Sandton',
+      { stressBufferBps: 100 }
+    );
+
+    expect(basePlan.passedCount).toBeGreaterThanOrEqual(stressedPlan.passedCount);
+    expect(stressedPlan.stressBufferBps).toBe(100);
+    expect(stressedPlan.effectiveRatePercent).toBe(11.75);
+
+    const rentLever = solveDealRepairLevers(
+      baseFailingRentalDeal,
+      mockInvestorProfile,
+      'Rental',
+      'Sandton'
+    ).levers.find((l) => l.id === 'rent');
+    expect(rentLever).toBeDefined();
+    expect(['realistic', 'stretch']).toContain(rentLever!.realismTag);
+    expect(rentLever!.hurdleDiff).toBeDefined();
+    expect(rentLever!.hurdleDiff!.afterPassed).toBeGreaterThan(rentLever!.hurdleDiff!.beforePassed);
+
+    // Explicit Bond Term lever test when DSCR fails at 20 yr (1.19x < 1.25x) but passes at 30 yr (1.28x >= 1.25x)
+    const dscrBoundRental: DealMetricsInputParams = {
+      ...borderlineRental,
+      monthlyRentalEstimate: 15_700,
+      interestRatePercent: 11.75,
+      loanTermYears: 20,
+    };
+    const termPlan = solveDealRepairLevers(dscrBoundRental, mockInvestorProfile, 'Rental', 'Sandton');
+    const bondTermLever = termPlan.levers.find((l) => l.id === 'bondTerm');
+    expect(bondTermLever).toBeDefined();
+    expect([25, 30]).toContain(bondTermLever!.targetBondTermYears);
+    expect(bondTermLever!.hurdleDiff?.afterPassed).toBeGreaterThan(
+      bondTermLever!.hurdleDiff!.beforePassed
+    );
+  });
+
+  it('solves Development Value-Engineered Build Rate (floored at R 6,000/m²) and refuses to force failing Development to #1', () => {
+    const failingDevDeal: DealMetricsInputParams = {
+      ...baseFailingRentalDeal,
+      strategy: 'Development',
+      numberOfUnits: 6,
+      floorAreaSqm: 390,
+      purchasePrice: 2_600_000, // Expensive land -> failing POC
+      openMarketValueZAR: 2_600_000,
+      targetExitPrice: 6_500_000,
+      hardCostPerSqmZAR: 11_000,
+      contingencyPercent: 7.5,
+      softCostAllowancePercent: 15,
+      preApprovalMonths: 4,
+      constructionMonths: 8,
+      monthlyPreApprovalBurnZAR: 3_500,
+      monthlyConstructionBurnZAR: 12_500,
+      seniorDebtLtcPercent: 65,
+      sCurveUtilizationPercent: 60,
+      isVatRegisteredDeveloper: true,
+    };
+
+    const matrix = evaluateThreeStrategyMatrix(
+      failingDevDeal,
+      { ...mockInvestorProfile, liquidCapitalReserveZAR: 450_000 },
+      'Sandton'
+    );
+    expect(matrix.strategies.Development!.buyBox.meetsBuyBox).toBe(false);
+    // Should NOT be pinned to #1 if another strategy has a better score or meets Buy-Box
+    expect(matrix.recommendedStrategy).toBe(matrix.orderedStrategies[0].strategy);
+
+    const devPlan = solveDealRepairLevers(
+      failingDevDeal,
+      { ...mockInvestorProfile, liquidCapitalReserveZAR: 450_000 },
+      'Development',
+      'Sandton',
+      { precomputedMatrix: matrix }
+    );
+    const devCapexLever = devPlan.levers.find((l) => l.id === 'capex');
+    if (devCapexLever) {
+      expect(devCapexLever.targetHardCostPerSqmZAR).toBeGreaterThanOrEqual(6_000);
+      expect(devCapexLever.targetHardCostPerSqmZAR).toBeLessThan(11_000);
+    }
   });
 });

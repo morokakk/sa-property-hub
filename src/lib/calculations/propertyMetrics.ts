@@ -493,6 +493,9 @@ export interface OpportunityMetricsResult {
   brrrrEquityExtractedZAR: number;
   brrrrPostRefiBondPaymentZAR: number;
   brrrrPostRefiCashflowZAR: number;
+  brrrrPostRefiDscr: number | null;
+  brrrrCapitalRecycledPercent: number;
+  brrrrAllInOutlayZAR: number;
   evictionLegalCostZAR?: number;
   evictionDelayBurnZAR?: number;
   totalOccupantCostZAR?: number;
@@ -963,6 +966,15 @@ export function calculateDealMetrics(params: {
     loanTermYears
   );
   const brrrrPostRefiCashflowZAR = Math.round(monthlyNetOperatingIncome - brrrrPostRefiBondPaymentZAR);
+  const brrrrPostRefiDscr =
+    brrrrPostRefiBondPaymentZAR > 0
+      ? Number((monthlyNetOperatingIncome / brrrrPostRefiBondPaymentZAR).toFixed(2))
+      : null;
+  const brrrrAllInOutlayZAR = Math.round(totalDealAllInOutlay);
+  const brrrrCapitalRecycledPercent =
+    totalDealAllInOutlay > 0
+      ? Math.min(100, Math.max(0, Number(((brrrrRefinanceLoanZAR / totalDealAllInOutlay) * 100).toFixed(1))))
+      : 100;
 
   // 6. Development Strategy Feasibility & Split-Exit Calculations
   const devUnitsCount = Math.max(1, safeUnits);
@@ -1126,6 +1138,9 @@ export function calculateDealMetrics(params: {
     brrrrEquityExtractedZAR,
     brrrrPostRefiBondPaymentZAR,
     brrrrPostRefiCashflowZAR,
+    brrrrPostRefiDscr,
+    brrrrCapitalRecycledPercent,
+    brrrrAllInOutlayZAR,
     evictionLegalCostZAR: evictionLegalFee,
     evictionDelayBurnZAR: evictionHoldingBurn,
     totalOccupantCostZAR: totalEvictionBurden,
@@ -1189,6 +1204,12 @@ export function evaluateDealCriteria(
     totalCashRequired?: number;
     projectedFlipRoi?: number;
     projectedFlipNetProfit?: number;
+    monthlyHoldingBurnZAR?: number;
+    brrrrPostRefiCashflowZAR?: number;
+    brrrrPostRefiDscr?: number | null;
+    brrrrCashLeftInDealZAR?: number;
+    brrrrCapitalRecycledPercent?: number;
+    brrrrAllInOutlayZAR?: number;
     dscr?: number | null;
     monthlyBondPayment?: number;
     annualNetOperatingIncome?: number;
@@ -1234,6 +1255,27 @@ export function evaluateDealCriteria(
 
   if (strategy === 'Flip') {
     criteriaMap['minFlipRoi'] = (metrics.projectedFlipRoi ?? 0) >= minFlipRoi;
+    criteriaMap['maxDay1Cash'] = day1Cash !== undefined ? day1Cash <= maxDay1Cash : false;
+    const hasProfitMetric = typeof metrics.projectedFlipNetProfit === 'number';
+    const threeMonthBurn = 3 * Math.max(0, metrics.monthlyHoldingBurnZAR ?? 0);
+    criteriaMap['flipDelaySurvival'] = hasProfitMetric
+      ? (metrics.projectedFlipNetProfit! - threeMonthBurn) > 0
+      : (metrics.projectedFlipRoi ?? 0) > 0;
+  } else if (strategy === 'BRRRR') {
+    const postRefiCashflow = metrics.brrrrPostRefiCashflowZAR ?? metrics.monthlyCashFlow ?? 0;
+    criteriaMap['brrrrPostRefiCashflow'] = postRefiCashflow >= minMonthlyCashflow;
+    const effBrrrrDscr = metrics.brrrrPostRefiDscr !== undefined ? metrics.brrrrPostRefiDscr : dscr;
+    criteriaMap['brrrrPostRefiDscr'] =
+      effBrrrrDscr === null ? true : (effBrrrrDscr ?? 0) >= minDscr - 1e-4;
+    if (typeof metrics.brrrrCashLeftInDealZAR === 'number') {
+      const trappedCap =
+        metrics.brrrrAllInOutlayZAR && metrics.brrrrAllInOutlayZAR > 0
+          ? Math.min(maxDay1Cash, Math.round(metrics.brrrrAllInOutlayZAR * 0.25))
+          : maxDay1Cash;
+      criteriaMap['brrrrTrappedCash'] = metrics.brrrrCashLeftInDealZAR <= trappedCap;
+    } else {
+      criteriaMap['brrrrTrappedCash'] = day1Cash !== undefined ? day1Cash <= maxDay1Cash : false;
+    }
     criteriaMap['maxDay1Cash'] = day1Cash !== undefined ? day1Cash <= maxDay1Cash : false;
   } else if (strategy === 'Development') {
     const devPoc = metrics.devPocPercent ?? metrics.projectedFlipRoi ?? 0;

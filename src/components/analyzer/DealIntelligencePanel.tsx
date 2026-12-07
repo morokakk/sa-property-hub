@@ -20,6 +20,8 @@ import {
   HardHat,
   ChevronDown,
   ChevronUp,
+  RotateCcw,
+  Activity,
 } from 'lucide-react';
 
 export interface DealIntelligencePanelProps {
@@ -28,6 +30,11 @@ export interface DealIntelligencePanelProps {
   repairPrescription: DealRepairPrescription;
   onSelectStrategy: (strategy: DealStrategy) => void;
   onApplyRepairLever: (lever: DealRepairLever) => void;
+  stressBufferBps?: number;
+  onToggleStressBuffer?: () => void;
+  canUndoLastRepair?: boolean;
+  lastRepairLabel?: string | null;
+  onUndoLastRepair?: () => void;
   defaultExpanded?: boolean;
 }
 
@@ -37,6 +44,11 @@ export function DealIntelligencePanel({
   repairPrescription,
   onSelectStrategy,
   onApplyRepairLever,
+  stressBufferBps = 0,
+  onToggleStressBuffer,
+  canUndoLastRepair = false,
+  lastRepairLabel = null,
+  onUndoLastRepair,
   defaultExpanded = false,
 }: DealIntelligencePanelProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
@@ -112,7 +124,23 @@ export function DealIntelligencePanel({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center flex-wrap">
+          {canUndoLastRepair && onUndoLastRepair && (
+            <button
+              type="button"
+              data-testid="undo-repair-lever-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUndoLastRepair();
+              }}
+              title={lastRepairLabel ? `Undo: ${lastRepairLabel}` : 'Undo last applied repair lever'}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-950/90 hover:bg-amber-900 text-amber-200 border border-amber-700/70 transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3 text-amber-300" />
+              <span>Undo Last Repair</span>
+            </button>
+          )}
+
           {strategyMatrix.recommendedStrategy !== activeStrategy && (
             <button
               type="button"
@@ -239,6 +267,33 @@ export function DealIntelligencePanel({
       </div>
 
       {/* Part B: Buy-Box Status & One-Click Deal-Repair Levers */}
+      {(activeStrategy === 'Rental' || activeStrategy === 'BRRRR') && onToggleStressBuffer && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800">
+          <div className="flex items-center gap-2 text-[11px] text-slate-300">
+            <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span>
+              <strong className="text-white">Stress-Hardened Repair:</strong>{' '}
+              {stressBufferBps > 0
+                ? `Solving levers at ${repairPrescription.effectiveRatePercent?.toFixed(2) ?? ''}% (+${stressBufferBps} bps SARB rate buffer)`
+                : 'Solve levers at current base interest rate, or toggle +100 bps buffer'}
+            </span>
+          </div>
+          <button
+            type="button"
+            data-testid="stress-repair-toggle"
+            aria-pressed={stressBufferBps > 0}
+            onClick={onToggleStressBuffer}
+            className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+              stressBufferBps > 0
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/60'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+            }`}
+          >
+            {stressBufferBps > 0 ? '+100 bps SARB Buffer (ON)' : '+100 bps SARB Buffer'}
+          </button>
+        </div>
+      )}
+
       {repairPrescription.meetsBuyBox ? (
         <div
           data-testid="buy-box-all-passed-banner"
@@ -247,8 +302,12 @@ export function DealIntelligencePanel({
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
-              <strong className="text-white">Buy-Box Verified ({repairPrescription.passedCount}/{repairPrescription.totalCount} Hurdles Passed):</strong>{' '}
-              This deal satisfies all {activeStrategy} underwriting hurdles at current pricing and financing assumptions.
+              <strong className="text-white">
+                Buy-Box Verified ({repairPrescription.passedCount}/{repairPrescription.totalCount} Hurdles Passed
+                {stressBufferBps > 0 ? ` at +${stressBufferBps} bps` : ''}):
+              </strong>{' '}
+              This deal satisfies all {activeStrategy} underwriting hurdles
+              {stressBufferBps > 0 ? ' even under a +100 bps SARB rate hike' : ' at current pricing and financing assumptions'}.
             </span>
           </div>
           <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
@@ -264,7 +323,8 @@ export function DealIntelligencePanel({
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="font-bold text-amber-200 text-xs">
-                Buy-Box Diagnostic ({repairPrescription.passedCount}/{repairPrescription.totalCount} Hurdles Met) — Actionable Deal-Repair Levers:
+                Buy-Box Diagnostic ({repairPrescription.passedCount}/{repairPrescription.totalCount} Hurdles Met
+                {stressBufferBps > 0 ? ` @ +${stressBufferBps} bps` : ''}) — Actionable Deal-Repair Levers:
               </span>
             </div>
 
@@ -291,22 +351,59 @@ export function DealIntelligencePanel({
                   data-testid={`repair-lever-card-${lever.id}`}
                   className="p-3 rounded-lg bg-slate-900/95 border border-slate-700/90 flex flex-col justify-between gap-2.5"
                 >
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-1.5">
                       <span className="text-[11px] font-bold text-white flex items-center gap-1">
                         <Target className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                         <span>{lever.label}</span>
                       </span>
                       <span
-                        className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
+                        className={`text-[9px] font-bold px-1.5 py-0.2 rounded shrink-0 ${
                           lever.fixesAllHurdles
                             ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
-                            : 'bg-sky-950 text-sky-300 border border-sky-700/60'
+                            : 'bg-slate-800 text-slate-200 border border-slate-600'
                         }`}
                       >
                         {lever.fixesAllHurdles ? 'Fixes Buy-Box' : 'Improves Hurdles'}
                       </span>
                     </div>
+
+                    {/* Hurdle Diff & Realism Badges */}
+                    {(lever.hurdleDiff || (lever.realismTag && lever.realismTag !== 'neutral')) && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {lever.hurdleDiff && (
+                          <span
+                            data-testid={`lever-hurdle-diff-${lever.id}`}
+                            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                              lever.fixesAllHurdles
+                                ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/50'
+                                : 'bg-slate-800 text-slate-300 border-slate-700'
+                            }`}
+                          >
+                            {lever.id === 'strategySwitch'
+                              ? `${lever.hurdleDiff.afterPassed}/${lever.hurdleDiff.totalHurdles} Hurdles`
+                              : `${lever.hurdleDiff.beforePassed}/${lever.hurdleDiff.totalHurdles} → ${lever.hurdleDiff.afterPassed}/${lever.hurdleDiff.totalHurdles} Hurdles`}
+                          </span>
+                        )}
+                        {lever.hurdleDiff && lever.hurdleDiff.newlyBrokenLabels.length > 0 && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/90 text-amber-300 border border-amber-700/60">
+                            Breaks: {lever.hurdleDiff.newlyBrokenLabels.join(', ')}
+                          </span>
+                        )}
+                        {lever.realismTag && lever.realismTag !== 'neutral' && lever.realismLabel && (
+                          <span
+                            data-testid={`lever-realism-badge-${lever.id}`}
+                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
+                              lever.realismTag === 'realistic'
+                                ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/50'
+                                : 'bg-amber-950/90 text-amber-300 border-amber-700/60'
+                            }`}
+                          >
+                            {lever.realismLabel}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     <div className="flex items-baseline justify-between gap-2 pt-0.5 font-mono">
                       <span className="text-[10px] text-slate-400 line-through">{lever.currentValueLabel}</span>
@@ -339,6 +436,12 @@ export function DealIntelligencePanel({
                           : `Apply ${lever.targetLtvPercent}% LTV`
                         : lever.id === 'exitPrice'
                         ? `Apply Exit (${lever.targetValueLabel})`
+                        : lever.id === 'bondTerm'
+                        ? `Apply ${lever.targetBondTermYears}-Yr Bond Term`
+                        : lever.id === 'capex'
+                        ? lever.targetHardCostPerSqmZAR !== undefined
+                          ? `Apply Build Rate (${lever.targetValueLabel})`
+                          : `Apply Capex Cap (${lever.targetValueLabel})`
                         : `Switch to ${lever.targetStrategy}`}
                     </span>
                   </button>
