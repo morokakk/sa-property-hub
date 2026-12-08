@@ -647,3 +647,10 @@ An automated Equity Extraction Alert is triggered if and only if two simultaneou
      }, [defaultOpen]);
      ```
    - This ensures immediate auto-collapse when switching property types or strategies without requiring unmounting or page reloads.
+
+---
+
+## Post-Feature Verification Checklist (Mandatory Before Merge)
+1. **Fresh Read-Only Audit:** After implementing any multi-file feature or calculation change, open a fresh read-only session to audit cross-module parity (`/dashboard`, `/rentals`, `/flips`, `/developments`, `/funding`, `/analyzer`, `/proposal`, and WhatsApp/CSV exports) before writing fixes.
+2. **Cross-Module Invariant Lock:** Add or update at least one deterministic parity assertion in `src/lib/calculations/__tests__/portfolioReconciliation.test.ts` covering any new balance-sheet, VAT, tax-shield, or promotion math.
+3. **Targeted → Full Verification:** Run `npx.cmd tsc --noEmit`, `npx.cmd vitest run --changed`, full `npx.cmd vitest run`, and `npx.cmd next build --webpack` before committing.
