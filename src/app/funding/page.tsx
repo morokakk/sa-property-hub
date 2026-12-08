@@ -289,8 +289,13 @@ export default function FundingTrackerPage() {
   const totalUndrawnFacilities = Math.max(0, totalFacilityCapacity - totalCapitalDrawn);
   const totalRepayments = funding.reduce((sum, f) => sum + (f.totalRepaidZAR || 0) + (f.totalInterestPaidZAR || 0), 0);
   const totalOutstanding = summary.totalPrivateFundingLiability;
+  const isInterestBearingFacility = (f: FundingSource) =>
+    f.status !== 'Settled' &&
+    f.status !== 'Standby' &&
+    (f.returnTermsType === 'Fixed Interest' || f.returnTermsType === 'Monthly Coupon');
+
   const totalMonthlyInterestExpense = funding
-    .filter((f) => f.status === 'Active' && (f.returnTermsType === 'Fixed Interest' || f.returnTermsType === 'Monthly Coupon'))
+    .filter(isInterestBearingFacility)
     .reduce((sum, f) => {
       const { drawn } = getFundingDrawnAndUndrawn(f);
       const activeBalance = Math.max(0, drawn - (f.totalRepaidZAR || 0));
@@ -339,10 +344,9 @@ export default function FundingTrackerPage() {
       .map((item) => {
         const { drawn, undrawn, drawnCount, totalTranches, hasTranches } = getFundingDrawnAndUndrawn(item);
         const activeDrawnBalance = Math.max(0, drawn - (item.totalRepaidZAR || 0));
-        const monthlyInterest =
-          item.returnTermsType === 'Fixed Interest' || item.returnTermsType === 'Monthly Coupon'
-            ? Math.round((activeDrawnBalance * (item.returnRatePercent / 100)) / 12)
-            : 0;
+        const monthlyInterest = isInterestBearingFacility(item)
+          ? Math.round((activeDrawnBalance * (item.returnRatePercent / 100)) / 12)
+          : 0;
         const delayCarryingCost =
           item.delayExtensionDays && item.delayExtensionDays > 0 && item.returnTermsType !== 'Equity Profit Split'
             ? Math.round(((activeDrawnBalance * (item.returnRatePercent / 100)) / 365) * item.delayExtensionDays)

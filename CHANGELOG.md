@@ -2,6 +2,40 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Portfolio Math Reconciliation, Cross-Module Audits & Guardrails] - 2026-12-05 to 2026-12-08
+
+### Added
+- **Funding Capital Clocks, Task Modal & `/tasks` Deep-Links (`d5364ac`)**:
+  - Added deterministic maturity (`-30d` / overdue `Urgent`), recurring coupon (`Monthly`/`Quarterly`/`Bi-Annual` capped at `maturityDate`), and in-place deal-delay (`+2d`) task sync in [`taskSync.ts`](src/lib/store/utils/taskSync.ts), skipping `Phased Own-Cash (Brick-by-Brick)`, `Standby`, and `Settled` facilities and cleaning up auto-tasks upon settlement.
+  - Wired lazy-loaded [`ProjectTasksModal.tsx`](src/components/common/ProjectTasksModal.tsx) and `/tasks?entityType=funding&entityId=...` deep-links across both Ledger and Cards views in [`src/app/funding/page.tsx`](src/app/funding/page.tsx).
+- **Intelligent Facility Structurer v2 (`baaef4f`)**:
+  - Added dedicated `Development` funding recommendations (Senior S-Curve 60% drawdown, Mezzanine Gap, Co-Development Equity JV), dynamic prime-anchored risk spreads, BRRRR/Development guardrails, `compareFundingStructures`, extracted [`FacilityStructurerPanel.tsx`](src/components/proposal/FacilityStructurerPanel.tsx), and `facilityTermMonths`/`fundingPosition`/`drawdownMode` persistence in `proposalOverridesByDealId`.
+- **Analyzer Strategy Verdict & Deal-Repair Solver Upgrade (`1a0cb74`)**:
+  - Added dedicated 4-hurdle post-refi `BRRRR` Buy-Box criteria and `+3-month` Flip delay survival hurdle in [`propertyMetrics.ts`](src/lib/calculations/propertyMetrics.ts) and [`dealIntelligence.ts`](src/lib/calculations/dealIntelligence.ts), fixed LTV repair tie-breaking, ranked `Development` objectively, and added 25/30-yr bond extension, build-rate/capex levers, `+100 bps` SARB stress-repair toggle, and 1-click Undo rollback.
+- **Cross-Module Portfolio Reconciliation Invariant Suite (`7f917a4`)**:
+  - Added [`portfolioReconciliation.test.ts`](src/lib/calculations/__tests__/portfolioReconciliation.test.ts) asserting end-to-end mathematical parity across Rentals, Flips, Delay Sensitivity Matrices, Developments, Proposal Stress Matrices, and Funding & Capital selectors.
+- **Developments & Flips Operational Parity (`9a8e72c`, `a095b9d`, `55110c3`)**:
+  - Added inline BOQ item editing (`AddBOQItemModal` reused for Flips and Developments with `Qty × Unit Cost` previews and `Unallocated Scope` labels), dynamic city-derived municipality resolution, Section 118(1A) 60-day RCC validity countdowns, `calculateProRataUnitCostBases` ("Sync Cost Basis from TDC"), inline delete confirmations, editable SPLUMA approved date + `resolveSplumaStatusPill`, shared `computeOpportunityDealLiveMetrics`, and an emoji-free Development feasibility branch in [`whatsappFormatter.ts`](src/lib/whatsappFormatter.ts).
+- **Mandatory Post-Feature Verification Checklist (`8304a7f`)**:
+  - Documented the 3-step post-feature audit, `portfolioReconciliation.test.ts` invariant lock, and full verification checklist in [`ARCHITECTURE.md`](ARCHITECTURE.md#L653-L656).
+
+### Changed
+- **4-Tone Semantic Palette, `/mo` Unit Standard & SVG Isolation (`c26a595`, `0f7fdf9`, `341c201`, `ae72299`, `73aa956`, `9a8e72c`, `a095b9d`)**:
+  - Enforced the 4-tone semantic color system (`slate`, `emerald`, `amber`, `rose`) and white-on-navy Dashboard Funding CTA across `/dashboard`, `/analyzer`, `/rentals`, `/flips`, and `/developments`.
+  - Standardized monthly currency suffixes to `/mo` (keeping `/m²` and `/yr` intact), isolated [`LongTermProjectionChart.tsx`](src/components/analytics/LongTermProjectionChart.tsx) SVG gradients with `useId()`, and fixed responsive grid/row stretch issues.
+
+### Fixed
+- **Rental Cashflow, SARS Sec 11(a) Tax, YTD Actuals & Long-Term Projections (`531af96`)**:
+  - Unified Rental Cards, [`portfolioSummarySelector.ts`](src/lib/store/selectors/portfolioSummarySelector.ts), and [`ActualVsBudgetKpiStrip.tsx`](src/components/dashboard/ActualVsBudgetKpiStrip.tsx) on `calculateRentalCashflow`, aligned tax reserves with interest-only `calculateRentalSec11aTax` (removing bond capital deductions), excluded utility recoveries from YTD rent collections, pro-rated mid-year budgets, and stripped duplicate agency VAT from 20-year rental projections.
+- **Flips Operational Math, BOQ Retention, Sec 118 & Funding Sync (`2a87a1e`)**:
+  - Passed `defaultBondCancellationFeeZAR` and active linked funding into `calculateFlipFinancials`, reconciled `holdingSensitivity.ts` `+0d` baselines 1:1 with Operational Math, added `getEffectiveBoqItemCostZAR`, aligned active-trade retentions with ring-fenced working capital, released paid Sec 118 deposits from double-deduction, and accrued interest strictly on disbursed tranches.
+- **Developments Hybrid VAT, Debt Wipeout Waterfall & Facility State (`bcc7dba`)**:
+  - Extracted claimable input VAT at `15/115` (excluding `nhbrcEnrolmentFeeZAR`, `councilBulkContributionsZAR`, and `planScrutinyAndSubdivisionFeesZAR`), stripped output VAT and apportioned input VAT strictly over for-sale GDV share, added sell-down carrying costs to TDC, ordered debt wipeout over unsold net-of-VAT units (`Bond Approved` -> `Reserved` -> `Available`), synced `drawnAmountZAR`, separated gross Sec 13sex deductions from tax savings, and added `vatExemptRetainedGdvZAR` parity on `/proposal`.
+- **Funding & Capital Pass 1 P0 + Tier-1 P1 Guardrails (`e3a1c86`, Tier-1 P1)**:
+  - Propagated `drawnAmountZAR` across `getFundingDrawnAndUndrawn`, `computePortfolioSummary`, and `csvExport.ts`; fixed `fund-3` Standby activation credit in `liquidCapitalReserve`; excluded `'Bank Bond'` facilities from `totalPrivateFundingLiability`; aligned `/funding` `Objection / Query` and `Disputed` warning badges; guarded CSV text exports against formula injection; protected Principal & Standby tranche `isDisbursed: false` defaults in [`AddFundingModal.tsx`](src/components/funding/AddFundingModal.tsx); narrowed `developmentSlice.ts` facility sync strictly to `linkedFundingSourceId` when set; and aligned `/funding` KPI and row monthly interest to include `Active`, `Accruing`, and `Matured` while zeroing `Settled` and `Standby`.
+- **Analyzer Pass 1A / 1B-1 / 1B-2 + Tier-1 P1 Guardrails (`671b345`, `1046814`, `358cf70`, `55110c3`, `8304a7f`, Tier-1 P1)**:
+  - Passed `strategy` to `calculateDealMetrics`; aligned Development `15/115` VAT apportionment; gated Section 13sex off for Flips and Build-to-Sell; preserved R 0 rehab/commission/holding/eviction inputs in `opportunitySlice.ts` and `developmentSlice.ts` promotions and PIE eviction MAO burn; included holding burn, refi bond registration, and conditional bond cancellation in BRRRR cash-out; drove BRRRR rate-shock/20-yr projections from `brrrrRefinanceLoanZAR` and gated `"R 0 = Infinite ROI"` on strictly positive post-refi cashflow; computed Development BTR NOI strictly from BTR inputs; unified Pipeline cards, Comparison Modal, and WhatsApp exports on `computeOpportunityDealLiveMetrics`; reset `isVatInclusiveDeveloperSale` when leaving `'iGrow Rentals'`; and prevented `analyzerDraft` resyncs from overwriting manually edited `interestRate` values.
+
 ## [Cross-Module Tasks Integration, RHA Turnover Clocks & Demo Data Refresh] - 2026-12-01 to 2026-12-05
 
 ### Added

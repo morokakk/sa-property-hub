@@ -439,6 +439,13 @@ export default function OpportunityAnalyzerPage() {
   const [extraMonthlyPayment, setExtraMonthlyPayment] = useState<number>(analyzerDraft?.extraMonthlyPaymentZAR ?? 0);
   const [showAdvancedAssumptions, setShowAdvancedAssumptions] = useState<boolean>(false);
 
+  const prevDraftMarginRef = useRef<number | undefined>(analyzerDraft?.interestRateMargin);
+  const prevDraftPrimeRateRef = useRef<number>(investorProfile?.defaultPrimeRatePercent ?? 10.75);
+  const prevDraftPurchasePriceRef = useRef<number>(analyzerDraft?.purchasePrice ?? 0);
+  const prevDraftOpenMarketRef = useRef<number>(analyzerDraft?.openMarketValue ?? 0);
+  const prevDraftMonthlyRentRef = useRef<number>(analyzerDraft?.monthlyRent ?? 0);
+  const prevDraftRehabCostRef = useRef<number>(analyzerDraft?.rehabCost ?? 0);
+
   // Synchronize scratchpad calculator inputs when store draft changes (e.g. Clear Demo Data or Reset Demo)
   useEffect(() => {
     if (analyzerDraft) {
@@ -483,9 +490,30 @@ export default function OpportunityAnalyzerPage() {
       if (analyzerDraft.annualSpvAdminAuditFeeZAR !== undefined) setAnnualSpvAdminAuditFeeZAR(analyzerDraft.annualSpvAdminAuditFeeZAR);
       if (analyzerDraft.refinanceLtvPercent !== undefined) setRefinanceLtvPercent(analyzerDraft.refinanceLtvPercent);
       if (analyzerDraft.interestRateMargin !== undefined) {
+        const nextPrimeRate = investorProfile?.defaultPrimeRatePercent ?? 10.75;
+        const marginChanged = prevDraftMarginRef.current !== analyzerDraft.interestRateMargin;
+        const primeChanged = prevDraftPrimeRateRef.current !== nextPrimeRate;
+        const isExternalReset =
+          ((analyzerDraft.purchasePrice ?? 0) !== prevDraftPurchasePriceRef.current &&
+            (analyzerDraft.purchasePrice ?? 0) !== purchasePrice) ||
+          ((analyzerDraft.openMarketValue ?? 0) !== prevDraftOpenMarketRef.current &&
+            (analyzerDraft.openMarketValue ?? 0) !== openMarketValue) ||
+          ((analyzerDraft.monthlyRent ?? 0) !== prevDraftMonthlyRentRef.current &&
+            (analyzerDraft.monthlyRent ?? 0) !== monthlyRent) ||
+          ((analyzerDraft.rehabCost ?? 0) !== prevDraftRehabCostRef.current &&
+            (analyzerDraft.rehabCost ?? 0) !== rehabCost);
+
         setInterestRateMargin(analyzerDraft.interestRateMargin);
-        setInterestRate(Number(((investorProfile?.defaultPrimeRatePercent ?? 10.75) + analyzerDraft.interestRateMargin).toFixed(2)));
+        if (marginChanged || primeChanged || isExternalReset) {
+          setInterestRate(Number((nextPrimeRate + analyzerDraft.interestRateMargin).toFixed(2)));
+        }
+        prevDraftMarginRef.current = analyzerDraft.interestRateMargin;
+        prevDraftPrimeRateRef.current = nextPrimeRate;
       }
+      prevDraftPurchasePriceRef.current = analyzerDraft.purchasePrice ?? 0;
+      prevDraftOpenMarketRef.current = analyzerDraft.openMarketValue ?? 0;
+      prevDraftMonthlyRentRef.current = analyzerDraft.monthlyRent ?? 0;
+      prevDraftRehabCostRef.current = analyzerDraft.rehabCost ?? 0;
       if (analyzerDraft.vatExemptAgent !== undefined) {
         setVatExemptAgent(analyzerDraft.vatExemptAgent);
       } else if (investorProfile?.vatExemptAgent !== undefined) {
@@ -591,11 +619,20 @@ export default function OpportunityAnalyzerPage() {
     const isCurrentDistressed = source === 'High-Street Auction' || source === 'Distressed Sale / Repo';
     const isNewDistressed = newSource === 'High-Street Auction' || newSource === 'Distressed Sale / Repo';
     const isIGrowDeveloper = newSource === 'iGrow Rentals';
+    const isLeavingIGrowDeveloper = source === 'iGrow Rentals' && !isIGrowDeveloper;
 
     setSource(newSource);
     if (isIGrowDeveloper) {
       setIsVatInclusiveDeveloperSale(true);
+    } else if (isLeavingIGrowDeveloper) {
+      setIsVatInclusiveDeveloperSale(false);
     }
+
+    const vatSalePatch = isIGrowDeveloper
+      ? { isVatInclusiveDeveloperSale: true }
+      : isLeavingIGrowDeveloper
+      ? { isVatInclusiveDeveloperSale: false }
+      : {};
 
     if (isCurrentDistressed && !isNewDistressed) {
       const hadFees = (auctioneerCommission || 0) > 0 || (municipalArrears || 0) > 0;
@@ -606,7 +643,7 @@ export default function OpportunityAnalyzerPage() {
           source: newSource,
           auctioneerCommission: 0,
           municipalArrears: 0,
-          ...(isIGrowDeveloper ? { isVatInclusiveDeveloperSale: true } : {}),
+          ...vatSalePatch,
         });
         setFeeResetToast(
           'Switched to standard retail channel. Auction commission and municipal arrears reset to R0.'
@@ -614,13 +651,13 @@ export default function OpportunityAnalyzerPage() {
       } else {
         updateAnalyzerDraft({
           source: newSource,
-          ...(isIGrowDeveloper ? { isVatInclusiveDeveloperSale: true } : {}),
+          ...vatSalePatch,
         });
       }
     } else {
       updateAnalyzerDraft({
         source: newSource,
-        ...(isIGrowDeveloper ? { isVatInclusiveDeveloperSale: true } : {}),
+        ...vatSalePatch,
       });
     }
   };

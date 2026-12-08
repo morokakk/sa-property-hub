@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Coins, Plus, X } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { formatZAR } from '@/lib/formatters';
@@ -8,6 +8,31 @@ import { FundingSource, FundingTranche, FundingType, ReturnTermType } from '@/ty
 import { buildFourPhaseBoqTranches, BOQ_MILESTONE_PHASE_CONFIG } from '@/lib/calculations/flips';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
+
+function scaleTranchesToPrincipal(
+  tranches: FundingTranche[],
+  targetPrincipalZAR: number,
+  status: 'Active' | 'Standby'
+): FundingTranche[] {
+  if (tranches.length === 0) return tranches;
+  const safeTarget = Math.max(0, Math.round(targetPrincipalZAR));
+  const currentTotal = tranches.reduce((sum, t) => sum + (Number(t.amountZAR) || 0), 0);
+  let allocated = 0;
+  return tranches.map((t, idx) => {
+    const isLast = idx === tranches.length - 1;
+    const nextAmount = isLast
+      ? Math.max(0, safeTarget - allocated)
+      : currentTotal > 0
+      ? Math.round((safeTarget * (Number(t.amountZAR) || 0)) / currentTotal)
+      : Math.round(safeTarget / tranches.length);
+    allocated += nextAmount;
+    return {
+      ...t,
+      amountZAR: nextAmount,
+      isDisbursed: status === 'Standby' ? false : t.isDisbursed,
+    };
+  });
+}
 
 const TERM_MONTH_PRESETS = [6, 12, 18, 60, 180] as const;
 
@@ -72,10 +97,39 @@ export default function AddFundingModal({
   });
   const [notes, setNotes] = useState('');
   const [enableTranches, setEnableTranches] = useState(false);
+  const prevEnableTranchesRef = useRef(false);
   const [customTranches, setCustomTranches] = useState<FundingTranche[]>([
     { id: 'tr-1', name: 'Tranche 1: Deposit', amountZAR: 250_000, isDisbursed: true, linkedMilestonePhase: 'Deposit' },
     { id: 'tr-2', name: 'Tranche 2: Renovation', amountZAR: 250_000, isDisbursed: false, linkedMilestonePhase: 'Finishes' },
   ]);
+
+  // Scale tranches to edited Principal when toggled on, and clear disbursed flags on Standby
+  useEffect(() => {
+    if (!isOpen) return;
+    const turningOn = !prevEnableTranchesRef.current && enableTranches;
+    prevEnableTranchesRef.current = enableTranches;
+
+    if (turningOn) {
+      setCustomTranches((prev) => {
+        const currentTotal = prev.reduce((sum, t) => sum + (Number(t.amountZAR) || 0), 0);
+        if (currentTotal !== Math.round(capitalAmountZAR)) {
+          return scaleTranchesToPrincipal(prev, capitalAmountZAR, facilityStatus);
+        }
+        return facilityStatus === 'Standby'
+          ? prev.map((t) => (t.isDisbursed ? { ...t, isDisbursed: false } : t))
+          : prev;
+      });
+    }
+  }, [isOpen, enableTranches, capitalAmountZAR, facilityStatus]);
+
+  useEffect(() => {
+    if (!isOpen || facilityStatus !== 'Standby') return;
+    setCustomTranches((prev) =>
+      prev.some((t) => t.isDisbursed)
+        ? prev.map((t) => ({ ...t, isDisbursed: false }))
+        : prev
+    );
+  }, [isOpen, facilityStatus]);
 
   // Close on Escape key press
   useEffect(() => {
@@ -137,13 +191,19 @@ export default function AddFundingModal({
     setNotes(defNotes);
 
     if (initialValues?.tranches && initialValues.tranches.length > 0) {
+      prevEnableTranchesRef.current = true;
       setEnableTranches(true);
-      setCustomTranches(initialValues.tranches);
+      setCustomTranches(
+        defStatus === 'Standby'
+          ? initialValues.tranches.map((t) => ({ ...t, isDisbursed: false }))
+          : initialValues.tranches
+      );
     } else {
+      prevEnableTranchesRef.current = false;
       setEnableTranches(false);
       const half = Math.round(defAmount / 2);
       setCustomTranches([
-        { id: `tr-${Date.now()}-1`, name: 'Tranche 1: Deposit', amountZAR: half, isDisbursed: true, linkedMilestonePhase: 'Deposit' },
+        { id: `tr-${Date.now()}-1`, name: 'Tranche 1: Deposit', amountZAR: half, isDisbursed: defStatus !== 'Standby', linkedMilestonePhase: 'Deposit' },
         { id: `tr-${Date.now()}-2`, name: 'Tranche 2: Renovation', amountZAR: defAmount - half, isDisbursed: false, linkedMilestonePhase: 'Finishes' },
       ]);
     }
@@ -222,17 +282,20 @@ export default function AddFundingModal({
     let finalPrincipal = capitalAmountZAR;
 
     if (enableTranches && customTranches.length > 0) {
-      finalTranches = customTranches.map((t, idx) => ({
-        id: t.id || `tr-${Date.now()}-${idx + 1}`,
-        name: t.name,
-        amountZAR: Number(t.amountZAR) || 0,
-        isDisbursed: Boolean(t.isDisbursed),
-        disbursedDate: t.isDisbursed ? (t.disbursedDate || disbursementDate) : undefined,
-        linkedMilestonePhase: t.linkedMilestonePhase,
-        ...(t.verifiedPhysicalProgress !== undefined
-          ? { verifiedPhysicalProgress: t.verifiedPhysicalProgress }
-          : {}),
-      }));
+      finalTranches = customTranches.map((t, idx) => {
+        const isDisbursed = facilityStatus === 'Standby' ? false : Boolean(t.isDisbursed);
+        return {
+          id: t.id || `tr-${Date.now()}-${idx + 1}`,
+          name: t.name,
+          amountZAR: Number(t.amountZAR) || 0,
+          isDisbursed,
+          disbursedDate: isDisbursed ? (t.disbursedDate || disbursementDate) : undefined,
+          linkedMilestonePhase: t.linkedMilestonePhase,
+          ...(t.verifiedPhysicalProgress !== undefined
+            ? { verifiedPhysicalProgress: t.verifiedPhysicalProgress }
+            : {}),
+        };
+      });
       const trTotal = finalTranches.reduce((sum, tr) => sum + tr.amountZAR, 0);
       if (trTotal > 0) {
         finalPrincipal = trTotal;

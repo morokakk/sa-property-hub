@@ -82,7 +82,10 @@ export const createDevelopmentSlice: StateCreator<
           updates.developmentFacilityDrawnZAR !== undefined)
       ) {
         updatedFunding = state.funding.map((f) => {
-          if (f.id === target.linkedFundingSourceId || f.linkedDealId === target.id) {
+          const isTargetFacility = target.linkedFundingSourceId
+            ? f.id === target.linkedFundingSourceId
+            : f.linkedDealId === target.id;
+          if (isTargetFacility) {
             const nextRepaid =
               updates.developmentFacilityRepaidZAR !== undefined
                 ? updates.developmentFacilityRepaidZAR
@@ -185,7 +188,10 @@ export const createDevelopmentSlice: StateCreator<
       // Update linked funding source if exists
       let nextTasks = state.tasks;
       const updatedFunding = state.funding.map((f) => {
-        if (f.id === dev.linkedFundingSourceId || f.linkedDealId === dev.id) {
+        const isTargetFacility = dev.linkedFundingSourceId
+          ? f.id === dev.linkedFundingSourceId
+          : f.linkedDealId === dev.id;
+        if (isTargetFacility) {
           const updatedRepaid = (f.totalRepaidZAR || 0) + debtPayment;
           const nextDrawn =
             drawnDebt > 0 ? drawnDebt : (f.drawnAmountZAR ?? f.capitalAmountZAR ?? 0);
