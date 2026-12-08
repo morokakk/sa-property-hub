@@ -125,7 +125,7 @@ export function FlipMetricsCards({
             </span>
           </div>
           <div className="text-xl font-bold text-slate-900 tabular-nums tracking-tight mt-0.5">
-            - {formatZAR(totalHoldingCost)}
+            {formatZAR(totalHoldingCost)}
           </div>
         </div>
 
@@ -148,21 +148,21 @@ export function FlipMetricsCards({
             <div className="font-bold text-slate-800 border-b border-slate-100 pb-1 mb-1.5">Monthly Carrying Burn Breakdown</div>
             <div className="flex justify-between">
               <span>Interim Bond:</span>
-              <strong className="text-slate-800 font-semibold tabular-nums">{formatZAR(flip.monthlyBondPaymentZAR || 0)}/m</strong>
+              <strong className="text-slate-800 font-semibold tabular-nums">{formatZAR(flip.monthlyBondPaymentZAR || 0)}/mo</strong>
             </div>
             <div className="flex justify-between">
               <span>{flip.propertyType === 'Freehold House' ? 'Levies (N/A):' : 'Body Corporate / HOA:'}</span>
               <strong className="text-slate-800 font-semibold">
-                {flip.propertyType === 'Freehold House' ? 'R 0 (Freehold)' : `${formatZAR(flip.monthlyLeviesZAR || 0)}/m`}
+                {flip.propertyType === 'Freehold House' ? 'R 0 (Freehold)' : `${formatZAR(flip.monthlyLeviesZAR || 0)}/mo`}
               </strong>
             </div>
             <div className="flex justify-between">
               <span>Rates &amp; Taxes:</span>
-              <strong className="text-slate-800 font-semibold tabular-nums">{formatZAR(flip.monthlyRatesTaxesZAR || 0)}/m</strong>
+              <strong className="text-slate-800 font-semibold tabular-nums">{formatZAR(flip.monthlyRatesTaxesZAR || 0)}/mo</strong>
             </div>
             <div className="flex justify-between">
               <span>Security &amp; Other:</span>
-              <strong className="text-slate-800 font-semibold tabular-nums">{formatZAR(flip.monthlyOtherHoldingCostZAR || 0)}/m</strong>
+              <strong className="text-slate-800 font-semibold tabular-nums">{formatZAR(flip.monthlyOtherHoldingCostZAR || 0)}/mo</strong>
             </div>
           </div>
         )}

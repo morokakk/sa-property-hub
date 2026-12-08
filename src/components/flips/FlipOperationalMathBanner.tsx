@@ -40,6 +40,7 @@ export function FlipOperationalMathBanner({
     netProfitAfterTaxZAR: netProfitAfterTax,
     afterTaxRoiPercent: afterTaxROI,
     totalSponsorItemsCount,
+    sponsorRetailTotalZAR,
     totalRetailBOQZAR: totalRetailBOQ,
     totalActualCashBOQZAR: totalActualCashBOQ,
     totalSponsorSavingsZAR: totalSponsorSavings,
@@ -47,6 +48,12 @@ export function FlipOperationalMathBanner({
   } = financials;
 
   const hasBoqItems = (flip.boq?.length || 0) > 0;
+  const sponsorSavingsBoqPct =
+    totalRetailBOQ > 0 ? ((totalSponsorSavings / totalRetailBOQ) * 100).toFixed(0) : '0';
+  const sponsorSavingsRetailPct =
+    sponsorRetailTotalZAR > 0
+      ? ((totalSponsorSavings / sponsorRetailTotalZAR) * 100).toFixed(0)
+      : '0';
   const preTaxProfit = projectedNetProfit;
   const isAfterTaxPositive = netProfitAfterTax >= 0;
   const isPreTaxPositive = projectedNetProfit >= 0;
@@ -150,18 +157,20 @@ export function FlipOperationalMathBanner({
         {/* Sponsor / Barter Summary pill */}
         <div className="flex items-center gap-2 flex-wrap text-[11px]">
           {totalSponsorItemsCount > 0 ? (
-            <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 px-2.5 py-0.5 rounded-lg font-medium">
-              <span>
+            <div className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 bg-white border border-slate-200 text-slate-700 px-2.5 py-1 rounded-lg font-medium">
+              <span className="whitespace-nowrap">
                 Commercial Retail Value: <strong className="text-slate-900">{formatZAR(totalRetailBOQ)}</strong>
               </span>
               <span className="text-slate-400">•</span>
-              <span>
+              <span className="whitespace-nowrap">
                 Cash Outlay: <strong className="text-slate-900">{formatZAR(totalActualCashBOQ)}</strong>
               </span>
               <span className="text-slate-400">•</span>
-              <span className="text-emerald-700 font-semibold">
-                Saved {formatZAR(totalSponsorSavings)} (
-                {totalRetailBOQ > 0 ? ((totalSponsorSavings / totalRetailBOQ) * 100).toFixed(0) : 0}%)
+              <span
+                className="text-emerald-700 font-semibold whitespace-nowrap"
+                title={`${sponsorSavingsRetailPct}% discount on sponsored items (${formatZAR(sponsorRetailTotalZAR)} retail)`}
+              >
+                Saved {formatZAR(totalSponsorSavings)} ({sponsorSavingsBoqPct}% of total BOQ • {sponsorSavingsRetailPct}% off sponsored)
               </span>
             </div>
           ) : (

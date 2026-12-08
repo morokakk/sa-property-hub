@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { FlipProject, BOQItem } from '@/types';
+import { FlipProject, BOQItem, FundingSource } from '@/types';
 import { FlipModalType } from '@/hooks/flips';
 import {
   FlipFinancialSummary,
@@ -35,7 +35,9 @@ export interface FlipActivePipelineProps {
   activeFlip: FlipProject | null;
   financials: FlipFinancialSummary | null;
   fundingSummary: FundingCampaignSummary | null;
+  linkedFunding?: FundingSource[];
   onOpenModal: (modal: Exclude<FlipModalType, null>) => void;
+  onEditBOQItem?: (item: BOQItem) => void;
   onUpdatePhase: (phase: FlipProject['currentPhase']) => void;
   onUpdateFlip?: (updates: Partial<FlipProject>) => void;
   onUpdateBOQItem?: (itemId: string, updates: Partial<BOQItem>) => void;
@@ -56,7 +58,9 @@ export function FlipActivePipeline({
   activeFlip,
   financials: propFinancials,
   fundingSummary: propFundingSummary,
+  linkedFunding = [],
   onOpenModal,
+  onEditBOQItem,
   onUpdatePhase,
   onUpdateFlip,
   onUpdateBOQItem = () => {},
@@ -213,22 +217,22 @@ export function FlipActivePipeline({
       </div>
 
       {/* 5. 3-Tab Execution Workspace Navigation */}
-      <div className="flex border-b border-slate-200 bg-white rounded-t-xl p-1 gap-1 text-xs font-semibold shadow-2xs">
+      <div className="flex flex-col sm:flex-row border-b border-slate-200 bg-white rounded-t-xl p-1 gap-1 text-xs font-semibold shadow-2xs overflow-x-auto">
         {/* Tab 1: BOQ & Contractor Draws (Default Active Tab) */}
         <button
           type="button"
           data-testid="tab-flips-boq"
           onClick={() => setActiveWorkspaceTab('boq')}
-          className={`flex-1 py-2.5 px-3 rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`flex-1 py-2.5 px-2.5 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeWorkspaceTab === 'boq'
               ? 'bg-slate-900 text-white shadow-xs font-bold'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
           }`}
         >
-          <Hammer className={`w-4 h-4 shrink-0 ${activeWorkspaceTab === 'boq' ? 'text-amber-400' : 'text-slate-500'}`} />
+          <Hammer className={`w-3.5 h-3.5 shrink-0 ${activeWorkspaceTab === 'boq' ? 'text-amber-400' : 'text-slate-500'}`} />
           <span>BOQ &amp; Contractor Draws</span>
           <span
-            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold whitespace-nowrap ${
               activeWorkspaceTab === 'boq' ? 'bg-slate-800 text-amber-300' : 'bg-slate-100 text-slate-600'
             }`}
           >
@@ -241,17 +245,17 @@ export function FlipActivePipeline({
           type="button"
           data-testid="tab-flips-compliance"
           onClick={() => setActiveWorkspaceTab('compliance')}
-          className={`flex-1 py-2.5 px-3 rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`flex-1 py-2.5 px-2.5 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeWorkspaceTab === 'compliance'
               ? 'bg-slate-900 text-white shadow-xs font-bold'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
           }`}
         >
-          <Landmark className={`w-4 h-4 shrink-0 ${activeWorkspaceTab === 'compliance' ? 'text-indigo-400' : 'text-slate-500'}`} />
+          <Landmark className={`w-3.5 h-3.5 shrink-0 ${activeWorkspaceTab === 'compliance' ? 'text-slate-300' : 'text-slate-500'}`} />
           <span>Transfer &amp; Compliance</span>
           <span
-            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-              activeWorkspaceTab === 'compliance' ? 'bg-slate-800 text-indigo-300' : 'bg-slate-100 text-slate-600'
+            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold whitespace-nowrap ${
+              activeWorkspaceTab === 'compliance' ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
             }`}
           >
             Sec 118 • {certifiedCoCs.length}/{applicableCoCs.length} CoCs • {vaultLinksCount} Vault
@@ -263,17 +267,21 @@ export function FlipActivePipeline({
           type="button"
           data-testid="tab-flips-funding"
           onClick={() => setActiveWorkspaceTab('funding')}
-          className={`flex-1 py-2.5 px-3 rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`flex-1 py-2.5 px-2.5 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeWorkspaceTab === 'funding'
               ? 'bg-slate-900 text-white shadow-xs font-bold'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
           }`}
         >
-          <Briefcase className={`w-4 h-4 shrink-0 ${activeWorkspaceTab === 'funding' ? 'text-emerald-400' : 'text-slate-500'}`} />
+          <Briefcase className={`w-3.5 h-3.5 shrink-0 ${activeWorkspaceTab === 'funding' ? 'text-emerald-400' : 'text-slate-500'}`} />
           <span>Funding &amp; Syndicate</span>
           <span
-            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-              activeWorkspaceTab === 'funding' ? 'bg-slate-800 text-emerald-300' : 'bg-slate-100 text-slate-600'
+            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold whitespace-nowrap ${
+              activeWorkspaceTab === 'funding'
+                ? fundingShortfall > 0
+                  ? 'bg-slate-800 text-amber-300'
+                  : 'bg-slate-800 text-emerald-300'
+                : 'bg-slate-100 text-slate-600'
             }`}
           >
             {fundingPercent}% Raised {fundingShortfall > 0 ? `• -${formatZAR(fundingShortfall, { compact: true })}` : '• ✓'}
@@ -300,6 +308,7 @@ export function FlipActivePipeline({
           <FlipBOQTable
             flip={activeFlip}
             onOpenAddBOQ={() => onOpenModal('addBOQ')}
+            onEditBOQItem={onEditBOQItem}
             onUpdateBOQItem={onUpdateBOQItem}
             onDeleteBOQItem={onDeleteBOQItem}
             onExportCSV={onExportBOQCSV}
@@ -320,6 +329,8 @@ export function FlipActivePipeline({
                   advanceCouncilDepositZAR: financials.advanceCouncilDepositZAR,
                   rccStatus: activeFlip.municipalClearance?.rccStatus || 'Pending Application',
                   rccApplicationDate: activeFlip.municipalClearance?.rccApplicationDate,
+                  rccIssueDate: activeFlip.municipalClearance?.rccIssueDate,
+                  councilRefNumber: activeFlip.municipalClearance?.councilRefNumber,
                   disputeNotes: activeFlip.municipalClearance?.disputeNotes,
                   ...updates,
                 },
@@ -350,7 +361,9 @@ export function FlipActivePipeline({
           <FlipFundingCampaignCard
             flip={activeFlip}
             fundingSummary={fundingSummary}
+            linkedFunding={linkedFunding}
             totalCostBasis={financials.totalCostBasisZAR}
+            preExitCashOutlayZAR={financials.preExitCashOutlayZAR}
             onOpenFundingModal={() => onOpenModal('funding')}
             onSyncLedgerToDeal={onSyncLedgerToDeal}
           />

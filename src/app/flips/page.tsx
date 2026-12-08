@@ -19,6 +19,7 @@ const ProjectTasksModal = dynamic(() => import('@/components/common/ProjectTasks
 import ImportDropdown from '@/components/common/ImportDropdown';
 import { Plus, Store } from 'lucide-react';
 import { usePortfolioStore, countMissingFlipReminders } from '@/lib/store/usePortfolioStore';
+import type { BOQItem } from '@/types';
 import { exportFlipBOQCSV } from '@/lib/export/csvExport';
 import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
 import { formatDateParts } from '@/lib/calculations/recurrence';
@@ -26,11 +27,12 @@ import { formatDateParts } from '@/lib/calculations/recurrence';
 export default function FlipsManagerPage() {
   const selection = useFlipSelection();
   const modals = useFlipModalManager();
-  const { financials, fundingSummary } = useFlipCalculations(selection.activeFlip);
+  const { financials, fundingSummary, linkedFunding } = useFlipCalculations(selection.activeFlip);
   const active = selection.activeFlip;
   const tasks = usePortfolioStore((state) => state.tasks);
 
   const [convertedRentalId, setConvertedRentalId] = React.useState<string | null>(null);
+  const [editingBoqItem, setEditingBoqItem] = React.useState<BOQItem | null>(null);
   const [syncNotice, setSyncNotice] = React.useState<string | null>(null);
 
   const showSyncNotice = React.useCallback((message: string) => {
@@ -117,7 +119,15 @@ export default function FlipsManagerPage() {
             activeFlip={active}
             financials={financials}
             fundingSummary={fundingSummary}
-            onOpenModal={modals.openModal}
+            linkedFunding={linkedFunding}
+            onOpenModal={(modal) => {
+              if (modal === 'addBOQ') setEditingBoqItem(null);
+              modals.openModal(modal);
+            }}
+            onEditBOQItem={(item) => {
+              setEditingBoqItem(item);
+              modals.openModal('addBOQ');
+            }}
             onUpdatePhase={(phase) => active && usePortfolioStore.getState().updateFlip(active.id, { currentPhase: phase })}
             onUpdateFlip={(u) => active && usePortfolioStore.getState().updateFlip(active.id, u)}
             onUpdateBOQItem={(id, u) => active && usePortfolioStore.getState().updateBOQItem(active.id, id, u)}
@@ -152,7 +162,15 @@ export default function FlipsManagerPage() {
         )}
       </main>
       <FlipProjectModal isOpen={modals.isOpen('addFlip') || modals.isOpen('editFlip')} editingFlip={modals.isOpen('editFlip') ? active : null} onClose={modals.closeModal} onSave={(p, isNew) => { if (isNew) { const id = p.id || `flip-${Date.now()}`; usePortfolioStore.getState().addFlip({ ...p, id } as any); selection.setSelectedFlipId(id); } else if (active) { usePortfolioStore.getState().updateFlip(active.id, p); } modals.closeModal(); }} />
-      <AddBOQItemModal isOpen={modals.isOpen('addBOQ') && Boolean(active)} flipId={selection.selectedFlipId} onClose={modals.closeModal} />
+      <AddBOQItemModal
+        isOpen={modals.isOpen('addBOQ') && Boolean(active)}
+        flipId={selection.selectedFlipId}
+        editingItem={editingBoqItem}
+        onClose={() => {
+          setEditingBoqItem(null);
+          modals.closeModal();
+        }}
+      />
       {active && (
         <>
           <FlipExitModal isOpen={modals.isOpen('exit')} flip={active} totalCostBasisZAR={financials?.totalCostBasisZAR || active.purchasePriceZAR} onClose={modals.closeModal} onFlipCompleted={() => selection.setViewTab('archive')} />

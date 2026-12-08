@@ -8,6 +8,8 @@ import {
   buildFourPhaseBoqTranches,
   getTrancheBoqSignOffStatus,
   getEffectiveBoqItemCostZAR,
+  resolveMunicipalityName,
+  evaluateRccValidity,
 } from '../flips';
 import { calculateDelaySensitivityMatrix } from '../holdingSensitivity';
 import { INITIAL_FLIPS, INITIAL_FUNDING } from '@/lib/store/initialData';
@@ -1050,6 +1052,76 @@ describe('Flips Pure Calculations Engine', () => {
       );
       expect(selfFunded.fundingRequiredZAR).toBe(0);
       expect(selfFunded.isFullyFunded).toBe(true);
+    });
+  });
+
+  describe('Flips Pass 2: Section 118(1A) 60-Day RCC Validity, Dynamic Municipality & Pre-Exit Cost Basis', () => {
+    it('resolveMunicipalityName maps SA cities & suburbs dynamically without hardcoding CoJ', () => {
+      expect(resolveMunicipalityName('Cape Town')).toBe('City of Cape Town');
+      expect(resolveMunicipalityName('Pretoria')).toBe('City of Tshwane');
+      expect(resolveMunicipalityName('Waterkloof, Pretoria')).toBe('City of Tshwane');
+      expect(resolveMunicipalityName('Johannesburg')).toBe('City of Johannesburg');
+      expect(resolveMunicipalityName('Sandton')).toBe('City of Johannesburg');
+      expect(resolveMunicipalityName('Durban')).toBe('eThekwini Municipality');
+      expect(resolveMunicipalityName('Umhlanga')).toBe('eThekwini Municipality');
+      expect(resolveMunicipalityName('Tembisa')).toBe('City of Ekurhuleni');
+      expect(resolveMunicipalityName('Gqeberha')).toBe('Nelson Mandela Bay Municipality');
+      expect(resolveMunicipalityName('Stellenbosch')).toBe('Stellenbosch Municipality');
+      expect(resolveMunicipalityName('')).toBe('Local Municipality');
+    });
+
+    it('evaluateRccValidity accurately classifies Valid (>14d), Expiring Soon (1-14d), Expired (<=0d), missing issue date, and non-issued statuses', () => {
+      const refDate = new Date(2026, 11, 8); // 2026-12-08
+
+      // Valid: issued 20 days ago -> 40 days remaining
+      const validRes = evaluateRccValidity('Certificate Issued', '2026-11-18', refDate);
+      expect(validRes.status).toBe('valid');
+      expect(validRes.daysElapsed).toBe(20);
+      expect(validRes.daysRemaining).toBe(40);
+      expect(validRes.expiryDateStr).toBe('2027-01-17');
+      expect(validRes.label).toBe('Valid • 40d left (Sec 118(1A))');
+
+      // Expiring Soon: issued 50 days ago -> 10 days remaining
+      const soonRes = evaluateRccValidity('Certificate Issued', '2026-10-19', refDate);
+      expect(soonRes.status).toBe('expiring_soon');
+      expect(soonRes.daysRemaining).toBe(10);
+      expect(soonRes.label).toBe('Expiring Soon • 10d left');
+
+      // Boundary: exactly 14 days left -> Expiring Soon
+      const boundary14 = evaluateRccValidity('Certificate Issued', '2026-10-23', refDate);
+      expect(boundary14.status).toBe('expiring_soon');
+      expect(boundary14.daysRemaining).toBe(14);
+
+      // Expired: issued 65 days ago -> -5 days remaining
+      const expiredRes = evaluateRccValidity('Certificate Issued', '2026-10-04', refDate);
+      expect(expiredRes.status).toBe('expired');
+      expect(expiredRes.daysRemaining).toBe(-5);
+      expect(expiredRes.label).toBe('Expired — Re-apply for Figures (60d limit exceeded)');
+
+      // Boundary: exactly 60 days elapsed -> 0 days remaining -> Expired
+      const boundary0 = evaluateRccValidity('Certificate Issued', '2026-10-09', refDate);
+      expect(boundary0.status).toBe('expired');
+      expect(boundary0.daysRemaining).toBe(0);
+
+      // Missing issue date when Certificate Issued
+      const missingRes = evaluateRccValidity('Certificate Issued', undefined, refDate);
+      expect(missingRes.status).toBe('missing_issue_date');
+      expect(missingRes.label).toBe('Set issue date to track 60d validity');
+
+      // Non-issued status returns not_issued
+      const pendingRes = evaluateRccValidity('Pending Application', '2026-11-18', refDate);
+      expect(pendingRes.status).toBe('not_issued');
+    });
+
+    it('computes preExitCashOutlayZAR on Kloof Street excluding exit commission & exit legal paid from proceeds', () => {
+      const kloof = INITIAL_FLIPS[0];
+      const fin = calculateFlipFinancials(kloof);
+
+      // Purchase (3.8M) + Legal (315k) + BOQ (663.7k) + Sec 118 (40.5k) + Holding (135k) = 4,954,200
+      expect(fin.preExitCashOutlayZAR).toBe(4_954_200);
+      expect(fin.totalAllInCostZAR).toBe(
+        fin.preExitCashOutlayZAR + fin.exitCommissionZAR + fin.totalExitLegalCostZAR
+      );
     });
   });
 });

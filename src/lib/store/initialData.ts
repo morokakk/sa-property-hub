@@ -1815,6 +1815,8 @@ export const INITIAL_FLIPS: FlipProject[] = [
       advanceCouncilDepositZAR: 26_000,
       rccStatus: 'Certificate Issued',
       rccApplicationDate: '2026-03-05',
+      rccIssueDate: '2026-11-18',
+      councilRefNumber: 'CCT-RCC-2026-88412',
     },
     drawSchedule: {
       depositPaid: true,
@@ -1833,7 +1835,7 @@ export const INITIAL_FLIPS: FlipProject[] = [
     promisedReturnType: 'Fixed Interest',
     promisedReturnRatePercent: 14.0,
     promisedPayoutSchedule: 'Monthly Interest',
-    securityOffered: '1st registered second-mortgage bond over Kloof Street',
+    securityOffered: 'Registered 2nd Mortgage Bond over Kloof Street',
     status: 'Active',
     notes: 'Restoring historic Victorian facade while introducing open-plan modern Scandinavian interior.',
     boq: [
@@ -2491,7 +2493,7 @@ export const INITIAL_FUNDING: FundingSource[] = [
     totalInterestPaidZAR: 105_000, // Monthly coupon payments made (R17,500 x 6)
     lastPaymentReference: 'EFT-MEYER-20260901',
     status: 'Active',
-    notes: 'First registered second-mortgage bond over Kloof Street. Monthly coupon R17,500.',
+    notes: 'Registered 2nd Mortgage Bond over Kloof Street. Monthly coupon R17,500.',
     tranches: [
       {
         id: 'tr-1',

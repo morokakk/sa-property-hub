@@ -13,6 +13,7 @@ import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 export interface UseFlipCalculationsReturn {
   financials: FlipFinancialSummary | null;
   fundingSummary: FundingCampaignSummary | null;
+  linkedFunding: FundingSource[];
   milestoneTargets: MilestonePhaseTargets;
 }
 
@@ -31,6 +32,7 @@ export function useFlipCalculations(
       return {
         financials: null,
         fundingSummary: null,
+        linkedFunding: [],
         milestoneTargets: { deposit: 0, firstFix: 0, finishes: 0, retention: 0 },
       };
     }
@@ -58,6 +60,7 @@ export function useFlipCalculations(
     return {
       financials,
       fundingSummary,
+      linkedFunding,
       milestoneTargets,
     };
   }, [activeFlip, funding, defaultBondCancellationFeeZAR]);

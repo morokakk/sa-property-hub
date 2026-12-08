@@ -4,7 +4,7 @@ import React from 'react';
 import { FlipProject } from '@/types';
 import { formatZAR } from '@/lib/formatters';
 import { calculateFlipFinancials, calculateMilestonePhaseTargets } from '@/lib/calculations/flips';
-import { Hammer, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { Hammer, ShieldAlert, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 
 export interface FlipMilestoneDrawdownCardProps {
@@ -56,6 +56,22 @@ export function FlipMilestoneDrawdownCard({
       : fallbackFinancials?.retentionHeldPercent ?? 0;
 
   const evictionActive = flip.occupantRisk ? isEvictionActive(flip.occupantRisk) : false;
+
+  const boqItems = flip.boq || [];
+  const incompleteByPhase = {
+    deposit: boqItems.filter(
+      (i) => i.milestonePhase === 'Deposit' && i.status !== 'Completed'
+    ).length,
+    firstFix: boqItems.filter(
+      (i) => i.milestonePhase === 'First Fix / Wet Works' && i.status !== 'Completed'
+    ).length,
+    finishes: boqItems.filter(
+      (i) => i.milestonePhase === 'Finishes' && i.status !== 'Completed'
+    ).length,
+    retention: boqItems.filter(
+      (i) => i.milestonePhase === 'Retention' && i.status !== 'Completed'
+    ).length,
+  };
 
   return (
     <div id="flips-drawdown" className="scroll-mt-20 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
@@ -155,7 +171,15 @@ export function FlipMilestoneDrawdownCard({
             )}
           </div>
 
-          <div className="pt-3 mt-3 border-t border-slate-200/60">
+          <div className="pt-3 mt-3 border-t border-slate-200/60 space-y-1.5">
+            {currentDrawSchedule.depositPaid && incompleteByPhase.deposit > 0 && (
+              <div className="flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded">
+                <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                <span>
+                  {incompleteByPhase.deposit} trade{incompleteByPhase.deposit === 1 ? '' : 's'} not yet Completed
+                </span>
+              </div>
+            )}
             <label className="flex items-center gap-2 cursor-pointer font-bold text-xs">
               <input
                 type="checkbox"
@@ -190,7 +214,15 @@ export function FlipMilestoneDrawdownCard({
             <span className="text-[10px] text-slate-400">Target: {formatZAR(milestoneTargets.firstFix)}</span>
           </div>
 
-          <div className="pt-3 mt-3 border-t border-slate-200/60">
+          <div className="pt-3 mt-3 border-t border-slate-200/60 space-y-1.5">
+            {currentDrawSchedule.firstFixApproved && incompleteByPhase.firstFix > 0 && (
+              <div className="flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded">
+                <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                <span>
+                  {incompleteByPhase.firstFix} trade{incompleteByPhase.firstFix === 1 ? '' : 's'} not yet Completed
+                </span>
+              </div>
+            )}
             <label className="flex items-center gap-2 cursor-pointer font-bold text-xs">
               <input
                 type="checkbox"
@@ -225,7 +257,15 @@ export function FlipMilestoneDrawdownCard({
             <span className="text-[10px] text-slate-400">Target: {formatZAR(milestoneTargets.finishes)}</span>
           </div>
 
-          <div className="pt-3 mt-3 border-t border-slate-200/60">
+          <div className="pt-3 mt-3 border-t border-slate-200/60 space-y-1.5">
+            {currentDrawSchedule.finishesApproved && incompleteByPhase.finishes > 0 && (
+              <div className="flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded">
+                <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                <span>
+                  {incompleteByPhase.finishes} trade{incompleteByPhase.finishes === 1 ? '' : 's'} not yet Completed
+                </span>
+              </div>
+            )}
             <label className="flex items-center gap-2 cursor-pointer font-bold text-xs">
               <input
                 type="checkbox"
@@ -260,7 +300,15 @@ export function FlipMilestoneDrawdownCard({
             <span className="text-[10px] text-amber-800 font-semibold">Withheld until 100% snag-free</span>
           </div>
 
-          <div className="pt-3 mt-3 border-t border-amber-200/60">
+          <div className="pt-3 mt-3 border-t border-amber-200/60 space-y-1.5">
+            {currentDrawSchedule.retentionReleased && incompleteByPhase.retention > 0 && (
+              <div className="flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded">
+                <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                <span>
+                  {incompleteByPhase.retention} trade{incompleteByPhase.retention === 1 ? '' : 's'} not yet Completed
+                </span>
+              </div>
+            )}
             <label className="flex items-center gap-2 cursor-pointer font-bold text-xs">
               <input
                 type="checkbox"

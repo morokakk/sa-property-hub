@@ -18,6 +18,7 @@ export interface FlipFinancialSummary {
   remainingContingencyBufferZAR: number;
 
   totalCostBasisZAR: number;
+  preExitCashOutlayZAR: number; // Purchase + Legal + Effective Reno + Sec 118 + Holding (excludes exit comm & exit legal paid from proceeds)
   numberOfUnits: number;
   rehabCostPerUnitZAR: number;
   allInCostPerUnitZAR: number;
@@ -222,6 +223,7 @@ export function calculateFlipFinancials(
       totalSyndicateInterestZAR: 0,
       remainingContingencyBufferZAR: 0,
       totalCostBasisZAR: 0,
+      preExitCashOutlayZAR: 0,
       numberOfUnits: 1,
       rehabCostPerUnitZAR: 0,
       allInCostPerUnitZAR: 0,
@@ -288,6 +290,8 @@ export function calculateFlipFinancials(
   const sec118ArrearsZAR = flip.municipalClearance?.sec118ArrearsZAR || 0;
   const advanceCouncilDepositZAR = flip.municipalClearance?.advanceCouncilDepositZAR || 0;
   const totalMunicipalClearanceOutlayZAR = sec118ArrearsZAR + advanceCouncilDepositZAR;
+  const preExitCashOutlayZAR =
+    totalCostBasisZAR + totalMunicipalClearanceOutlayZAR + totalHoldingCostZAR;
   const rccStatus = flip.municipalClearance?.rccStatus || 'Pending Application';
   const isRccDisputed = rccStatus === 'Disputed';
 
@@ -385,6 +389,7 @@ export function calculateFlipFinancials(
     totalSyndicateInterestZAR,
     remainingContingencyBufferZAR,
     totalCostBasisZAR,
+    preExitCashOutlayZAR,
     numberOfUnits,
     rehabCostPerUnitZAR,
     allInCostPerUnitZAR,
@@ -787,6 +792,177 @@ export function getTrancheBoqSignOffStatus(
     isBoqSignedOff,
     statusKey,
     label: cfg ? `${phaseLabel}: ${statusText}` : statusText,
+  };
+}
+
+/**
+ * Resolves the South African municipal authority name from a flip project's city/suburb.
+ */
+export function resolveMunicipalityName(city?: string | null): string {
+  const raw = (city || '').trim();
+  if (!raw) return 'Local Municipality';
+  const normalized = raw.toLowerCase();
+
+  if (
+    normalized.includes('cape town') ||
+    normalized.includes('gardens') ||
+    normalized.includes('sea point') ||
+    normalized.includes('claremont') ||
+    normalized.includes('woodstock') ||
+    normalized.includes('observatory') ||
+    normalized.includes('bellville') ||
+    normalized.includes('durbanville')
+  ) {
+    return 'City of Cape Town';
+  }
+  if (
+    normalized.includes('pretoria') ||
+    normalized.includes('tshwane') ||
+    normalized.includes('centurion') ||
+    normalized.includes('waterkloof') ||
+    normalized.includes('hatfield')
+  ) {
+    return 'City of Tshwane';
+  }
+  if (
+    normalized.includes('johannesburg') ||
+    normalized.includes('sandton') ||
+    normalized.includes('randburg') ||
+    normalized.includes('roodepoort') ||
+    normalized.includes('midrand') ||
+    normalized.includes('soweto') ||
+    normalized.includes('rosebank') ||
+    normalized.includes('linden')
+  ) {
+    return 'City of Johannesburg';
+  }
+  if (
+    normalized.includes('durban') ||
+    normalized.includes('ethekwini') ||
+    normalized.includes('umhlanga') ||
+    normalized.includes('pinetown') ||
+    normalized.includes('westville')
+  ) {
+    return 'eThekwini Municipality';
+  }
+  if (
+    normalized.includes('ekurhuleni') ||
+    normalized.includes('tembisa') ||
+    normalized.includes('boksburg') ||
+    normalized.includes('benoni') ||
+    normalized.includes('kempton park') ||
+    normalized.includes('germiston') ||
+    normalized.includes('alberton')
+  ) {
+    return 'City of Ekurhuleni';
+  }
+  if (normalized.includes('gqeberha') || normalized.includes('port elizabeth')) {
+    return 'Nelson Mandela Bay Municipality';
+  }
+  if (normalized.includes('bloemfontein') || normalized.includes('mangaung')) {
+    return 'Mangaung Metropolitan Municipality';
+  }
+  if (normalized.includes('krugersdorp') || normalized.includes('mogale')) {
+    return 'Mogale City Local Municipality';
+  }
+
+  return `${raw} Municipality`;
+}
+
+export type RccValidityStatus =
+  | 'valid'
+  | 'expiring_soon'
+  | 'expired'
+  | 'missing_issue_date'
+  | 'not_issued';
+
+export interface RccValidityResult {
+  status: RccValidityStatus;
+  daysElapsed: number | null;
+  daysRemaining: number | null;
+  expiryDateStr: string | null;
+  label: string;
+}
+
+const RCC_VALIDITY_DAYS = 60;
+const RCC_EXPIRING_SOON_THRESHOLD_DAYS = 14;
+
+/**
+ * Evaluates South African Municipal Systems Act Section 118(1A) 60-day RCC validity window
+ * strictly from `rccIssueDate` (YYYY-MM-DD) when `rccStatus === 'Certificate Issued'`.
+ */
+export function evaluateRccValidity(
+  rccStatus?: string | null,
+  rccIssueDate?: string | null,
+  referenceDate: Date = new Date()
+): RccValidityResult {
+  if (rccStatus !== 'Certificate Issued') {
+    return {
+      status: 'not_issued',
+      daysElapsed: null,
+      daysRemaining: null,
+      expiryDateStr: null,
+      label: '',
+    };
+  }
+
+  const trimmed = (rccIssueDate || '').trim();
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!isoMatch) {
+    return {
+      status: 'missing_issue_date',
+      daysElapsed: null,
+      daysRemaining: null,
+      expiryDateStr: null,
+      label: 'Set issue date to track 60d validity',
+    };
+  }
+
+  const issueUtc = Date.UTC(
+    Number(isoMatch[1]),
+    Number(isoMatch[2]) - 1,
+    Number(isoMatch[3])
+  );
+  const refUtc = Date.UTC(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const daysElapsed = Math.max(0, Math.floor((refUtc - issueUtc) / msPerDay));
+  const daysRemaining = RCC_VALIDITY_DAYS - daysElapsed;
+
+  const expiryDate = new Date(issueUtc + RCC_VALIDITY_DAYS * msPerDay);
+  const expiryDateStr = `${expiryDate.getUTCFullYear()}-${String(
+    expiryDate.getUTCMonth() + 1
+  ).padStart(2, '0')}-${String(expiryDate.getUTCDate()).padStart(2, '0')}`;
+
+  if (daysRemaining <= 0) {
+    return {
+      status: 'expired',
+      daysElapsed,
+      daysRemaining,
+      expiryDateStr,
+      label: 'Expired — Re-apply for Figures (60d limit exceeded)',
+    };
+  }
+
+  if (daysRemaining <= RCC_EXPIRING_SOON_THRESHOLD_DAYS) {
+    return {
+      status: 'expiring_soon',
+      daysElapsed,
+      daysRemaining,
+      expiryDateStr,
+      label: `Expiring Soon • ${daysRemaining}d left`,
+    };
+  }
+
+  return {
+    status: 'valid',
+    daysElapsed,
+    daysRemaining,
+    expiryDateStr,
+    label: `Valid • ${daysRemaining}d left (Sec 118(1A))`,
   };
 }
 

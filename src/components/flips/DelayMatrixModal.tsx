@@ -7,7 +7,7 @@ import {
   calculateDelaySensitivityMatrix,
   DelaySensitivityInput,
 } from '@/lib/calculations/holdingSensitivity';
-import { FlipFinancialSummary } from '@/lib/calculations/flips';
+import { FlipFinancialSummary, resolveMunicipalityName } from '@/lib/calculations/flips';
 import {
   Clock,
   AlertTriangle,
@@ -98,7 +98,7 @@ export default function DelayMatrixModal({
 
   if (!isOpen) return null;
 
-  const municipalityLabel = flip.city?.trim() ? flip.city.trim() : 'Municipal';
+  const municipalityLabel = resolveMunicipalityName(flip.city);
   const taxRate = taxEntity === 'Company (27%)' ? 27 : taxEntity === 'Individual (45%)' ? 45 : 0;
   const sec118Arrears = flip.municipalClearance?.sec118ArrearsZAR || 0;
   const advanceCouncil = flip.municipalClearance?.advanceCouncilDepositZAR || 0;
@@ -120,6 +120,7 @@ export default function DelayMatrixModal({
     advanceCouncilDepositZAR: advanceCouncil,
     exitCommissionZAR: financials?.exitCommissionZAR ?? 0,
     exitLegalCostZAR: financials?.totalExitLegalCostZAR ?? 0,
+    municipalityName: municipalityLabel,
   };
 
   const matrixResult = calculateDelaySensitivityMatrix(matrixInput);
@@ -212,7 +213,7 @@ export default function DelayMatrixModal({
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Monthly Holding Burn (ZAR/m)
+                Monthly Holding Burn (ZAR/mo)
               </label>
               <input
                 type="number"

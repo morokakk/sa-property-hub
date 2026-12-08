@@ -471,6 +471,8 @@ export interface FlipProject {
     sec118ArrearsZAR: number;
     advanceCouncilDepositZAR: number; // 4-6 months rates in advance
     rccApplicationDate?: string;
+    rccIssueDate?: string; // ISO date YYYY-MM-DD when RCC was issued (triggers SA Sec 118(1A) 60-day validity window)
+    councilRefNumber?: string; // Municipal clearance application / certificate reference number
     rccStatus: 'Pending Application' | 'Figures Issued' | 'Paid & Awaiting Certificate' | 'Disputed' | 'Certificate Issued';
     disputeNotes?: string;
   };

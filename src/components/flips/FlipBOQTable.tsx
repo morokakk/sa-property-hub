@@ -4,12 +4,13 @@ import React, { useMemo, useState } from 'react';
 import { FlipProject, BOQItem } from '@/types';
 import { formatZAR } from '@/lib/formatters';
 import { getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
-import { FileSpreadsheet, Plus, Trash2, CheckCircle2, Search, X } from 'lucide-react';
+import { FileSpreadsheet, Plus, Pencil, Trash2, CheckCircle2, Search, X } from 'lucide-react';
 
 export interface FlipBOQTableProps {
   flip: FlipProject;
   readOnly?: boolean;
   onOpenAddBOQ: () => void;
+  onEditBOQItem?: (item: BOQItem) => void;
   onUpdateBOQItem: (itemId: string, updates: Partial<BOQItem>) => void;
   onDeleteBOQItem: (itemId: string) => void;
   onExportCSV: () => void;
@@ -19,11 +20,13 @@ export function FlipBOQTable({
   flip,
   readOnly = false,
   onOpenAddBOQ,
+  onEditBOQItem,
   onUpdateBOQItem,
   onDeleteBOQItem,
   onExportCSV,
 }: FlipBOQTableProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const boqItems = flip.boq || [];
 
   const filteredBoqItems = useMemo(() => {
@@ -282,24 +285,64 @@ export function FlipBOQTable({
                   </select>
                 </td>
                 <td className="py-2.5 px-3 pr-4 text-right whitespace-nowrap">
-                  <button
-                    type="button"
-                    disabled={readOnly}
-                    onClick={() => {
-                      if (readOnly) return;
-                      if (confirm(`Delete BOQ item "${item.itemDescription}"?`)) {
-                        onDeleteBOQItem(item.id);
-                      }
-                    }}
-                    className={`p-1 rounded transition-colors ${
-                      readOnly
-                        ? 'text-slate-300 cursor-not-allowed'
-                        : 'text-slate-400 hover:text-rose-600 cursor-pointer'
-                    }`}
-                    title={readOnly ? 'Locked in Read-Only View' : 'Delete line item'}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {confirmDeleteId === item.id && !readOnly ? (
+                    <div className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-md">
+                      <span className="text-[10px] font-semibold text-rose-800">Delete?</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeleteBOQItem(item.id);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center gap-1">
+                      {onEditBOQItem && (
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() => !readOnly && onEditBOQItem(item)}
+                          className={`p-1 rounded transition-colors ${
+                            readOnly
+                              ? 'text-slate-300 cursor-not-allowed'
+                              : 'text-slate-400 hover:text-slate-800 hover:bg-slate-100 cursor-pointer'
+                          }`}
+                          title={readOnly ? 'Locked in Read-Only View' : 'Edit BOQ line item'}
+                          aria-label={`Edit ${item.itemDescription}`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={readOnly}
+                        onClick={() => {
+                          if (readOnly) return;
+                          setConfirmDeleteId(item.id);
+                        }}
+                        className={`p-1 rounded transition-colors ${
+                          readOnly
+                            ? 'text-slate-300 cursor-not-allowed'
+                            : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer'
+                        }`}
+                        title={readOnly ? 'Locked in Read-Only View' : 'Delete line item'}
+                        aria-label={`Delete ${item.itemDescription}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
               ))
@@ -309,7 +352,12 @@ export function FlipBOQTable({
           <tfoot className="sticky bottom-0 z-10 bg-slate-100/95 backdrop-blur-xs border-t-2 border-slate-300 font-bold text-slate-900 text-xs shadow-xs">
             <tr>
               <td className="py-2.5 px-3 pl-4 text-slate-900 whitespace-nowrap">
-                Total BOQ ({boqItems.length} Items)
+                <div>Total BOQ ({boqItems.length} Items)</div>
+                {searchQuery.trim() && (
+                  <div className="text-[10px] font-medium text-slate-500">
+                    Showing {filteredBoqItems.length} of {boqItems.length} items (filtered — totals reflect full BOQ)
+                  </div>
+                )}
               </td>
               <td className="py-2.5 px-3 text-[11px] text-slate-600 whitespace-nowrap">
                 4 Draw Phases

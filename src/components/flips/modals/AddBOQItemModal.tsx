@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { BOQItem, LocalSupplier } from '@/types';
 import { formatZAR } from '@/lib/formatters';
-import { Plus, Gift } from 'lucide-react';
+import { Plus, Pencil, Gift } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
@@ -11,8 +11,10 @@ import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 export interface AddBOQItemModalProps {
   isOpen: boolean;
   flipId?: string;
+  editingItem?: BOQItem | null;
   onClose: () => void;
   onAdd?: (item: Omit<BOQItem, 'id'>) => void;
+  onUpdate?: (itemId: string, updates: Partial<BOQItem>) => void;
   // Controlled props for Phase 4A backward compatibility with page.tsx
   boqCategory?: BOQItem['category'];
   setBoqCategory?: (cat: BOQItem['category']) => void;
@@ -47,8 +49,10 @@ export interface AddBOQItemModalProps {
 export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
   isOpen,
   flipId,
+  editingItem,
   onClose,
   onAdd,
+  onUpdate,
   boqCategory: propBoqCategory,
   setBoqCategory: propSetBoqCategory,
   boqStatus: propBoqStatus,
@@ -80,13 +84,14 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
 }) => {
   const storeSuppliers = usePortfolioStore((s) => s.suppliers);
   const addBOQItemStore = usePortfolioStore((s) => s.addBOQItem);
+  const updateBOQItemStore = usePortfolioStore((s) => s.updateBOQItem);
   const suppliers = propSuppliers || storeSuppliers;
 
   // Local state fallbacks
   const [localCategory, setLocalCategory] = useState<BOQItem['category']>('Demolition & Prep');
   const [localStatus, setLocalStatus] = useState<BOQItem['status']>('Not Started');
   const [localDescription, setLocalDescription] = useState('');
-  const [localUnit, setLocalUnit] = useState('units');
+  const [localUnit, setLocalUnit] = useState('lump sum');
   const [localQuantity, setLocalQuantity] = useState<number>(1);
   const [localBaselineUnitCost, setLocalBaselineUnitCost] = useState<number>(0);
   const [localMilestonePhase, setLocalMilestonePhase] = useState<NonNullable<BOQItem['milestonePhase']>>('Deposit');
@@ -96,6 +101,62 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
   const [localActualCashOutflow, setLocalActualCashOutflow] = useState<number>(0);
   const [localActualCost, setLocalActualCost] = useState<number>(0);
   const [localSupplier, setLocalSupplier] = useState('Builders Warehouse Sandton');
+  const [localInvoiceRef, setLocalInvoiceRef] = useState('');
+
+  const resetLocalForm = () => {
+    setLocalCategory('Demolition & Prep');
+    setLocalStatus('Not Started');
+    setLocalDescription('');
+    setLocalUnit('lump sum');
+    setLocalQuantity(1);
+    setLocalBaselineUnitCost(0);
+    setLocalMilestonePhase('Deposit');
+    setLocalRetentionPercent(0);
+    setLocalIsSponsored(false);
+    setLocalCommercialRetailValue(0);
+    setLocalActualCashOutflow(0);
+    setLocalActualCost(0);
+    setLocalSupplier('Builders Warehouse Sandton');
+    setLocalInvoiceRef('');
+  };
+
+  useEffect(() => {
+    if (!isOpen) {
+      if (propBoqDescription === undefined) {
+        resetLocalForm();
+      }
+      return;
+    }
+    if (propBoqDescription !== undefined) return;
+
+    if (editingItem) {
+      setLocalCategory(editingItem.category);
+      setLocalStatus(editingItem.status);
+      setLocalDescription(editingItem.itemDescription || '');
+      setLocalUnit(editingItem.unit || 'lump sum');
+      setLocalQuantity(editingItem.quantity || 1);
+      setLocalBaselineUnitCost(
+        editingItem.baselineUnitCostZAR ??
+          (editingItem.quantity > 0
+            ? Math.round((editingItem.baselineTotalZAR || 0) / editingItem.quantity)
+            : editingItem.baselineTotalZAR || 0)
+      );
+      setLocalMilestonePhase(editingItem.milestonePhase || 'First Fix / Wet Works');
+      setLocalRetentionPercent(editingItem.retentionPercent || 0);
+      setLocalIsSponsored(Boolean(editingItem.isSponsoredOrBarter));
+      setLocalCommercialRetailValue(
+        editingItem.commercialRetailValueZAR ?? editingItem.baselineTotalZAR ?? 0
+      );
+      setLocalActualCashOutflow(
+        editingItem.actualCashOutflowZAR ?? editingItem.actualCostZAR ?? 0
+      );
+      setLocalActualCost(editingItem.actualCostZAR || 0);
+      setLocalSupplier(editingItem.supplierOrContractor || '');
+      setLocalInvoiceRef(editingItem.invoiceRef || '');
+    } else {
+      resetLocalForm();
+    }
+  }, [isOpen, editingItem, propBoqDescription]);
 
   const category = propBoqCategory !== undefined ? propBoqCategory : localCategory;
   const setCategory = propSetBoqCategory || setLocalCategory;
@@ -147,18 +208,19 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
     if (!description.trim()) return;
 
     const baselineTotal = quantity * baselineUnitCost;
-    const finalActual = isSponsored && actualCashOutflow !== undefined ? actualCashOutflow : actualCost;
+    const finalActual = isSponsored ? actualCashOutflow : actualCost;
 
     const boqData: Omit<BOQItem, 'id'> = {
       category,
-      itemDescription: description,
-      unit,
+      itemDescription: description.trim(),
+      unit: unit.trim() || 'lump sum',
       quantity,
       baselineUnitCostZAR: baselineUnitCost,
       baselineTotalZAR: baselineTotal,
       actualCostZAR: finalActual,
       varianceZAR: finalActual - baselineTotal,
-      supplierOrContractor: supplier,
+      supplierOrContractor: supplier.trim(),
+      invoiceRef: localInvoiceRef.trim() || undefined,
       status,
       milestonePhase,
       retentionPercent,
@@ -167,14 +229,23 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
       actualCashOutflowZAR: isSponsored ? actualCashOutflow : undefined,
     };
 
-    if (onAdd) {
+    if (editingItem) {
+      if (onUpdate) {
+        onUpdate(editingItem.id, boqData);
+      } else if (flipId) {
+        updateBOQItemStore(flipId, editingItem.id, boqData);
+      }
+    } else if (onAdd) {
       onAdd(boqData);
     } else if (flipId) {
       addBOQItemStore(flipId, boqData);
     }
 
+    resetLocalForm();
     onClose();
   };
+
+  const computedBaselineTotal = Math.max(0, (Number(quantity) || 0) * (Number(baselineUnitCost) || 0));
 
   return (
     <div
@@ -191,8 +262,14 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
           {...dragHandleProps}
           className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2 touch-none sm:touch-auto select-none sm:select-auto"
         >
-          <Plus className="w-5 h-5 text-emerald-600" />
-          Add Bill of Quantities (BOQ) Line Item
+          {editingItem ? (
+            <Pencil className="w-4 h-4 text-emerald-600" />
+          ) : (
+            <Plus className="w-5 h-5 text-emerald-600" />
+          )}
+          {editingItem
+            ? 'Edit Bill of Quantities (BOQ) Line Item'
+            : 'Add Bill of Quantities (BOQ) Line Item'}
         </h3>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">
@@ -243,38 +320,48 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Unit</label>
-              <input
-                type="text"
-                placeholder="m2, linear m, units"
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-              />
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Unit</label>
+                <input
+                  type="text"
+                  placeholder="m2, linear m, lump sum"
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Quantity</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={quantity}
+                  onChange={(e) => setQuantity(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Baseline Unit Cost (ZAR)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={baselineUnitCost}
+                  onChange={(e) => setBaselineUnitCost(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Quantity</label>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={quantity}
-                onChange={(e) => setQuantity(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Baseline Cost (ZAR)</label>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={baselineUnitCost}
-                onChange={(e) => setBaselineUnitCost(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-              />
+            <div className="flex items-center justify-between text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-slate-600">
+              <span>
+                Baseline Total ({quantity} × {formatZAR(baselineUnitCost)}):
+              </span>
+              <strong className="font-mono font-bold text-slate-900">
+                {formatZAR(computedBaselineTotal)}
+              </strong>
             </div>
           </div>
 
@@ -308,17 +395,26 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
             </div>
           </div>
 
-          {/* Sponsor / Barter Accounting Section */}
-          <div className="p-3 bg-purple-50/70 border border-purple-200 rounded-xl space-y-2">
-            <label className="flex items-center gap-2 cursor-pointer font-bold text-xs text-purple-950">
+          {/* Sponsor / Barter Accounting Section (Neutral Slate) */}
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+            <label className="flex items-center gap-2 cursor-pointer font-bold text-xs text-slate-900">
               <input
                 type="checkbox"
                 checked={isSponsored}
-                onChange={(e) => setIsSponsored(e.target.checked)}
-                className="rounded border-purple-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setIsSponsored(next);
+                  if (next && actualCashOutflow === 0 && actualCost > 0) {
+                    setActualCashOutflow(actualCost);
+                  }
+                  if (next && commercialRetailValue === 0 && computedBaselineTotal > 0) {
+                    setCommercialRetailValue(computedBaselineTotal);
+                  }
+                }}
+                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
               />
               <span className="flex items-center gap-1.5">
-                <Gift className="w-3.5 h-3.5 text-purple-700" />
+                <Gift className="w-3.5 h-3.5 text-slate-600" />
                 <span>Sponsor Barter / Trade Partner Item (Builders Warehouse, Saint-Gobain, Sonae Arauco)</span>
               </span>
             </label>
@@ -355,8 +451,8 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
                       setActualCashOutflow(val);
                       setActualCost(val);
                     }}
-                    placeholder="e.g. 15000"
-                    className="w-full px-2.5 py-1.5 border border-purple-300 rounded-lg bg-white font-bold text-purple-900"
+                    placeholder="e.g. 15000 (0 for 100% barter)"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-bold text-slate-900"
                   />
                   <span className="text-[9px] text-emerald-700 font-bold mt-0.5 block">
                     Saved: {formatZAR(Math.max(0, commercialRetailValue - actualCashOutflow))}
@@ -366,19 +462,32 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {!isSponsored && (
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Actual Invoice Cost (ZAR)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={actualCost}
+                  onChange={(e) => setActualCost(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-bold"
+                />
+                <span className="text-[10px] text-slate-400 mt-0.5 block">Leave 0 if uninvoiced / quoted</span>
+              </div>
+            )}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Actual Invoice Cost (ZAR)</label>
+              <label className="block font-semibold text-slate-700 mb-1">Invoice Reference</label>
               <input
-                type="number"
-                min="0"
-                step="any"
-                value={actualCost}
-                onChange={(e) => setActualCost(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-bold"
+                type="text"
+                placeholder="e.g. CSD-019, MEC-441"
+                value={localInvoiceRef}
+                onChange={(e) => setLocalInvoiceRef(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-mono"
               />
             </div>
-            <div>
+            <div className={isSponsored ? '' : 'sm:col-span-2'}>
               <label className="block font-semibold text-slate-700 mb-1">Supplier / Contractor</label>
               <input
                 type="text"
@@ -429,7 +538,7 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
               type="submit"
               className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold cursor-pointer"
             >
-              Add Item
+              {editingItem ? 'Save Changes' : 'Add Item'}
             </button>
           </div>
         </form>

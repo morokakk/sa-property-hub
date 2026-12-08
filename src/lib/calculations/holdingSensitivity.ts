@@ -19,6 +19,7 @@ export interface DelaySensitivityInput {
   advanceCouncilDepositZAR?: number; // 4-6 months advance municipal deposit
   exitCommissionZAR?: number; // Estate agent exit commission (e.g. 5.75% of exit price)
   exitLegalCostZAR?: number; // Bond cancellation legal fee + 90-day early termination penalty
+  municipalityName?: string; // Municipality authority name (e.g. 'City of Cape Town')
 }
 
 export interface DelayScenarioRow {
@@ -93,6 +94,7 @@ export function calculateDelaySensitivityMatrix(
   const advanceCouncil = Math.max(0, input.advanceCouncilDepositZAR || 0);
   const exitCommission = Math.max(0, input.exitCommissionZAR || 0);
   const exitLegalCost = Math.max(0, input.exitLegalCostZAR || 0);
+  const municipalityName = input.municipalityName?.trim() || 'Municipal';
   const taxRate = Math.max(0, input.taxRatePercent || 0);
 
   // Monthly private syndicate debt interest
@@ -150,11 +152,16 @@ export function calculateDelaySensitivityMatrix(
     const annualizedRoiCompression = baselineAnnualizedRoiPercent - annualizedRoi;
     const netProfitErosion = baselineNetProfitZAR - netProfitAfterTax;
 
+    const scenarioDescription =
+      delayDays === 90
+        ? `${municipalityName} Section 118 billing query / dispute`
+        : sc.desc;
+
     return {
       delayDays,
       delayMonths,
       scenarioName: sc.label,
-      scenarioDescription: sc.desc,
+      scenarioDescription,
       totalDurationMonths: totalDuration,
       additionalHoldingBurnZAR: additionalHolding,
       additionalDebtInterestZAR: additionalDebt,
