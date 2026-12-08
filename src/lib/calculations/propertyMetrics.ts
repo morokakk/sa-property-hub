@@ -657,6 +657,7 @@ export function calculateDealMetrics(params: {
   seniorDebtLtcPercent?: number;
   sCurveUtilizationPercent?: number;
   preSalesHurdlePercent?: number;
+  entityTaxRatePercent?: number;
 }): OpportunityMetricsResult {
   const {
     purchasePrice,
@@ -1057,14 +1058,37 @@ export function calculateDealMetrics(params: {
       : Math.round(devTdcZAR * 1.25);
   const devAvgUnitPriceZAR = devUnitsCount > 0 ? Math.round(devGdvInclVatZAR / devUnitsCount) : devGdvInclVatZAR;
 
+  const exitMode: DevelopmentExitMode = params.developmentExitMode ?? 'Build-to-Sell';
+  const rawRetained =
+    exitMode === 'Build-to-Sell'
+      ? 0
+      : exitMode === 'Build-to-Rent Hold'
+      ? devUnitsCount
+      : Math.max(0, Math.min(devUnitsCount, params.unitsRetainedCount ?? Math.floor(devUnitsCount / 2)));
+  const devUnitsRetainedCount = rawRetained;
+  const devUnitsForSaleCount = Math.max(0, devUnitsCount - devUnitsRetainedCount);
+  const forSaleShare = devUnitsCount > 0 ? devUnitsForSaleCount / devUnitsCount : 0;
+
   const isVatRegDev = params.isVatRegisteredDeveloper !== false;
-  const devNetRealizableGdvZAR = isVatRegDev
-    ? Math.round(devGdvInclVatZAR / 1.15)
-    : devGdvInclVatZAR;
-  const devOutputVatZAR = isVatRegDev ? devGdvInclVatZAR - devNetRealizableGdvZAR : 0;
-  const devClaimableInputVatZAR = isVatRegDev
-    ? Math.round((devSoftCostsZAR + devHardBuildCostZAR) * 0.15)
+  const forSaleGdvInclVatZAR = Math.round(devGdvInclVatZAR * forSaleShare);
+  const devOutputVatZAR = isVatRegDev
+    ? Math.round(forSaleGdvInclVatZAR * (15 / 115))
     : 0;
+  const devNetRealizableGdvZAR = devGdvInclVatZAR - devOutputVatZAR;
+
+  // Exclude VAT-exempt statutory fees (NHBRC enrolment, SPLUMA Sec 42 council bulk, plan scrutiny/subdivision)
+  const devVatBearingSoftCostsZAR =
+    (devSoftCostsBreakdown.townPlannerZAR || 0) +
+    (devSoftCostsBreakdown.architectZAR || 0) +
+    (devSoftCostsBreakdown.structuralCivilEngineerZAR || 0) +
+    (devSoftCostsBreakdown.quantitySurveyorZAR || 0) +
+    (devSoftCostsBreakdown.marketingAndShowUnitZAR || 0);
+  const devVatBearingCostsZAR =
+    devHardBuildCostZAR + devContingencyZAR + devVatBearingSoftCostsZAR;
+  const devClaimableInputVatZAR =
+    isVatRegDev && forSaleShare > 0
+      ? Math.round(devVatBearingCostsZAR * (15 / 115) * forSaleShare)
+      : 0;
   const devNetProfitBeforeTaxZAR =
     (devNetRealizableGdvZAR + devClaimableInputVatZAR) - devTdcZAR;
 
@@ -1076,16 +1100,6 @@ export function calculateDealMetrics(params: {
       : 0;
   const devYieldOnCostPercent =
     devTdcZAR > 0 ? Number((((grossMonthlyRent * 12) / devTdcZAR) * 100).toFixed(2)) : 0;
-
-  const exitMode: DevelopmentExitMode = params.developmentExitMode ?? 'Build-to-Sell';
-  const rawRetained =
-    exitMode === 'Build-to-Sell'
-      ? 0
-      : exitMode === 'Build-to-Rent Hold'
-      ? devUnitsCount
-      : Math.max(0, Math.min(devUnitsCount, params.unitsRetainedCount ?? Math.floor(devUnitsCount / 2)));
-  const devUnitsRetainedCount = rawRetained;
-  const devUnitsForSaleCount = Math.max(0, devUnitsCount - devUnitsRetainedCount);
 
   const netProceedsPerUnitZAR = isVatRegDev
     ? Math.round(devAvgUnitPriceZAR / 1.15)
@@ -1099,8 +1113,9 @@ export function calculateDealMetrics(params: {
   const devRetainedMonthlyRentZAR =
     devUnitsCount > 0 ? Math.round((grossMonthlyRent / devUnitsCount) * devUnitsRetainedCount) : 0;
   const devIsSection13SexEligible = devUnitsRetainedCount >= 5;
+  const effectiveEntityTaxRate = Math.max(0, params.entityTaxRatePercent ?? 27) / 100;
   const devSection13SexAnnualShieldZAR = devIsSection13SexEligible
-    ? Math.round((devTdcPerUnitZAR * devUnitsRetainedCount) * 0.55 * 0.05 * 0.27)
+    ? Math.round((devTdcPerUnitZAR * devUnitsRetainedCount) * 0.55 * 0.05 * effectiveEntityTaxRate)
     : 0;
 
   const finalInitialCapitalRequired =

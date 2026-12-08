@@ -10,7 +10,7 @@ import { calculateRentalMao } from '../maoSolver';
 import { RentalProperty } from '@/types';
 import { computePortfolioSummary } from '@/lib/store/selectors/portfolioSummarySelector';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
-import { INITIAL_RENTALS } from '@/lib/store/initialData';
+import { INITIAL_RENTALS, INITIAL_OPPORTUNITIES } from '@/lib/store/initialData';
 import { formatCompactZAR } from '@/components/analytics/LongTermProjectionChart';
 
 describe('Property Metrics Calculation Engine & Communal Services OpEx', () => {
@@ -639,6 +639,154 @@ describe('Property Metrics Calculation Engine & Communal Services OpEx', () => {
       expect(formatCompactZAR(29_000)).toBe('R 29k');
       expect(formatCompactZAR(1_500_000)).toBe('R 1.5M');
       expect(formatCompactZAR(0)).toBe('R 0');
+    });
+  });
+
+  describe('Analyzer Pass 1A — Development VAT Parity, Entity Tax Rate & Rental Promotion Integrity', () => {
+    const devBaseParams = {
+      strategy: 'Development' as const,
+      purchasePrice: 1_850_000,
+      openMarketValueZAR: 8_400_000,
+      numberOfUnits: 6,
+      floorAreaSqm: 390,
+      estimatedRehabCost: 0,
+      monthlyRentalEstimate: 72_000,
+      monthlyLevies: 0,
+      monthlyRatesTaxes: 2_500,
+      targetExitPrice: 8_400_000,
+      holdingPeriodMonths: 12,
+      loanToValuePercent: 80,
+      interestRatePercent: 11.75,
+      loanTermYears: 20,
+      isVatRegisteredDeveloper: true,
+      hardCostPerSqmZAR: 9_800,
+      contingencyPercent: 7.5,
+      useCustomSoftCosts: true,
+      softCosts: {
+        townPlannerZAR: 65_000,
+        architectZAR: 120_000,
+        structuralCivilEngineerZAR: 85_000,
+        quantitySurveyorZAR: 55_000,
+        nhbrcEnrolmentFeeZAR: 58_000, // VAT-exempt
+        councilBulkContributionsZAR: 180_000, // VAT-exempt
+        planScrutinyAndSubdivisionFeesZAR: 35_000, // VAT-exempt
+        marketingAndShowUnitZAR: 45_000,
+      },
+      preApprovalMonths: 6,
+      constructionMonths: 9,
+      monthlyPreApprovalBurnZAR: 12_500,
+      monthlyConstructionBurnZAR: 24_000,
+      seniorDebtLtcPercent: 65,
+      sCurveUtilizationPercent: 60,
+    };
+
+    it('sets initialCapitalRequired to devEquityRequiredZAR in Development mode and uses 15/115 VAT excluding exempt statutory fees', () => {
+      const bts = calculateDealMetrics({
+        ...devBaseParams,
+        developmentExitMode: 'Build-to-Sell',
+      });
+
+      // Strategy === 'Development' routes Day-1 cash to devEquityRequiredZAR
+      expect(bts.initialCapitalRequired).toBe(bts.devEquityRequiredZAR);
+
+      // VAT-bearing base = hardBuild (390 * 9800 = 3,822,000) + contingency (286,650) + VAT-bearing soft (370,000) = 4,478,650
+      const expectedVatBearing = 3_822_000 + Math.round(3_822_000 * 0.075) + (65_000 + 120_000 + 85_000 + 55_000 + 45_000);
+      expect(bts.devOutputVatZAR).toBe(Math.round(8_400_000 * (15 / 115)));
+      expect(bts.devNetRealizableGdvZAR).toBe(8_400_000 - bts.devOutputVatZAR);
+      expect(bts.devClaimableInputVatZAR).toBe(Math.round(expectedVatBearing * (15 / 115)));
+    });
+
+    it('apportions output & input VAT strictly to for-sale share in Hybrid Split-Exit and zeroes VAT for 100% Build-to-Rent Hold', () => {
+      const btr = calculateDealMetrics({
+        ...devBaseParams,
+        developmentExitMode: 'Build-to-Rent Hold',
+      });
+      expect(btr.devUnitsForSaleCount).toBe(0);
+      expect(btr.devUnitsRetainedCount).toBe(6);
+      expect(btr.devOutputVatZAR).toBe(0);
+      expect(btr.devClaimableInputVatZAR).toBe(0);
+      expect(btr.devNetRealizableGdvZAR).toBe(8_400_000);
+
+      // Hybrid: 2 of 6 retained -> 4/6 for-sale share
+      const hybrid = calculateDealMetrics({
+        ...devBaseParams,
+        developmentExitMode: 'Split-Exit Hybrid',
+        unitsRetainedCount: 2,
+      });
+      const forSaleShare = 4 / 6;
+      const expectedVatBearing = 3_822_000 + Math.round(3_822_000 * 0.075) + 370_000;
+      expect(hybrid.devOutputVatZAR).toBe(Math.round(Math.round(8_400_000 * forSaleShare) * (15 / 115)));
+      expect(hybrid.devClaimableInputVatZAR).toBe(
+        Math.round(expectedVatBearing * (15 / 115) * forSaleShare)
+      );
+
+      // Entity tax rate parameter overrides default 27% for Section 13sex shield
+      const btrDefault27 = calculateDealMetrics({
+        ...devBaseParams,
+        developmentExitMode: 'Build-to-Rent Hold',
+      });
+      const btrTrust45 = calculateDealMetrics({
+        ...devBaseParams,
+        developmentExitMode: 'Build-to-Rent Hold',
+        entityTaxRatePercent: 45,
+      });
+      expect(btrDefault27.devSection13SexAnnualShieldZAR).toBe(
+        Math.round(btrDefault27.devTdcPerUnitZAR * 6 * 0.55 * 0.05 * 0.27)
+      );
+      expect(btrTrust45.devSection13SexAnnualShieldZAR).toBe(
+        Math.round(btrTrust45.devTdcPerUnitZAR * 6 * 0.55 * 0.05 * 0.45)
+      );
+    });
+
+    it('promoteOpportunityToRental stores gross Sec 13sex annualAllowanceZAR, preserves full placement fee %, and retains openMarketValueZAR / ARV', () => {
+      const baseOpp = {
+        ...INITIAL_OPPORTUNITIES[0],
+        id: 'opp-promo-rental-test',
+        strategy: 'Rental' as const,
+        purchasePrice: 899_000,
+        openMarketValueZAR: 1_050_000,
+        targetExitPrice: 1_100_000,
+        managementFeePercent: 8,
+        tenantPlacementFeePercent: 8.33,
+        section13sex: {
+          isEligible: true,
+          buildingDeductionBaseZAR: 494_450,
+          annualAllowanceZAR: 24_723,
+          taxRatePercent: 27,
+          annualTaxSavingsZAR: 6_675,
+          twentyYearCumulativeSavingsZAR: 133_500,
+        },
+      };
+
+      usePortfolioStore.setState({
+        opportunities: [baseOpp],
+        rentals: [],
+      });
+
+      usePortfolioStore.getState().promoteOpportunityToRental('opp-promo-rental-test');
+      const promoted = usePortfolioStore.getState().rentals[0];
+      expect(promoted).toBeDefined();
+      // Gross 5% annual allowance stored (not pre-multiplied 6,675)
+      expect(promoted.section13sexAnnualShieldZAR).toBe(24_723);
+      // Placement fee NOT divided by 12: 8 + 8.33 = 16.33
+      expect(promoted.agencyCommissionPercent).toBe(16.33);
+      // Preserves openMarketValueZAR rather than overwriting with purchasePrice
+      expect(promoted.marketValueZAR).toBe(1_050_000);
+
+      // BRRRR promotion prefers targetExitPrice (ARV) for marketValueZAR
+      const brrrrOpp = {
+        ...baseOpp,
+        id: 'opp-promo-brrrr-test',
+        strategy: 'BRRRR' as const,
+        targetExitPrice: 1_350_000,
+      };
+      usePortfolioStore.setState({
+        opportunities: [brrrrOpp],
+        rentals: [],
+      });
+      usePortfolioStore.getState().promoteOpportunityToRental('opp-promo-brrrr-test');
+      const promotedBrrrr = usePortfolioStore.getState().rentals[0];
+      expect(promotedBrrrr.marketValueZAR).toBe(1_350_000);
     });
   });
 });

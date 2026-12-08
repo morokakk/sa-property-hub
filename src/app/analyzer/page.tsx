@@ -783,6 +783,7 @@ export default function OpportunityAnalyzerPage() {
 
   const calculatedMetrics = useMemo(() => {
     return calculateDealMetrics({
+      strategy,
       purchasePrice,
       openMarketValueZAR: openMarketValue,
       numberOfUnits,

@@ -592,4 +592,75 @@ describe('MAO Solver Engine', () => {
       expect(customQuote.nonPurchaseCosts).toBe(260_000 + 5_200 + 18_500);
     });
   });
+
+  describe('Analyzer Pass 1A — PIE Act Eviction Burn Includes Rates & Levies', () => {
+    const activeOccupantRisk = {
+      occupancyStatus: 'unlawful_occupant' as const,
+      evictionRequired: true,
+      evictionJurisdiction: 'high_court' as const,
+      budgetedLegalEvictionCostZAR: 85_000,
+      estimatedEvictionDelayDays: 240,
+      monthlySiteSecurityZAR: 1_500,
+      totalEvictionCarryingCostZAR: 0,
+    };
+
+    it('includes monthlyRates and monthlyLevies alongside monthlySiteSecurityZAR in calculateRentalMao eviction burn', () => {
+      const noRatesLevies = calculateRentalMao({
+        monthlyRent: 18_000,
+        vacancyRatePercent: 5,
+        managementFeePercent: 8,
+        monthlyLevies: 0,
+        monthlyRates: 0,
+        annualInsurance: 0,
+        targetNetYieldPercent: 9.0,
+        occupantRisk: activeOccupantRisk,
+        bondLtvPercent: 0,
+      });
+
+      const withRatesLevies = calculateRentalMao({
+        monthlyRent: 18_000,
+        vacancyRatePercent: 5,
+        managementFeePercent: 8,
+        monthlyLevies: 3_000,
+        monthlyRates: 2_500,
+        annualInsurance: 0,
+        targetNetYieldPercent: 9.0,
+        occupantRisk: activeOccupantRisk,
+        bondLtvPercent: 0,
+      });
+
+      const expectedMonths = 240 / 30.416;
+      expect(noRatesLevies.evictionCostAtMaoZAR).toBe(Math.round(85_000 + 1_500 * expectedMonths));
+      expect(withRatesLevies.evictionCostAtMaoZAR).toBe(
+        Math.round(85_000 + (1_500 + 3_000 + 2_500) * expectedMonths)
+      );
+      expect(withRatesLevies.evictionCostAtMaoZAR).toBeGreaterThan(noRatesLevies.evictionCostAtMaoZAR);
+    });
+
+    it('includes monthlyRates and monthlyLevies alongside monthlySiteSecurityZAR in calculateFlipMao eviction burn', () => {
+      const baseFlip = {
+        targetExitPrice: 3_000_000,
+        desiredRoiPercent: 18,
+        rehabCost: 300_000,
+        holdingCost: 80_000,
+        estimatedAcquisitionCostRate: 0.05,
+        occupantRisk: activeOccupantRisk,
+        bondLtvPercent: 0,
+      };
+
+      const withoutFixed = calculateFlipMao(baseFlip);
+      const withFixed = calculateFlipMao({
+        ...baseFlip,
+        monthlyRates: 2_500,
+        monthlyLevies: 3_000,
+      });
+
+      const expectedMonths = 240 / 30.416;
+      expect(withoutFixed.evictionCostAtMaoZAR).toBe(Math.round(85_000 + 1_500 * expectedMonths));
+      expect(withFixed.evictionCostAtMaoZAR).toBe(
+        Math.round(85_000 + (1_500 + 2_500 + 3_000) * expectedMonths)
+      );
+      expect(withFixed.maxAllowableBid).toBeLessThan(withoutFixed.maxAllowableBid);
+    });
+  });
 });

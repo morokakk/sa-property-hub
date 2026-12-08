@@ -28,6 +28,8 @@ export interface FlipMaoParams {
   earlyPenaltyZAR?: number; // Custom fixed penalty quote from bank
   // PIE Act Eviction Risk Adjustments
   occupantRisk?: OccupantRiskProfile;
+  monthlyRates?: number;
+  monthlyLevies?: number;
   evictionLegalCostZAR?: number;
   evictionDelayDays?: number;
   evictionMonthlyFixedBurnZAR?: number; // municipal rates + levies + monthly site security
@@ -178,7 +180,12 @@ export function calculateFlipMao(params: FlipMaoParams): FlipMaoResult {
     ? params.occupantRisk!.estimatedEvictionDelayDays
     : Math.max(0, evictionDelayDays);
   const fixedBurn = riskActive
-    ? params.occupantRisk!.monthlySiteSecurityZAR
+    ? Math.max(0, params.occupantRisk!.monthlySiteSecurityZAR || 0) +
+      Math.max(0, params.monthlyRates || 0) +
+      Math.max(0, params.monthlyLevies || 0) +
+      (params.monthlyRates === undefined && params.monthlyLevies === undefined
+        ? Math.max(0, evictionMonthlyFixedBurnZAR)
+        : 0)
     : Math.max(0, evictionMonthlyFixedBurnZAR);
 
   let finalMaxBid = Math.max(0, riskFreeMaxBid);
@@ -312,7 +319,9 @@ export function calculateRentalMao(params: RentalMaoParams): RentalMaoResult {
     ? params.occupantRisk!.estimatedEvictionDelayDays
     : Math.max(0, evictionDelayDays);
   const fixedBurn = riskActive
-    ? params.occupantRisk!.monthlySiteSecurityZAR
+    ? Math.max(0, params.occupantRisk!.monthlySiteSecurityZAR || 0) +
+      Math.max(0, monthlyRates || 0) +
+      Math.max(0, monthlyLevies || 0)
     : Math.max(0, evictionMonthlyFixedBurnZAR);
   const ltv = Math.max(0, bondLtvPercent);
   const rate = Math.max(0, interestRatePercent || (params.bondInterestRatePercent ?? 0));

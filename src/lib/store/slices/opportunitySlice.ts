@@ -341,7 +341,7 @@ export const createOpportunitySlice: StateCreator<
             },
           ];
 
-    const placementFeeMonthlyPct = (opp.tenantPlacementFeePercent || 0) / 12;
+    const placementFeeMonthlyPct = opp.tenantPlacementFeePercent || 0;
     const effectiveCommPct = Number(((opp.managementFeePercent ?? 8) + placementFeeMonthlyPct).toFixed(4));
     const vatMult = opp.agencyVatApplicable !== false ? 1.15 : 1.0;
     const monthlySpvAdminZAR = Math.round((opp.annualSpvAdminAuditFeeZAR || 0) / 12);
@@ -371,7 +371,14 @@ export const createOpportunitySlice: StateCreator<
       cocChecklist: getNodeComplianceProfile(opp.city, opp.province).defaultCertificates,
       propertyType: opp.propertyType || 'Sectional Title Apartment',
       agmDate: opp.agmDate,
-      marketValueZAR: opp.purchasePrice,
+      marketValueZAR:
+        opp.strategy === 'BRRRR' && opp.targetExitPrice > 0
+          ? opp.targetExitPrice
+          : opp.openMarketValueZAR > 0
+          ? opp.openMarketValueZAR
+          : opp.targetExitPrice > 0
+          ? opp.targetExitPrice
+          : opp.purchasePrice,
       purchasePriceZAR: opp.purchasePrice,
       purchaseDate: new Date().toISOString().split('T')[0],
       outstandingBondBalanceZAR: bondAmount,
@@ -400,7 +407,7 @@ export const createOpportunitySlice: StateCreator<
       monthlyPrepaidVendingFeeZAR: opp.monthlyPrepaidVendingFeeZAR,
       monthlyCommunalServicesZAR: opp.monthlyCommunalServicesZAR,
       section13sexAnnualShieldZAR: opp.section13sex?.isEligible
-        ? opp.section13sex.annualTaxSavingsZAR
+        ? opp.section13sex.annualAllowanceZAR
         : undefined,
       isBrrrrProperty: opp.strategy === 'BRRRR' ? true : undefined,
       ancillaryIncomes: opp.ancillaryIncomes ? structuredClone(opp.ancillaryIncomes) : undefined,
