@@ -265,7 +265,7 @@ describe('Refactoring Phase 3: Zustand Slice Pattern Migration Architectural Tes
       expect(updatedSecondOpp?.status).toBe('Promoted to Rental');
       const createdRental = state.rentals.find((r) => r.title === secondOpp.title);
       expect(createdRental).toBeDefined();
-      expect(createdRental?.marketValueZAR).toBe(secondOpp.purchasePrice);
+      expect(createdRental?.marketValueZAR).toBe(secondOpp.openMarketValueZAR);
     });
 
     it('carries over multi-unit leases, SPV admin, placement fees, Section 13sex shield, and floor area / VAT notes during promotion', () => {
@@ -337,11 +337,12 @@ describe('Refactoring Phase 3: Zustand Slice Pattern Migration Architectural Tes
       expect(rental?.leases.map((l) => l.unitName)).toEqual(['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4']);
       expect(rental?.leases.reduce((s, l) => s + l.monthlyRentZAR, 0)).toBe(25000);
       expect(rental?.isBrrrrProperty).toBe(true);
-      expect(rental?.section13sexAnnualShieldZAR).toBe(14850);
+      // Gross 5% annual allowance stored (rentals.ts applies entity tax rate once)
+      expect(rental?.section13sexAnnualShieldZAR).toBe(55000);
       // 800 base maintenance + 12000/12 SPV admin = 1800
       expect(rental?.monthlyMaintenanceReserveZAR).toBe(1800);
-      // 8% management + 8.33/12 placement (~0.69%) = 8.69%
-      expect(rental?.agencyCommissionPercent).toBeCloseTo(8.69, 2);
+      // 8% management + 8.33% placement = 16.33%
+      expect(rental?.agencyCommissionPercent).toBeCloseTo(16.33, 2);
       expect(rental?.notes).toContain('4 Units');
       expect(rental?.notes).toContain('250 m²');
       expect(rental?.notes).toContain('VAT-Inclusive Developer Sale');
