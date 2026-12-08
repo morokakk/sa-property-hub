@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { DevelopmentProject, BOQItem, DevelopmentSoftCosts } from '@/types';
-import { DevelopmentFinancialSummary, calculateBOQItemTotals } from '@/lib/calculations/developments';
+import { DevelopmentFinancialSummary } from '@/lib/calculations/developments';
 import { formatZAR, formatPercent } from '@/lib/formatters';
 import { FlipBOQTable } from '@/components/flips/FlipBOQTable';
+import { AddBOQItemModal } from '@/components/flips/modals/AddBOQItemModal';
 import { exportFlipBOQCSV } from '@/lib/export/csvExport';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import {
@@ -12,9 +13,6 @@ import {
   Building2,
   HardHat,
   Clock,
-  ShieldAlert,
-  FileSpreadsheet,
-  X,
   FileCheck,
 } from 'lucide-react';
 
@@ -57,29 +55,16 @@ export function DevelopmentCostStackTab({
     (typeof window === 'undefined' ? usePortfolioStore.getState().suppliers : storeSuppliers) ??
     [];
 
-  // Add BOQ Item Modal State
-  const [isAddBOQOpen, setIsAddBOQOpen] = useState(false);
-  const [boqDesc, setBoqDesc] = useState('');
-  const [boqCategory, setBoqCategory] = useState<BOQItem['category']>('Roofing & Structural');
-  const [boqMilestone, setBoqMilestone] = useState<NonNullable<BOQItem['milestonePhase']>>('First Fix / Wet Works');
-  const [boqUnit, setBoqUnit] = useState('m²');
-  const [boqQty, setBoqQty] = useState(1);
-  const [boqBaselineCost, setBoqBaselineCost] = useState(10000);
-  const [boqActualCost, setBoqActualCost] = useState(10000);
-  const [boqSupplier, setBoqSupplier] = useState('');
+  // Add / Edit BOQ Item Modal State (reusing AddBOQItemModal for parity with /flips)
+  const [isBOQModalOpen, setIsBOQModalOpen] = useState(false);
+  const [editingBOQItem, setEditingBOQItem] = useState<BOQItem | null>(null);
 
   useEffect(() => {
-    if (readOnly) setIsAddBOQOpen(false);
+    if (readOnly) {
+      setIsBOQModalOpen(false);
+      setEditingBOQItem(null);
+    }
   }, [readOnly]);
-
-  useEffect(() => {
-    if (!isAddBOQOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsAddBOQOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isAddBOQOpen]);
 
   const handleExportCSV = () => {
     if (onExportBOQCSV) {
@@ -90,37 +75,6 @@ export function DevelopmentCostStackTab({
         boq: development.boqItems || [],
       } as any);
     }
-  };
-
-  const handleCreateBOQItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (readOnly || !boqDesc) return;
-
-    if (onAddBOQItem) {
-      const { baselineTotalZAR, varianceZAR } = calculateBOQItemTotals(
-        Number(boqQty) || 1,
-        Number(boqBaselineCost) || 0,
-        Number(boqActualCost) || 0
-      );
-
-      onAddBOQItem({
-        category: boqCategory,
-        itemDescription: boqDesc,
-        unit: boqUnit,
-        quantity: Number(boqQty) || 1,
-        baselineUnitCostZAR: Number(boqBaselineCost) || 0,
-        baselineTotalZAR,
-        actualCostZAR: Number(boqActualCost) || 0,
-        varianceZAR,
-        status: 'Not Started',
-        milestonePhase: boqMilestone,
-        supplierOrContractor: boqSupplier || 'Direct Trade',
-      });
-    }
-
-    setIsAddBOQOpen(false);
-    setBoqDesc('');
-    setBoqSupplier('');
   };
 
   const handleSoftCostChange = (field: keyof DevelopmentSoftCosts, val: number) => {
@@ -209,10 +163,15 @@ export function DevelopmentCostStackTab({
             <p className="text-xs text-slate-500 mt-0.5">
               Itemized town planning, architectural, engineering, statutory scrutiny, and SPLUMA Section 42 engineering contributions.
             </p>
+            <p className="text-[11px] text-slate-500 mt-1">
+              {development.isVatRegisteredDeveloper
+                ? 'Enter ZAR amounts VAT-inclusive where applicable — 15/115 input VAT is reclaimed on VAT-bearing professional/build costs (municipal bulk, scrutiny & NHBRC carry 0% VAT credit).'
+                : 'Non-VAT registered developer: enter full ZAR contract amounts (no 15/115 VAT credit applied).'}
+            </p>
           </div>
-          <div className="text-right">
+          <div className="text-right shrink-0">
             <span className="text-xs text-slate-400">Total Soft Costs:</span>
-            <div className="text-base font-bold text-slate-900">{formatZAR(financials.totalSoftCostsZAR)}</div>
+            <div className="text-base font-bold text-slate-900 tabular-nums">{formatZAR(financials.totalSoftCostsZAR)}</div>
           </div>
         </div>
 
@@ -221,139 +180,168 @@ export function DevelopmentCostStackTab({
             <label className="block font-semibold text-slate-700 mb-1">
               Town Planner (SPLUMA)
             </label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              disabled={readOnly}
-              value={softCosts.townPlannerZAR || 0}
-              onChange={(e) => !readOnly && handleSoftCostChange('townPlannerZAR', Number(e.target.value))}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
-            />
-            <span className="text-[10px] text-slate-400 mt-0.5 block">Rezoning, SDP & subdivision</span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">R</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                disabled={readOnly}
+                value={softCosts.townPlannerZAR || 0}
+                onChange={(e) => !readOnly && handleSoftCostChange('townPlannerZAR', Number(e.target.value))}
+                className="w-full rounded border border-slate-300 pl-6 pr-3 py-1.5 tabular-nums focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Rezoning, SDP & subdivision (incl. VAT)</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
               Architect / Draftsperson
             </label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              disabled={readOnly}
-              value={softCosts.architectZAR || 0}
-              onChange={(e) => !readOnly && handleSoftCostChange('architectZAR', Number(e.target.value))}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
-            />
-            <span className="text-[10px] text-slate-400 mt-0.5 block">Working drawings & council</span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">R</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                disabled={readOnly}
+                value={softCosts.architectZAR || 0}
+                onChange={(e) => !readOnly && handleSoftCostChange('architectZAR', Number(e.target.value))}
+                className="w-full rounded border border-slate-300 pl-6 pr-3 py-1.5 tabular-nums focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Working drawings & council (incl. VAT)</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
               Structural & Civil Engineer
             </label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              disabled={readOnly}
-              value={softCosts.structuralCivilEngineerZAR || 0}
-              onChange={(e) => !readOnly && handleSoftCostChange('structuralCivilEngineerZAR', Number(e.target.value))}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
-            />
-            <span className="text-[10px] text-slate-400 mt-0.5 block">Slabs, raft foundations, stormwater</span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">R</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                disabled={readOnly}
+                value={softCosts.structuralCivilEngineerZAR || 0}
+                onChange={(e) => !readOnly && handleSoftCostChange('structuralCivilEngineerZAR', Number(e.target.value))}
+                className="w-full rounded border border-slate-300 pl-6 pr-3 py-1.5 tabular-nums focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Slabs, raft foundations, stormwater (incl. VAT)</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
               Quantity Surveyor (QS)
             </label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              disabled={readOnly}
-              value={softCosts.quantitySurveyorZAR || 0}
-              onChange={(e) => !readOnly && handleSoftCostChange('quantitySurveyorZAR', Number(e.target.value))}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
-            />
-            <span className="text-[10px] text-slate-400 mt-0.5 block">Bank drawdown verification</span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">R</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                disabled={readOnly}
+                value={softCosts.quantitySurveyorZAR || 0}
+                onChange={(e) => !readOnly && handleSoftCostChange('quantitySurveyorZAR', Number(e.target.value))}
+                className="w-full rounded border border-slate-300 pl-6 pr-3 py-1.5 tabular-nums focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Bank drawdown verification (incl. VAT)</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
               Council Bulk Contributions
             </label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              disabled={readOnly}
-              value={softCosts.councilBulkContributionsZAR || 0}
-              onChange={(e) => !readOnly && handleSoftCostChange('councilBulkContributionsZAR', Number(e.target.value))}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
-            />
-            <span className="text-[10px] text-slate-400 mt-0.5 block">SPLUMA Section 42 bulk services</span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">R</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                disabled={readOnly}
+                value={softCosts.councilBulkContributionsZAR || 0}
+                onChange={(e) => !readOnly && handleSoftCostChange('councilBulkContributionsZAR', Number(e.target.value))}
+                className="w-full rounded border border-slate-300 pl-6 pr-3 py-1.5 tabular-nums focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">SPLUMA Section 42 bulk services (VAT-exempt)</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
               NHBRC Enrolment Fee
             </label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              disabled={readOnly}
-              value={softCosts.nhbrcEnrolmentFeeZAR || 0}
-              onChange={(e) => !readOnly && handleSoftCostChange('nhbrcEnrolmentFeeZAR', Number(e.target.value))}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
-            />
-            <span className="text-[10px] text-slate-400 mt-0.5 block">Housing warranty certificate</span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">R</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                disabled={readOnly}
+                value={softCosts.nhbrcEnrolmentFeeZAR || 0}
+                onChange={(e) => !readOnly && handleSoftCostChange('nhbrcEnrolmentFeeZAR', Number(e.target.value))}
+                className="w-full rounded border border-slate-300 pl-6 pr-3 py-1.5 tabular-nums focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Housing warranty certificate (statutory)</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
               Plan Scrutiny & Council Fees
             </label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              disabled={readOnly}
-              value={softCosts.planScrutinyAndSubdivisionFeesZAR || 0}
-              onChange={(e) => !readOnly && handleSoftCostChange('planScrutinyAndSubdivisionFeesZAR', Number(e.target.value))}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
-            />
-            <span className="text-[10px] text-slate-400 mt-0.5 block">Municipal submission & approvals</span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">R</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                disabled={readOnly}
+                value={softCosts.planScrutinyAndSubdivisionFeesZAR || 0}
+                onChange={(e) => !readOnly && handleSoftCostChange('planScrutinyAndSubdivisionFeesZAR', Number(e.target.value))}
+                className="w-full rounded border border-slate-300 pl-6 pr-3 py-1.5 tabular-nums focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Municipal submission & approvals (VAT-exempt)</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
               Marketing & Show Unit
             </label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              disabled={readOnly}
-              value={softCosts.marketingAndShowUnitZAR || 0}
-              onChange={(e) => !readOnly && handleSoftCostChange('marketingAndShowUnitZAR', Number(e.target.value))}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
-            />
-            <span className="text-[10px] text-slate-400 mt-0.5 block">CGI renders, hoarding & brochures</span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">R</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                disabled={readOnly}
+                value={softCosts.marketingAndShowUnitZAR || 0}
+                onChange={(e) => !readOnly && handleSoftCostChange('marketingAndShowUnitZAR', Number(e.target.value))}
+                className="w-full rounded border border-slate-300 pl-6 pr-3 py-1.5 tabular-nums focus:ring-1 focus:ring-slate-400 disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">CGI renders, hoarding & brochures (incl. VAT)</span>
           </div>
         </div>
       </div>
 
       {/* Section B: Hard Construction BOQ Table */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <HardHat className="w-4 h-4 text-slate-500" />
             <span>Hard Construction Bill of Quantities (BOQ)</span>
           </h4>
+          {development.isVatRegisteredDeveloper && (
+            <span className="text-[11px] text-slate-500">
+              BOQ &amp; hard-build budgets entered incl. 15% VAT (15/115 credit apportioned by for-sale GDV)
+            </span>
+          )}
         </div>
 
         <FlipBOQTable
@@ -364,7 +352,17 @@ export function DevelopmentCostStackTab({
             numberOfUnits: development.units?.length || 0,
           } as any}
           readOnly={readOnly}
-          onOpenAddBOQ={() => !readOnly && setIsAddBOQOpen(true)}
+          unallocatedLabel="Unallocated Scope"
+          onOpenAddBOQ={() => {
+            if (readOnly) return;
+            setEditingBOQItem(null);
+            setIsBOQModalOpen(true);
+          }}
+          onEditBOQItem={(item) => {
+            if (readOnly) return;
+            setEditingBOQItem(item);
+            setIsBOQModalOpen(true);
+          }}
           onUpdateBOQItem={onUpdateBOQItem}
           onDeleteBOQItem={onDeleteBOQItem}
           onExportCSV={handleExportCSV}
@@ -381,76 +379,93 @@ export function DevelopmentCostStackTab({
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Pre-Approval Months</label>
-            <input
-              type="number"
-              min={0}
-              disabled={readOnly}
-              value={development.preApprovalMonths}
-              onChange={(e) => !readOnly && onUpdateDevelopment({ preApprovalMonths: Number(e.target.value) })}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 disabled:bg-slate-100 disabled:text-slate-500"
-            />
+            <div className="relative">
+              <input
+                type="number"
+                min={0}
+                disabled={readOnly}
+                value={development.preApprovalMonths}
+                onChange={(e) => !readOnly && onUpdateDevelopment({ preApprovalMonths: Number(e.target.value) })}
+                className="w-full rounded border border-slate-300 pl-3 pr-10 py-1.5 tabular-nums disabled:bg-slate-100 disabled:text-slate-500"
+              />
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-slate-400">mos</span>
+            </div>
             <span className="text-[10px] text-slate-400 mt-0.5 block">Paper rights & zoning timeline</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Pre-Approval Holding (R/mo)</label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              disabled={readOnly}
-              value={development.monthlyPreApprovalHoldingBurnZAR}
-              onChange={(e) =>
-                !readOnly &&
-                onUpdateDevelopment({ monthlyPreApprovalHoldingBurnZAR: Number(e.target.value) })
-              }
-              className="w-full rounded border border-slate-300 px-3 py-1.5 disabled:bg-slate-100 disabled:text-slate-500"
-            />
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">R</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                disabled={readOnly}
+                value={development.monthlyPreApprovalHoldingBurnZAR}
+                onChange={(e) =>
+                  !readOnly &&
+                  onUpdateDevelopment({ monthlyPreApprovalHoldingBurnZAR: Number(e.target.value) })
+                }
+                className="w-full rounded border border-slate-300 pl-6 pr-9 py-1.5 tabular-nums disabled:bg-slate-100 disabled:text-slate-500"
+              />
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-slate-400">/mo</span>
+            </div>
             <span className="text-[10px] text-slate-400 mt-0.5 block">Rates, basic utilities, site security</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Construction Months</label>
-            <input
-              type="number"
-              min={1}
-              disabled={readOnly}
-              value={development.constructionMonths}
-              onChange={(e) => !readOnly && onUpdateDevelopment({ constructionMonths: Number(e.target.value) })}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 disabled:bg-slate-100 disabled:text-slate-500"
-            />
+            <div className="relative">
+              <input
+                type="number"
+                min={1}
+                disabled={readOnly}
+                value={development.constructionMonths}
+                onChange={(e) => !readOnly && onUpdateDevelopment({ constructionMonths: Number(e.target.value) })}
+                className="w-full rounded border border-slate-300 pl-3 pr-10 py-1.5 tabular-nums disabled:bg-slate-100 disabled:text-slate-500"
+              />
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-slate-400">mos</span>
+            </div>
             <span className="text-[10px] text-slate-400 mt-0.5 block">Wet works to practical completion</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Construction Holding (R/mo)</label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              disabled={readOnly}
-              value={development.monthlyConstructionHoldingBurnZAR}
-              onChange={(e) =>
-                !readOnly &&
-                onUpdateDevelopment({ monthlyConstructionHoldingBurnZAR: Number(e.target.value) })
-              }
-              className="w-full rounded border border-slate-300 px-3 py-1.5 disabled:bg-slate-100 disabled:text-slate-500"
-            />
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">R</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                disabled={readOnly}
+                value={development.monthlyConstructionHoldingBurnZAR}
+                onChange={(e) =>
+                  !readOnly &&
+                  onUpdateDevelopment({ monthlyConstructionHoldingBurnZAR: Number(e.target.value) })
+                }
+                className="w-full rounded border border-slate-300 pl-6 pr-9 py-1.5 tabular-nums disabled:bg-slate-100 disabled:text-slate-500"
+              />
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-slate-400">/mo</span>
+            </div>
             <span className="text-[10px] text-slate-400 mt-0.5 block">Water, temporary power, security</span>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Contingency Reserve (%)</label>
-            <input
-              type="number"
-              min={0}
-              max={30}
-              step={0.5}
-              disabled={readOnly}
-              value={development.contingencyPercent}
-              onChange={(e) => !readOnly && onUpdateDevelopment({ contingencyPercent: Number(e.target.value) })}
-              className="w-full rounded border border-slate-300 px-3 py-1.5 disabled:bg-slate-100 disabled:text-slate-500"
-            />
+            <div className="relative">
+              <input
+                type="number"
+                min={0}
+                max={30}
+                step={0.5}
+                disabled={readOnly}
+                value={development.contingencyPercent}
+                onChange={(e) => !readOnly && onUpdateDevelopment({ contingencyPercent: Number(e.target.value) })}
+                className="w-full rounded border border-slate-300 pl-3 pr-7 py-1.5 tabular-nums disabled:bg-slate-100 disabled:text-slate-500"
+              />
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">%</span>
+            </div>
             <span className="text-[10px] text-slate-400 mt-0.5 block">
               Reserve: {formatZAR(financials.contingencyReserveZAR)}
             </span>
@@ -458,163 +473,18 @@ export function DevelopmentCostStackTab({
         </div>
       </div>
 
-      {/* Add BOQ Item Modal */}
-      {isAddBOQOpen && !readOnly && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setIsAddBOQOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 cursor-pointer"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-md w-full p-5 space-y-4 animate-in fade-in zoom-in-95 duration-150 cursor-default"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h4 className="text-base font-bold text-slate-900">Add BOQ Trade Item</h4>
-                <p className="text-xs text-slate-500">Record a trade item in the bill of quantities.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddBOQOpen(false)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateBOQItem} noValidate className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Description</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Raft foundation concrete pour & steel rebar"
-                  value={boqDesc}
-                  onChange={(e) => setBoqDesc(e.target.value)}
-                  className="w-full rounded border border-slate-300 px-3 py-1.5"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Trade Category</label>
-                  <select
-                    value={boqCategory}
-                    onChange={(e) => setBoqCategory(e.target.value as any)}
-                    className="w-full rounded border border-slate-300 px-3 py-1.5 bg-white"
-                  >
-                    <option value="Demolition & Prep">Demolition & Prep</option>
-                    <option value="Plumbing & Wet Works">Plumbing & Wet Works</option>
-                    <option value="Electrical & Lighting">Electrical & Lighting</option>
-                    <option value="Ceilings & Drywall">Ceilings & Drywall</option>
-                    <option value="Kitchen & Cabinetry">Kitchen & Cabinetry</option>
-                    <option value="Bathrooms">Bathrooms</option>
-                    <option value="Flooring & Tiling">Flooring & Tiling</option>
-                    <option value="Painting & Finishes">Painting & Finishes</option>
-                    <option value="Roofing & Structural">Roofing & Structural</option>
-                    <option value="Security & Exterior">Security & Exterior</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Milestone Phase</label>
-                  <select
-                    value={boqMilestone}
-                    onChange={(e) => setBoqMilestone(e.target.value as any)}
-                    className="w-full rounded border border-slate-300 px-3 py-1.5 bg-white"
-                  >
-                    <option value="Deposit">Deposit</option>
-                    <option value="First Fix / Wet Works">First Fix / Wet Works</option>
-                    <option value="Finishes">Finishes</option>
-                    <option value="Retention">Retention</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Unit</label>
-                  <input
-                    type="text"
-                    value={boqUnit}
-                    onChange={(e) => setBoqUnit(e.target.value)}
-                    className="w-full rounded border border-slate-300 px-3 py-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Quantity</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={boqQty}
-                    onChange={(e) => setBoqQty(Number(e.target.value))}
-                    className="w-full rounded border border-slate-300 px-3 py-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Baseline Cost</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={boqBaselineCost}
-                    onChange={(e) => setBoqBaselineCost(Number(e.target.value))}
-                    className="w-full rounded border border-slate-300 px-3 py-1.5"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Actual Spend (ZAR)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={boqActualCost}
-                    onChange={(e) => setBoqActualCost(Number(e.target.value))}
-                    className="w-full rounded border border-slate-300 px-3 py-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Supplier / Trade</label>
-                  <input
-                    type="text"
-                    list="dev-boq-supplier-list"
-                    placeholder="e.g. Builders Warehouse"
-                    value={boqSupplier}
-                    onChange={(e) => setBoqSupplier(e.target.value)}
-                    className="w-full rounded border border-slate-300 px-3 py-1.5"
-                  />
-                  <datalist id="dev-boq-supplier-list">
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.name} />
-                    ))}
-                  </datalist>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsAddBOQOpen(false)}
-                  className="px-3 py-1.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
-                >
-                  Add Line Item
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Add / Edit BOQ Item Modal */}
+      <AddBOQItemModal
+        isOpen={isBOQModalOpen && !readOnly}
+        editingItem={editingBOQItem}
+        suppliers={suppliers}
+        onClose={() => {
+          setIsBOQModalOpen(false);
+          setEditingBOQItem(null);
+        }}
+        onAdd={onAddBOQItem}
+        onUpdate={onUpdateBOQItem}
+      />
     </div>
   );
 }

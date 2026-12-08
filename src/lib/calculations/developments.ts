@@ -1746,4 +1746,75 @@ export function generateInitialDevelopmentUnits(input: InitialUnitGeneratorInput
   }));
 }
 
+/**
+ * Reallocates Total Development Cost (TDC) across units pro-rata by floorAreaSqm
+ * (falling back to equal split when total floor area is 0), placing any 1-rand rounding
+ * residual on the final unit so sum(allocatedCostBasisZAR) reconciles to exact tdcZAR.
+ */
+export function calculateProRataUnitCostBases(
+  units: DevelopmentUnit[],
+  tdcZAR: number
+): Map<string, number> {
+  const result = new Map<string, number>();
+  const safeUnits = units || [];
+  const count = safeUnits.length;
+  if (count === 0) return result;
+
+  const targetTdc = Math.max(0, Math.round(Number(tdcZAR) || 0));
+  if (targetTdc <= 0) {
+    for (const u of safeUnits) result.set(u.id, 0);
+    return result;
+  }
+
+  const totalArea = safeUnits.reduce(
+    (sum, u) => sum + Math.max(0, Number(u.floorAreaSqm) || 0),
+    0
+  );
+
+  let runningTotal = 0;
+  for (let i = 0; i < count; i++) {
+    const unit = safeUnits[i];
+    if (i === count - 1) {
+      result.set(unit.id, Math.max(0, targetTdc - runningTotal));
+    } else {
+      const share =
+        totalArea > 0
+          ? Math.max(0, Number(unit.floorAreaSqm) || 0) / totalArea
+          : 1 / count;
+      const allocated = Math.round(targetTdc * share);
+      runningTotal += allocated;
+      result.set(unit.id, allocated);
+    }
+  }
+  return result;
+}
+
+/**
+ * Resolves the SPLUMA status badge state and copy, clearing "Tribunal Triggered"
+ * once statutory rezoning approval is marked Approved.
+ */
+export function resolveSplumaStatusPill(
+  isSplumaRezoningTriggered: boolean,
+  splumaApproval?: { status?: ApprovalStatus; approvedDate?: string } | null
+): { state: 'approved' | 'as_of_right' | 'triggered'; label: string } {
+  if (splumaApproval?.status === 'Approved') {
+    const dateSuffix = splumaApproval.approvedDate ? ` • ${splumaApproval.approvedDate}` : '';
+    return {
+      state: 'approved',
+      label: `SPLUMA Rezoning Approved${dateSuffix}`,
+    };
+  }
+  if (!isSplumaRezoningTriggered || splumaApproval?.status === 'N/A') {
+    return {
+      state: 'as_of_right',
+      label: 'As-of-Right Statutory Rights',
+    };
+  }
+  return {
+    state: 'triggered',
+    label: 'SPLUMA Rezoning Tribunal Triggered',
+  };
+}
+
+
 

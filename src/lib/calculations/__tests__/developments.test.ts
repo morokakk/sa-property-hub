@@ -6,6 +6,8 @@ import {
   calculateDevelopmentHoldingSensitivity,
   calculateApprovalsProgress,
   calculateIncreasedAmount,
+  calculateProRataUnitCostBases,
+  resolveSplumaStatusPill,
   type DevelopmentFinancialSummary,
 } from '../developments';
 import { INITIAL_DEVELOPMENTS } from '@/lib/store/initialData';
@@ -1145,6 +1147,85 @@ describe('Developments Pure Calculation Engine', () => {
       const finPending = calculateDevelopmentFinancials(pendingSplumaDev);
       expect(finPending.bankReadiness.paperRights.met).toBe(false);
       expect(finPending.bankReadiness.overallBankable).toBe(false);
+    });
+
+    it('reallocates TDC pro-rata by floorAreaSqm with zero rounding drift via calculateProRataUnitCostBases', () => {
+      const units: DevelopmentUnit[] = [
+        {
+          id: 'u-1',
+          unitNumber: 'Unit 1',
+          configuration: '1 Bed',
+          floorAreaSqm: 40,
+          allocatedCostBasisZAR: 0,
+          listPriceVatInclZAR: 900_000,
+          estimatedMonthlyRentZAR: 8_000,
+          status: 'Available',
+        },
+        {
+          id: 'u-2',
+          unitNumber: 'Unit 2',
+          configuration: '2 Bed',
+          floorAreaSqm: 60,
+          allocatedCostBasisZAR: 0,
+          listPriceVatInclZAR: 1_200_000,
+          estimatedMonthlyRentZAR: 10_000,
+          status: 'Available',
+        },
+        {
+          id: 'u-3',
+          unitNumber: 'Unit 3',
+          configuration: '2 Bed',
+          floorAreaSqm: 50,
+          allocatedCostBasisZAR: 0,
+          listPriceVatInclZAR: 1_100_000,
+          estimatedMonthlyRentZAR: 9_500,
+          status: 'Available',
+        },
+      ];
+
+      // Odd target TDC to exercise rounding residual placement on final unit
+      const targetTdc = 3_000_001;
+      const allocations = calculateProRataUnitCostBases(units, targetTdc);
+      expect(allocations.get('u-1')).toBe(Math.round(targetTdc * (40 / 150)));
+      expect(allocations.get('u-2')).toBe(Math.round(targetTdc * (60 / 150)));
+      const totalAllocated = Array.from(allocations.values()).reduce((sum, v) => sum + v, 0);
+      expect(totalAllocated).toBe(targetTdc);
+
+      // Equal-split fallback when all floor areas are 0
+      const zeroAreaUnits = units.map((u) => ({ ...u, floorAreaSqm: 0 }));
+      const zeroAllocations = calculateProRataUnitCostBases(zeroAreaUnits, 1_000_000);
+      expect(zeroAllocations.get('u-1')).toBe(333_333);
+      expect(zeroAllocations.get('u-2')).toBe(333_333);
+      expect(zeroAllocations.get('u-3')).toBe(333_334);
+    });
+
+    it('resolves SPLUMA status badge state across Approved, As-of-Right, and Triggered states', () => {
+      expect(
+        resolveSplumaStatusPill(true, { status: 'Approved', approvedDate: '2026-11-15' })
+      ).toEqual({
+        state: 'approved',
+        label: 'SPLUMA Rezoning Approved • 2026-11-15',
+      });
+
+      expect(resolveSplumaStatusPill(true, { status: 'Approved' })).toEqual({
+        state: 'approved',
+        label: 'SPLUMA Rezoning Approved',
+      });
+
+      expect(resolveSplumaStatusPill(false, { status: 'Not Started' })).toEqual({
+        state: 'as_of_right',
+        label: 'As-of-Right Statutory Rights',
+      });
+
+      expect(resolveSplumaStatusPill(true, { status: 'N/A' })).toEqual({
+        state: 'as_of_right',
+        label: 'As-of-Right Statutory Rights',
+      });
+
+      expect(resolveSplumaStatusPill(true, { status: 'Submitted' })).toEqual({
+        state: 'triggered',
+        label: 'SPLUMA Rezoning Tribunal Triggered',
+      });
     });
   });
 });

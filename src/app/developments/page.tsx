@@ -7,7 +7,11 @@ import TopHeader from '@/components/navigation/TopHeader';
 import { usePortfolioStore, countMissingDevelopmentReminders } from '@/lib/store/usePortfolioStore';
 import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
 import { formatDateParts } from '@/lib/calculations/recurrence';
-import { calculateDevelopmentFinancials } from '@/lib/calculations/developments';
+import {
+  calculateDevelopmentFinancials,
+  calculateProRataUnitCostBases,
+  resolveSplumaStatusPill,
+} from '@/lib/calculations/developments';
 import { calculateZoningEnvelope, formatZoningTransitionLabel } from '@/lib/calculations/zoning';
 import {
   countOpenProjectComments,
@@ -124,8 +128,13 @@ export default function DevelopmentsPage() {
   const [showCloudPublishModal, setShowCloudPublishModal] = useState(false);
   const [isSuppliersOpen, setIsSuppliersOpen] = useState(false);
   const [isTasksOpen, setIsTasksOpen] = useState(false);
+  const [confirmDeleteProject, setConfirmDeleteProject] = useState(false);
   const isReadOnly = false;
   const shareMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setConfirmDeleteProject(false);
+  }, [selectedDevId]);
 
   const updateShareMenuPosition = useCallback(() => {
     if (!shareMenuRef.current || typeof window === 'undefined') return;
@@ -272,10 +281,22 @@ export default function DevelopmentsPage() {
   const devTasksDesktopLabel = `Tasks (${activeDevTasksMeta.openCount} Open)`;
 
   const handleDeleteProject = () => {
-    if (!activeDev || !confirm(`Delete development "${activeDev.title}"?`)) return;
+    if (!activeDev) return;
     usePortfolioStore.getState().deleteDevelopment(activeDev.id);
+    setConfirmDeleteProject(false);
     const remaining = developments.filter((d) => d.id !== activeDev.id);
     if (remaining[0]) setSelectedDevId(remaining[0].id);
+  };
+
+  const handleSyncCostBasisFromTdc = () => {
+    if (!activeDev || !financials || financials.tdcZAR <= 0) return;
+    const allocatedMap = calculateProRataUnitCostBases(activeDev.units || [], financials.tdcZAR);
+    const updatedUnits = (activeDev.units || []).map((u) => ({
+      ...u,
+      allocatedCostBasisZAR: allocatedMap.get(u.id) ?? u.allocatedCostBasisZAR,
+    }));
+    usePortfolioStore.getState().updateDevelopment(activeDev.id, { units: updatedUnits });
+    setExportToast(`Unit Cost Basis synced to TDC (${formatZAR(financials.tdcZAR)})`);
   };
 
   const handleUpdateUnit = (unitId: string, updates: Partial<DevelopmentUnit>) => {
@@ -714,14 +735,34 @@ export default function DevelopmentsPage() {
                   <Pencil className="w-3 h-3" />
                   <span>Edit</span>
                 </button>
-                <button
-                  type="button"
-                  aria-label="Delete development project"
-                  onClick={handleDeleteProject}
-                  className="p-1.5 rounded transition-colors text-slate-400 hover:text-rose-600 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {confirmDeleteProject ? (
+                  <div className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-lg">
+                    <span className="text-[11px] font-semibold text-rose-800">Delete project?</span>
+                    <button
+                      type="button"
+                      onClick={handleDeleteProject}
+                      className="text-[11px] font-bold px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                    >
+                      Yes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteProject(false)}
+                      className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label="Delete development project"
+                    onClick={() => setConfirmDeleteProject(true)}
+                    className="p-1.5 rounded transition-colors text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -761,15 +802,23 @@ export default function DevelopmentsPage() {
                   </span>
                 </div>
                 <div>
-                  {activeDevEnvelope.isSplumaRezoningTriggered ? (
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/40">
-                      SPLUMA Rezoning Tribunal Triggered
-                    </span>
-                  ) : (
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-400/20 text-emerald-300 border border-emerald-400/40">
-                      As-of-Right Statutory Rights
-                    </span>
-                  )}
+                  {(() => {
+                    const splumaPill = resolveSplumaStatusPill(
+                      activeDevEnvelope.isSplumaRezoningTriggered,
+                      activeDev.approvals?.splumaRezoningSubdivision
+                    );
+                    return (
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                          splumaPill.state === 'triggered'
+                            ? 'bg-amber-400/20 text-amber-300 border-amber-400/40'
+                            : 'bg-emerald-400/20 text-emerald-300 border-emerald-400/40'
+                        }`}
+                      >
+                        {splumaPill.label}
+                      </span>
+                    );
+                  })()}
                 </div>
               </div>
             )}
@@ -815,6 +864,7 @@ export default function DevelopmentsPage() {
                   onUpdateUnit={handleUpdateUnit}
                   onAddUnit={handleAddUnit}
                   onDeleteUnit={handleDeleteUnit}
+                  onSyncCostBasisFromTdc={handleSyncCostBasisFromTdc}
                   onMarkUnitSold={(unitId, buyer, price, conveyancerRef) =>
                     usePortfolioStore
                       .getState()

@@ -626,6 +626,10 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
       expect(html).toContain('Pre-Approval Months');
       expect(html).toContain('Construction Months');
       expect(html).toContain('Contingency Reserve (%)');
+
+      // Pass 2: BOQ footer uses Unallocated Scope instead of Reserve
+      expect(html).toContain('Unallocated Scope');
+      expect(html).not.toContain('Reserve)');
     });
   });
 
@@ -906,7 +910,7 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
       expect(editableHtml).toContain('In Progress (1)');
       expect(editableHtml).toContain('Resolved (1)');
       expect(editableHtml).toContain('bg-amber-100 text-amber-800 border-amber-300');
-      expect(editableHtml).toContain('bg-blue-100 text-blue-800 border-blue-300');
+      expect(editableHtml).toContain('bg-slate-100 text-slate-800 border-slate-300');
       expect(editableHtml).toContain('bg-emerald-100 text-emerald-800 border-emerald-300');
       expect(editableHtml).toContain('data-testid="add-comment-form"');
       expect(editableHtml).toContain('data-testid="triage-btn-mod-c-1-Resolved"');
@@ -1117,6 +1121,137 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
       expect(viewerHtml).not.toContain('data-testid="triage-btn-');
       expect(viewerHtml).not.toContain('data-testid="delete-comment-btn-');
       expect(viewerHtml).not.toContain('data-testid="sync-task-btn-');
+    });
+  });
+
+  describe('10. Developments Pass 2 Operational UX & Statutory Guardrails', () => {
+    it('renders Sync Cost Basis from TDC button only when unit cost basis diverges from TDC', () => {
+      const divergedDev = createSampleDevelopment();
+      const finDiverged = calculateDevelopmentFinancials(divergedDev);
+
+      const divergedHtml = renderToString(
+        <DevelopmentUnitInventoryTab
+          development={divergedDev}
+          financials={finDiverged}
+          onUpdateUnit={vi.fn()}
+          onMarkUnitSold={vi.fn()}
+          onGraduateRetainedUnits={vi.fn()}
+          onSyncCostBasisFromTdc={vi.fn()}
+        />
+      );
+      expect(divergedHtml).toContain('data-testid="sync-cost-basis-btn"');
+      expect(divergedHtml).toContain('Sync Cost Basis from TDC');
+
+      const alignedTotal = divergedDev.units.length;
+      const perUnit = Math.floor(finDiverged.tdcZAR / alignedTotal);
+      const remainder = finDiverged.tdcZAR - perUnit * alignedTotal;
+      const alignedUnits = divergedDev.units.map((u, idx) => ({
+        ...u,
+        allocatedCostBasisZAR: idx === alignedTotal - 1 ? perUnit + remainder : perUnit,
+      }));
+      const alignedDev = createSampleDevelopment({ units: alignedUnits });
+      const finAligned = calculateDevelopmentFinancials(alignedDev);
+
+      const alignedHtml = renderToString(
+        <DevelopmentUnitInventoryTab
+          development={alignedDev}
+          financials={finAligned}
+          onUpdateUnit={vi.fn()}
+          onMarkUnitSold={vi.fn()}
+          onGraduateRetainedUnits={vi.fn()}
+          onSyncCostBasisFromTdc={vi.fn()}
+        />
+      );
+      expect(alignedHtml).not.toContain('data-testid="sync-cost-basis-btn"');
+    });
+
+    it('clears SPLUMA Rezoning Tribunal Triggered badge and displays approved date when Approved', () => {
+      const approvedDev = createSampleDevelopment({
+        zoningProfile: {
+          requiresRezoning: true,
+          currentZoning: 'Residential 1',
+          targetZoning: 'Residential 3',
+          erfSizeSqm: 1200,
+          farRatio: 0.6,
+          coveragePercent: 50,
+          maxHeightStoreys: 2,
+          consentUses: {
+            secondDwellingPermitted: true,
+            studentCommuneConsent: false,
+            backyardMicroUnitsPermitted: false,
+            homeEnterprisePermitted: true,
+          },
+        },
+        approvals: {
+          splumaRezoningSubdivision: { status: 'Approved', approvedDate: '2026-11-15' },
+          sgDiagramApproval: { status: 'Submitted' },
+          municipalBuildingPlans: { status: 'Not Started' },
+          nhbrcEnrolment: { status: 'Not Started' },
+          sectionalTitleRegister: { status: 'Not Started' },
+          occupancyCertificate: { status: 'Not Started' },
+        },
+      });
+      const fin = calculateDevelopmentFinancials(approvedDev);
+
+      const approvalsHtml = renderToString(
+        <DevelopmentApprovalsTab
+          development={approvedDev}
+          financials={fin}
+          onUpdateApproval={vi.fn()}
+        />
+      );
+
+      expect(approvalsHtml).toContain('Approved Date');
+      expect(approvalsHtml).toContain('Approved Date for SPLUMA Section 42 Rezoning');
+      expect(approvalsHtml).toContain('value="2026-11-15"');
+
+      usePortfolioStore.setState({ developments: [approvedDev] });
+      const pageHtml = renderToString(<DevelopmentsPage />);
+      expect(pageHtml).toContain('SPLUMA Rezoning Approved • 2026-11-15');
+      expect(pageHtml).not.toContain('SPLUMA Rezoning Tribunal Triggered');
+
+      const viewerHtml = renderToString(
+        <DealRoomViewer
+          token="approved-dev-1"
+          dealRoomData={{
+            development: approvedDev,
+            sponsor: {
+              entityName: 'L&M Property Investments (Pty) Ltd',
+              registrationNumber: '2026/123456/07',
+            },
+            isDemo: true,
+          }}
+        />
+      );
+      expect(viewerHtml).toContain('SPLUMA Rezoning Approved • 2026-11-15');
+      expect(viewerHtml).not.toContain('SPLUMA Rezoning Tribunal Triggered');
+    });
+
+    it('switches KPI Sec 13sex hint between scheme-level and portfolio-wide based on Available units', () => {
+      const baseUnits = createSampleDevelopment().units;
+      const withAvailableUnits = baseUnits.map((u, idx) =>
+        idx === 0
+          ? { ...u, status: 'Retained for Rental' as const }
+          : { ...u, status: 'Available' as const }
+      );
+      const devWithAvail = createSampleDevelopment({ units: withAvailableUnits });
+      const finWithAvail = calculateDevelopmentFinancials(devWithAvail);
+      const htmlAvail = renderToString(
+        <DevelopmentKpiBanner development={devWithAvail} financials={finWithAvail} />
+      );
+      expect(htmlAvail).toContain('4 more for Sec 13sex');
+
+      const noAvailUnits = baseUnits.map((u) => ({
+        ...u,
+        status: 'Retained for Rental' as const,
+      }));
+      // Limit to 3 retained (0 Available) so Sec 13sex needs 2 more units portfolio-wide
+      const devNoAvail = createSampleDevelopment({ units: noAvailUnits.slice(0, 3) });
+      const finNoAvail = calculateDevelopmentFinancials(devNoAvail);
+      const htmlNoAvail = renderToString(
+        <DevelopmentKpiBanner development={devNoAvail} financials={finNoAvail} />
+      );
+      expect(htmlNoAvail).toContain('3 Retained • Need 2 more units portfolio-wide for Sec 13sex');
     });
   });
 });

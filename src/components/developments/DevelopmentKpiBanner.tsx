@@ -45,6 +45,11 @@ export function DevelopmentKpiBanner({
   // Wipeout coverage ratio
   const wipeoutCoveragePercent = financials.debtFacilityRepaidPercent;
 
+  // Hybrid Split-Exit Section 13sex availability inside scheme
+  const availableUnitsInSchemeCount = (development.units || []).filter(
+    (u) => u.status === 'Available'
+  ).length;
+
   return (
     <div
       data-testid="development-kpi-banner"
@@ -232,6 +237,8 @@ export function DevelopmentKpiBanner({
               <span className="text-[10px] text-slate-400 tabular-nums">
                 {financials.unitsRetainedCount >= 5
                   ? 'Eligible for Sec 13sex'
+                  : availableUnitsInSchemeCount === 0
+                  ? `${financials.unitsRetainedCount} Retained • Need ${financials.unitsNeededForSection13Sex} more ${financials.unitsNeededForSection13Sex === 1 ? 'unit' : 'units'} portfolio-wide for Sec 13sex`
                   : `${financials.unitsNeededForSection13Sex} more for Sec 13sex`}
               </span>
             )}

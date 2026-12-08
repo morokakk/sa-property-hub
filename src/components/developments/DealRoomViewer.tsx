@@ -25,7 +25,10 @@ import {
   ProjectCommentSectionTag,
   ProjectCommentStatus,
 } from '@/types';
-import { calculateDevelopmentFinancials } from '@/lib/calculations/developments';
+import {
+  calculateDevelopmentFinancials,
+  resolveSplumaStatusPill,
+} from '@/lib/calculations/developments';
 import { calculateZoningEnvelope, formatZoningTransitionLabel } from '@/lib/calculations/zoning';
 import {
   PROJECT_COLLABORATOR_ROLES,
@@ -55,7 +58,7 @@ export interface DealRoomViewerProps {
 
 const STATUS_BADGE_STYLES: Record<ProjectCommentStatus, string> = {
   Pending: 'bg-amber-50 text-amber-800 border-amber-300',
-  'In Progress': 'bg-blue-50 text-blue-800 border-blue-300',
+  'In Progress': 'bg-slate-100 text-slate-800 border-slate-300',
   Resolved: 'bg-emerald-50 text-emerald-800 border-emerald-300',
 };
 
@@ -304,15 +307,23 @@ export default function DealRoomViewer({ dealRoomData, token }: DealRoomViewerPr
               </span>
             </div>
             <div>
-              {zoningEnvelope.isSplumaRezoningTriggered ? (
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/40">
-                  SPLUMA Rezoning Tribunal Triggered
-                </span>
-              ) : (
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-400/20 text-emerald-300 border border-emerald-400/40">
-                  As-of-Right Statutory Rights
-                </span>
-              )}
+              {(() => {
+                const splumaPill = resolveSplumaStatusPill(
+                  zoningEnvelope.isSplumaRezoningTriggered,
+                  effectiveDevelopment.approvals?.splumaRezoningSubdivision
+                );
+                return (
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                      splumaPill.state === 'triggered'
+                        ? 'bg-amber-400/20 text-amber-300 border-amber-400/40'
+                        : 'bg-emerald-400/20 text-emerald-300 border-emerald-400/40'
+                    }`}
+                  >
+                    {splumaPill.label}
+                  </span>
+                );
+              })()}
             </div>
           </div>
         )}

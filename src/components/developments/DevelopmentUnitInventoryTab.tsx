@@ -2,7 +2,10 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { DevelopmentProject, DevelopmentUnit, DevUnitStatus } from '@/types';
-import { DevelopmentFinancialSummary } from '@/lib/calculations/developments';
+import {
+  DevelopmentFinancialSummary,
+  calculateProRataUnitCostBases,
+} from '@/lib/calculations/developments';
 import { formatZAR } from '@/lib/formatters';
 import {
   Plus,
@@ -17,6 +20,7 @@ import {
   LayoutGrid,
   List,
   Pencil,
+  RefreshCw,
 } from 'lucide-react';
 
 export interface DevelopmentUnitInventoryTabProps {
@@ -26,6 +30,7 @@ export interface DevelopmentUnitInventoryTabProps {
   onUpdateUnit: (unitId: string, updates: Partial<DevelopmentUnit>) => void;
   onAddUnit?: (unit: Omit<DevelopmentUnit, 'id'>) => void;
   onDeleteUnit?: (unitId: string) => void;
+  onSyncCostBasisFromTdc?: () => void;
   onMarkUnitSold: (
     unitId: string,
     buyerName?: string,
@@ -65,6 +70,7 @@ export function DevelopmentUnitInventoryTab({
   onUpdateUnit,
   onAddUnit,
   onDeleteUnit,
+  onSyncCostBasisFromTdc,
   onMarkUnitSold,
   onGraduateRetainedUnits,
 }: DevelopmentUnitInventoryTabProps) {
@@ -74,6 +80,7 @@ export function DevelopmentUnitInventoryTab({
   const [statusFilter, setStatusFilter] = useState<'All' | DevUnitStatus>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+  const [confirmDeleteUnitId, setConfirmDeleteUnitId] = useState<string | null>(null);
 
   // Sale modal state
   const [sellingUnit, setSellingUnit] = useState<DevelopmentUnit | null>(null);
@@ -111,6 +118,7 @@ export function DevelopmentUnitInventoryTab({
       setSellingUnit(null);
       setIsUnitModalOpen(false);
       setEditingUnit(null);
+      setConfirmDeleteUnitId(null);
     }
   }, [readOnly]);
 
@@ -249,11 +257,29 @@ export function DevelopmentUnitInventoryTab({
   const retainedCount = statusCounts['Retained for Rental'] || 0;
   const availableCount = statusCounts['Available'] || 0;
 
-  // Totals for sticky footer
+  // Totals for sticky footer & TDC cost-basis divergence
+  const isFiltered = statusFilter !== 'All' || searchQuery.trim().length > 0;
   const totalFloorArea = financials.totalFloorAreaSqm;
   const totalCostBasis = financials.totalAllocatedCostBasisZAR;
   const totalListGdv = financials.gdvInclVatZAR;
   const totalEstRent = financials.totalMonthlyEstimatedRentZAR;
+  const isCostBasisOutOfSync =
+    units.length > 0 && financials.tdcZAR > 0 && totalCostBasis !== financials.tdcZAR;
+
+  const handleSyncCostBasis = () => {
+    if (readOnly || !isCostBasisOutOfSync) return;
+    if (onSyncCostBasisFromTdc) {
+      onSyncCostBasisFromTdc();
+      return;
+    }
+    const allocatedMap = calculateProRataUnitCostBases(units, financials.tdcZAR);
+    for (const u of units) {
+      const nextBasis = allocatedMap.get(u.id);
+      if (nextBasis !== undefined && nextBasis !== u.allocatedCostBasisZAR) {
+        onUpdateUnit(u.id, { allocatedCostBasisZAR: nextBasis });
+      }
+    }
+  };
 
   const renderBuyerOrRetainedInfo = (
     unit: DevelopmentUnit,
@@ -354,53 +380,77 @@ export function DevelopmentUnitInventoryTab({
     isRetained: boolean
   ) => (
     <div className="inline-flex items-center gap-1.5">
-      {!readOnly && (
-        <button
-          type="button"
-          onClick={() => handleOpenEditUnitModal(unit)}
-          aria-label={`Edit ${unit.unitNumber}`}
-          data-testid={`edit-unit-btn-${unit.id}`}
-          title="Edit unit & buyer details"
-          className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-        >
-          <Pencil className="w-3.5 h-3.5" />
-        </button>
-      )}
-      {!isSold && !isRetained && (
-        <button
-          type="button"
-          disabled={readOnly}
-          onClick={() => !readOnly && handleOpenSaleModal(unit)}
-          title={readOnly ? 'Locked in Read-Only View' : 'Record sale and pay down debt'}
-          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded transition-colors ${
-            readOnly
-              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-              : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-          <span>Mark Sold</span>
-        </button>
-      )}
-      {onDeleteUnit && (
-        <button
-          type="button"
-          disabled={readOnly}
-          onClick={() => {
-            if (readOnly) return;
-            if (confirm(`Remove ${unit.unitNumber} from inventory?`)) {
+      {confirmDeleteUnitId === unit.id && !readOnly && onDeleteUnit ? (
+        <div className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-md">
+          <span className="text-[10px] font-semibold text-rose-800">Confirm?</span>
+          <button
+            type="button"
+            onClick={() => {
               onDeleteUnit(unit.id);
-            }
-          }}
-          title={readOnly ? 'Locked in Read-Only View' : 'Delete unit'}
-          className={`p-1 rounded transition-colors ${
-            readOnly
-              ? 'text-slate-300 cursor-not-allowed'
-              : 'text-slate-400 hover:text-rose-600 cursor-pointer'
-          }`}
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+              setConfirmDeleteUnitId(null);
+            }}
+            className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+          >
+            Yes
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteUnitId(null)}
+            className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => handleOpenEditUnitModal(unit)}
+              aria-label={`Edit ${unit.unitNumber}`}
+              data-testid={`edit-unit-btn-${unit.id}`}
+              title="Edit unit & buyer details"
+              className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {!isSold && !isRetained && (
+            <button
+              type="button"
+              disabled={readOnly}
+              onClick={() => !readOnly && handleOpenSaleModal(unit)}
+              title={readOnly ? 'Locked in Read-Only View' : 'Record sale and pay down debt'}
+              className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded transition-colors ${
+                readOnly
+                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Mark Sold</span>
+            </button>
+          )}
+          {onDeleteUnit && (
+            <button
+              type="button"
+              disabled={readOnly}
+              onClick={() => {
+                if (readOnly) return;
+                setConfirmDeleteUnitId(unit.id);
+              }}
+              aria-label={`Delete ${unit.unitNumber}`}
+              title={readOnly ? 'Locked in Read-Only View' : 'Delete unit'}
+              className={`p-1 rounded transition-colors ${
+                readOnly
+                  ? 'text-slate-300 cursor-not-allowed'
+                  : 'text-slate-400 hover:text-rose-600 cursor-pointer'
+              }`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </>
       )}
     </div>
   );
@@ -455,6 +505,19 @@ export function DevelopmentUnitInventoryTab({
                 <span>Cards</span>
               </button>
             </div>
+
+            {!readOnly && isCostBasisOutOfSync && (
+              <button
+                type="button"
+                data-testid="sync-cost-basis-btn"
+                onClick={handleSyncCostBasis}
+                title={`Reallocate Total Development Cost (${formatZAR(financials.tdcZAR)}) pro-rata across units by floor m² (currently ${formatZAR(totalCostBasis)})`}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 shadow-2xs transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5 shrink-0 text-amber-700" />
+                <span>Sync Cost Basis from TDC</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -559,16 +622,21 @@ export function DevelopmentUnitInventoryTab({
 
         {/* Section 13sex Banner */}
         {isSection13Eligible && (
-          <div className="bg-purple-50 border border-purple-200 rounded-lg p-2.5 flex items-center justify-between text-xs text-purple-800">
+          <div className="bg-purple-50 border border-purple-200 rounded-lg p-2.5 flex items-center justify-between text-xs text-purple-800 gap-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-purple-600 shrink-0" />
               <span>
                 <strong>SARS Section 13sex Tax Shield Qualified:</strong> Holding ≥ 5 residential units unlocks a 55% tax deduction base written off at 5% per annum for 20 years in <code>/rentals</code>.
               </span>
             </div>
-            <span className="font-bold shrink-0 ml-2 tabular-nums">
-              {formatZAR(financials.section13sexAnnualAllowanceZAR)} / year tax shield
-            </span>
+            <div className="text-right shrink-0 ml-2 tabular-nums">
+              <div className="font-bold">
+                {formatZAR(financials.section13sexAnnualAllowanceZAR)} / yr tax deduction
+              </div>
+              <div className="text-[11px] font-semibold text-purple-700">
+                ~{formatZAR(financials.section13sexAnnualTaxSavingZAR)}/yr tax saving ({financials.effectiveTaxRatePercent}%)
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -662,7 +730,14 @@ export function DevelopmentUnitInventoryTab({
               {filteredUnits.length > 0 && (
                 <tfoot className="bg-slate-100/95 font-semibold text-slate-900 border-t-2 border-slate-300 sticky bottom-0 z-10">
                   <tr>
-                    <td className="py-2.5 px-3 whitespace-nowrap">Total / Portfolio</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <div>Total / Portfolio</div>
+                      {isFiltered && (
+                        <div className="text-[10px] font-medium text-slate-500">
+                          {`Showing ${filteredUnits.length} of ${units.length} units (filtered — totals reflect full scheme)`}
+                        </div>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3 text-slate-500 font-normal whitespace-nowrap tabular-nums">{`${units.length} Units`}</td>
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">{`${totalFloorArea} m²`}</td>
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">{formatZAR(totalCostBasis)}</td>
@@ -698,7 +773,13 @@ export function DevelopmentUnitInventoryTab({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-3">
+              {isFiltered && (
+                <div className="text-[11px] font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5">
+                  {`Showing ${filteredUnits.length} of ${units.length} units (filtered — totals reflect full scheme)`}
+                </div>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {filteredUnits.map((unit) => {
                 const isSold = unit.status === 'Sold & Transferred';
                 const isRetained = unit.status === 'Retained for Rental';
@@ -747,6 +828,7 @@ export function DevelopmentUnitInventoryTab({
                   </div>
                 );
               })}
+              </div>
             </div>
           )}
         </div>

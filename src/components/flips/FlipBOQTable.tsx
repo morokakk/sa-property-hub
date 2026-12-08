@@ -9,6 +9,7 @@ import { FileSpreadsheet, Plus, Pencil, Trash2, CheckCircle2, Search, X } from '
 export interface FlipBOQTableProps {
   flip: FlipProject;
   readOnly?: boolean;
+  unallocatedLabel?: string;
   onOpenAddBOQ: () => void;
   onEditBOQItem?: (item: BOQItem) => void;
   onUpdateBOQItem: (itemId: string, updates: Partial<BOQItem>) => void;
@@ -19,6 +20,7 @@ export interface FlipBOQTableProps {
 export function FlipBOQTable({
   flip,
   readOnly = false,
+  unallocatedLabel = 'Reserve',
   onOpenAddBOQ,
   onEditBOQItem,
   onUpdateBOQItem,
@@ -364,7 +366,7 @@ export function FlipBOQTable({
               </td>
               <td className="py-2.5 px-3 text-[11px] text-slate-600 whitespace-nowrap" title={`Master Budget: ${formatZAR(flip.baselineRenovationBudgetZAR)}`}>
                 Master: {formatZAR(flip.baselineRenovationBudgetZAR, { compact: true })}{' '}
-                <span className="text-emerald-700 font-semibold">({formatZAR(contingencyBufferZAR, { compact: true })} Reserve)</span>
+                <span className="text-emerald-700 font-semibold">({formatZAR(contingencyBufferZAR, { compact: true })} {unallocatedLabel})</span>
               </td>
               <td className="py-2.5 px-3 text-slate-400 text-center">
                 —

@@ -204,7 +204,7 @@ describe('Empirical Adversarial Stress Testing — /developments UI Components (
       expect(html).toContain('0/0 Units');
       expect(html).toContain('0 Sold • 0 Retained');
       expect(html).toContain('Wipeout: 0 units required');
-      expect(html).toContain('5 more for Sec 13sex');
+      expect(html).toContain('0 Retained • Need 5 more units portfolio-wide for Sec 13sex');
     });
 
     it('DevelopmentUnitInventoryTab renders empty placeholder and disables graduation CTA', () => {
@@ -593,7 +593,8 @@ describe('Empirical Adversarial Stress Testing — /developments UI Components (
       );
       const invHtml = normalizeHtml(rawInvHtml);
       expect(invHtml).toContain('SARS Section 13sex Tax Shield Qualified:');
-      expect(invHtml).toContain('year tax shield');
+      expect(invHtml).toContain('/ yr tax deduction');
+      expect(invHtml).toContain('/yr tax saving');
       expect(invHtml).toContain('Graduate Retained Units to Rentals (6)');
       expect(invHtml).not.toContain('cursor-not-allowed');
 
@@ -626,7 +627,7 @@ describe('Empirical Adversarial Stress Testing — /developments UI Components (
       );
       const kpiHtml = normalizeHtml(rawKpiHtml);
       expect(kpiHtml).not.toContain('Section 13sex Active');
-      expect(kpiHtml).toContain('1 more for Sec 13sex');
+      expect(kpiHtml).toContain('4 Retained • Need 1 more unit portfolio-wide for Sec 13sex');
 
       const rawInvHtml = renderToString(
         <DevelopmentUnitInventoryTab

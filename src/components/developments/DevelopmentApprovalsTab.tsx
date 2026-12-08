@@ -13,6 +13,7 @@ import {
   calculateApprovalsProgress,
   DEVELOPMENT_APPROVAL_DEFINITIONS,
   DevelopmentFinancialSummary,
+  resolveSplumaStatusPill,
 } from '@/lib/calculations/developments';
 import {
   calculateZoningEnvelope,
@@ -149,17 +150,34 @@ export function DevelopmentApprovalsTab({
               </p>
             </div>
             <div>
-              {zoningEnvelope.isSplumaRezoningTriggered ? (
-                <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                  <span>SPLUMA Rezoning Tribunal Triggered</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>As-of-Right Rights (No Rezoning Tribunal Delay)</span>
-                </span>
-              )}
+              {(() => {
+                const splumaPill = resolveSplumaStatusPill(
+                  zoningEnvelope.isSplumaRezoningTriggered,
+                  approvals?.splumaRezoningSubdivision
+                );
+                if (splumaPill.state === 'approved') {
+                  return (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{splumaPill.label}</span>
+                    </span>
+                  );
+                }
+                if (splumaPill.state === 'triggered') {
+                  return (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                      <span>SPLUMA Rezoning Tribunal Triggered</span>
+                    </span>
+                  );
+                }
+                return (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>As-of-Right Rights (No Rezoning Tribunal Delay)</span>
+                  </span>
+                );
+              })()}
             </div>
           </div>
 
@@ -402,6 +420,24 @@ export function DevelopmentApprovalsTab({
                     />
                   </div>
                 </div>
+
+                {status === 'Approved' && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-emerald-700 mb-1 leading-normal">
+                      Approved Date
+                    </label>
+                    <input
+                      type="date"
+                      disabled={readOnly}
+                      aria-label={`Approved Date for ${def.title}`}
+                      value={item.approvedDate || ''}
+                      onChange={(e) =>
+                        !readOnly && onUpdateApproval(def.key, { approvedDate: e.target.value })
+                      }
+                      className="w-full rounded border border-emerald-300 bg-emerald-50/40 px-2 py-1 text-[11px] text-emerald-950 font-medium disabled:bg-slate-100 disabled:text-slate-500"
+                    />
+                  </div>
+                )}
 
                 {/* 14-day statutory lead reminder badge */}
                 <div className="flex items-center gap-1.5 text-[10px] text-slate-400 pt-1">
