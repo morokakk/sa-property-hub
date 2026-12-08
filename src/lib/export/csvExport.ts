@@ -43,6 +43,8 @@ export function computeFundingDrawnAndUndrawn(f: FundingSource): {
   let drawnAmountZAR = 0;
   if (f.status === 'Settled' || f.status === 'Standby') {
     drawnAmountZAR = 0;
+  } else if (typeof f.drawnAmountZAR === 'number') {
+    drawnAmountZAR = Math.max(0, f.drawnAmountZAR);
   } else if (f.tranches && f.tranches.length > 0) {
     drawnAmountZAR = f.tranches
       .filter((t) => t.isDisbursed)
@@ -58,6 +60,8 @@ export function computeFundingDrawnAndUndrawn(f: FundingSource): {
     undrawnCapacityZAR = 0;
   } else if (f.status === 'Standby') {
     undrawnCapacityZAR = Math.max(0, (f.capitalAmountZAR || 0) - (f.totalRepaidZAR || 0));
+  } else if (typeof f.drawnAmountZAR === 'number') {
+    undrawnCapacityZAR = Math.max(0, (f.capitalAmountZAR || 0) - drawnAmountZAR);
   } else if (f.tranches && f.tranches.length > 0) {
     undrawnCapacityZAR = f.tranches
       .filter((t) => !t.isDisbursed)

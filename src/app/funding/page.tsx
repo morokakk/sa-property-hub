@@ -67,11 +67,21 @@ function getFundingDrawnAndUndrawn(f: FundingSource) {
   if (f.status === 'Standby') {
     return { drawn: 0, undrawn: f.capitalAmountZAR, drawnCount: 0, totalTranches: 0, hasTranches: false };
   }
-  if (f.tranches && f.tranches.length > 0) {
-    const drawn = f.tranches.filter((t) => t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
-    const undrawn = f.tranches.filter((t) => !t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
-    const drawnCount = f.tranches.filter((t) => t.isDisbursed).length;
-    return { drawn, undrawn, drawnCount, totalTranches: f.tranches.length, hasTranches: true };
+  const hasTranches = Boolean(f.tranches && f.tranches.length > 0);
+  const drawnCount = hasTranches ? f.tranches!.filter((t) => t.isDisbursed).length : 0;
+  const totalTranches = hasTranches ? f.tranches!.length : 0;
+  if (f.status === 'Settled') {
+    return { drawn: 0, undrawn: 0, drawnCount, totalTranches, hasTranches };
+  }
+  if (typeof f.drawnAmountZAR === 'number') {
+    const drawn = Math.max(0, f.drawnAmountZAR);
+    const undrawn = Math.max(0, (f.capitalAmountZAR || 0) - drawn);
+    return { drawn, undrawn, drawnCount, totalTranches, hasTranches };
+  }
+  if (hasTranches) {
+    const drawn = f.tranches!.filter((t) => t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
+    const undrawn = f.tranches!.filter((t) => !t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
+    return { drawn, undrawn, drawnCount, totalTranches, hasTranches: true };
   }
   return { drawn: f.capitalAmountZAR, undrawn: 0, drawnCount: 0, totalTranches: 0, hasTranches: false };
 }
@@ -157,14 +167,15 @@ export default function FundingTrackerPage() {
       };
     });
 
-    updateFunding(sourceId, { tranches: updatedTranches });
+    const nextDrawn = updatedTranches
+      .filter((t) => t.isDisbursed)
+      .reduce((s, t) => s + t.amountZAR, 0);
+
+    updateFunding(sourceId, { tranches: updatedTranches, drawnAmountZAR: nextDrawn });
     const linkedDev = developments.find(
       (d) => d.id === source.linkedDealId || d.linkedFundingSourceId === sourceId
     );
     if (linkedDev) {
-      const nextDrawn = updatedTranches
-        .filter((t) => t.isDisbursed)
-        .reduce((s, t) => s + t.amountZAR, 0);
       updateDevelopment(linkedDev.id, { developmentFacilityDrawnZAR: nextDrawn });
     }
     setToastMessage('Tranche disbursement status updated');
@@ -181,7 +192,7 @@ export default function FundingTrackerPage() {
     const matchedTotal = matchedTranches.reduce((s, t) => s + t.amountZAR, 0);
     updateFunding(sourceId, {
       tranches: matchedTranches,
-      ...(matchedTotal > 0 ? { capitalAmountZAR: matchedTotal } : {}),
+      ...(matchedTotal > source.capitalAmountZAR ? { capitalAmountZAR: matchedTotal } : {}),
     });
     setExpandedTranchesId(sourceId);
     setToastMessage(`Matched 4-phase BOQ (20/30/30/20) for ${flip.title}`);
@@ -194,10 +205,15 @@ export default function FundingTrackerPage() {
 
     if (paymentType === 'Principal Repayment' || paymentType === 'Partial Return' || paymentType === 'Full Settlement') {
       const currentRepaid = repaymentModalSource.totalRepaidZAR || 0;
-      const newTotalRepaid = currentRepaid + repaymentAmount;
       const { drawn } = getFundingDrawnAndUndrawn(repaymentModalSource);
-      const targetSettlement = (repaymentModalSource.tranches && repaymentModalSource.tranches.length > 0) ? drawn : repaymentModalSource.capitalAmountZAR;
-      const isSettled = newTotalRepaid >= targetSettlement;
+      const remainingPrincipal = Math.max(0, drawn - currentRepaid);
+      const effectivePrincipalPayment = Math.min(repaymentAmount, remainingPrincipal);
+      if (effectivePrincipalPayment <= 0) {
+        setToastMessage('No remaining principal balance to repay on this facility');
+        return;
+      }
+      const newTotalRepaid = currentRepaid + effectivePrincipalPayment;
+      const isSettled = drawn > 0 && newTotalRepaid >= drawn;
 
       updateFunding(repaymentModalSource.id, {
         totalRepaidZAR: newTotalRepaid,
@@ -376,10 +392,7 @@ export default function FundingTrackerPage() {
   const repaymentMetrics = useMemo(() => {
     if (!repaymentModalSource) return null;
     const { drawn } = getFundingDrawnAndUndrawn(repaymentModalSource);
-    const targetPrincipal =
-      repaymentModalSource.tranches && repaymentModalSource.tranches.length > 0
-        ? drawn
-        : repaymentModalSource.capitalAmountZAR;
+    const targetPrincipal = drawn;
     const remainingPrincipal = Math.max(0, targetPrincipal - (repaymentModalSource.totalRepaidZAR || 0));
     const oneMonthInterest =
       repaymentModalSource.returnTermsType === 'Fixed Interest' ||
@@ -499,7 +512,7 @@ export default function FundingTrackerPage() {
           >
             Activate
           </button>
-        ) : (
+        ) : item.status !== 'Settled' ? (
           <button
             type="button"
             onClick={() => openLogPaymentModal(item)}
@@ -507,7 +520,7 @@ export default function FundingTrackerPage() {
           >
             Log Payment
           </button>
-        )}
+        ) : null}
         {hasTranches && layout === 'ledger' && (
           <button
             type="button"
@@ -725,21 +738,29 @@ export default function FundingTrackerPage() {
                   <span className="text-xs text-slate-400">Cash + Pre-Approved Facility Capacity</span>
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold text-white mt-1 tracking-tight tabular-nums flex items-baseline gap-2">
-                  {formatZAR(summary.deployableWarChest)}
-                  <span className="text-xs font-medium text-emerald-400 font-sans">Gross War Chest</span>
+                  {formatZAR(summary.totalAvailablePurchasingPower)}
+                  <span className="text-xs font-medium text-emerald-400 font-sans">Net Deployable</span>
                 </h3>
                 <div
                   className="text-xs text-slate-300 mt-2 bg-slate-950/80 px-2.5 py-1.5 rounded-lg border border-slate-800 w-fit flex flex-wrap items-center gap-1.5"
-                  title={`Free Cash: ${formatZAR(summary.freeUnallocatedCash)} (${formatZAR(summary.liquidCapitalReserve)} Bank − ${formatZAR(summary.ringFencedWorkingCapital)} Ring-Fenced) + Standby Facilities: ${formatZAR(summary.unallocatedFundingReserve)} = Net Deployable Purchasing Power: ${formatZAR(summary.totalAvailablePurchasingPower)}`}
+                  title={`Free Cash: ${formatZAR(summary.freeUnallocatedCash)} (${formatZAR(summary.liquidCapitalReserve)} Bank − ${formatZAR(summary.ringFencedWorkingCapital)} Ring-Fenced) + Standby Facilities: ${formatZAR(summary.unallocatedFundingReserve)} = Net Deployable Purchasing Power: ${formatZAR(summary.totalAvailablePurchasingPower)} (Gross War Chest: ${formatZAR(summary.deployableWarChest)})`}
                 >
-                  <span className="text-slate-300">Free Cash:</span>
-                  <strong className="font-semibold text-white tabular-nums">{formatZAR(summary.freeUnallocatedCash)}</strong>
+                  <span className="text-slate-300">
+                    {summary.freeUnallocatedCash < 0 ? 'Cash Shortfall:' : 'Free Cash:'}
+                  </span>
+                  <strong
+                    className={`font-semibold tabular-nums ${
+                      summary.freeUnallocatedCash < 0 ? 'text-rose-300' : 'text-white'
+                    }`}
+                  >
+                    {formatZAR(summary.freeUnallocatedCash)}
+                  </strong>
                   <span className="text-slate-400 font-bold px-0.5">+</span>
                   <span className="text-slate-300">Standby Facilities:</span>
                   <strong className="font-semibold text-white tabular-nums">{formatZAR(summary.unallocatedFundingReserve)}</strong>
-                  <span className="text-slate-400 font-bold px-0.5">=</span>
-                  <span className="text-slate-300">Net Deployable:</span>
-                  <strong className="font-semibold text-emerald-300 tabular-nums">{formatZAR(summary.totalAvailablePurchasingPower)}</strong>
+                  <span className="text-slate-500 px-0.5">•</span>
+                  <span className="text-slate-400">Gross War Chest:</span>
+                  <strong className="font-semibold text-slate-200 tabular-nums">{formatZAR(summary.deployableWarChest)}</strong>
                 </div>
               </div>
             </div>
@@ -753,10 +774,16 @@ export default function FundingTrackerPage() {
                   </span>
                 </div>
                 <span
-                  className="text-[10px] text-slate-400 block mt-1 leading-tight"
-                  title={`${formatZAR(summary.ringFencedWorkingCapital)} is committed to active contractor draws and council deposits, leaving ${formatZAR(summary.freeUnallocatedCash)} unallocated cash from the ${formatZAR(summary.liquidCapitalReserve)} bank balance.`}
+                  className={`text-[10px] block mt-1 leading-tight ${
+                    summary.freeUnallocatedCash < 0 ? 'text-rose-300 font-semibold' : 'text-slate-400'
+                  }`}
+                  title={`${formatZAR(summary.ringFencedWorkingCapital)} is committed to active contractor draws and council deposits against the ${formatZAR(summary.liquidCapitalReserve)} bank balance (${summary.freeUnallocatedCash < 0 ? `shortfall of ${formatZAR(summary.freeUnallocatedCash)}` : `${formatZAR(summary.freeUnallocatedCash)} unallocated`}).`}
                 >
-                  {summary.freeUnallocatedCash === 0 ? 'R 0 free unallocated' : 'Includes exit proceeds'}
+                  {summary.freeUnallocatedCash < 0
+                    ? `Shortfall: ${formatZAR(summary.freeUnallocatedCash)}`
+                    : summary.freeUnallocatedCash === 0
+                    ? 'R 0 free unallocated'
+                    : 'Includes exit proceeds'}
                 </span>
               </div>
 

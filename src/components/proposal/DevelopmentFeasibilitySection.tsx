@@ -74,7 +74,7 @@ export function mapDevelopmentToProposalDeal(
   const fundingRequiredZAR =
     linkedFunding?.capitalAmountZAR ?? d.developmentFacilityLimitZAR ?? 0;
   const capitalRaisedZAR =
-    linkedFunding?.totalRepaidZAR ? 0 : (d.developmentFacilityDrawnZAR ?? 0);
+    d.developmentFacilityDrawnZAR ?? linkedFunding?.drawnAmountZAR ?? 0;
 
   return {
     id: d.id,

@@ -160,16 +160,17 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
     expect(summary.freeUnallocatedCash).toBe(685_000);
   });
 
-  it('handles negative freeUnallocatedCash by clamping at 0 when reserves are insufficient', () => {
+  it('surfaces negative freeUnallocatedCash shortfall honestly when reserves are insufficient', () => {
     const summary = computePortfolioSummary({
       rentals: [],
       flips: [sampleFlip1, sampleFlip2],
       funding: [],
-      liquidCapitalReserve: 200_000, // Less than 315,000 ring-fenced
+      liquidCapitalReserve: 200_000, // Less than 315,000 ring-fenced -> -115,000 shortfall
     });
 
     expect(summary.ringFencedWorkingCapital).toBe(315_000);
-    expect(summary.freeUnallocatedCash).toBe(0);
+    expect(summary.freeUnallocatedCash).toBe(-115_000);
+    expect(summary.totalAvailablePurchasingPower).toBe(0);
   });
 
   it('releases retention pool from ring-fenced capital when retentionReleased is true', () => {
@@ -410,10 +411,10 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
     // Deployable War Chest (Cash + Pre-Approved Standby Facility) = R 650,000 + R 450,000 = R 1,100,000
     expect(summary.deployableWarChest).toBe(1_100_000);
 
-    // In initial store, active flips ring-fence working capital (R 757,150 >= R 650,000), clamping free cash to 0
-    expect(summary.freeUnallocatedCash).toBe(0);
-    // Net purchasing power after ring-fencing = R 0 + R 450,000 = R 450,000
-    expect(summary.totalAvailablePurchasingPower).toBe(450_000);
+    // In initial store, active flips ring-fence R 707,150 against R 650,000 cash -> -R 57,150 cash shortfall
+    expect(summary.freeUnallocatedCash).toBe(-57_150);
+    // Net purchasing power deducts shortfall before standby: -57,150 + 450,000 = 392,850
+    expect(summary.totalAvailablePurchasingPower).toBe(392_850);
 
     // Total bond liabilities across 4 active rentals = 1.28M + 940k + 1.55M + 520k = R 4,290,000
     expect(summary.totalBondLiabilities).toBe(4_290_000);
@@ -465,16 +466,17 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
     // 2. Active flips ring-fenced working capital is R 707,150 (contractor draws, retentions, unpaid council deposits; paid/issued council deposits released)
     expect(summary.ringFencedWorkingCapital).toBe(707_150);
 
-    // 3. Free Unallocated Cash is clamped to R 0 because 650k < 707,150
-    expect(summary.freeUnallocatedCash).toBe(0);
+    // 3. Free Unallocated Cash surfaces the exact -R 57,150 shortfall because 650k < 707,150
+    expect(summary.freeUnallocatedCash).toBe(-57_150);
 
-    // 4. Net Purchasing Power is strictly free cash (0) + unallocated facilities (450k) = 450,000
-    expect(summary.totalAvailablePurchasingPower).toBe(450_000);
+    // 4. Net Purchasing Power deducts shortfall before standby: -57,150 + 450,000 = 392,850
+    expect(summary.totalAvailablePurchasingPower).toBe(392_850);
 
-    // 5. Deduction bridge equation holds:
-    // Gross War Chest (1,100,000) - Ring-Fenced (707,150 clamped against cash) yields Net Deployable Purchasing Power (450,000)
-    const effectivePurchasingPower = Math.max(0, summary.liquidCapitalReserve - summary.ringFencedWorkingCapital) + summary.unallocatedFundingReserve;
+    // 5. Deduction bridge equation holds exactly:
+    // Gross War Chest (1,100,000) - Ring-Fenced (707,150) = Net Deployable Purchasing Power (392,850)
+    const effectivePurchasingPower = Math.max(0, summary.liquidCapitalReserve - summary.ringFencedWorkingCapital + summary.unallocatedFundingReserve);
     expect(summary.totalAvailablePurchasingPower).toBe(effectivePurchasingPower);
+    expect(summary.deployableWarChest - summary.ringFencedWorkingCapital).toBe(summary.totalAvailablePurchasingPower);
   });
 
   it('dynamically adapts Unified Net & Gross bridge when seed reserve increases or decreases', () => {
@@ -500,10 +502,12 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
       liquidCapitalReserve: 0,
     });
     expect(zeroCashSummary.deployableWarChest).toBe(450_000);
-    expect(zeroCashSummary.freeUnallocatedCash).toBe(0);
-    expect(zeroCashSummary.totalAvailablePurchasingPower).toBe(450_000);
+    expect(zeroCashSummary.freeUnallocatedCash).toBe(-707_150);
+    // Net purchasing power floors at 0 when shortfall (-707,150) exceeds standby (450,000)
+    expect(zeroCashSummary.totalAvailablePurchasingPower).toBe(0);
 
-    // Case C: Activating Oom Piet's standby facility transitions it from Standby to Active
+    // Case C: Activating Oom Piet's standby facility (fund-3) credits liquid cash reserve cleanly without vanishing R 450k
+    const beforeActivation = computePortfolioSummary(baseState);
     const activatedFunding = baseState.funding.map((f) =>
       f.id === 'fund-3' ? { ...f, status: 'Active' as const } : f
     );
@@ -511,14 +515,16 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
       ...baseState,
       funding: activatedFunding,
     });
-    // Standby is now drawn active debt, so unallocated standby lines drop to 0
+    // Standby is now drawn active cash, so unallocated standby lines drop to 0 and liquid cash rises to 1,100,000
     expect(activatedSummary.unallocatedFundingReserve).toBe(0);
-    // Deployable War Chest is now just cash reserve (650k)
-    expect(activatedSummary.deployableWarChest).toBe(650_000);
-    // Net purchasing power without standby facility drops to 0 (free cash 0 + 0 standby)
-    expect(activatedSummary.totalAvailablePurchasingPower).toBe(0);
-    // Total private funding liability increases by 450,000 (from 5,758,696 to 6,208,696)
+    expect(activatedSummary.liquidCapitalReserve).toBe(1_100_000);
+    // Gross War Chest and Net Deployable Purchasing Power remain preserved (no R 450k vanishing)
+    expect(activatedSummary.deployableWarChest).toBe(1_100_000);
+    expect(activatedSummary.freeUnallocatedCash).toBe(392_850);
+    expect(activatedSummary.totalAvailablePurchasingPower).toBe(392_850);
+    // Total private funding liability increases by 450,000 (from 5,758,696 to 6,208,696), leaving Net Equity unchanged
     expect(activatedSummary.totalPrivateFundingLiability).toBe(6_208_696);
+    expect(activatedSummary.netEquity).toBe(beforeActivation.netEquity);
   });
 
   it('calculates rental tax reserve property-by-property with individual overrides and global default fallback', () => {
@@ -880,6 +886,84 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
       expect(cardTax.taxableIncomeZAR).toBe(35_500);
       expect(cardTax.annualTaxZAR).toBe(9_585);
       expect(summary.annualRentalTaxReserve).toBe(9_585);
+    });
+  });
+
+  describe('Funding Pass 1 — drawnAmountZAR Sync & Bank Bond Exclusion', () => {
+    it('honors explicit drawnAmountZAR on tranched and non-tranched facilities in liabilities and Net Equity', () => {
+      const baseState = usePortfolioStore.getState();
+      const before = computePortfolioSummary(baseState);
+
+      // Simulate Record Drawdown (+R 600,000) on Kempton Park's TUHF facility (fund-tuhf-kempton: 1.85M -> 2.45M)
+      const drawnFunding = baseState.funding.map((f) =>
+        f.id === 'fund-tuhf-kempton' ? { ...f, drawnAmountZAR: 2_450_000 } : f
+      );
+      const afterDraw = computePortfolioSummary({
+        ...baseState,
+        funding: drawnFunding,
+      });
+
+      expect(afterDraw.totalPrivateFundingLiability).toBe(before.totalPrivateFundingLiability + 600_000);
+      expect(afterDraw.netEquity).toBe(before.netEquity - 600_000);
+
+      // Non-tranched facility with partial drawnAmountZAR (1M drawn of 3M limit) counts 1M, not 3M
+      const partialNonTranched: FundingSource = {
+        id: 'fund-partial-dev',
+        lenderName: 'Partial Dev Bank',
+        entityOrContact: 'Credit Desk',
+        emailPhone: 'credit@bank.co.za',
+        fundingType: 'DFI / Commercial Facility',
+        capitalAmountZAR: 3_000_000,
+        drawnAmountZAR: 1_000_000,
+        disbursementDate: '2026-10-01',
+        maturityDate: '2027-10-01',
+        returnTermsType: 'Fixed Interest',
+        returnRatePercent: 11.5,
+        paymentSchedule: 'Monthly Interest',
+        linkedDealId: 'dev-custom',
+        linkedDealName: 'Custom Dev',
+        totalRepaidZAR: 0,
+        status: 'Active',
+      };
+      const partialSummary = computePortfolioSummary({
+        rentals: [],
+        flips: [],
+        funding: [partialNonTranched],
+        liquidCapitalReserve: 500_000,
+      });
+      expect(partialSummary.totalPrivateFundingLiability).toBe(1_000_000);
+    });
+
+    it('excludes Bank Bond entries from totalPrivateFundingLiability so rental bonds are never double-counted', () => {
+      const baseState = usePortfolioStore.getState();
+      const before = computePortfolioSummary(baseState);
+
+      const bankBondEntry: FundingSource = {
+        id: 'fund-bank-bond-rental-1',
+        lenderName: 'Standard Bank Home Loans',
+        entityOrContact: 'Bond Desk',
+        emailPhone: 'bonds@sb.co.za',
+        fundingType: 'Bank Bond',
+        capitalAmountZAR: 1_280_000,
+        disbursementDate: '2024-01-01',
+        maturityDate: '2044-01-01',
+        returnTermsType: 'Fixed Interest',
+        returnRatePercent: 10.75,
+        paymentSchedule: 'Monthly Interest',
+        linkedDealId: 'rental-1',
+        linkedDealName: 'Sandhurst Executive Suite',
+        totalRepaidZAR: 0,
+        status: 'Active',
+      };
+
+      const withBankBond = computePortfolioSummary({
+        ...baseState,
+        funding: [bankBondEntry, ...baseState.funding],
+      });
+
+      expect(withBankBond.totalPrivateFundingLiability).toBe(before.totalPrivateFundingLiability);
+      expect(withBankBond.totalFundingLiabilities).toBe(before.totalFundingLiabilities);
+      expect(withBankBond.netEquity).toBe(before.netEquity);
     });
   });
 });

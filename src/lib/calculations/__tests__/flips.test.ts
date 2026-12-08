@@ -713,8 +713,8 @@ describe('Flips Pure Calculations Engine', () => {
         idPrefix: 'boq-tr',
       });
 
-      // Matches sampleBOQ phase totals (45k, 75k, 30k, 20k)
-      expect(tranches.map((t) => t.amountZAR)).toEqual([45_000, 75_000, 30_000, 20_000]);
+      // Matches sampleBOQ effective cash outflow phase totals (45k, 75k, 25k sponsored outflow, 20k)
+      expect(tranches.map((t) => t.amountZAR)).toEqual([45_000, 75_000, 25_000, 20_000]);
       expect(tranches.map((t) => t.verifiedPhysicalProgress)).toEqual([true, true, false, false]);
       expect(tranches.map((t) => t.isDisbursed)).toEqual([true, true, false, false]);
     });
@@ -1122,6 +1122,71 @@ describe('Flips Pure Calculations Engine', () => {
       expect(fin.totalAllInCostZAR).toBe(
         fin.preExitCashOutlayZAR + fin.exitCommissionZAR + fin.totalExitLegalCostZAR
       );
+    });
+
+    it('buildFourPhaseBoqTranches excludes R 0 sponsored/barter items via getEffectiveBoqItemCostZAR', () => {
+      const flipWithSponsored: FlipProject = {
+        ...INITIAL_FLIPS[0],
+        boq: [
+          {
+            id: 'sp-1',
+            category: 'Demolition & Prep',
+            itemDescription: 'Cash deposit scope',
+            unit: 'lump sum',
+            quantity: 1,
+            baselineUnitCostZAR: 50_000,
+            baselineTotalZAR: 50_000,
+            actualCostZAR: 50_000,
+            varianceZAR: 0,
+            supplierOrContractor: 'Cash Co',
+            status: 'Completed',
+            milestonePhase: 'Deposit',
+          },
+          {
+            id: 'sp-2',
+            category: 'Kitchen & Cabinetry',
+            itemDescription: '100% Sponsored Kitchen Barter',
+            unit: 'lump sum',
+            quantity: 1,
+            baselineUnitCostZAR: 120_000,
+            baselineTotalZAR: 120_000,
+            actualCostZAR: 0,
+            varianceZAR: 0,
+            supplierOrContractor: 'Sponsor Co',
+            status: 'Completed',
+            milestonePhase: 'Finishes',
+            isSponsoredOrBarter: true,
+            actualCashOutflowZAR: 0,
+          },
+          {
+            id: 'sp-3',
+            category: 'Plumbing & Wet Works',
+            itemDescription: 'First fix quoted',
+            unit: 'lump sum',
+            quantity: 1,
+            baselineUnitCostZAR: 80_000,
+            baselineTotalZAR: 80_000,
+            actualCostZAR: 0,
+            varianceZAR: 0,
+            supplierOrContractor: 'Plumb Co',
+            status: 'Quoted',
+            milestonePhase: 'First Fix / Wet Works',
+          },
+        ],
+      };
+
+      const tranches = buildFourPhaseBoqTranches({
+        totalAmountZAR: 1_500_000,
+        flip: flipWithSponsored,
+      });
+
+      const depositTranche = tranches.find((t) => t.linkedMilestonePhase === 'Deposit');
+      const firstFixTranche = tranches.find((t) => t.linkedMilestonePhase === 'First Fix / Wet Works');
+      const finishesTranche = tranches.find((t) => t.linkedMilestonePhase === 'Finishes');
+
+      expect(depositTranche?.amountZAR).toBe(50_000);
+      expect(firstFixTranche?.amountZAR).toBe(80_000);
+      expect(finishesTranche?.amountZAR).toBe(0);
     });
   });
 });

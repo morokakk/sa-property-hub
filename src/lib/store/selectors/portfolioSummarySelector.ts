@@ -66,12 +66,12 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
         f &&
         f.id !== 'fund-1' &&
         f.id !== 'fund-2' &&
-        f.id !== 'fund-3' &&
         f.id !== 'fund-standby' &&
         f.id !== 'fund-standby-1' &&
         f.status !== 'Standby' &&
         f.status !== 'Settled' &&
         f.fundingType !== 'Phased Own-Cash (Brick-by-Brick)' &&
+        f.fundingType !== 'Bank Bond' &&
         (!f.linkedDealId ||
           f.linkedDealName === 'General Portfolio Liquidity' ||
           f.linkedDealName === 'General Operational Reserve' ||
@@ -79,7 +79,9 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
     )
     .reduce((sum, f) => {
       let drawn = 0;
-      if (f.tranches && f.tranches.length > 0) {
+      if (typeof f.drawnAmountZAR === 'number') {
+        drawn = Math.max(0, f.drawnAmountZAR);
+      } else if (f.tranches && f.tranches.length > 0) {
         drawn = f.tranches.filter((t) => t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
       } else if (f.status === 'Active' || f.status === 'Accruing' || f.status === 'Matured') {
         drawn = f.capitalAmountZAR || 0;
@@ -148,13 +150,21 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
       return sum;
     }, 0);
 
-  // Private funding liability calculated strictly from drawn capital minus repayments (undrawn tranches, standby lines, settled facilities, and Phased Own-Cash carry R 0 external debt)
+  // Private funding liability calculated strictly from drawn capital minus repayments (undrawn tranches, standby lines, settled facilities, Bank Bonds, and Phased Own-Cash carry R 0 external private debt)
   const totalPrivateFundingLiability = funding
-    .filter((f) => f && f.status !== 'Settled' && f.fundingType !== 'Phased Own-Cash (Brick-by-Brick)')
+    .filter(
+      (f) =>
+        f &&
+        f.status !== 'Settled' &&
+        f.fundingType !== 'Phased Own-Cash (Brick-by-Brick)' &&
+        f.fundingType !== 'Bank Bond'
+    )
     .reduce((sum, f) => {
       let drawn = 0;
       if (f.status === 'Standby') {
         drawn = 0;
+      } else if (typeof f.drawnAmountZAR === 'number') {
+        drawn = Math.max(0, f.drawnAmountZAR);
       } else if (f.tranches && f.tranches.length > 0) {
         drawn = f.tranches.filter((t) => t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
       } else if (f.status === 'Active' || f.status === 'Accruing' || f.status === 'Matured') {
@@ -190,14 +200,14 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
   // Sum of active retention pools, committed pending contractor milestone draws, and advance council deposits
   const ringFencedWorkingCapital = calculateRingFencedWorkingCapital(activeFlips);
 
-  // 2. Free Unallocated Cash:
-  const freeUnallocatedCash = Math.max(0, liquidCapitalReserve - ringFencedWorkingCapital);
+  // 2. Free Unallocated Cash (signed so any working-capital shortfall surfaces honestly before adding standby facilities):
+  const freeUnallocatedCash = liquidCapitalReserve - ringFencedWorkingCapital;
 
   // Deployable War Chest: Total cash reserve + pre-approved standby lines (ready for immediate deal acquisition)
   const deployableWarChest = liquidCapitalReserve + unallocatedFundingReserve;
 
-  // Deployable purchasing power = free cash (after ring-fencing) + unallocated funding facilities
-  const totalAvailablePurchasingPower = freeUnallocatedCash + unallocatedFundingReserve;
+  // Net Deployable Purchasing Power = free cash (including any cash shortfall) + unallocated standby facilities (floored at 0)
+  const totalAvailablePurchasingPower = Math.max(0, freeUnallocatedCash + unallocatedFundingReserve);
 
   // 3. Projected Flip Profits & SARS Provisional Tax Reserve:
   let totalGrossProjectedFlipProfits = 0;

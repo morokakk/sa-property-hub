@@ -686,16 +686,16 @@ export function buildFourPhaseBoqTranches({
     const boqSums: [number, number, number, number] = [
       boq
         .filter((i) => i.milestonePhase === 'Deposit')
-        .reduce((s, i) => s + (i.actualCostZAR || i.baselineTotalZAR || 0), 0),
+        .reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0),
       boq
         .filter((i) => i.milestonePhase === 'First Fix / Wet Works')
-        .reduce((s, i) => s + (i.actualCostZAR || i.baselineTotalZAR || 0), 0),
+        .reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0),
       boq
         .filter((i) => i.milestonePhase === 'Finishes')
-        .reduce((s, i) => s + (i.actualCostZAR || i.baselineTotalZAR || 0), 0),
+        .reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0),
       boq
         .filter((i) => i.milestonePhase === 'Retention')
-        .reduce((s, i) => s + (i.actualCostZAR || i.baselineTotalZAR || 0), 0),
+        .reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0),
     ];
     const boqTotal = boqSums.reduce((s, v) => s + v, 0);
 
