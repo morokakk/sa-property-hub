@@ -331,10 +331,10 @@ describe('Adversarial Verification — Milestone 2 Cross-Module Bridges', () => 
       expect(newRental.numberOfUnits).toBe(10);
       expect(newRental.section13SexEligible).toBe(true);
 
-      // SARS Section 13sex formula: totalCostBasis * 0.55 * 0.05 * 0.27
+      // SARS Section 13sex gross annual allowance: totalCostBasis * 0.55 * 0.05 (rentals.ts applies entity taxRate)
       const totalCostBasis = dev2.units.reduce((sum, u) => sum + (u.allocatedCostBasisZAR || 0), 0);
-      const expectedShield = Math.round(totalCostBasis * 0.55 * 0.05 * 0.27);
-      expect(newRental.section13sexAnnualShieldZAR).toBe(expectedShield);
+      const expectedAllowance = Math.round(totalCostBasis * 0.55 * 0.05);
+      expect(newRental.section13sexAnnualShieldZAR).toBe(expectedAllowance);
       expect(newRental.section13sexAnnualShieldZAR).toBeGreaterThan(0);
       expect(newRental.notes).toContain('Qualified for SARS Section 13sex 55% tax write-off (>= 5 residential units).');
 
@@ -421,29 +421,29 @@ describe('Adversarial Verification — Milestone 2 Cross-Module Bridges', () => 
     });
 
     it('carries over residual debt balance accurately and recalculates monthly bond payment', () => {
-      // dev-1: drawn = 4,200,000, repaid = 2,750,000 -> outstanding = 1,450,000
-      const dev1 = usePortfolioStore.getState().developments.find((d) => d.id === 'dev-1')!;
-      const expectedResidualDebt = dev1.developmentFacilityDrawnZAR - dev1.developmentFacilityRepaidZAR; // 1,450,000
+      // dev-2 (100% retained BTR): drawn = 1,850,000, repaid = 0, no for-sale units -> full 1,850,000 residual debt
+      const dev2 = usePortfolioStore.getState().developments.find((d) => d.id === 'dev-2')!;
+      const expectedResidualDebt = dev2.developmentFacilityDrawnZAR - dev2.developmentFacilityRepaidZAR; // 1,850,000
 
-      const newRental = usePortfolioStore.getState().graduateRetainedUnitsToRental('dev-1');
+      const newRental = usePortfolioStore.getState().graduateRetainedUnitsToRental('dev-2');
 
       expect(newRental.outstandingBondBalanceZAR).toBe(expectedResidualDebt);
-      expect(newRental.bondInterestRatePercent).toBe(11.75);
+      expect(newRental.bondInterestRatePercent).toBe(11.5); // Uses linked TUHF facility rate
       expect(newRental.loanTermYears).toBe(15);
 
-      const expectedBondPayment = calculateMonthlyBondRepayment(expectedResidualDebt, 11.75, 15);
+      const expectedBondPayment = calculateMonthlyBondRepayment(expectedResidualDebt, 11.5, 15);
       expect(newRental.monthlyBondPaymentZAR).toBe(expectedBondPayment);
 
-      // Verify linked funding source is redirected to new rental
+      // Verify linked funding source is redirected to new rental (no remaining unsold for-sale units)
       const state = usePortfolioStore.getState();
-      const linkedFund = state.funding.find((f) => f.id === dev1.linkedFundingSourceId)!;
+      const linkedFund = state.funding.find((f) => f.id === dev2.linkedFundingSourceId)!;
       expect(linkedFund.linkedDealId).toBe(newRental.id);
       expect(linkedFund.linkedDealName).toBe(newRental.title);
 
       // Verify units stamped with graduatedRentalId
-      const updatedDev1 = state.developments.find((d) => d.id === 'dev-1')!;
-      const graduatedUnits = updatedDev1.units.filter((u) => u.graduatedRentalId === newRental.id);
-      expect(graduatedUnits.length).toBe(2);
+      const updatedDev2 = state.developments.find((d) => d.id === 'dev-2')!;
+      const graduatedUnits = updatedDev2.units.filter((u) => u.graduatedRentalId === newRental.id);
+      expect(graduatedUnits.length).toBe(10);
     });
 
     it('sets outstandingBondBalanceZAR and monthlyBondPaymentZAR to 0 when debt is fully repaid before graduation', () => {

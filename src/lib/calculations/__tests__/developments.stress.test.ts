@@ -160,9 +160,9 @@ describe('Empirical Adversarial Stress Testing — developments.ts', () => {
       expect(fin.gdvInclVatZAR).toBe(375_000_000);
       expect(fin.avgUnitListPriceZAR).toBe(750_000);
 
-      // Pre-sold = 350 + 50 + 50 = 450 units (90%)
+      // Pre-sold = 350 + 50 + 50 = 450 of 450 For-Sale units = 100% of For-Sale GDV (50 units are Retained)
       expect(fin.preSoldUnitsCount).toBe(450);
-      expect(fin.preSoldGdvPercent).toBeCloseTo(90, 1);
+      expect(fin.preSoldGdvPercent).toBeCloseTo(100, 1);
       expect(fin.isPreSalesHurdleMet).toBe(true);
 
       // Hybrid split: 50 retained >= 5 -> Sec 13sex eligible
@@ -172,16 +172,16 @@ describe('Empirical Adversarial Stress Testing — developments.ts', () => {
       expect(fin.retainedMonthlyGrossRentZAR).toBe(300_000);
       expect(fin.retainedAnnualGrossRentZAR).toBe(3_600_000);
 
-      // Debt wipeout: outstanding debt = 150M. Avg price = 750k.
-      // 150,000,000 / 750,000 = 200 units required
+      // Debt wipeout: outstanding debt = 150M. Net-of-VAT unit price = Math.round(750k / 1.15) = 652,174
+      // 100 unsold for-sale units cover 65,217,400; shortfall = 84,782,600 -> +130 units = 230 units total
       expect(fin.outstandingDevFacilityZAR).toBe(150_000_000);
-      expect(fin.unitsRequiredForDebtWipeout).toBe(200);
+      expect(fin.unitsRequiredForDebtWipeout).toBe(230);
 
-      // Sold proceeds: 350 * 750,000 = 262,500,000
-      // 262.5M > 150M debt -> remaining debt on retained = 0 (Free-Carry)
+      // Sold proceeds: 350 * 750,000 = 262,500,000 gross; remaining 100 unsold for-sale units net = 65,217,400
+      // Remaining debt on retained = 150,000,000 - 65,217,400 = 84,782,600
       expect(fin.totalSoldProceedsZAR).toBe(262_500_000);
-      expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(0);
-      expect(fin.netCashProceedsAfterDebtZAR).toBe(112_500_000);
+      expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(150_000_000 - 100 * Math.round(750_000 / 1.15));
+      expect(fin.netCashProceedsAfterDebtZAR).toBe(350 * Math.round(750_000 / 1.15) - 150_000_000);
     });
   });
 
@@ -232,10 +232,11 @@ describe('Empirical Adversarial Stress Testing — developments.ts', () => {
       expect(fin.contingencyReserveZAR).not.toBeLessThan(0);
     });
 
-    it('clamps negative pre-approval and construction months to 0', () => {
+    it('clamps negative pre-approval, construction, and sell-down months to 0', () => {
       const dev = createBaseProject({
         preApprovalMonths: -10,
         constructionMonths: -12,
+        sellDownMonths: -4,
         monthlyPreApprovalHoldingBurnZAR: 20_000,
         monthlyConstructionHoldingBurnZAR: 30_000,
       });
@@ -243,6 +244,7 @@ describe('Empirical Adversarial Stress Testing — developments.ts', () => {
 
       expect(fin.totalPreApprovalCarryingCostZAR).toBe(0);
       expect(fin.totalConstructionCarryingCostZAR).toBe(0);
+      expect(fin.totalSellDownCarryingCostZAR).toBe(0);
       expect(fin.totalCarryingCostZAR).toBe(0);
     });
 
@@ -589,8 +591,8 @@ describe('Empirical Adversarial Stress Testing — developments.ts', () => {
       expect(fin.budgetedHardBuildCostZAR).toBe(750_000_000);
       expect(fin.outstandingDevFacilityZAR).toBe(500_000_000);
       expect(fin.totalSoldProceedsZAR).toBe(1_500_000_000);
-      expect(fin.netCashProceedsAfterDebtZAR).toBe(1_000_000_000);
-      expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(0);
+      expect(fin.netCashProceedsAfterDebtZAR).toBe(100 * Math.round(15_000_000 / 1.15) - 500_000_000);
+      expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(500_000_000); // 0 unsold for-sale units remaining
       expect(Number.isFinite(fin.tdcZAR)).toBe(true);
       expect(Number.isFinite(fin.pocPercent)).toBe(true);
     });
@@ -692,6 +694,7 @@ describe('Empirical Adversarial Stress Testing — developments.ts', () => {
         }));
 
         const dev = createBaseProject({
+          isVatRegisteredDeveloper: false,
           developmentFacilityDrawnZAR: tc.drawn,
           developmentFacilityRepaidZAR: tc.repaid,
           units,
@@ -704,42 +707,57 @@ describe('Empirical Adversarial Stress Testing — developments.ts', () => {
         expect(fin.outstandingDevFacilityZAR).toBe(debt);
         expect(fin.totalSoldProceedsZAR).toBe(proceeds);
 
-        // Conservation law: Net Cash - Remaining Debt === Proceeds - Debt
-        expect(fin.netCashProceedsAfterDebtZAR - fin.remainingDebtOnRetainedUnitsZAR).toBe(
-          proceeds - debt
-        );
+        // No unsold for-sale units remain -> remainingDebtOnRetainedUnitsZAR === outstanding debt
+        expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(debt);
+        expect(fin.netCashProceedsAfterDebtZAR).toBe(Math.max(0, proceeds - debt));
       }
     });
 
-    it('respects zero-override on BOQ item actualCostZAR = 0 without falling back to baseline', () => {
-      const boqWithExplicitZero: BOQItem[] = [
+    it('aligns BOQ actualCostZAR = 0 with getEffectiveBoqItemCostZAR (Quoted falls back to baseline; Sponsored 0 stays 0)', () => {
+      const boqQuotedZero: BOQItem[] = [
         {
-          id: 'boq-waived',
+          id: 'boq-quoted',
           category: 'Roofing & Structural',
-          itemDescription: 'Pro-bono geotechnical report',
+          itemDescription: 'Quoted trade not yet invoiced',
           unit: 'lump sum',
           quantity: 1,
           baselineUnitCostZAR: 80_000,
           baselineTotalZAR: 80_000,
-          actualCostZAR: 0, // Explicit zero: fee waived
-          varianceZAR: -80_000,
+          actualCostZAR: 0,
+          varianceZAR: 0,
           supplierOrContractor: 'Geo Pro',
-          status: 'Completed',
+          status: 'Quoted',
           milestonePhase: 'Deposit',
           retentionPercent: 0,
         },
       ];
 
-      const dev = createBaseProject({
-        totalBuildableAreaSqm: 0, // zero budgeted hard cost
+      const devQuoted = createBaseProject({
+        totalBuildableAreaSqm: 0,
         budgetedHardCostPerSqmZAR: 0,
-        boqItems: boqWithExplicitZero,
+        boqItems: boqQuotedZero,
       });
 
-      const fin = calculateDevelopmentFinancials(dev);
-      // actualCostZAR is explicitly 0, so actualBoqSpend must be 0 (not 80_000)
-      expect(fin.actualBoqSpendZAR).toBe(0);
-      expect(fin.activeHardBuildCostZAR).toBe(0);
+      // Unsponsored actualCostZAR = 0 falls back to baselineTotalZAR (parity with FlipBOQTable)
+      const finQuoted = calculateDevelopmentFinancials(devQuoted);
+      expect(finQuoted.actualBoqSpendZAR).toBe(80_000);
+      expect(finQuoted.activeHardBuildCostZAR).toBe(80_000);
+
+      // 100% Sponsored / Barter with actualCashOutflowZAR = 0 records R 0 cash spend
+      const devSponsored = createBaseProject({
+        totalBuildableAreaSqm: 0,
+        budgetedHardCostPerSqmZAR: 0,
+        boqItems: [
+          {
+            ...boqQuotedZero[0],
+            isSponsoredOrBarter: true,
+            actualCashOutflowZAR: 0,
+          },
+        ],
+      });
+      const finSponsored = calculateDevelopmentFinancials(devSponsored);
+      expect(finSponsored.actualBoqSpendZAR).toBe(0);
+      expect(finSponsored.activeHardBuildCostZAR).toBe(0);
     });
   });
 

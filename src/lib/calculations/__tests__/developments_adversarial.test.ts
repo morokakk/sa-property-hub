@@ -322,10 +322,10 @@ describe('Adversarial Financial Verification - Milestone 1 Calculations', () => 
       expect(fin.unitsRequiredForDebtWipeout).toBe(1);
     });
 
-    it('handles exact integer multiple of average unit list price', () => {
-      // Outstanding = 3,000,000; 3 units @ 1,000,000
-      // 3,000,000 / 1,000,000 = 3 -> 3 units
+    it('handles exact integer multiple of net-of-VAT unit proceeds', () => {
+      // Non-VAT: Outstanding = 3,000,000; 5 units @ 1,000,000 -> 3 units
       const dev = createBaseProject({
+        isVatRegisteredDeveloper: false,
         developmentFacilityDrawnZAR: 3_000_000,
         developmentFacilityRepaidZAR: 0,
         units: Array.from({ length: 5 }, (_, i) => ({
@@ -342,6 +342,13 @@ describe('Adversarial Financial Verification - Milestone 1 Calculations', () => 
 
       const fin = calculateDevelopmentFinancials(dev);
       expect(fin.unitsRequiredForDebtWipeout).toBe(3);
+
+      // VAT-registered: 1,000,000 / 1.15 = 869,565 net -> 3 units only cover 2,608,695 -> 4 units required
+      const devVat = createBaseProject({
+        ...dev,
+        isVatRegisteredDeveloper: true,
+      });
+      expect(calculateDevelopmentFinancials(devVat).unitsRequiredForDebtWipeout).toBe(4);
     });
 
     it('handles exact integer multiple + R1 (Math.ceil must step up)', () => {
@@ -484,12 +491,15 @@ describe('Adversarial Financial Verification - Milestone 1 Calculations', () => 
 
       const fin = calculateDevelopmentFinancials(lossDev);
 
-      expect(fin.tdcZAR).toBe(11_490_000);
+      // Includes sellDownMonths (6 * 20,000 = 120,000) -> TDC = 11,490,000 + 120,000 = 11,610,000
+      expect(fin.tdcZAR).toBe(11_610_000);
       expect(fin.gdvInclVatZAR).toBe(5_000_000);
       expect(fin.netProfitBeforeTaxZAR).toBeLessThan(0);
-      expect(fin.netProfitBeforeTaxZAR).toBe(-5_951_174);
+      expect(fin.netProfitBeforeTaxZAR).toBe(
+        fin.netRealizableGdvZAR + fin.claimableInputVatZAR - fin.tdcZAR
+      );
       expect(fin.pocPercent).toBeLessThan(0);
-      expect(fin.pocPercent).toBeCloseTo((-5_951_174 / 11_490_000) * 100, 2);
+      expect(fin.pocPercent).toBeCloseTo((fin.netProfitBeforeTaxZAR / fin.tdcZAR) * 100, 2);
 
       // Tax provision MUST BE 0 (no SARS tax liability on a loss)
       expect(fin.estimatedTaxProvisionZAR).toBe(0);
@@ -605,11 +615,20 @@ describe('Adversarial Financial Verification - Milestone 1 Calculations', () => 
       expect(finVat.gdvInclVatZAR).toBe(9_660_000);
       expect(finNonVat.gdvInclVatZAR).toBe(9_660_000);
 
-      // VAT Registered specifics
+      // VAT Registered specifics (15/115 tax fraction on VAT-bearing TDC costs excluding NHBRC/bulk/scrutiny)
       expect(finVat.isVatRegisteredDeveloper).toBe(true);
       expect(finVat.netRealizableGdvZAR).toBe(Math.round(9_660_000 / 1.15)); // 8,400,000
       expect(finVat.outputVatZAR).toBe(9_660_000 - 8_400_000); // 1,260,000
-      expect(finVat.claimableInputVatZAR).toBe(Math.round((finVat.totalSoftCostsZAR + finVat.activeHardBuildCostZAR) * 0.15));
+      const vatSoft =
+        baseSoftCosts.townPlannerZAR +
+        baseSoftCosts.architectZAR +
+        baseSoftCosts.structuralCivilEngineerZAR +
+        baseSoftCosts.quantitySurveyorZAR +
+        baseSoftCosts.marketingAndShowUnitZAR;
+      const expectedInputVat = Math.round(
+        (finVat.activeHardBuildCostZAR + finVat.contingencyReserveZAR + vatSoft) * (15 / 115)
+      );
+      expect(finVat.claimableInputVatZAR).toBe(expectedInputVat);
       expect(finVat.claimableInputVatZAR).toBeGreaterThan(0);
 
       // Non-VAT specifics
@@ -674,6 +693,7 @@ describe('Adversarial Financial Verification - Milestone 1 Calculations', () => 
         }));
 
         const dev = createBaseProject({
+          isVatRegisteredDeveloper: false,
           developmentFacilityDrawnZAR: tc.drawn,
           developmentFacilityRepaidZAR: tc.repaid,
           units,
@@ -683,13 +703,10 @@ describe('Adversarial Financial Verification - Milestone 1 Calculations', () => 
         const outstanding = tc.drawn - tc.repaid;
         const totalSold = tc.soldCount * tc.price;
 
-        if (totalSold >= outstanding) {
-          expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(0);
-          expect(fin.netSalesProceedsAfterDebtZAR).toBe(totalSold - outstanding);
-        } else {
-          expect(fin.netSalesProceedsAfterDebtZAR).toBe(0);
-          expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(outstanding - totalSold);
-        }
+        // All for-sale units are already Sold & Transferred (0 unsold for-sale units remaining):
+        // remainingDebtOnRetainedUnitsZAR equals outstanding debt (no double-subtraction of already-sold proceeds).
+        expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(Math.max(0, outstanding));
+        expect(fin.netSalesProceedsAfterDebtZAR).toBe(Math.max(0, totalSold - tc.drawn));
       }
     });
 

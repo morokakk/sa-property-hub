@@ -346,38 +346,40 @@ describe('Milestone 4 Empirical Challenge: Financial Math & Presentation Consist
 
       expect(matrix.outstandingDebtZAR).toBe(3_000_000);
       expect(matrix.avgUnitListPriceZAR).toBe(1_850_000);
+      // 2 unsold Reserved units @ 1,608,696 net = 3,217,392 >= 3M -> 2 wipeout units
+      // 8 total - 4 already sold = 4 remaining active units; 4 - 2 wipeout = 2 unencumbered (u-7, u-8)
       expect(matrix.unitsRequiredForDebtWipeout).toBe(2);
-      expect(matrix.unencumberedUnitsCount).toBe(6); // 8 - 2 = 6
+      expect(matrix.unencumberedUnitsCount).toBe(2);
     });
 
-    it('verifies unit inventory waterfall role tagging (Debt Wipeout vs Cash Profit vs Retained Equity)', () => {
+    it('verifies unit inventory waterfall role tagging (Settled vs Debt Wipeout vs Retained Equity)', () => {
       const dev = createBaseProject({
         developmentFacilityDrawnZAR: 5_000_000,
-        developmentFacilityRepaidZAR: 2_000_000, // outstanding = 3M -> requires 2 units
+        developmentFacilityRepaidZAR: 2_000_000, // outstanding = 3M -> requires 2 unsold for-sale units
       });
       const fin = calculateDevelopmentFinancials(dev);
       const matrix = calculateDevelopmentDebtWipeoutMatrix(dev, fin);
 
       expect(matrix.unitsWaterfall).toHaveLength(8);
 
-      // Units 1 and 2 should be Debt Wipeout
-      expect(matrix.unitsWaterfall[0].waterfallRole).toBe('Senior Debt Wipeout');
-      expect(matrix.unitsWaterfall[0].roleBadgeText).toBe('Debt #1');
-      expect(matrix.unitsWaterfall[0].roleBadgeColor).toBe('blue');
-      expect(matrix.unitsWaterfall[0].isDebtExtinguisher).toBe(true);
-
-      expect(matrix.unitsWaterfall[1].waterfallRole).toBe('Senior Debt Wipeout');
-      expect(matrix.unitsWaterfall[1].roleBadgeText).toBe('Debt #2');
-      expect(matrix.unitsWaterfall[1].roleBadgeColor).toBe('blue');
-      expect(matrix.unitsWaterfall[1].isDebtExtinguisher).toBe(true);
-
-      // Units 3, 4, 5, 6 (for sale) should be Unencumbered Cash Profit
-      for (let i = 2; i < 6; i++) {
-        expect(matrix.unitsWaterfall[i].waterfallRole).toBe('Unencumbered Cash Profit');
-        expect(matrix.unitsWaterfall[i].roleBadgeText).toBe('Cash Profit');
-        expect(matrix.unitsWaterfall[i].roleBadgeColor).toBe('emerald');
+      // Units 1..4 are already Sold & Transferred -> Settled Sale
+      for (let i = 0; i < 4; i++) {
+        expect(matrix.unitsWaterfall[i].waterfallRole).toBe('Settled Sale');
+        expect(matrix.unitsWaterfall[i].roleBadgeText).toBe('Settled');
+        expect(matrix.unitsWaterfall[i].roleBadgeColor).toBe('slate');
         expect(matrix.unitsWaterfall[i].isDebtExtinguisher).toBe(false);
       }
+
+      // Units 5 and 6 (Reserved) are Debt Wipeout (Debt #1 and Debt #2)
+      expect(matrix.unitsWaterfall[4].waterfallRole).toBe('Senior Debt Wipeout');
+      expect(matrix.unitsWaterfall[4].roleBadgeText).toBe('Debt #1');
+      expect(matrix.unitsWaterfall[4].roleBadgeColor).toBe('blue');
+      expect(matrix.unitsWaterfall[4].isDebtExtinguisher).toBe(true);
+
+      expect(matrix.unitsWaterfall[5].waterfallRole).toBe('Senior Debt Wipeout');
+      expect(matrix.unitsWaterfall[5].roleBadgeText).toBe('Debt #2');
+      expect(matrix.unitsWaterfall[5].roleBadgeColor).toBe('blue');
+      expect(matrix.unitsWaterfall[5].isDebtExtinguisher).toBe(true);
 
       // Units 7 and 8 (status: Retained for Rental) should be Free-Carry Retained Equity
       expect(matrix.unitsWaterfall[6].waterfallRole).toBe('Free-Carry Retained Equity');
@@ -391,11 +393,7 @@ describe('Milestone 4 Empirical Challenge: Financial Math & Presentation Consist
       expect(matrix.unitsWaterfall[7].isDebtExtinguisher).toBe(false);
     });
 
-    it('verifies Free-Carry status when sales proceeds extinguish 100% of debt', () => {
-      // 4 units sold @ 1,850,000 = 7,400,000 proceeds. Debt is 3,000,000.
-      // Net cash proceeds = 7,400,000 - 3,000,000 = 4,400,000
-      // Remaining debt on retained units = 0
-      // Retained units = 2 > 0 -> isFreeCarryAchieved = true
+    it('verifies Free-Carry status when remaining unsold for-sale net proceeds extinguish 100% of debt', () => {
       const dev = createBaseProject({
         developmentFacilityDrawnZAR: 5_000_000,
         developmentFacilityRepaidZAR: 2_000_000,
@@ -404,14 +402,13 @@ describe('Milestone 4 Empirical Challenge: Financial Math & Presentation Consist
       const matrix = calculateDevelopmentDebtWipeoutMatrix(dev, fin);
 
       expect(matrix.totalSoldProceedsZAR).toBe(7_400_000);
-      expect(matrix.netCashProceedsAfterDebtZAR).toBe(4_400_000);
+      expect(matrix.netCashProceedsAfterDebtZAR).toBe(4 * Math.round(1_850_000 / 1.15) - 3_000_000);
       expect(matrix.remainingDebtOnRetainedUnitsZAR).toBe(0);
       expect(matrix.isFreeCarryAchieved).toBe(true);
     });
 
-    it('verifies Partial Debt Remaining when sales proceeds do not fully cover debt', () => {
-      // Only 1 unit sold @ 1,850,000. Outstanding debt = 5,000,000.
-      // Remaining debt on retained units = 5,000,000 - 1,850,000 = 3,150,000 > 0.
+    it('verifies Partial Debt Remaining when no unsold for-sale units cover outstanding debt', () => {
+      // Unit 1 is already Sold & Transferred, Unit 2 is Retained; outstanding debt = 5,000,000 -> all 5M remains on retained unit
       const dev = createBaseProject({
         developmentFacilityDrawnZAR: 5_000_000,
         developmentFacilityRepaidZAR: 0,
@@ -441,7 +438,7 @@ describe('Milestone 4 Empirical Challenge: Financial Math & Presentation Consist
       const fin = calculateDevelopmentFinancials(dev);
       const matrix = calculateDevelopmentDebtWipeoutMatrix(dev, fin);
 
-      expect(matrix.remainingDebtOnRetainedUnitsZAR).toBe(3_150_000);
+      expect(matrix.remainingDebtOnRetainedUnitsZAR).toBe(5_000_000);
       expect(matrix.isFreeCarryAchieved).toBe(false);
     });
 
@@ -486,13 +483,13 @@ describe('Milestone 4 Empirical Challenge: Financial Math & Presentation Consist
       expect(matrix5.unitsNeededForSection13Sex).toBe(0);
 
       // Total cost basis = 5 * 500,000 = 2,500,000
-      // 55% deduction base = 2,500,000 * 0.55 = 1,375,000
-      // 5% annual allowance = 1,375,000 * 0.05 = 68,750
-      // 20-year savings = 68,750 * 20 = 1,375,000
+      // 55% deduction base = 1,375,000; 5% annual allowance = 68,750
+      // 27% annual cash tax saving = 18,563 -> 20-year savings = 371,260
       expect(matrix5.section13sexDeductionBaseZAR).toBe(1_375_000);
       expect(matrix5.section13sexAnnualAllowanceZAR).toBe(68_750);
-      expect(matrix5.section13sexTwentyYearSavingsZAR).toBe(1_375_000);
-      expect(matrix5.section13sexTwentyYearSavingsZAR).toBe(matrix5.section13sexAnnualAllowanceZAR * 20);
+      expect(matrix5.section13sexAnnualTaxSavingZAR).toBe(18_563);
+      expect(matrix5.section13sexTwentyYearSavingsZAR).toBe(371_260);
+      expect(matrix5.section13sexTwentyYearSavingsZAR).toBe(matrix5.section13sexAnnualTaxSavingZAR * 20);
     });
 
     it('handles zero units, zero price, and over-indebted edge cases', () => {
@@ -535,7 +532,8 @@ describe('Milestone 4 Empirical Challenge: Financial Math & Presentation Consist
         ],
       });
       const matrixOverDebt = calculateDevelopmentDebtWipeoutMatrix(devOverDebt);
-      expect(matrixOverDebt.unitsRequiredForDebtWipeout).toBe(11);
+      // Net-of-VAT price = Math.round(1,850,000 / 1.15) = 1,608,696 -> 2 units cover 3,217,392; shortfall 16,782,608 -> +11 = 13 units
+      expect(matrixOverDebt.unitsRequiredForDebtWipeout).toBe(13);
       expect(matrixOverDebt.unencumberedUnitsCount).toBe(0);
     });
   });
@@ -654,8 +652,8 @@ describe('Milestone 4 Empirical Challenge: Financial Math & Presentation Consist
         expect(wipeout.unencumberedUnitsCount).toBeGreaterThanOrEqual(0);
         expect(wipeout.unencumberedUnitsCount).toBeLessThanOrEqual(unitCount);
 
-        // Invariant 6: 20-Year Section 13sex shield is exactly 20 * annual allowance
-        expect(wipeout.section13sexTwentyYearSavingsZAR).toBe(wipeout.section13sexAnnualAllowanceZAR * 20);
+        // Invariant 6: 20-Year Section 13sex cash tax savings is exactly 20 * annual tax saving
+        expect(wipeout.section13sexTwentyYearSavingsZAR).toBe(wipeout.section13sexAnnualTaxSavingZAR * 20);
       }
     });
   });

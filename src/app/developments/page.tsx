@@ -105,6 +105,8 @@ export default function DevelopmentsPage() {
       : storeInvestorProfile) ?? usePortfolioStore.getState().investorProfile;
   const storeTasks = usePortfolioStore((state) => state.tasks);
   const tasks = (typeof window === 'undefined' ? usePortfolioStore.getState().tasks : storeTasks) ?? [];
+  const storeFunding = usePortfolioStore((state) => state.funding);
+  const funding = (typeof window === 'undefined' ? usePortfolioStore.getState().funding : storeFunding) ?? [];
 
   const [selectedDevId, setSelectedDevId] = useState<string>(developments[0]?.id || '');
   const [activeTab, setActiveTab] = useState<OperationalTab>('units');
@@ -222,6 +224,16 @@ export default function DevelopmentsPage() {
         : null,
     [activeDev, investorProfile?.customNodeBenchmarks, investorProfile?.entityName]
   );
+  const activeDevFacilityRatePercent = useMemo(() => {
+    if (!activeDev) return undefined;
+    const linked = funding.find(
+      (f) => f.id === activeDev.linkedFundingSourceId || f.linkedDealId === activeDev.id
+    );
+    return linked?.returnRatePercent && linked.returnRatePercent > 0
+      ? linked.returnRatePercent
+      : undefined;
+  }, [activeDev, funding]);
+
   const activeDevEnvelope = useMemo(() => {
     if (!activeDev?.zoningProfile) return null;
     return calculateZoningEnvelope(
@@ -840,6 +852,7 @@ export default function DevelopmentsPage() {
                 <DevelopmentApprovalsTab
                   development={activeDev}
                   financials={financials}
+                  facilityInterestRatePercent={activeDevFacilityRatePercent}
                   onUpdateApproval={(key, u) =>
                     usePortfolioStore.getState().updateDevelopment(activeDev.id, {
                       approvals: {

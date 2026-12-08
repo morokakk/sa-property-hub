@@ -146,17 +146,19 @@ describe('Milestone 5.2 Challenger: SA Real Estate Math, SARS Tax & Communicatio
       // Carrying:
       // Pre-approval: 4 mos * 15_000 = 60_000
       // Construction: 8 mos * 25_000 = 200_000
-      // Total carrying: 260_000
+      // Sell-down: 3 mos * 15_000 = 45_000
+      // Total carrying: 305_000
       expect(fin.totalPreApprovalCarryingCostZAR).toBe(60_000);
       expect(fin.totalConstructionCarryingCostZAR).toBe(200_000);
-      expect(fin.totalCarryingCostZAR).toBe(260_000);
+      expect(fin.totalSellDownCarryingCostZAR).toBe(45_000);
+      expect(fin.totalCarryingCostZAR).toBe(305_000);
 
-      // Expected TDC: 1_950_000 + 430_000 + 5_000_000 + 500_000 + 260_000 = 8_140_000
-      expect(fin.tdcZAR).toBe(8_140_000);
+      // Expected TDC: 1_950_000 + 430_000 + 5_000_000 + 500_000 + 305_000 = 8_185_000
+      expect(fin.tdcZAR).toBe(8_185_000);
 
       // Metrics per sqm and per unit
-      expect(fin.tdcPerSqmZAR).toBe(Math.round(8_140_000 / 500)); // 16_280
-      expect(fin.tdcPerUnitZAR).toBe(Math.round(8_140_000 / 5));   // 1_628_000
+      expect(fin.tdcPerSqmZAR).toBe(Math.round(8_185_000 / 500)); // 16_370
+      expect(fin.tdcPerUnitZAR).toBe(Math.round(8_185_000 / 5));   // 1_637_000
     });
 
     it('uses actual BOQ spend when BOQ exceeds budgeted hard cost', () => {
@@ -187,9 +189,9 @@ describe('Milestone 5.2 Challenger: SA Real Estate Math, SARS Tax & Communicatio
       expect(fin.activeHardBuildCostZAR).toBe(5_600_000); // Must be active
       expect(fin.contingencyReserveZAR).toBe(560_000); // 10% of 5_600_000
 
-      // TDC must include activeHardBuildCostZAR (5.6M) + contingency (560k)
+      // TDC must include activeHardBuildCostZAR (5.6M) + contingency (560k) + carrying (305k incl sell-down)
       const expectedTdc =
-        1_950_000 + 430_000 + 5_600_000 + 560_000 + 260_000;
+        1_950_000 + 430_000 + 5_600_000 + 560_000 + 305_000;
       expect(fin.tdcZAR).toBe(expectedTdc);
     });
 
@@ -227,22 +229,21 @@ describe('Milestone 5.2 Challenger: SA Real Estate Math, SARS Tax & Communicatio
       expect(fin.gdvInclVatZAR).toBe(9_000_000);
       expect(fin.isVatRegisteredDeveloper).toBe(true);
 
-      // Net Realizable GDV = 9_000_000 / 1.15 = 7_826_086.956... -> rounded to 7_826_087
-      const expectedNetRealizableGdv = Math.round(9_000_000 / 1.15);
+      // 4 For-Sale units = 7_200_000; 1 Retained unit = 1_800_000
+      // Output VAT stripped ONLY on 4 for-sale units: round(7_200_000 / 1.15) = 6_260_870
+      const expectedNetForSale = Math.round(7_200_000 / 1.15);
+      const expectedNetRealizableGdv = expectedNetForSale + 1_800_000;
       expect(fin.netRealizableGdvZAR).toBe(expectedNetRealizableGdv);
-      expect(fin.outputVatZAR).toBe(9_000_000 - expectedNetRealizableGdv);
+      expect(fin.outputVatZAR).toBe(7_200_000 - expectedNetForSale);
 
-      // Claimable Input VAT = 15% on (soft costs + active hard build)
-      // Soft costs = 430_000, Hard build = 5_000_000 => Total = 5_430_000
-      // 5_430_000 * 0.15 = 814_500
-      const expectedInputVat = Math.round((430_000 + 5_000_000) * 0.15);
+      // VAT-bearing TDC inputs: hard build (5M) + contingency (500k) + VAT-bearing soft costs (245k; excludes NHBRC/bulk/scrutiny) = 5,745,000
+      // Apportioned by for-sale share (4/5 = 0.8) * (15/115)
+      const expectedInputVat = Math.round(5_745_000 * (15 / 115) * (7_200_000 / 9_000_000));
       expect(fin.claimableInputVatZAR).toBe(expectedInputVat);
-      expect(fin.claimableInputVatZAR).toBe(814_500);
 
       // Net Profit Before Tax = (netRealizableGdvZAR + claimableInputVatZAR) - tdcZAR
-      // (7_826_087 + 814_500) - 8_140_000 = 8_640_587 - 8_140_000 = 500_587
       expect(fin.netProfitBeforeTaxZAR).toBe(
-        expectedNetRealizableGdv + expectedInputVat - 8_140_000
+        expectedNetRealizableGdv + expectedInputVat - 8_185_000
       );
     });
 
@@ -258,9 +259,9 @@ describe('Milestone 5.2 Challenger: SA Real Estate Math, SARS Tax & Communicatio
       expect(fin.outputVatZAR).toBe(0);
       expect(fin.claimableInputVatZAR).toBe(0);
 
-      // Net Profit Before Tax = gdv - tdc = 9_000_000 - 8_140_000 = 860_000
-      expect(fin.netProfitBeforeTaxZAR).toBe(9_000_000 - 8_140_000);
-      expect(fin.netProfitBeforeTaxZAR).toBe(860_000);
+      // Net Profit Before Tax = gdv - tdc = 9_000_000 - 8_185_000 = 815_000
+      expect(fin.netProfitBeforeTaxZAR).toBe(9_000_000 - 8_185_000);
+      expect(fin.netProfitBeforeTaxZAR).toBe(815_000);
     });
   });
 
@@ -337,14 +338,14 @@ describe('Milestone 5.2 Challenger: SA Real Estate Math, SARS Tax & Communicatio
       // Outstanding dev facility = 6_000_000 - 1_500_000 = 4_500_000
       expect(fin.outstandingDevFacilityZAR).toBe(4_500_000);
 
-      // Average list price = 9_000_000 / 5 units = 1_800_000
+      // Gross avg = 1_800_000; Net-of-VAT = Math.round(1_800_000 / 1.15) = 1_565_217
+      // 3 unsold for-sale units (u-2, u-3, u-4) yield 3 * 1_565_217 = 4_695_651 >= 4_500_000 -> 3 units
       expect(fin.avgUnitListPriceZAR).toBe(1_800_000);
-
-      // 4_500_000 / 1_800_000 = 2.5 units -> Math.ceil(2.5) = 3 units
+      expect(fin.avgNetUnitProceedsZAR).toBe(1_565_217);
       expect(fin.unitsRequiredForDebtWipeout).toBe(3);
 
-      // Unencumbered units = 5 - 3 = 2 units
-      expect(fin.unencumberedUnitsCount).toBe(2);
+      // Remaining active units = 5 - 1 sold (u-1) = 4 -> unencumbered surplus = 4 - 3 = 1 (u-5 retained)
+      expect(fin.unencumberedUnitsCount).toBe(1);
     });
 
     it('returns 0 units required when senior debt is fully settled', () => {
@@ -356,26 +357,28 @@ describe('Milestone 5.2 Challenger: SA Real Estate Math, SARS Tax & Communicatio
 
       expect(fin.outstandingDevFacilityZAR).toBe(0);
       expect(fin.unitsRequiredForDebtWipeout).toBe(0);
-      expect(fin.unencumberedUnitsCount).toBe(5);
+      // 5 total - 1 already Sold & Transferred = 4 active unencumbered units
+      expect(fin.unencumberedUnitsCount).toBe(4);
     });
 
     it('correctly maps waterfall roles across units in calculateDevelopmentDebtWipeoutMatrix', () => {
       const dev = createBaseProject({
         developmentFacilityDrawnZAR: 6_000_000,
-        developmentFacilityRepaidZAR: 1_500_000, // 4.5M debt -> 3 units to wipe out
+        developmentFacilityRepaidZAR: 1_500_000, // 4.5M debt -> 3 unsold for-sale units (u-2, u-3, u-4)
       });
       const matrix = calculateDevelopmentDebtWipeoutMatrix(dev);
 
       expect(matrix.unitsRequiredForDebtWipeout).toBe(3);
       expect(matrix.unitsWaterfall.length).toBe(5);
 
-      // Units 1 to 3 are debt extinguishers (first 3 for-sale units)
-      expect(matrix.unitsWaterfall[0].waterfallRole).toBe('Senior Debt Wipeout');
+      // Unit 1 is already Sold & Transferred -> Settled Sale
+      expect(matrix.unitsWaterfall[0].waterfallRole).toBe('Settled Sale');
+      expect(matrix.unitsWaterfall[0].roleBadgeText).toBe('Settled');
+
+      // Units 2, 3, 4 are unsold for-sale units allocated to Debt #1, #2, #3
       expect(matrix.unitsWaterfall[1].waterfallRole).toBe('Senior Debt Wipeout');
       expect(matrix.unitsWaterfall[2].waterfallRole).toBe('Senior Debt Wipeout');
-
-      // Unit 4 is for sale, exceeding debt wipeout hurdle -> Unencumbered Cash Profit
-      expect(matrix.unitsWaterfall[3].waterfallRole).toBe('Unencumbered Cash Profit');
+      expect(matrix.unitsWaterfall[3].waterfallRole).toBe('Senior Debt Wipeout');
 
       // Unit 5 is Retained for Rental -> Free-Carry Retained Equity
       expect(matrix.unitsWaterfall[4].waterfallRole).toBe('Free-Carry Retained Equity');
@@ -466,9 +469,9 @@ describe('Milestone 5.2 Challenger: SA Real Estate Math, SARS Tax & Communicatio
 
       // 5% annual allowance = 2_200_000 * 0.05 = 110_000
       expect(fin.section13sexAnnualAllowanceZAR).toBe(110_000);
-
-      // 20-Year cumulative savings = 110_000 * 20 = 2_200_000
-      expect(fin.section13sexTwentyYearSavingsZAR).toBe(2_200_000);
+      // 27% annual cash tax saving = 110_000 * 0.27 = 29_700 -> 20-year cash savings = 594_000
+      expect(fin.section13sexAnnualTaxSavingZAR).toBe(29_700);
+      expect(fin.section13sexTwentyYearSavingsZAR).toBe(594_000);
     });
 
     it('triggers Section 13sex for Kempton Park seed project (dev-2) with 10 retained units', () => {
@@ -499,8 +502,9 @@ describe('Milestone 5.2 Challenger: SA Real Estate Math, SARS Tax & Communicatio
       expect(fin.section13sexDeductionBaseZAR).toBe(1_760_000);
       // Annual allowance = 1_760_000 * 0.05 = 88_000
       expect(fin.section13sexAnnualAllowanceZAR).toBe(88_000);
-      // 20-Year total = 88_000 * 20 = 1_760_000
-      expect(fin.section13sexTwentyYearSavingsZAR).toBe(1_760_000);
+      // 27% annual cash tax saving = 88_000 * 0.27 = 23_760 -> 20-year cash savings = 475_200
+      expect(fin.section13sexAnnualTaxSavingZAR).toBe(23_760);
+      expect(fin.section13sexTwentyYearSavingsZAR).toBe(475_200);
     });
   });
 

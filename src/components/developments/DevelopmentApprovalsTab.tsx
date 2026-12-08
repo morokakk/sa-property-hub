@@ -37,6 +37,7 @@ import {
 export interface DevelopmentApprovalsTabProps {
   development: DevelopmentProject;
   financials?: DevelopmentFinancialSummary;
+  facilityInterestRatePercent?: number;
   readOnly?: boolean;
   onUpdateApproval: (
     key: keyof PreConstructionApprovals,
@@ -56,6 +57,7 @@ const APPROVAL_STATUSES: ApprovalStatus[] = [
 export function DevelopmentApprovalsTab({
   development,
   financials,
+  facilityInterestRatePercent,
   readOnly = false,
   onUpdateApproval,
   onOpenDelayMatrix,
@@ -80,8 +82,12 @@ export function DevelopmentApprovalsTab({
 
   // Calculate holding delay matrix
   const delayMatrix = useMemo(() => {
-    return calculateDevelopmentHoldingSensitivity(development, financials);
-  }, [development, financials]);
+    return calculateDevelopmentHoldingSensitivity(
+      development,
+      financials,
+      facilityInterestRatePercent
+    );
+  }, [development, financials, facilityInterestRatePercent]);
 
   // Pure Town Planning statutory bulk envelope calculation
   const zoningEnvelope = useMemo(() => {

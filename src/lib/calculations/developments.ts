@@ -21,9 +21,14 @@ import {
   getEffectiveNodeBenchmarks,
 } from '@/lib/constants/investmentNodes';
 import {
-  calculateDelaySensitivityMatrix,
+  calculateZeroMarginDelayDays,
+  DelayScenarioRow,
   DelaySensitivityMatrixResult,
 } from './holdingSensitivity';
+import {
+  getEffectiveBoqItemCostZAR,
+  resolveMunicipalityName,
+} from './flips';
 
 export interface BankReadinessPillar {
   met: boolean;
@@ -51,6 +56,7 @@ export interface DevelopmentFinancialSummary {
   // Carrying & Holding Costs
   totalPreApprovalCarryingCostZAR: number;
   totalConstructionCarryingCostZAR: number;
+  totalSellDownCarryingCostZAR: number;
   totalCarryingCostZAR: number;
 
   // Total Development Cost (TDC)
@@ -85,6 +91,7 @@ export interface DevelopmentFinancialSummary {
   isPreSalesHurdleMet: boolean;
   outstandingDevFacilityZAR: number;
   avgUnitListPriceZAR: number;
+  avgNetUnitProceedsZAR: number;
   unitsRequiredForDebtWipeout: number;
 
   // Hybrid Split-Exit Metrics
@@ -100,7 +107,8 @@ export interface DevelopmentFinancialSummary {
   projectedSalesGdvZAR: number;
   isSection13SexEligible: boolean; // >= 5 units retained for rental
   section13sexDeductionBaseZAR: number; // 55% of cost basis
-  section13sexAnnualAllowanceZAR: number; // 5% of deduction base
+  section13sexAnnualAllowanceZAR: number; // 5% of deduction base (gross deduction)
+  section13sexAnnualTaxSavingZAR: number; // annualAllowance * entityTaxRate (actual cash tax saving)
 
   // --- NEW FIELDS FOR ZERO INLINE MATH REMEDIATION ---
   /** Actual BOQ construction spend per square meter of buildable area */
@@ -135,7 +143,7 @@ export interface DevelopmentFinancialSummary {
   contingencyPercentOfTdc: number;
   /** Gross Development Value multiple over TDC: (gdvInclVat / tdc) */
   gdvToTdcMultiple: number;
-  /** 20-Year cumulative SARS Section 13sex tax shield: 20 * annualAllowance */
+  /** 20-Year cumulative SARS Section 13sex cash tax savings: 20 * annualTaxSaving */
   section13sexTwentyYearSavingsZAR: number;
 
   // --- SOUTH AFRICAN BANKABILITY & GUARDRAIL METRICS ---
@@ -291,6 +299,7 @@ export function calculateDevelopmentFinancials(
       contingencyReserveZAR: 0,
       totalPreApprovalCarryingCostZAR: 0,
       totalConstructionCarryingCostZAR: 0,
+      totalSellDownCarryingCostZAR: 0,
       totalCarryingCostZAR: 0,
       tdcZAR: 0,
       tdcPerSqmZAR: 0,
@@ -316,6 +325,7 @@ export function calculateDevelopmentFinancials(
       isPreSalesHurdleMet: false,
       outstandingDevFacilityZAR: 0,
       avgUnitListPriceZAR: 0,
+      avgNetUnitProceedsZAR: 0,
       unitsRequiredForDebtWipeout: 0,
       unitsForSaleCount: 0,
       unitsRetainedCount: 0,
@@ -330,6 +340,7 @@ export function calculateDevelopmentFinancials(
       isSection13SexEligible: false,
       section13sexDeductionBaseZAR: 0,
       section13sexAnnualAllowanceZAR: 0,
+      section13sexAnnualTaxSavingZAR: 0,
       actualBoqSpendPerSqmZAR: 0,
       softCostsPercentOfTdc: 0,
       totalHoldingAndContingencyZAR: 0,
@@ -385,10 +396,8 @@ export function calculateDevelopmentFinancials(
 
   const boqItems = dev.boqItems ?? [];
   const actualBoqSpendZAR = boqItems.reduce((acc, item) => {
-    const itemCost =
-      item.actualCostZAR !== undefined && item.actualCostZAR !== null
-        ? item.actualCostZAR
-        : item.baselineTotalZAR ?? 0;
+    if (!item) return acc;
+    const itemCost = getEffectiveBoqItemCostZAR(item);
     return acc + (typeof itemCost === 'number' && !isNaN(itemCost) ? itemCost : 0);
   }, 0);
 
@@ -402,7 +411,7 @@ export function calculateDevelopmentFinancials(
     activeHardBuildCostZAR * (Math.max(0, contingencyPercent) / 100)
   );
 
-  // 4. Carrying & Holding Burn
+  // 4. Carrying & Holding Burn (Pre-Approval + Construction + Sell-Down)
   const preApprovalMonths = dev.preApprovalMonths ?? 0;
   const monthlyPreApprovalHoldingBurnZAR =
     dev.monthlyPreApprovalHoldingBurnZAR ?? 0;
@@ -417,8 +426,17 @@ export function calculateDevelopmentFinancials(
     Math.max(0, constructionMonths) * Math.max(0, monthlyConstructionHoldingBurnZAR)
   );
 
+  const sellDownMonths = dev.sellDownMonths ?? 0;
+  const monthlySellDownHoldingBurnZAR =
+    dev.monthlySellDownHoldingBurnZAR ?? monthlyPreApprovalHoldingBurnZAR;
+  const totalSellDownCarryingCostZAR = Math.round(
+    Math.max(0, sellDownMonths) * Math.max(0, monthlySellDownHoldingBurnZAR)
+  );
+
   const totalCarryingCostZAR =
-    totalPreApprovalCarryingCostZAR + totalConstructionCarryingCostZAR;
+    totalPreApprovalCarryingCostZAR +
+    totalConstructionCarryingCostZAR +
+    totalSellDownCarryingCostZAR;
 
   // 5. Total Development Cost (TDC)
   const tdcZAR =
@@ -441,13 +459,45 @@ export function calculateDevelopmentFinancials(
       ? Math.round(tdcZAR / totalUnitsCount)
       : 0;
 
-  // 6. Gross Development Value (GDV) & SARS VAT Mechanics
-  const gdvInclVatZAR = units.reduce((acc, u) => {
-    const price = u.listPriceVatInclZAR;
-    return acc + (typeof price === 'number' && !isNaN(price) ? price : 0);
-  }, 0);
+  // Partition units for Hybrid Split-Exit, VAT Apportionment & Waterfall
+  const unitsForSale = units.filter((u) => u.status !== 'Retained for Rental');
+  const unitsRetainedForRental = units.filter(
+    (u) => u.status === 'Retained for Rental'
+  );
+  const soldAndTransferredUnits = units.filter(
+    (u) => u.status === 'Sold & Transferred'
+  );
+  const unsoldForSaleUnits = unitsForSale.filter(
+    (u) => u.status !== 'Sold & Transferred'
+  );
+
+  // 6. Gross Development Value (GDV) & SARS VAT Mechanics (15/115 tax fraction + Hybrid Apportionment)
+  const safePrice = (price: unknown): number =>
+    typeof price === 'number' && !isNaN(price) && price > 0 ? price : 0;
+
+  const gdvInclVatZAR = units.reduce((acc, u) => acc + safePrice(u.listPriceVatInclZAR), 0);
+  const projectedSalesGdvZAR = unitsForSale.reduce(
+    (acc, u) => acc + safePrice(u.listPriceVatInclZAR),
+    0
+  );
+  const retainedUnitsGdvZAR = unitsRetainedForRental.reduce(
+    (acc, u) => acc + safePrice(u.listPriceVatInclZAR),
+    0
+  );
 
   const isVatRegisteredDeveloper = !!dev.isVatRegisteredDeveloper;
+
+  // VAT-bearing TDC inputs exclude statutory / municipal / NHBRC exempt fees
+  const sc = dev.softCosts;
+  const vatBearingSoftCostsZAR = sc
+    ? safePrice(sc.townPlannerZAR) +
+      safePrice(sc.architectZAR) +
+      safePrice(sc.structuralCivilEngineerZAR) +
+      safePrice(sc.quantitySurveyorZAR) +
+      safePrice(sc.marketingAndShowUnitZAR)
+    : 0;
+  const vatBearingTdcCostsZAR =
+    activeHardBuildCostZAR + contingencyReserveZAR + vatBearingSoftCostsZAR;
 
   let netRealizableGdvZAR: number;
   let outputVatZAR: number;
@@ -455,11 +505,16 @@ export function calculateDevelopmentFinancials(
   let netProfitBeforeTaxZAR: number;
 
   if (isVatRegisteredDeveloper) {
-    // VAT-registered: output VAT stripped via / 1.15; input VAT on build & soft costs claimed
-    netRealizableGdvZAR = gdvInclVatZAR > 0 ? Math.round(gdvInclVatZAR / 1.15) : 0;
-    outputVatZAR = gdvInclVatZAR - netRealizableGdvZAR;
+    // Strip 15% output VAT only on for-sale units (retained residential rental units are VAT-exempt supply)
+    const netForSaleGdvZAR =
+      projectedSalesGdvZAR > 0 ? Math.round(projectedSalesGdvZAR / 1.15) : 0;
+    outputVatZAR = projectedSalesGdvZAR - netForSaleGdvZAR;
+    netRealizableGdvZAR = netForSaleGdvZAR + retainedUnitsGdvZAR;
+
+    // Extract reclaimable input tax using SARS 15/115 tax fraction, apportioned by for-sale GDV share
+    const forSaleShare = gdvInclVatZAR > 0 ? projectedSalesGdvZAR / gdvInclVatZAR : 0;
     claimableInputVatZAR = Math.round(
-      (totalSoftCostsZAR + activeHardBuildCostZAR) * 0.15
+      vatBearingTdcCostsZAR * (15 / 115) * forSaleShare
     );
     netProfitBeforeTaxZAR =
       (netRealizableGdvZAR + claimableInputVatZAR) - tdcZAR;
@@ -495,24 +550,26 @@ export function calculateDevelopmentFinancials(
   const afterTaxPocPercent =
     tdcZAR > 0 ? (netProfitAfterTaxZAR / tdcZAR) * 100 : 0;
 
-  // 8. Pre-Sales Hurdle Evaluation
+  // 8. Pre-Sales Hurdle Evaluation (measured against For-Sale GDV; falls back to Total GDV when 0 units are for sale)
   const preSoldUnits = units.filter((u) => PRE_SOLD_STATUSES.has(u.status));
   const preSoldUnitsCount = preSoldUnits.length;
 
-  const preSoldGdvZAR = preSoldUnits.reduce((acc, u) => {
-    const price = u.listPriceVatInclZAR;
-    return acc + (typeof price === 'number' && !isNaN(price) ? price : 0);
-  }, 0);
+  const preSoldGdvZAR = preSoldUnits.reduce(
+    (acc, u) => acc + safePrice(u.listPriceVatInclZAR),
+    0
+  );
 
+  const preSalesDenominatorZAR =
+    projectedSalesGdvZAR > 0 ? projectedSalesGdvZAR : gdvInclVatZAR;
   const preSoldGdvPercent =
-    gdvInclVatZAR > 0
-      ? (preSoldGdvZAR / gdvInclVatZAR) * 100
+    preSalesDenominatorZAR > 0
+      ? (preSoldGdvZAR / preSalesDenominatorZAR) * 100
       : 0;
 
   const preSalesHurdlePercent = dev.preSalesHurdlePercent ?? 0;
   const isPreSalesHurdleMet = preSoldGdvPercent >= preSalesHurdlePercent;
 
-  // 9. Debt Facility & Debt Wipeout Breakeven
+  // 9. Debt Facility & Debt Wipeout Breakeven (Net-of-VAT across remaining unsold for-sale units)
   const facilityDrawnZAR = dev.developmentFacilityDrawnZAR ?? 0;
   const facilityRepaidZAR = dev.developmentFacilityRepaidZAR ?? 0;
   const outstandingDevFacilityZAR = Math.max(0, facilityDrawnZAR - facilityRepaidZAR);
@@ -522,28 +579,31 @@ export function calculateDevelopmentFinancials(
       ? Math.round(gdvInclVatZAR / totalUnitsCount)
       : 0;
 
-  const unitsRequiredForDebtWipeout =
-    outstandingDevFacilityZAR <= 0 || avgUnitListPriceZAR <= 0
-      ? 0
-      : Math.ceil(outstandingDevFacilityZAR / avgUnitListPriceZAR);
+  const wipeoutAllocation = allocateDebtWipeoutUnits(
+    units,
+    outstandingDevFacilityZAR,
+    isVatRegisteredDeveloper
+  );
+  const avgNetUnitProceedsZAR = wipeoutAllocation.avgNetUnitProceedsZAR;
+  const unitsRequiredForDebtWipeout = wipeoutAllocation.unitsRequiredForDebtWipeout;
 
   // 10. Hybrid Split-Exit Metrics & SARS Section 13sex
-  const unitsForSale = units.filter((u) => u.status !== 'Retained for Rental');
-  const unitsRetainedForRental = units.filter(
-    (u) => u.status === 'Retained for Rental'
-  );
-  const soldAndTransferredUnits = units.filter(
-    (u) => u.status === 'Sold & Transferred'
-  );
-
   const unitsForSaleCount = unitsForSale.length;
   const unitsRetainedCount = unitsRetainedForRental.length;
   const unitsSoldAndTransferredCount = soldAndTransferredUnits.length;
 
-  const totalSoldProceedsZAR = soldAndTransferredUnits.reduce((acc, u) => {
-    const price = u.listPriceVatInclZAR;
-    return acc + (typeof price === 'number' && !isNaN(price) ? price : 0);
-  }, 0);
+  const totalSoldProceedsZAR = soldAndTransferredUnits.reduce(
+    (acc, u) => acc + safePrice(u.listPriceVatInclZAR),
+    0
+  );
+  const totalSoldNetProceedsZAR = soldAndTransferredUnits.reduce(
+    (acc, u) => acc + getUnitNetProceedsZAR(u.listPriceVatInclZAR, isVatRegisteredDeveloper),
+    0
+  );
+  const remainingUnsoldForSaleNetProceedsZAR = unsoldForSaleUnits.reduce(
+    (acc, u) => acc + getUnitNetProceedsZAR(u.listPriceVatInclZAR, isVatRegisteredDeveloper),
+    0
+  );
 
   // South African Bankability Metrics: Land economics & LAA Structure
   const landCostPerUnitZAR =
@@ -569,14 +629,11 @@ export function calculateDevelopmentFinancials(
     ? Math.round(acquisitionCostsZAR + sec118ArrearsZAR)
     : totalLandAndAcquisitionZAR;
 
-  const totalSaleUnitsGdvZAR = unitsForSale.reduce(
-    (sum, u) =>
-      sum +
-      (typeof u.listPriceVatInclZAR === 'number' && !isNaN(u.listPriceVatInclZAR)
-        ? u.listPriceVatInclZAR
-        : 0),
-    0
-  );
+  const totalSaleUnitsNetGdvZAR = isVatRegisteredDeveloper
+    ? projectedSalesGdvZAR > 0
+      ? Math.round(projectedSalesGdvZAR / 1.15)
+      : 0
+    : projectedSalesGdvZAR;
 
   const totalDebtToExtinguishZAR =
     dev.developmentFacilityDrawnZAR && dev.developmentFacilityDrawnZAR > 0
@@ -589,18 +646,19 @@ export function calculateDevelopmentFinancials(
 
   const netSalesProceedsAfterDebtZAR = Math.max(
     0,
-    totalSaleUnitsGdvZAR - totalDebtToExtinguishZAR - deferredLandPayableAtExitZAR
+    totalSaleUnitsNetGdvZAR - totalDebtToExtinguishZAR - deferredLandPayableAtExitZAR
   );
   const netCashProceedsAfterDebtZAR = Math.max(
     0,
-    totalSoldProceedsZAR -
+    totalSoldNetProceedsZAR -
       outstandingDevFacilityZAR -
       (isDeferredLandPaymentLAA ? deferredLandPayableAtExitZAR : 0)
   );
 
+  // Residual debt not covered by remaining unsold for-sale units (no double-subtraction of already-repaid sold units)
   const remainingDebtOnRetainedUnitsZAR = Math.max(
     0,
-    outstandingDevFacilityZAR - totalSoldProceedsZAR
+    outstandingDevFacilityZAR - remainingUnsoldForSaleNetProceedsZAR
   );
 
   const retainedMonthlyGrossRentZAR = unitsRetainedForRental.reduce(
@@ -611,11 +669,6 @@ export function calculateDevelopmentFinancials(
     0
   );
   const retainedAnnualGrossRentZAR = retainedMonthlyGrossRentZAR * 12;
-
-  const projectedSalesGdvZAR = unitsForSale.reduce((acc, u) => {
-    const price = u.listPriceVatInclZAR;
-    return acc + (typeof price === 'number' && !isNaN(price) ? price : 0);
-  }, 0);
 
   const isSection13SexEligible = unitsRetainedCount >= 5;
 
@@ -630,6 +683,10 @@ export function calculateDevelopmentFinancials(
 
   const section13sexAnnualAllowanceZAR = isSection13SexEligible
     ? Math.round(section13sexDeductionBaseZAR * 0.05)
+    : 0;
+
+  const section13sexAnnualTaxSavingZAR = isSection13SexEligible
+    ? Math.round(section13sexAnnualAllowanceZAR * (effectiveTaxRatePercent / 100))
     : 0;
 
   // 11. Additional Derived Fields for Zero-Inline-Math UI Presentation
@@ -657,7 +714,7 @@ export function calculateDevelopmentFinancials(
     tdcZAR > 0 ? Math.round((gdvInclVatZAR / tdcZAR) * 100) / 100 : 0;
 
   const section13sexTwentyYearSavingsZAR =
-    section13sexAnnualAllowanceZAR * 20;
+    section13sexAnnualTaxSavingZAR * 20;
 
   const totalHoldingAndContingencyZAR =
     totalCarryingCostZAR + contingencyReserveZAR;
@@ -678,9 +735,10 @@ export function calculateDevelopmentFinancials(
       ? Math.min(100, Math.round((facilityRepaidZAR / facilityDrawnZAR) * 100))
       : 100;
 
+  const remainingActiveUnitsCount = Math.max(0, totalUnitsCount - unitsSoldAndTransferredCount);
   const unencumberedUnitsCount = Math.max(
     0,
-    totalUnitsCount - unitsRequiredForDebtWipeout
+    remainingActiveUnitsCount - unitsRequiredForDebtWipeout
   );
 
   const totalFloorAreaSqm = units.reduce(
@@ -781,6 +839,7 @@ export function calculateDevelopmentFinancials(
     contingencyReserveZAR,
     totalPreApprovalCarryingCostZAR,
     totalConstructionCarryingCostZAR,
+    totalSellDownCarryingCostZAR,
     totalCarryingCostZAR,
     tdcZAR,
     tdcPerSqmZAR,
@@ -806,6 +865,7 @@ export function calculateDevelopmentFinancials(
     isPreSalesHurdleMet,
     outstandingDevFacilityZAR,
     avgUnitListPriceZAR,
+    avgNetUnitProceedsZAR,
     unitsRequiredForDebtWipeout,
     unitsForSaleCount,
     unitsRetainedCount,
@@ -820,6 +880,7 @@ export function calculateDevelopmentFinancials(
     isSection13SexEligible,
     section13sexDeductionBaseZAR,
     section13sexAnnualAllowanceZAR,
+    section13sexAnnualTaxSavingZAR,
     actualBoqSpendPerSqmZAR,
     softCostsPercentOfTdc,
     totalHoldingAndContingencyZAR,
@@ -867,33 +928,237 @@ export function calculateBOQItemTotals(
 }
 
 /**
+ * Computes net realizable sales proceeds for a single unit (stripping 15% VAT when VAT-registered).
+ */
+export function getUnitNetProceedsZAR(
+  listPriceVatInclZAR: number | undefined | null,
+  isVatRegisteredDeveloper: boolean
+): number {
+  const safe =
+    typeof listPriceVatInclZAR === 'number' && !isNaN(listPriceVatInclZAR) && listPriceVatInclZAR > 0
+      ? listPriceVatInclZAR
+      : 0;
+  return isVatRegisteredDeveloper ? Math.round(safe / 1.15) : safe;
+}
+
+const WIPEOUT_PRIORITY: Partial<Record<DevUnitStatus, number>> = {
+  'Bond Approved / Guarantees Issued': 0,
+  'Reserved (OTP Signed)': 1,
+  Available: 2,
+};
+
+export interface DebtWipeoutAllocationResult {
+  avgNetUnitProceedsZAR: number;
+  unitsRequiredForDebtWipeout: number;
+  debtExtinguisherSequence: Map<string, number>;
+}
+
+/**
+ * Pure allocation of remaining senior facility debt across unsold for-sale units.
+ * Prioritizes most-advanced contracts (Bond Approved → Reserved → Available) and accumulates
+ * actual net-of-VAT proceeds per unit until outstanding debt is extinguished.
+ */
+export function allocateDebtWipeoutUnits(
+  units: DevelopmentUnit[],
+  outstandingDevFacilityZAR: number,
+  isVatRegisteredDeveloper: boolean
+): DebtWipeoutAllocationResult {
+  const safeUnits = units || [];
+  const unsoldForSale = safeUnits.filter(
+    (u) => u.status !== 'Sold & Transferred' && u.status !== 'Retained for Rental'
+  );
+  const allForSale = safeUnits.filter((u) => u.status !== 'Retained for Rental');
+  const avgPool =
+    unsoldForSale.length > 0
+      ? unsoldForSale
+      : allForSale.length > 0
+        ? allForSale
+        : safeUnits;
+
+  const avgNetUnitProceedsZAR =
+    avgPool.length > 0
+      ? Math.round(
+          avgPool.reduce(
+            (sum, u) => sum + getUnitNetProceedsZAR(u.listPriceVatInclZAR, isVatRegisteredDeveloper),
+            0
+          ) / avgPool.length
+        )
+      : 0;
+
+  const debtExtinguisherSequence = new Map<string, number>();
+
+  if (outstandingDevFacilityZAR <= 0) {
+    return {
+      avgNetUnitProceedsZAR,
+      unitsRequiredForDebtWipeout: 0,
+      debtExtinguisherSequence,
+    };
+  }
+
+  // Sort unsold for-sale units by contract advancement while preserving original order within each tier
+  const prioritized = unsoldForSale
+    .map((unit, originalIndex) => ({
+      unit,
+      originalIndex,
+      priority: WIPEOUT_PRIORITY[unit.status] ?? 3,
+    }))
+    .sort((a, b) => a.priority - b.priority || a.originalIndex - b.originalIndex);
+
+  let accumulatedNetProceeds = 0;
+  let seq = 0;
+
+  for (const { unit } of prioritized) {
+    if (accumulatedNetProceeds >= outstandingDevFacilityZAR) break;
+    const netProceeds = getUnitNetProceedsZAR(unit.listPriceVatInclZAR, isVatRegisteredDeveloper);
+    if (netProceeds <= 0) continue;
+    seq += 1;
+    debtExtinguisherSequence.set(unit.id, seq);
+    accumulatedNetProceeds += netProceeds;
+  }
+
+  let unitsRequiredForDebtWipeout = seq;
+  if (accumulatedNetProceeds < outstandingDevFacilityZAR) {
+    const shortfall = outstandingDevFacilityZAR - accumulatedNetProceeds;
+    const extraUnits =
+      avgNetUnitProceedsZAR > 0 ? Math.ceil(shortfall / avgNetUnitProceedsZAR) : 0;
+    unitsRequiredForDebtWipeout = seq + extraUnits;
+  }
+
+  return {
+    avgNetUnitProceedsZAR,
+    unitsRequiredForDebtWipeout,
+    debtExtinguisherSequence,
+  };
+}
+
+/**
  * Computes municipal delay sensitivity matrix for development holding burn.
- * Fully encapsulates monthly burn partitioning and debt/exit assumptions.
+ * Anchors +0d baseline directly to calculateDevelopmentFinancials (1:1 parity with Profit on Cost KPI),
+ * and applies standing holding burn + active facility interest strictly on delay increments (+30/+60/+90/+120d).
  */
 export function calculateDevelopmentHoldingSensitivity(
   development: DevelopmentProject,
-  financials?: DevelopmentFinancialSummary | null
+  financials?: DevelopmentFinancialSummary | null,
+  facilityInterestRatePercent: number = 12.5
 ): DelaySensitivityMatrixResult {
   const fin = financials || calculateDevelopmentFinancials(development);
-  const monthlyHolding =
-    (development.monthlyPreApprovalHoldingBurnZAR || 0) +
-    (development.monthlyConstructionHoldingBurnZAR || 0) / 2;
-  const drawnFacility = development.developmentFacilityDrawnZAR || 0;
-  const totalCostBasis =
-    (development.landPurchasePriceZAR || 0) +
-    (development.acquisitionCostsZAR || 0) +
-    fin.budgetedHardBuildCostZAR;
+  const durationMonths = Math.max(
+    1,
+    Math.max(0, development.preApprovalMonths || 0) +
+      Math.max(0, development.constructionMonths || 0) +
+      Math.max(0, development.sellDownMonths || 0)
+  );
 
-  return calculateDelaySensitivityMatrix({
-    baselineDurationMonths:
-      (development.preApprovalMonths || 0) + (development.constructionMonths || 0),
-    monthlyHoldingBurnZAR: monthlyHolding > 0 ? monthlyHolding : 12500,
-    syndicateDebtBalanceZAR: drawnFacility > 0 ? drawnFacility : totalCostBasis * 0.6,
-    syndicateInterestRatePercent: 12.5,
-    targetExitPriceZAR: totalCostBasis * 1.25,
-    totalCostBasisZAR: totalCostBasis,
-    taxRatePercent: 27,
+  const standingMonthlyBurn = Math.max(
+    0,
+    development.monthlySellDownHoldingBurnZAR ??
+      development.monthlyPreApprovalHoldingBurnZAR ??
+      0
+  );
+  const monthlyHoldingBurnZAR =
+    standingMonthlyBurn > 0
+      ? standingMonthlyBurn
+      : Math.max(0, development.monthlyConstructionHoldingBurnZAR || 0);
+
+  const activeDebtPrincipal =
+    fin.outstandingDevFacilityZAR > 0
+      ? fin.outstandingDevFacilityZAR
+      : Math.max(0, development.developmentFacilityDrawnZAR || 0);
+  const safeRate = Math.max(0, facilityInterestRatePercent || 0);
+  const monthlyDebtInterestZAR = Math.round((activeDebtPrincipal * (safeRate / 100)) / 12);
+
+  const totalMonthlyDelayBurnZAR = monthlyHoldingBurnZAR + monthlyDebtInterestZAR;
+  const dailyDelayBurnZAR = Math.round(totalMonthlyDelayBurnZAR / 30);
+
+  const baselineTotalAllInCostZAR = fin.tdcZAR;
+  const baselineGrossMarginZAR = fin.netProfitBeforeTaxZAR;
+  const baselineNetProfitZAR = fin.netProfitAfterTaxZAR;
+  const taxRate = fin.effectiveTaxRatePercent;
+
+  const baselineRoiPercent =
+    baselineTotalAllInCostZAR > 0
+      ? (baselineNetProfitZAR / baselineTotalAllInCostZAR) * 100
+      : 0;
+  const baselineAnnualizedRoiPercent =
+    durationMonths > 0 ? baselineRoiPercent * (12 / durationMonths) : 0;
+
+  const zeroMarginDelayDays = calculateZeroMarginDelayDays(
+    baselineGrossMarginZAR,
+    totalMonthlyDelayBurnZAR
+  );
+
+  const municipalityName = resolveMunicipalityName(development.city);
+
+  const DELAY_SCENARIOS = [
+    { days: 0, label: 'Baseline Target', desc: 'On-schedule exit without municipal or contractor delays' },
+    { days: 30, label: '+30 Days (1 Month)', desc: 'Contractor finish snagging & initial conveyancing lodgement' },
+    { days: 60, label: '+60 Days (2 Months)', desc: 'Deeds Office queries & Deeds Registry examination queue' },
+    { days: 90, label: '+90 Days (3 Months)', desc: `${municipalityName} SPLUMA / Section 118 billing query / dispute` },
+    { days: 120, label: '+120 Days (4 Months)', desc: 'Severe municipal impasse, council escalation & deadlock' },
+  ];
+
+  const scenarios: DelayScenarioRow[] = DELAY_SCENARIOS.map((sc) => {
+    const delayDays = sc.days;
+    const delayMonths = delayDays / 30;
+    const totalDurationMonths = durationMonths + delayMonths;
+
+    const additionalHoldingBurnZAR = Math.round(delayMonths * monthlyHoldingBurnZAR);
+    const additionalDebtInterestZAR = Math.round(delayMonths * monthlyDebtInterestZAR);
+    const totalAdditionalCarryingCostZAR = additionalHoldingBurnZAR + additionalDebtInterestZAR;
+
+    const cumulativeHoldingCostZAR = fin.totalCarryingCostZAR + additionalHoldingBurnZAR;
+    const cumulativeDebtInterestZAR = additionalDebtInterestZAR;
+
+    const totalAllInCostZAR = baselineTotalAllInCostZAR + totalAdditionalCarryingCostZAR;
+    const grossMarginPreTaxZAR = baselineGrossMarginZAR - totalAdditionalCarryingCostZAR;
+    const estimatedTaxZAR =
+      delayDays === 0
+        ? fin.estimatedTaxProvisionZAR
+        : grossMarginPreTaxZAR > 0
+          ? Math.round(grossMarginPreTaxZAR * (taxRate / 100))
+          : 0;
+    const netProfitAfterTaxZAR = grossMarginPreTaxZAR - estimatedTaxZAR;
+
+    const cashOnCashRoiPercent =
+      totalAllInCostZAR > 0 ? (netProfitAfterTaxZAR / totalAllInCostZAR) * 100 : 0;
+    const annualizedRoiPercent =
+      totalDurationMonths > 0 ? cashOnCashRoiPercent * (12 / totalDurationMonths) : 0;
+
+    return {
+      delayDays,
+      delayMonths,
+      scenarioName: sc.label,
+      scenarioDescription: sc.desc,
+      totalDurationMonths,
+      additionalHoldingBurnZAR,
+      additionalDebtInterestZAR,
+      totalAdditionalCarryingCostZAR,
+      cumulativeHoldingCostZAR,
+      cumulativeDebtInterestZAR,
+      totalAllInCostZAR,
+      grossMarginPreTaxZAR,
+      estimatedTaxZAR,
+      netProfitAfterTaxZAR,
+      cashOnCashRoiPercent,
+      annualizedRoiPercent,
+      roiCompressionPercent: baselineRoiPercent - cashOnCashRoiPercent,
+      annualizedRoiCompressionPercent: baselineAnnualizedRoiPercent - annualizedRoiPercent,
+      netProfitErosionZAR: baselineNetProfitZAR - netProfitAfterTaxZAR,
+      isNegativeProfit: netProfitAfterTaxZAR < 0,
+    };
   });
+
+  return {
+    monthlyHoldingBurnZAR,
+    monthlyDebtInterestZAR,
+    totalMonthlyDelayBurnZAR,
+    dailyDelayBurnZAR,
+    baselineNetProfitZAR,
+    baselineRoiPercent,
+    baselineAnnualizedRoiPercent,
+    zeroMarginDelayDays,
+    scenarios,
+  };
 }
 
 export interface ApprovalsProgressSummary {
@@ -1078,6 +1343,12 @@ export function calculateDevelopmentCapitalStack(
       subItems: [
         { label: `Pre-Approval Holding (${development.preApprovalMonths || 0} mos @ ${formatZAR(development.monthlyPreApprovalHoldingBurnZAR)}/mo)`, amountZAR: fin.totalPreApprovalCarryingCostZAR },
         { label: `Construction Holding (${development.constructionMonths || 0} mos @ ${formatZAR(development.monthlyConstructionHoldingBurnZAR)}/mo)`, amountZAR: fin.totalConstructionCarryingCostZAR },
+        ...(fin.totalSellDownCarryingCostZAR > 0
+          ? [{
+              label: `Sell-Down Holding (${development.sellDownMonths || 0} mos @ ${formatZAR(development.monthlySellDownHoldingBurnZAR ?? development.monthlyPreApprovalHoldingBurnZAR)}/mo)`,
+              amountZAR: fin.totalSellDownCarryingCostZAR,
+            }]
+          : []),
       ],
     },
     {
@@ -1309,16 +1580,18 @@ export interface UnitWaterfallItem {
   configuration: string;
   floorAreaSqm: number;
   listPriceVatInclZAR: number;
+  netProceedsZAR: number;
   status: DevUnitStatus;
-  waterfallRole: 'Senior Debt Wipeout' | 'Unencumbered Cash Profit' | 'Free-Carry Retained Equity';
+  waterfallRole: 'Settled Sale' | 'Senior Debt Wipeout' | 'Unencumbered Cash Profit' | 'Free-Carry Retained Equity';
   roleBadgeText: string;
-  roleBadgeColor: 'blue' | 'emerald' | 'purple';
+  roleBadgeColor: 'slate' | 'blue' | 'emerald' | 'purple';
   isDebtExtinguisher: boolean;
   debtSequenceIndex?: number;
 }
 
 export interface DevelopmentDebtWipeoutMatrix {
   avgUnitListPriceZAR: number;
+  avgNetUnitProceedsZAR: number;
   outstandingDebtZAR: number;
   unitsRequiredForDebtWipeout: number;
   unencumberedUnitsCount: number;
@@ -1342,6 +1615,7 @@ export interface DevelopmentDebtWipeoutMatrix {
   isSection13SexEligible: boolean;
   section13sexDeductionBaseZAR: number;
   section13sexAnnualAllowanceZAR: number;
+  section13sexAnnualTaxSavingZAR: number;
   section13sexTwentyYearSavingsZAR: number;
   unitsNeededForSection13Sex: number;
 }
@@ -1352,27 +1626,37 @@ export function calculateDevelopmentDebtWipeoutMatrix(
 ): DevelopmentDebtWipeoutMatrix {
   const fin = financials || calculateDevelopmentFinancials(development);
   const units = development.units || [];
-  const wipeoutUnitsCount = fin.unitsRequiredForDebtWipeout;
+  const allocation = allocateDebtWipeoutUnits(
+    units,
+    fin.outstandingDevFacilityZAR,
+    fin.isVatRegisteredDeveloper
+  );
 
-  let debtCount = 0;
   const unitsWaterfall: UnitWaterfallItem[] = units.map((u) => {
+    const isSold = u.status === 'Sold & Transferred';
     const isRetained = u.status === 'Retained for Rental';
-    const isDebtExtinguisher = !isRetained && debtCount < wipeoutUnitsCount;
-    if (isDebtExtinguisher) {
-      debtCount++;
-    }
+    const debtSequenceIndex = allocation.debtExtinguisherSequence.get(u.id);
+    const isDebtExtinguisher = debtSequenceIndex !== undefined;
+    const netProceedsZAR = getUnitNetProceedsZAR(
+      u.listPriceVatInclZAR,
+      fin.isVatRegisteredDeveloper
+    );
 
-    let waterfallRole: 'Senior Debt Wipeout' | 'Unencumbered Cash Profit' | 'Free-Carry Retained Equity';
+    let waterfallRole: UnitWaterfallItem['waterfallRole'];
     let roleBadgeText: string;
-    let roleBadgeColor: 'blue' | 'emerald' | 'purple';
+    let roleBadgeColor: UnitWaterfallItem['roleBadgeColor'];
 
-    if (isRetained) {
+    if (isSold) {
+      waterfallRole = 'Settled Sale';
+      roleBadgeText = 'Settled';
+      roleBadgeColor = 'slate';
+    } else if (isRetained) {
       waterfallRole = 'Free-Carry Retained Equity';
       roleBadgeText = 'Retained Equity';
       roleBadgeColor = 'purple';
     } else if (isDebtExtinguisher) {
       waterfallRole = 'Senior Debt Wipeout';
-      roleBadgeText = `Debt #${debtCount}`;
+      roleBadgeText = `Debt #${debtSequenceIndex}`;
       roleBadgeColor = 'blue';
     } else {
       waterfallRole = 'Unencumbered Cash Profit';
@@ -1386,20 +1670,21 @@ export function calculateDevelopmentDebtWipeoutMatrix(
       configuration: u.configuration,
       floorAreaSqm: u.floorAreaSqm,
       listPriceVatInclZAR: u.listPriceVatInclZAR,
+      netProceedsZAR,
       status: u.status,
       waterfallRole,
       roleBadgeText,
       roleBadgeColor,
       isDebtExtinguisher,
-      debtSequenceIndex: isDebtExtinguisher ? debtCount : undefined,
+      debtSequenceIndex,
     };
   });
 
   const isFreeCarryAchieved = fin.remainingDebtOnRetainedUnitsZAR === 0 && fin.unitsRetainedCount > 0;
-  const section13sexTwentyYearSavingsZAR = fin.section13sexAnnualAllowanceZAR * 20;
 
   return {
     avgUnitListPriceZAR: fin.avgUnitListPriceZAR,
+    avgNetUnitProceedsZAR: fin.avgNetUnitProceedsZAR,
     outstandingDebtZAR: fin.outstandingDevFacilityZAR,
     unitsRequiredForDebtWipeout: fin.unitsRequiredForDebtWipeout,
     unencumberedUnitsCount: fin.unencumberedUnitsCount,
@@ -1423,7 +1708,8 @@ export function calculateDevelopmentDebtWipeoutMatrix(
     isSection13SexEligible: fin.isSection13SexEligible,
     section13sexDeductionBaseZAR: fin.section13sexDeductionBaseZAR,
     section13sexAnnualAllowanceZAR: fin.section13sexAnnualAllowanceZAR,
-    section13sexTwentyYearSavingsZAR,
+    section13sexAnnualTaxSavingZAR: fin.section13sexAnnualTaxSavingZAR,
+    section13sexTwentyYearSavingsZAR: fin.section13sexTwentyYearSavingsZAR,
     unitsNeededForSection13Sex: fin.unitsNeededForSection13Sex,
   };
 }

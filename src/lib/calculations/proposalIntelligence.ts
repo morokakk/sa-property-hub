@@ -691,6 +691,8 @@ export function calculateProposalStressScenarios(params: {
   isDevelopment?: boolean;
   isVatRegisteredDeveloper?: boolean;
   estimatedInputVatCreditZAR?: number;
+  /** GDV (incl. VAT) of units retained for rental: VAT-exempt supply, so no output VAT is stripped on it */
+  vatExemptRetainedGdvZAR?: number;
 }): ProposalStressMatrixResult {
   const {
     targetExitPriceZAR,
@@ -706,6 +708,7 @@ export function calculateProposalStressScenarios(params: {
     isDevelopment = false,
     isVatRegisteredDeveloper = false,
     estimatedInputVatCreditZAR = 0,
+    vatExemptRetainedGdvZAR = 0,
   } = params;
 
   const safeExitCommissionPercent = isDevelopment ? 0 : (exitCommissionPercent || 0);
@@ -761,8 +764,17 @@ export function calculateProposalStressScenarios(params: {
 
     if (isDevelopment) {
       scenarioTotalCost = totalProjectCostZAR;
+      // Output VAT is stripped only on for-sale GDV; retained rental units are VAT-exempt (parity with calculateDevelopmentFinancials)
+      const scenarioRetainedGdv = Math.min(
+        exitValuationZAR,
+        Math.round(Math.max(0, vatExemptRetainedGdvZAR || 0) * (1 + def.deltaPercent / 100))
+      );
       const scenarioNetRealizableGdv = isVatRegisteredDeveloper
-        ? Math.round(exitValuationZAR / 1.15 + (estimatedInputVatCreditZAR || 0))
+        ? Math.round(
+            (exitValuationZAR - scenarioRetainedGdv) / 1.15 +
+              scenarioRetainedGdv +
+              (estimatedInputVatCreditZAR || 0)
+          )
         : exitValuationZAR;
       projectedNetProfitZAR = Math.round(scenarioNetRealizableGdv - scenarioTotalCost);
     } else {
@@ -1142,6 +1154,7 @@ export function compareFundingStructures(params: {
   isDevelopment?: boolean;
   isVatRegisteredDeveloper?: boolean;
   estimatedInputVatCreditZAR?: number;
+  vatExemptRetainedGdvZAR?: number;
 }): ComparedFundingStructureRow[] {
   const {
     recommendation,
@@ -1165,6 +1178,7 @@ export function compareFundingStructures(params: {
     isDevelopment = false,
     isVatRegisteredDeveloper = false,
     estimatedInputVatCreditZAR = 0,
+    vatExemptRetainedGdvZAR = 0,
   } = params;
 
   const rec = recommendation.recommended;
@@ -1220,6 +1234,7 @@ export function compareFundingStructures(params: {
       isDevelopment,
       isVatRegisteredDeveloper,
       estimatedInputVatCreditZAR,
+      vatExemptRetainedGdvZAR,
     });
 
     return {

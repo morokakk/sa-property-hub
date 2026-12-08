@@ -397,8 +397,9 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
   it('correctly calculates initial portfolio summary from store with updated accounting', () => {
     const summary = computePortfolioSummary(usePortfolioStore.getState());
 
-    // Private debt should be strictly drawn: R 2,100,000 (flips) + R 3,300,000 (developments) = R 5,400,000
-    expect(summary.totalPrivateFundingLiability).toBe(5_400_000);
+    // Private debt strictly drawn: R 2,100,000 (flips) + R 3,658,696 (developments: dev-1 outstanding 1,808,696 after VAT-stripped
+    // repayments of 2,391,304 + dev-2 1,850,000) = R 5,758,696
+    expect(summary.totalPrivateFundingLiability).toBe(5_758_696);
 
     // Unallocated funding reserve should include Oom Piet's standby facility: R 450,000
     expect(summary.unallocatedFundingReserve).toBe(450_000);
@@ -417,8 +418,8 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
     // Total bond liabilities across 4 active rentals = 1.28M + 940k + 1.55M + 520k = R 4,290,000
     expect(summary.totalBondLiabilities).toBe(4_290_000);
 
-    // Total funding liabilities = R 5,400,000 (private) + R 4,290,000 (bonds) = R 9,690,000
-    expect(summary.totalFundingLiabilities).toBe(9_690_000);
+    // Total funding liabilities = R 5,758,696 (private) + R 4,290,000 (bonds) = R 10,048,696
+    expect(summary.totalFundingLiabilities).toBe(10_048_696);
   });
 
   it('ensures settled funding facilities with tranches carry 0 liability', () => {
@@ -516,8 +517,8 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
     expect(activatedSummary.deployableWarChest).toBe(650_000);
     // Net purchasing power without standby facility drops to 0 (free cash 0 + 0 standby)
     expect(activatedSummary.totalAvailablePurchasingPower).toBe(0);
-    // Total private funding liability increases by 450,000 (from 5,400,000 to 5,850,000)
-    expect(activatedSummary.totalPrivateFundingLiability).toBe(5_850_000);
+    // Total private funding liability increases by 450,000 (from 5,758,696 to 6,208,696)
+    expect(activatedSummary.totalPrivateFundingLiability).toBe(6_208_696);
   });
 
   it('calculates rental tax reserve property-by-property with individual overrides and global default fallback', () => {
@@ -764,8 +765,8 @@ describe('Portfolio Summary: Ring-Fenced Working Capital & SARS Provisional Tax 
     expect(dealLinkedSummary.liquidCapitalReserve).toBe(650_000);
     expect(dealLinkedSummary.unallocatedFundingReserve).toBe(450_000);
     expect(dealLinkedSummary.deployableWarChest).toBe(1_100_000);
-    // But it is recorded in total private funding liabilities: 5.4M + 735k = 6,135,000
-    expect(dealLinkedSummary.totalPrivateFundingLiability).toBe(6_135_000);
+    // But it is recorded in total private funding liabilities: 5,758,696 + 735k = 6,493,696
+    expect(dealLinkedSummary.totalPrivateFundingLiability).toBe(6_493_696);
   });
 
   describe('Rental Cashflow & SARS Section 11(a) Tax Parity (Cards vs Store KPI vs YTD Budget)', () => {

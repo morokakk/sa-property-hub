@@ -1199,6 +1199,7 @@ function ProposalGeneratorContent() {
       isDevelopment,
       isVatRegisteredDeveloper: Boolean(activeDevelopment?.isVatRegisteredDeveloper),
       estimatedInputVatCreditZAR: devFin?.estimatedInputVatCreditZAR ?? devFin?.claimableInputVatZAR ?? 0,
+      vatExemptRetainedGdvZAR: devFin ? Math.max(0, devFin.gdvInclVatZAR - devFin.projectedSalesGdvZAR) : 0,
     });
   }, [
     deal,
@@ -1239,6 +1240,7 @@ function ProposalGeneratorContent() {
       isDevelopment,
       isVatRegisteredDeveloper: Boolean(activeDevelopment?.isVatRegisteredDeveloper),
       estimatedInputVatCreditZAR: devFin?.estimatedInputVatCreditZAR ?? devFin?.claimableInputVatZAR ?? 0,
+      vatExemptRetainedGdvZAR: devFin ? Math.max(0, devFin.gdvInclVatZAR - devFin.projectedSalesGdvZAR) : 0,
     });
   }, [
     deal,

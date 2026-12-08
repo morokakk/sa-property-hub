@@ -408,27 +408,29 @@ describe('Milestone 4 Challenger: DevelopmentFeasibilitySection Adversarial Stre
       const fin = calculateDevelopmentFinancials(devSold);
       const wipeout = calculateDevelopmentDebtWipeoutMatrix(devSold, fin);
 
-      expect(wipeout.unitsRequiredForDebtWipeout).toBe(2);
-      expect(wipeout.unencumberedUnitsCount).toBe(2);
+      // Facility outstanding is R2,000,000. Units 1 & 2 are already Sold & Transferred (Settled).
+      // Remaining unsold units 3 & 4 are R1,000,000 incl VAT = R869,565 net each -> 2 units cover R1,739,130, so 3 units required.
+      expect(wipeout.unitsRequiredForDebtWipeout).toBe(3);
+      expect(wipeout.unencumberedUnitsCount).toBe(0); // 2 remaining active units - 3 required -> clamped at 0
       expect(wipeout.unitsForSaleCount).toBe(4);
       expect(wipeout.unitsRetainedCount).toBe(0);
 
-      // Check unit waterfall sequence
-      expect(wipeout.unitsWaterfall[0].waterfallRole).toBe('Senior Debt Wipeout');
-      expect(wipeout.unitsWaterfall[0].roleBadgeText).toBe('Debt #1');
-      expect(wipeout.unitsWaterfall[0].roleBadgeColor).toBe('blue');
+      // Check unit waterfall sequence: Sold units show Settled; unsold for-sale units carry Debt #1 and Debt #2
+      expect(wipeout.unitsWaterfall[0].waterfallRole).toBe('Settled Sale');
+      expect(wipeout.unitsWaterfall[0].roleBadgeText).toBe('Settled');
+      expect(wipeout.unitsWaterfall[0].roleBadgeColor).toBe('slate');
 
-      expect(wipeout.unitsWaterfall[1].waterfallRole).toBe('Senior Debt Wipeout');
-      expect(wipeout.unitsWaterfall[1].roleBadgeText).toBe('Debt #2');
-      expect(wipeout.unitsWaterfall[1].roleBadgeColor).toBe('blue');
+      expect(wipeout.unitsWaterfall[1].waterfallRole).toBe('Settled Sale');
+      expect(wipeout.unitsWaterfall[1].roleBadgeText).toBe('Settled');
+      expect(wipeout.unitsWaterfall[1].roleBadgeColor).toBe('slate');
 
-      expect(wipeout.unitsWaterfall[2].waterfallRole).toBe('Unencumbered Cash Profit');
-      expect(wipeout.unitsWaterfall[2].roleBadgeText).toBe('Cash Profit');
-      expect(wipeout.unitsWaterfall[2].roleBadgeColor).toBe('emerald');
+      expect(wipeout.unitsWaterfall[2].waterfallRole).toBe('Senior Debt Wipeout');
+      expect(wipeout.unitsWaterfall[2].roleBadgeText).toBe('Debt #1');
+      expect(wipeout.unitsWaterfall[2].roleBadgeColor).toBe('blue');
 
-      expect(wipeout.unitsWaterfall[3].waterfallRole).toBe('Unencumbered Cash Profit');
-      expect(wipeout.unitsWaterfall[3].roleBadgeText).toBe('Cash Profit');
-      expect(wipeout.unitsWaterfall[3].roleBadgeColor).toBe('emerald');
+      expect(wipeout.unitsWaterfall[3].waterfallRole).toBe('Senior Debt Wipeout');
+      expect(wipeout.unitsWaterfall[3].roleBadgeText).toBe('Debt #2');
+      expect(wipeout.unitsWaterfall[3].roleBadgeColor).toBe('blue');
     });
 
     it('Debt wipeout required EXCEEDS total unit count (Extreme Leverage Stress)', () => {
@@ -474,8 +476,9 @@ describe('Milestone 4 Challenger: DevelopmentFeasibilitySection Adversarial Stre
       const wipeout = calculateDevelopmentDebtWipeoutMatrix(devOverLeveraged, fin);
 
       expect(wipeout.avgUnitListPriceZAR).toBe(1000000);
-      expect(wipeout.unitsRequiredForDebtWipeout).toBe(10); // 10,000,000 / 1,000,000
-      expect(wipeout.unencumberedUnitsCount).toBe(0); // Clamped at 0 (not -7)
+      expect(wipeout.avgNetUnitProceedsZAR).toBe(869565);
+      expect(wipeout.unitsRequiredForDebtWipeout).toBe(12); // ceil(10,000,000 / 869,565 net-of-VAT) = 12
+      expect(wipeout.unencumberedUnitsCount).toBe(0); // Clamped at 0
 
       // All 3 units become Senior Debt Wipeout, none become Cash Profit
       expect(wipeout.unitsWaterfall.every((u) => u.waterfallRole === 'Senior Debt Wipeout')).toBe(true);
@@ -484,7 +487,7 @@ describe('Milestone 4 Challenger: DevelopmentFeasibilitySection Adversarial Stre
         renderToString(<DevelopmentFeasibilitySection development={devOverLeveraged} financials={fin} />)
       );
 
-      expect(html).toContain('10 of 3 Units');
+      expect(html).toContain('12 of 3 Units');
       expect(html).toContain('0 Units');
       expect(html).not.toContain('NaN');
     });
@@ -554,10 +557,11 @@ describe('Milestone 4 Challenger: DevelopmentFeasibilitySection Adversarial Stre
       // Math verification: 5 * 500,000 = 2,500,000 cost basis.
       // 55% base = 1,375,000
       // 5% annual allowance = 68,750
-      // 20-year savings = 1,375,000
+      // 27% annual cash tax saving = 18,563 -> 20-year cash savings = 371,260
       expect(wipeout.section13sexDeductionBaseZAR).toBe(1375000);
       expect(wipeout.section13sexAnnualAllowanceZAR).toBe(68750);
-      expect(wipeout.section13sexTwentyYearSavingsZAR).toBe(1375000);
+      expect(wipeout.section13sexAnnualTaxSavingZAR).toBe(18563);
+      expect(wipeout.section13sexTwentyYearSavingsZAR).toBe(371260);
 
       const html = cleanHtml(renderToString(<DevelopmentFeasibilitySection development={dev} financials={fin} />));
       expect(html).toContain('SARS Section 13sex 55% Residential Building Tax Shield (Active &amp; Unlocked)');
@@ -578,10 +582,11 @@ describe('Milestone 4 Challenger: DevelopmentFeasibilitySection Adversarial Stre
       // 6 * 500,000 = 3,000,000 cost basis.
       // 55% base = 1,650,000
       // 5% annual allowance = 82,500
-      // 20-year savings = 1,650,000
+      // 27% annual cash tax saving = 22,275 -> 20-year cash savings = 445,500
       expect(wipeout.section13sexDeductionBaseZAR).toBe(1650000);
       expect(wipeout.section13sexAnnualAllowanceZAR).toBe(82500);
-      expect(wipeout.section13sexTwentyYearSavingsZAR).toBe(1650000);
+      expect(wipeout.section13sexAnnualTaxSavingZAR).toBe(22275);
+      expect(wipeout.section13sexTwentyYearSavingsZAR).toBe(445500);
 
       const html = cleanHtml(renderToString(<DevelopmentFeasibilitySection development={dev} financials={fin} />));
       expect(html).toContain('SARS Section 13sex 55% Residential Building Tax Shield (Active &amp; Unlocked)');

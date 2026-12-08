@@ -2588,6 +2588,7 @@ export const INITIAL_FUNDING: FundingSource[] = [
     emailPhone: 'cpeterson@investec.co.za / +27 11 286 7000',
     fundingType: 'DFI / Commercial Facility',
     capitalAmountZAR: 4_200_000,
+    drawnAmountZAR: 4_200_000,
     disbursementDate: '2025-03-01',
     maturityDate: '2027-04-30',
     originalMaturityDate: '2027-04-30',
@@ -2596,7 +2597,7 @@ export const INITIAL_FUNDING: FundingSource[] = [
     paymentSchedule: 'Monthly Interest',
     linkedDealId: 'dev-1',
     linkedDealName: 'Ferndale 6-Unit Cluster Subdivision',
-    totalRepaidZAR: 2_750_000,
+    totalRepaidZAR: 2_391_304,
     status: 'Active',
     notes: 'Senior construction facility against Sectional Title Cluster scheme in Ferndale.',
     tranches: [
@@ -2612,6 +2613,7 @@ export const INITIAL_FUNDING: FundingSource[] = [
     emailPhone: 'ssithole@tuhf.co.za / +27 11 315 8800',
     fundingType: 'DFI / Commercial Facility',
     capitalAmountZAR: 2_450_000,
+    drawnAmountZAR: 1_850_000,
     disbursementDate: '2025-08-01',
     maturityDate: '2040-08-01',
     originalMaturityDate: '2040-08-01',
@@ -2713,7 +2715,7 @@ export const INITIAL_DEVELOPMENTS: DevelopmentProject[] = [
     monthlyConstructionHoldingBurnZAR: 24_000,
     developmentFacilityLimitZAR: 4_200_000,
     developmentFacilityDrawnZAR: 4_200_000,
-    developmentFacilityRepaidZAR: 2_750_000,
+    developmentFacilityRepaidZAR: 2_391_304,
     preSalesHurdlePercent: 60,
     linkedFundingSourceId: 'fund-dev-ferndale',
     zoningProfile: {

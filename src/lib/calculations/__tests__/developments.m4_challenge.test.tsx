@@ -440,19 +440,19 @@ describe('Milestone 4 Empirical Challenge Suite: Financial Math & Presentation C
       expect(gateZeroDrawn.availableFacilityUndrawnZAR).toBe(10_000_000);
       expect(gateZeroDrawn.debtFacilityRepaidPercent).toBe(100); // Clean debt state
 
-      // Scenario D: Pre-sales hurdle boundary tests
+      // Scenario D: Pre-sales hurdle boundary tests (measured against 4 For-Sale units: 3 of 4 pre-sold = 75%)
       const devHurdleMet = createAdversarialProject({
-        preSalesHurdlePercent: 50,
+        preSalesHurdlePercent: 75,
       });
       const gateHurdleMet = calculateDevelopmentRiskGate(devHurdleMet);
-      expect(gateHurdleMet.preSoldGdvPercent).toBe(50); // 3 of 6 units are pre-sold (Sold, Bond, OTP) = 50%
+      expect(gateHurdleMet.preSoldGdvPercent).toBe(75);
       expect(gateHurdleMet.isPreSalesHurdleMet).toBe(true);
 
       const devHurdleUnmet = createAdversarialProject({
-        preSalesHurdlePercent: 60,
+        preSalesHurdlePercent: 80,
       });
       const gateHurdleUnmet = calculateDevelopmentRiskGate(devHurdleUnmet);
-      expect(gateHurdleUnmet.preSoldGdvPercent).toBe(50);
+      expect(gateHurdleUnmet.preSoldGdvPercent).toBe(75);
       expect(gateHurdleUnmet.isPreSalesHurdleMet).toBe(false);
     });
   });
@@ -462,11 +462,8 @@ describe('Milestone 4 Empirical Challenge Suite: Financial Math & Presentation C
   // =========================================================================
   describe('Helper 3: calculateDevelopmentDebtWipeoutMatrix Verification', () => {
     it('verifies breakeven wipeout calculation and unencumbered units count', () => {
-      // 6 units @ R2,000,000 each = R12,000,000 GDV
-      // Facility drawn = R10,000,000, repaid = R3,000,000 -> Outstanding debt = R7,000,000
-      // Avg unit list price = R2,000,000
-      // Units required for debt wipeout = ceil(7M / 2M) = ceil(3.5) = 4 units
-      // Unencumbered units = max(0, 6 - 4) = 2 units
+      // 6 units @ R2,000,000 incl VAT (R1,739,130 net each; 1 Sold, 3 unsold For-Sale, 2 Retained)
+      // Outstanding debt = R7,000,000 -> 3 unsold cover 5,217,390; shortfall 1,782,610 -> +2 units = 5 units
       const dev = createAdversarialProject({
         developmentFacilityDrawnZAR: 10_000_000,
         developmentFacilityRepaidZAR: 3_000_000,
@@ -475,15 +472,16 @@ describe('Milestone 4 Empirical Challenge Suite: Financial Math & Presentation C
       const matrix = calculateDevelopmentDebtWipeoutMatrix(dev);
       expect(matrix.outstandingDebtZAR).toBe(7_000_000);
       expect(matrix.avgUnitListPriceZAR).toBe(2_000_000);
-      expect(matrix.unitsRequiredForDebtWipeout).toBe(4);
-      expect(matrix.unencumberedUnitsCount).toBe(2);
+      expect(matrix.avgNetUnitProceedsZAR).toBe(1_739_130);
+      expect(matrix.unitsRequiredForDebtWipeout).toBe(5);
+      expect(matrix.unencumberedUnitsCount).toBe(0); // 5 remaining active - 5 required = 0
       expect(matrix.totalUnitsCount).toBe(6);
     });
 
-    it('verifies exact wipeout division without premature ceil jump', () => {
-      // Outstanding debt = R6,000,000, avg price = R2,000,000
-      // Units required = ceil(6M / 2M) = 3 units exactly
+    it('verifies exact wipeout division without premature ceil jump (Non-VAT)', () => {
+      // Non-VAT: Outstanding debt = R6,000,000, net price = R2,000,000 -> exactly 3 units (u-2, u-3, u-4)
       const dev = createAdversarialProject({
+        isVatRegisteredDeveloper: false,
         developmentFacilityDrawnZAR: 9_000_000,
         developmentFacilityRepaidZAR: 3_000_000,
       });
@@ -491,7 +489,7 @@ describe('Milestone 4 Empirical Challenge Suite: Financial Math & Presentation C
       const matrix = calculateDevelopmentDebtWipeoutMatrix(dev);
       expect(matrix.outstandingDebtZAR).toBe(6_000_000);
       expect(matrix.unitsRequiredForDebtWipeout).toBe(3);
-      expect(matrix.unencumberedUnitsCount).toBe(3);
+      expect(matrix.unencumberedUnitsCount).toBe(2); // 5 remaining active - 3 wipeout = 2 retained
     });
 
     it('handles debt > GDV (underwater project) with unencumbered count clamped to 0', () => {
@@ -502,20 +500,22 @@ describe('Milestone 4 Empirical Challenge Suite: Financial Math & Presentation C
 
       const matrix = calculateDevelopmentDebtWipeoutMatrix(devUnderwater);
       expect(matrix.outstandingDebtZAR).toBe(20_000_000);
-      expect(matrix.unitsRequiredForDebtWipeout).toBe(10); // ceil(20M / 2M) = 10
-      expect(matrix.unencumberedUnitsCount).toBe(0); // Clamped, not -4!
+      // 3 unsold for-sale units cover 5,217,390; shortfall 14,782,610 / 1,739,130 -> +9 = 12 units
+      expect(matrix.unitsRequiredForDebtWipeout).toBe(12);
+      expect(matrix.unencumberedUnitsCount).toBe(0); // Clamped
     });
 
-    it('verifies unit waterfall roles: Senior Debt Wipeout, Retained Equity, Cash Profit', () => {
+    it('verifies unit waterfall roles: Settled Sale, Senior Debt Wipeout, Cash Profit, Retained Equity', () => {
       // Project has 6 units:
-      // Unit 1: Sold & Transferred (For Sale)
-      // Unit 2: Bond Approved (For Sale)
-      // Unit 3: Reserved (For Sale)
-      // Unit 4: Available (For Sale)
-      // Unit 5: Retained for Rental (Retained)
-      // Unit 6: Retained for Rental (Retained)
-      // Outstanding debt = 4M, avg price = 2M -> wipeout units = 2
+      // Unit 1: Sold & Transferred (Settled Sale)
+      // Unit 2: Bond Approved (For Sale -> Debt #1)
+      // Unit 3: Reserved (For Sale -> Debt #2)
+      // Unit 4: Available (For Sale -> Unencumbered Cash Profit)
+      // Unit 5: Retained for Rental (Retained Equity)
+      // Unit 6: Retained for Rental (Retained Equity)
+      // Non-VAT: Outstanding debt = 4M, unit price = 2M -> wipeout units = 2 (Units 2 & 3)
       const dev = createAdversarialProject({
+        isVatRegisteredDeveloper: false,
         developmentFacilityDrawnZAR: 6_000_000,
         developmentFacilityRepaidZAR: 2_000_000, // 4M debt -> 2 wipeout units
       });
@@ -526,27 +526,27 @@ describe('Milestone 4 Empirical Challenge Suite: Financial Math & Presentation C
       const waterfall = matrix.unitsWaterfall;
       expect(waterfall).toHaveLength(6);
 
-      // Unit 1 (For Sale #1) -> Senior Debt Wipeout (Debt #1, blue)
-      expect(waterfall[0].waterfallRole).toBe('Senior Debt Wipeout');
-      expect(waterfall[0].roleBadgeText).toBe('Debt #1');
-      expect(waterfall[0].roleBadgeColor).toBe('blue');
-      expect(waterfall[0].isDebtExtinguisher).toBe(true);
-      expect(waterfall[0].debtSequenceIndex).toBe(1);
+      // Unit 1 (already Sold & Transferred) -> Settled Sale (slate)
+      expect(waterfall[0].waterfallRole).toBe('Settled Sale');
+      expect(waterfall[0].roleBadgeText).toBe('Settled');
+      expect(waterfall[0].roleBadgeColor).toBe('slate');
+      expect(waterfall[0].isDebtExtinguisher).toBe(false);
 
-      // Unit 2 (For Sale #2) -> Senior Debt Wipeout (Debt #2, blue)
+      // Unit 2 (Bond Approved — highest priority unsold for-sale) -> Senior Debt Wipeout (Debt #1, blue)
       expect(waterfall[1].waterfallRole).toBe('Senior Debt Wipeout');
-      expect(waterfall[1].roleBadgeText).toBe('Debt #2');
+      expect(waterfall[1].roleBadgeText).toBe('Debt #1');
       expect(waterfall[1].roleBadgeColor).toBe('blue');
       expect(waterfall[1].isDebtExtinguisher).toBe(true);
-      expect(waterfall[1].debtSequenceIndex).toBe(2);
+      expect(waterfall[1].debtSequenceIndex).toBe(1);
 
-      // Unit 3 (For Sale #3) -> Unencumbered Cash Profit (emerald)
-      expect(waterfall[2].waterfallRole).toBe('Unencumbered Cash Profit');
-      expect(waterfall[2].roleBadgeText).toBe('Cash Profit');
-      expect(waterfall[2].roleBadgeColor).toBe('emerald');
-      expect(waterfall[2].isDebtExtinguisher).toBe(false);
+      // Unit 3 (Reserved) -> Senior Debt Wipeout (Debt #2, blue)
+      expect(waterfall[2].waterfallRole).toBe('Senior Debt Wipeout');
+      expect(waterfall[2].roleBadgeText).toBe('Debt #2');
+      expect(waterfall[2].roleBadgeColor).toBe('blue');
+      expect(waterfall[2].isDebtExtinguisher).toBe(true);
+      expect(waterfall[2].debtSequenceIndex).toBe(2);
 
-      // Unit 4 (For Sale #4) -> Unencumbered Cash Profit (emerald)
+      // Unit 4 (Available, beyond wipeout) -> Unencumbered Cash Profit (emerald)
       expect(waterfall[3].waterfallRole).toBe('Unencumbered Cash Profit');
       expect(waterfall[3].roleBadgeText).toBe('Cash Profit');
       expect(waterfall[3].roleBadgeColor).toBe('emerald');
@@ -565,10 +565,8 @@ describe('Milestone 4 Empirical Challenge Suite: Financial Math & Presentation C
       expect(waterfall[5].isDebtExtinguisher).toBe(false);
     });
 
-    it('verifies Free-Carry metric: R0 remaining debt when sales proceeds exceed outstanding debt', () => {
-      // 1 unit sold for R2,000,000.
-      // Outstanding facility = R1,500,000 (drawn 1.5M, repaid 0).
-      // Remaining debt on retained units = max(0, 1.5M - 2.0M) = 0!
+    it('verifies Free-Carry metric: R0 remaining debt when remaining for-sale net proceeds exceed outstanding debt', () => {
+      // 3 unsold for-sale units @ R1,739,130 net = R5,217,390 > R1,500,000 debt -> R0 remaining debt on retained units
       const devFreeCarry = createAdversarialProject({
         developmentFacilityDrawnZAR: 1_500_000,
         developmentFacilityRepaidZAR: 0,
@@ -578,20 +576,19 @@ describe('Milestone 4 Empirical Challenge Suite: Financial Math & Presentation C
       expect(matrix.remainingDebtOnRetainedUnitsZAR).toBe(0);
       expect(matrix.unitsRetainedCount).toBe(2);
       expect(matrix.isFreeCarryAchieved).toBe(true);
-      expect(matrix.netCashProceedsAfterDebtZAR).toBe(500_000); // 2M sold - 1.5M debt = 500k surplus cash
+      expect(matrix.netCashProceedsAfterDebtZAR).toBe(Math.round(2_000_000 / 1.15) - 1_500_000);
     });
 
-    it('verifies Free-Carry is NOT achieved when sold proceeds are less than outstanding debt', () => {
-      // 1 unit sold for R2,000,000.
-      // Outstanding facility = R5,000,000.
-      // Remaining debt on retained units = 5M - 2M = 3,000,000.
+    it('verifies Free-Carry is NOT achieved when remaining unsold for-sale net proceeds are less than outstanding debt', () => {
+      // 3 unsold for-sale units @ R1,739,130 net = R5,217,390; outstanding debt = R7,000,000
+      // Remaining debt on retained units = 7,000,000 - 5,217,390 = 1,782,610
       const devPartialDebt = createAdversarialProject({
-        developmentFacilityDrawnZAR: 5_000_000,
+        developmentFacilityDrawnZAR: 7_000_000,
         developmentFacilityRepaidZAR: 0,
       });
 
       const matrix = calculateDevelopmentDebtWipeoutMatrix(devPartialDebt);
-      expect(matrix.remainingDebtOnRetainedUnitsZAR).toBe(3_000_000);
+      expect(matrix.remainingDebtOnRetainedUnitsZAR).toBe(7_000_000 - 3 * Math.round(2_000_000 / 1.15));
       expect(matrix.isFreeCarryAchieved).toBe(false);
       expect(matrix.netCashProceedsAfterDebtZAR).toBe(0);
     });
@@ -658,21 +655,22 @@ describe('Milestone 4 Empirical Challenge Suite: Financial Math & Presentation C
           const expectedTotalRetainedBasis = retainedCount * costBasisPerUnit;
           const expectedDeductionBase = Math.round(expectedTotalRetainedBasis * 0.55);
           const expectedAnnualAllowance = Math.round(expectedDeductionBase * 0.05);
-          const expectedTwentyYear = expectedAnnualAllowance * 20;
+          const expectedAnnualTaxSaving = Math.round(expectedAnnualAllowance * 0.27);
+          const expectedTwentyYear = expectedAnnualTaxSaving * 20;
 
           expect(matrix.section13sexDeductionBaseZAR).toBe(expectedDeductionBase);
           expect(matrix.section13sexAnnualAllowanceZAR).toBe(expectedAnnualAllowance);
+          expect(matrix.section13sexAnnualTaxSavingZAR).toBe(expectedAnnualTaxSaving);
           expect(matrix.section13sexTwentyYearSavingsZAR).toBe(expectedTwentyYear);
 
           // For retainedCount = 5:
-          // basis = 5,000,000
-          // 55% base = 2,750,000
-          // annual 5% = 137,500
-          // 20-year = 2,750,000
+          // basis = 5,000,000, 55% base = 2,750,000, annual 5% = 137,500
+          // 27% cash tax saving = 37,125/yr -> 20-year cash saving = 742,500
           if (retainedCount === 5) {
             expect(matrix.section13sexDeductionBaseZAR).toBe(2_750_000);
             expect(matrix.section13sexAnnualAllowanceZAR).toBe(137_500);
-            expect(matrix.section13sexTwentyYearSavingsZAR).toBe(2_750_000);
+            expect(matrix.section13sexAnnualTaxSavingZAR).toBe(37_125);
+            expect(matrix.section13sexTwentyYearSavingsZAR).toBe(742_500);
           }
         }
       }
@@ -687,13 +685,13 @@ describe('Milestone 4 Empirical Challenge Suite: Financial Math & Presentation C
       expect(matrix.unitsNeededForSection13Sex).toBe(0);
 
       // dev-2 cost basis is 10 * R345,000 = R3,450,000
-      // 55% base = R1,897,500
-      // 5% annual allowance = R94,875/yr
-      // 20-year cumulative shield = R1,897,500
+      // 55% base = R1,897,500; 5% annual allowance = R94,875/yr
+      // 27% corporate tax saving = R25,616/yr -> 20-year cumulative cash saving = R512,320
       expect(matrix.section13sexDeductionBaseZAR).toBe(1_897_500);
       expect(matrix.section13sexAnnualAllowanceZAR).toBe(94_875);
-      expect(matrix.section13sexTwentyYearSavingsZAR).toBe(1_897_500);
-      expect(matrix.section13sexTwentyYearSavingsZAR).toBe(matrix.section13sexAnnualAllowanceZAR * 20);
+      expect(matrix.section13sexAnnualTaxSavingZAR).toBe(25_616);
+      expect(matrix.section13sexTwentyYearSavingsZAR).toBe(512_320);
+      expect(matrix.section13sexTwentyYearSavingsZAR).toBe(matrix.section13sexAnnualTaxSavingZAR * 20);
     });
   });
 

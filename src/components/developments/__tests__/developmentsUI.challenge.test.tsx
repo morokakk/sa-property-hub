@@ -378,7 +378,7 @@ describe('Empirical Adversarial Stress Testing — /developments UI Components (
       expect(html).toContain('Units for 100% Debt Wipeout:');
       expect(html).toContain('0 Units');
       expect(html).toContain('Unencumbered Surplus:');
-      expect(html).toContain('4 Units');
+      expect(html).toContain('Settled');
     });
   });
 

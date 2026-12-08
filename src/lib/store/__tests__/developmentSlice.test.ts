@@ -51,8 +51,9 @@ describe('Milestone 2: Development Slice & Cross-Module Bridges Test Suite', () 
       const fundDev1 = state.funding.find((f) => f.id === 'fund-dev-ferndale');
       expect(fundDev1).toBeDefined();
       expect(fundDev1?.capitalAmountZAR).toBe(4_200_000);
+      expect(fundDev1?.drawnAmountZAR).toBe(4_200_000);
       expect(fundDev1?.linkedDealId).toBe('dev-1');
-      expect(fundDev1?.totalRepaidZAR).toBe(2_750_000);
+      expect(fundDev1?.totalRepaidZAR).toBe(2_391_304);
       expect(fundDev1?.status).toBe('Active');
 
       const fundDev2 = state.funding.find((f) => f.id === 'fund-tuhf-kempton');
@@ -190,7 +191,7 @@ describe('Milestone 2: Development Slice & Cross-Module Bridges Test Suite', () 
     it('handles VAT-registered developer sale: strips 15% output VAT, retires debt, and does not credit reserve if debt remains', () => {
       const initialReserve = usePortfolioStore.getState().liquidCapitalReserve;
 
-      // Ferndale dev-1: drawn = 4,200,000, repaid = 2,750,000, outstanding = 1,450,000
+      // Ferndale dev-1: drawn = 4,200,000, repaid = 2,391,304 (VAT-stripped), outstanding = 1,808,696
       // Sell unit dev1-u3 for R 1,395,000 list price
       usePortfolioStore
         .getState()
@@ -206,21 +207,21 @@ describe('Milestone 2: Development Slice & Cross-Module Bridges Test Suite', () 
       expect(unit3.soldDate).toBeDefined();
 
       // Net proceeds = Math.round(1,395,000 / 1.15) = 1,213,043
-      // Outstanding was 1,450,000 > 1,213,043 -> all proceeds go to debt paydown
-      const expectedRepaidDebt = 2_750_000 + 1_213_043; // 3,963,043
+      // Outstanding was 1,808,696 > 1,213,043 -> all proceeds go to debt paydown
+      const expectedRepaidDebt = 2_391_304 + 1_213_043; // 3,604,347
       expect(dev1.developmentFacilityRepaidZAR).toBe(expectedRepaidDebt);
 
       // Linked funding facility totalRepaidZAR updated
       const fundDev1 = state.funding.find((f) => f.id === 'fund-dev-ferndale')!;
       expect(fundDev1.totalRepaidZAR).toBe(expectedRepaidDebt);
-      expect(fundDev1.status).toBe('Active'); // Still 236,957 remaining
+      expect(fundDev1.status).toBe('Active'); // Still 595,653 remaining
 
       // Liquid reserve should remain unchanged because all proceeds paid down debt
       expect(state.liquidCapitalReserve).toBe(initialReserve);
     });
 
     it('credits surplus net cash to liquidCapitalReserve and marks funding Settled when debt is wiped out', () => {
-      // First sale pays debt down to 3,963,043 (outstanding: 236,957)
+      // First sale pays debt down to 3,604,347 (outstanding: 595,653)
       usePortfolioStore
         .getState()
         .sellDevelopmentUnit('dev-1', 'dev1-u3', 'Buyer A', 1_395_000);
@@ -228,9 +229,9 @@ describe('Milestone 2: Development Slice & Cross-Module Bridges Test Suite', () 
       const reserveBeforeSecondSale = usePortfolioStore.getState().liquidCapitalReserve;
 
       // Second sale: dev1-u4 for R 1,425,000 -> net proceeds = Math.round(1,425,000 / 1.15) = 1,239,130
-      // Outstanding debt = 4,200,000 - 3,963,043 = 236,957
-      // Debt payment = 236,957 -> total repaid = 4,200,000 (100% repaid)
-      // Surplus cash = 1,239,130 - 236,957 = 1,002,173
+      // Outstanding debt = 4,200,000 - 3,604,347 = 595,653
+      // Debt payment = 595,653 -> total repaid = 4,200,000 (100% repaid)
+      // Surplus cash = 1,239,130 - 595,653 = 643,477
       usePortfolioStore
         .getState()
         .sellDevelopmentUnit('dev-1', 'dev1-u4', 'Buyer B', 1_425_000);
@@ -244,7 +245,7 @@ describe('Milestone 2: Development Slice & Cross-Module Bridges Test Suite', () 
       expect(fundDev1.totalRepaidZAR).toBe(4_200_000);
       expect(fundDev1.status).toBe('Settled');
 
-      const expectedSurplus = 1_239_130 - 236_957;
+      const expectedSurplus = 1_239_130 - 595_653;
       expect(state.liquidCapitalReserve).toBe(reserveBeforeSecondSale + expectedSurplus);
     });
 
@@ -276,7 +277,7 @@ describe('Milestone 2: Development Slice & Cross-Module Bridges Test Suite', () 
       expect(unit3.buyerName).toBe('David Nkosi');
       expect(unit3.conveyancerRef).toBe('CV/2026/888');
       expect(unit3.soldDate).toBeDefined();
-      expect(dev1After.developmentFacilityRepaidZAR).toBe(2_750_000 + Math.round(1_395_000 / 1.15));
+      expect(dev1After.developmentFacilityRepaidZAR).toBe(2_391_304 + Math.round(1_395_000 / 1.15));
 
       // Calling sellDevelopmentUnit on unit4 without buyerName/conveyancerRef preserves existing buyerName ('Zanele Khumalo')
       usePortfolioStore.getState().sellDevelopmentUnit('dev-1', 'dev1-u4', undefined, 1_395_000);
@@ -356,14 +357,93 @@ describe('Milestone 2: Development Slice & Cross-Module Bridges Test Suite', () 
       const graduatedUnits = dev1.units.filter((u) => u.graduatedRentalId === newRental.id);
       expect(graduatedUnits.length).toBe(2);
 
-      // Verify linked funding source redirect
+      // Verify linked funding source stays on dev-1 while unsold for-sale units (3 & 4) still remain to extinguish debt
       const linkedFund = state.funding.find((f) => f.id === 'fund-dev-ferndale')!;
-      expect(linkedFund.linkedDealId).toBe(newRental.id);
-      expect(linkedFund.linkedDealName).toBe(newRental.title);
+      expect(linkedFund.linkedDealId).toBe('dev-1');
+      expect(newRental.outstandingBondBalanceZAR).toBe(0); // Remaining for-sale units cover 100% of outstanding debt
+      expect(newRental.bondInterestRatePercent).toBe(12.25); // Uses linked facility rate
 
       // Verify lease expiry tasks scheduled
       const leaseTasks = state.tasks.filter((t) => t.linkedEntity?.id === newRental.id);
       expect(leaseTasks.length).toBe(2);
+    });
+
+    it('prevents "Unit Unit 1" double-prefixing and settles partially drawn facilities accurately', () => {
+      const partialDev: DevelopmentProject = {
+        ...INITIAL_DEVELOPMENTS[0],
+        id: 'dev-partial-draw',
+        developmentFacilityLimitZAR: 5_000_000,
+        developmentFacilityDrawnZAR: 1_000_000,
+        developmentFacilityRepaidZAR: 0,
+        linkedFundingSourceId: 'fund-partial-test',
+        isVatRegisteredDeveloper: false,
+        units: [
+          {
+            id: 'pd-u1',
+            unitNumber: 'Unit 1',
+            configuration: '2 Bed',
+            floorAreaSqm: 65,
+            allocatedCostBasisZAR: 800_000,
+            listPriceVatInclZAR: 1_200_000,
+            estimatedMonthlyRentZAR: 10_000,
+            status: 'Available',
+          },
+          {
+            id: 'pd-u2',
+            unitNumber: 'Unit 2',
+            configuration: '2 Bed',
+            floorAreaSqm: 65,
+            allocatedCostBasisZAR: 800_000,
+            listPriceVatInclZAR: 1_200_000,
+            estimatedMonthlyRentZAR: 10_000,
+            status: 'Retained for Rental',
+          },
+        ],
+      };
+
+      usePortfolioStore.setState((s) => ({
+        developments: [partialDev, ...s.developments],
+        funding: [
+          {
+            id: 'fund-partial-test',
+            lenderName: 'Test Bank',
+            entityOrContact: 'Credit Desk',
+            emailPhone: 'credit@test.co.za',
+            fundingType: 'DFI / Commercial Facility',
+            capitalAmountZAR: 5_000_000,
+            drawnAmountZAR: 1_000_000,
+            disbursementDate: '2026-01-01',
+            maturityDate: '2027-01-01',
+            returnTermsType: 'Fixed Interest',
+            returnRatePercent: 11.25,
+            paymentSchedule: 'Monthly Interest',
+            linkedDealId: 'dev-partial-draw',
+            linkedDealName: partialDev.title,
+            totalRepaidZAR: 0,
+            status: 'Active',
+          },
+          ...s.funding,
+        ],
+      }));
+
+      // Sync drawn capital on updateDevelopment
+      usePortfolioStore.getState().updateDevelopment('dev-partial-draw', {
+        developmentFacilityDrawnZAR: 1_100_000,
+      });
+      const afterDraw = usePortfolioStore.getState().funding.find((f) => f.id === 'fund-partial-test')!;
+      expect(afterDraw.drawnAmountZAR).toBe(1_100_000);
+      expect(afterDraw.capitalAmountZAR).toBe(5_000_000);
+
+      // Selling Unit 1 for R 1,200,000 repays full drawn R 1,100,000 -> Settled (even though limit is R 5M)
+      usePortfolioStore.getState().sellDevelopmentUnit('dev-partial-draw', 'pd-u1', 'Buyer', 1_200_000);
+      const settledFund = usePortfolioStore.getState().funding.find((f) => f.id === 'fund-partial-test')!;
+      expect(settledFund.totalRepaidZAR).toBe(1_100_000);
+      expect(settledFund.status).toBe('Settled');
+
+      // Graduating retained "Unit 2" must not produce "Unit Unit 2"
+      const graduated = usePortfolioStore.getState().graduateRetainedUnitsToRental('dev-partial-draw');
+      expect(graduated.leases[0].unitName).toBe('Unit 2');
+      expect(graduated.bondInterestRatePercent).toBe(11.25);
     });
 
     it('graduates retained units from dev-2 (10 units >= 5): qualifies for SARS Section 13sex 55% tax shield', () => {

@@ -21,6 +21,8 @@ import {
   buildDefaultSoftCostsFromAllowance,
 } from '@/lib/calculations/propertyMetrics';
 import { calculateZoningEnvelope } from '@/lib/calculations/zoning';
+import { calculateDevelopmentFinancials } from '@/lib/calculations/developments';
+import { getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import { cloneDealOverride, omitDealOverride } from '@/lib/proposalCopy';
 
@@ -72,7 +74,8 @@ export const createDevelopmentSlice: StateCreator<
       if (
         target &&
         (updates.developmentFacilityRepaidZAR !== undefined ||
-          updates.developmentFacilityLimitZAR !== undefined)
+          updates.developmentFacilityLimitZAR !== undefined ||
+          updates.developmentFacilityDrawnZAR !== undefined)
       ) {
         updatedFunding = state.funding.map((f) => {
           if (f.id === target.linkedFundingSourceId || f.linkedDealId === target.id) {
@@ -84,15 +87,26 @@ export const createDevelopmentSlice: StateCreator<
               updates.developmentFacilityLimitZAR !== undefined && updates.developmentFacilityLimitZAR > 0
                 ? updates.developmentFacilityLimitZAR
                 : f.capitalAmountZAR;
-            const isSettled = nextRepaid >= nextLimit && nextLimit > 0;
+            const nextDrawn =
+              updates.developmentFacilityDrawnZAR !== undefined
+                ? updates.developmentFacilityDrawnZAR
+                : f.drawnAmountZAR ?? target.developmentFacilityDrawnZAR;
+            const settlementBasis =
+              nextDrawn !== undefined && nextDrawn > 0 ? nextDrawn : nextLimit;
+            const isSettled = settlementBasis > 0 && nextRepaid >= settlementBasis;
             if (isSettled) {
               tasks = cleanupSettledFundingAutoTasks(tasks, f.id);
             }
             return {
               ...f,
               capitalAmountZAR: nextLimit,
+              drawnAmountZAR: nextDrawn,
               totalRepaidZAR: nextRepaid,
-              status: isSettled ? ('Settled' as const) : f.status,
+              status: isSettled
+                ? ('Settled' as const)
+                : f.status === 'Settled'
+                  ? ('Active' as const)
+                  : f.status,
             };
           }
           return f;
@@ -169,12 +183,15 @@ export const createDevelopmentSlice: StateCreator<
       const updatedFunding = state.funding.map((f) => {
         if (f.id === dev.linkedFundingSourceId || f.linkedDealId === dev.id) {
           const updatedRepaid = (f.totalRepaidZAR || 0) + debtPayment;
-          const isSettled = updatedRepaid >= (f.capitalAmountZAR || 0);
+          const nextDrawn =
+            drawnDebt > 0 ? drawnDebt : (f.drawnAmountZAR ?? f.capitalAmountZAR ?? 0);
+          const isSettled = nextDrawn > 0 && updatedRepaid >= nextDrawn;
           if (isSettled) {
             nextTasks = cleanupSettledFundingAutoTasks(nextTasks, f.id);
           }
           return {
             ...f,
+            drawnAmountZAR: drawnDebt > 0 ? drawnDebt : f.drawnAmountZAR,
             totalRepaidZAR: updatedRepaid,
             status: isSettled ? ('Settled' as const) : f.status,
           };
@@ -239,10 +256,25 @@ export const createDevelopmentSlice: StateCreator<
     const oneYearLater = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
     const newRentalId = `rental-dev-${dev.id}-${Date.now()}`;
 
-    const outstandingDebt = Math.max(
-      0,
-      (dev.developmentFacilityDrawnZAR || 0) - (dev.developmentFacilityRepaidZAR || 0)
+    const financials = calculateDevelopmentFinancials(dev);
+    const residualDebtForRental = financials.remainingDebtOnRetainedUnitsZAR;
+    const hasRemainingUnsoldForSaleUnits = (dev.units || []).some(
+      (u) => u.status !== 'Retained for Rental' && u.status !== 'Sold & Transferred'
     );
+
+    const linkedFunding = get().funding.find(
+      (f) => f.id === dev.linkedFundingSourceId || f.linkedDealId === dev.id
+    );
+    const bondInterestRatePercent =
+      linkedFunding?.returnRatePercent && linkedFunding.returnRatePercent > 0
+        ? linkedFunding.returnRatePercent
+        : (get().investorProfile?.defaultPrimeRatePercent ?? 11.75);
+    const loanTermYears = 15;
+    const taxEntityTypeOverride: RentalProperty['taxEntityTypeOverride'] =
+      dev.taxEntityType === 'Individual' || dev.taxEntityType === 'Trust'
+        ? 'Individual (45%)'
+        : 'Company (27%)';
+
     const totalCostBasis = retainedUnits.reduce((sum, u) => sum + (u.allocatedCostBasisZAR || 0), 0);
     const totalMarketValuation = retainedUnits.reduce(
       (sum, u) => sum + (u.listPriceVatInclZAR || (u.allocatedCostBasisZAR || 0) * 1.25),
@@ -251,24 +283,36 @@ export const createDevelopmentSlice: StateCreator<
     const totalGrossRent = retainedUnits.reduce((sum, u) => sum + (u.estimatedMonthlyRentZAR || 0), 0);
     const totalFloorArea = retainedUnits.reduce((sum, u) => sum + (u.floorAreaSqm || 0), 0);
     const isSection13Sex = retainedUnits.length >= 5;
+    // Gross 5% annual deduction (rentals.ts applies entity taxRate to section13sexAnnualShieldZAR)
+    const section13sexAnnualAllowance = isSection13Sex
+      ? Math.round(totalCostBasis * 0.55 * 0.05)
+      : undefined;
 
-    const leases: Lease[] = retainedUnits.map((u, idx) => ({
-      id: `lease-${newRentalId}-${u.id || idx + 1}`,
-      unitName: u.unitNumber ? `Unit ${u.unitNumber}` : `Unit ${idx + 1}`,
-      tenantName: 'Tenant Pending Placement',
-      tenantPhone: '+27 —',
-      tenantEmail: 'pending@tenant.co.za',
-      leaseStartDate: today,
-      leaseEndDate: oneYearLater,
-      monthlyRentZAR: u.estimatedMonthlyRentZAR || 0,
-      depositHeldZAR:
-        u.depositHeldZAR && u.depositHeldZAR > 0
-          ? u.depositHeldZAR
-          : (u.estimatedMonthlyRentZAR || 0) * 2,
-      annualEscalationPercent: 7.0,
-      status: 'Vacant' as const,
-      roomType: u.configuration,
-    }));
+    const leases: Lease[] = retainedUnits.map((u, idx) => {
+      const rawUnitNum = (u.unitNumber || '').trim();
+      const unitName = !rawUnitNum
+        ? `Unit ${idx + 1}`
+        : /^unit\b/i.test(rawUnitNum)
+          ? rawUnitNum
+          : `Unit ${rawUnitNum}`;
+      return {
+        id: `lease-${newRentalId}-${u.id || idx + 1}`,
+        unitName,
+        tenantName: 'Tenant Pending Placement',
+        tenantPhone: '+27 —',
+        tenantEmail: 'pending@tenant.co.za',
+        leaseStartDate: today,
+        leaseEndDate: oneYearLater,
+        monthlyRentZAR: u.estimatedMonthlyRentZAR || 0,
+        depositHeldZAR:
+          u.depositHeldZAR && u.depositHeldZAR > 0
+            ? u.depositHeldZAR
+            : (u.estimatedMonthlyRentZAR || 0) * 2,
+        annualEscalationPercent: 7.0,
+        status: 'Vacant' as const,
+        roomType: u.configuration,
+      };
+    });
 
     const newRental: RentalProperty = {
       id: newRentalId,
@@ -285,12 +329,12 @@ export const createDevelopmentSlice: StateCreator<
       marketValueZAR: totalMarketValuation,
       purchasePriceZAR: totalCostBasis > 0 ? totalCostBasis : totalMarketValuation,
       purchaseDate: today,
-      outstandingBondBalanceZAR: outstandingDebt,
-      bondInterestRatePercent: 11.75,
-      loanTermYears: 15,
+      outstandingBondBalanceZAR: residualDebtForRental,
+      bondInterestRatePercent,
+      loanTermYears,
       monthlyBondPaymentZAR:
-        outstandingDebt > 0
-          ? calculateMonthlyBondRepayment(outstandingDebt, 11.75, 15)
+        residualDebtForRental > 0
+          ? calculateMonthlyBondRepayment(residualDebtForRental, bondInterestRatePercent, loanTermYears)
           : 0,
       leases,
       utilityType: 'prepaid_submeter',
@@ -304,9 +348,8 @@ export const createDevelopmentSlice: StateCreator<
       monthlyMaintenanceReserveZAR: Math.max(500, retainedUnits.length * 250),
       maintenanceHistory: [],
       status: 'Vacant',
-      section13sexAnnualShieldZAR: isSection13Sex
-        ? Math.round(totalCostBasis * 0.55 * 0.05 * 0.27)
-        : undefined,
+      taxEntityTypeOverride,
+      section13sexAnnualShieldZAR: section13sexAnnualAllowance,
       notes: `Graduated from Development: ${dev.title}. ${retainedUnits.length} units retained under Hybrid Split-Exit strategy.${
         isSection13Sex ? ' Qualified for SARS Section 13sex 55% tax write-off (>= 5 residential units).' : ''
       }`,
@@ -328,16 +371,19 @@ export const createDevelopmentSlice: StateCreator<
         : d
     );
 
-    const updatedFunding = get().funding.map((f) => {
-      if (f.id === dev.linkedFundingSourceId || f.linkedDealId === dev.id) {
-        return {
-          ...f,
-          linkedDealId: newRental.id,
-          linkedDealName: newRental.title,
-        };
-      }
-      return f;
-    });
+    // Preserve FundingSource.linkedDealId on the development while unsold for-sale units still remain to settle the facility
+    const updatedFunding = hasRemainingUnsoldForSaleUnits
+      ? get().funding
+      : get().funding.map((f) => {
+          if (f.id === dev.linkedFundingSourceId || f.linkedDealId === dev.id) {
+            return {
+              ...f,
+              linkedDealId: newRental.id,
+              linkedDealName: newRental.title,
+            };
+          }
+          return f;
+        });
 
     const updatedTasks = syncLeaseExpiryTasks(
       get().tasks,
@@ -535,10 +581,14 @@ export const createDevelopmentSlice: StateCreator<
     set((state) => ({
       developments: state.developments.map((d) => {
         if (d.id !== devId) return d;
-        const newItem: BOQItem = {
+        const candidate: BOQItem = {
           ...item,
           id: `boq-${Date.now()}`,
-          varianceZAR: (item.actualCostZAR || 0) - (item.baselineTotalZAR || 0),
+          varianceZAR: 0,
+        };
+        const newItem: BOQItem = {
+          ...candidate,
+          varianceZAR: getEffectiveBoqItemCostZAR(candidate) - (candidate.baselineTotalZAR || 0),
         };
         return {
           ...d,
@@ -557,7 +607,7 @@ export const createDevelopmentSlice: StateCreator<
             if (item.id !== boqId) return item;
             const updated = { ...item, ...updates };
             updated.varianceZAR =
-              (updated.actualCostZAR || 0) - (updated.baselineTotalZAR || 0);
+              getEffectiveBoqItemCostZAR(updated) - (updated.baselineTotalZAR || 0);
             return updated;
           }),
         };

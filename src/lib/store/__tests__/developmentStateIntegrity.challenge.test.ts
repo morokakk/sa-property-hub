@@ -597,20 +597,20 @@ describe('Milestone 2 Challenger Suite: State Integrity & Statutory Task Sync', 
   // =========================================================================
   describe('5. Cross-Module Bridges (Waterfall Debt Paydown, Graduation & Deal Promotion)', () => {
     it('sellDevelopmentUnit strips VAT for VAT-registered developer, retires debt first, settles linked funding, and routes surplus to liquidCapitalReserve', () => {
-      // In dev-1: drawn = 4,200,000, repaid = 2,750,000 -> outstanding = 1,450,000
-      // Unit list price: R 1,950,000 (VAT inclusive)
-      // Net proceeds for VAT developer: 1,950,000 / 1.15 = 1,695,652.17 -> rounded 1,695,652
-      // Debt payment = min(1,695,652, 1,450,000) = 1,450,000 -> full loan retired!
-      // Surplus cash = 1,695,652 - 1,450,000 = 245,652
+      // In dev-1: drawn = 4,200,000, repaid = 2,391,304 -> outstanding = 1,808,696
+      // Unit sale price: R 2,300,000 (VAT inclusive)
+      // Net proceeds for VAT developer: 2,300,000 / 1.15 = 2,000,000
+      // Debt payment = min(2,000,000, 1,808,696) = 1,808,696 -> full loan retired!
+      // Surplus cash = 2,000,000 - 1,808,696 = 191,304
       const initialLiquid = usePortfolioStore.getState().liquidCapitalReserve;
 
-      usePortfolioStore.getState().sellDevelopmentUnit('dev-1', 'dev1-u1', 'Test Buyer', 1_950_000);
+      usePortfolioStore.getState().sellDevelopmentUnit('dev-1', 'dev1-u3', 'Test Buyer', 2_300_000);
 
       const state = usePortfolioStore.getState();
       const dev1 = state.developments.find((d) => d.id === 'dev-1');
       expect(dev1?.developmentFacilityRepaidZAR).toBe(4_200_000);
 
-      const unit = dev1?.units.find((u) => u.id === 'dev1-u1');
+      const unit = dev1?.units.find((u) => u.id === 'dev1-u3');
       expect(unit?.status).toBe('Sold & Transferred');
       expect(unit?.buyerName).toBe('Test Buyer');
 
@@ -620,7 +620,7 @@ describe('Milestone 2 Challenger Suite: State Integrity & Statutory Task Sync', 
       expect(funding?.totalRepaidZAR).toBe(4_200_000);
 
       // Check surplus credited
-      expect(state.liquidCapitalReserve).toBe(initialLiquid + 245_652);
+      expect(state.liquidCapitalReserve).toBe(initialLiquid + 191_304);
     });
 
     it('graduateRetainedUnitsToRental creates valid multi-unit RentalProperty and sets Section 13sex flag when >= 5 units', () => {

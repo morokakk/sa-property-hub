@@ -258,15 +258,15 @@ describe('Empirical Financial Presentation & Calculation Fidelity Challenge', ()
 
       // Card 3: Debt Wipeout Breakeven
       expect(html).toContain(`${financials.unitsRequiredForDebtWipeout} Units`);
-      expect(html).toContain(formatZAR(financials.avgUnitListPriceZAR));
+      expect(html).toContain(formatZAR(financials.avgNetUnitProceedsZAR));
       expect(html).toContain(formatZAR(financials.outstandingDevFacilityZAR));
-      const surplus = Math.max(0, financials.totalUnitsCount - financials.unitsRequiredForDebtWipeout);
-      expect(html).toContain(`${surplus} Units`);
+      expect(html).toContain(`${financials.unencumberedUnitsCount} Units`);
 
-      // Waterfall Grid: exact number of Debt Extinguishers vs Free-Carry
+      // Waterfall Grid: Settled sales, Debt Extinguishers, and Unencumbered Equity
       expect(financials.unitsRequiredForDebtWipeout).toBeGreaterThan(0);
+      expect(html).toContain('Settled');
       expect(html).toContain(`Debt #${financials.unitsRequiredForDebtWipeout}`);
-      expect(html).toContain('Free-Carry');
+      expect(html).toContain('Retained Equity');
     });
 
     it('accurately renders Land, Soft Costs, Active Hard Build, and Carrying Burn in DevelopmentCostStackTab', () => {
@@ -344,10 +344,10 @@ describe('Empirical Financial Presentation & Calculation Fidelity Challenge', ()
 
       expect(html).toContain('0 Units');
       expect(html).toContain('Unencumbered Surplus:');
-      expect(html).toContain(`${financials.totalUnitsCount} Units`);
+      expect(html).toContain(`${financials.unencumberedUnitsCount} Units`);
       // Since unitsRequiredForDebtWipeout is 0, no unit should have Debt # badge
       expect(html).not.toContain('Debt #1');
-      expect(html).toContain('Free-Carry');
+      expect(html).toContain('Cash Profit');
     });
 
     it('correctly handles overdrawn facility exceeding total GDV (100% units needed for debt)', () => {
@@ -375,9 +375,11 @@ describe('Empirical Financial Presentation & Calculation Fidelity Challenge', ()
       // Unencumbered surplus must not be negative
       expect(html).toContain('Unencumbered Surplus:');
       expect(html).toContain('0 Units');
-      // All 6 units are debt extinguishers
+      // Only unsold for-sale units (3) are tagged as Debt #1..#3 (u-1 is Settled, u-5/u-6 are Retained)
+      expect(html).toContain('Settled');
       expect(html).toContain('Debt #1');
-      expect(html).toContain('Debt #6');
+      expect(html).toContain('Debt #3');
+      expect(html).toContain('Retained Equity');
     });
   });
 
@@ -713,14 +715,25 @@ describe('Empirical Financial Presentation & Calculation Fidelity Challenge', ()
       // Both have identical list prices sum
       expect(vatFin.gdvInclVatZAR).toBe(nonVatFin.gdvInclVatZAR);
 
-      // VAT Developer strips 15% output VAT via / 1.15
-      const expectedNetRealizable = Math.round(vatFin.gdvInclVatZAR / 1.15);
+      // VAT Developer strips 15% output VAT only on for-sale units (retained rental units are exempt)
+      const forSaleGdv = vatFin.projectedSalesGdvZAR;
+      const retainedGdv = vatFin.gdvInclVatZAR - forSaleGdv;
+      const expectedNetForSale = Math.round(forSaleGdv / 1.15);
+      const expectedNetRealizable = expectedNetForSale + retainedGdv;
       expect(vatFin.netRealizableGdvZAR).toBe(expectedNetRealizable);
-      expect(vatFin.outputVatZAR).toBe(vatFin.gdvInclVatZAR - expectedNetRealizable);
+      expect(vatFin.outputVatZAR).toBe(forSaleGdv - expectedNetForSale);
 
-      // VAT Developer claims 15% input VAT on soft costs and active hard build
+      // VAT Developer extracts 15/115 input tax on VAT-bearing TDC costs apportioned by for-sale share
+      const vatBearingSoft =
+        vatDev.softCosts.townPlannerZAR +
+        vatDev.softCosts.architectZAR +
+        vatDev.softCosts.structuralCivilEngineerZAR +
+        vatDev.softCosts.quantitySurveyorZAR +
+        vatDev.softCosts.marketingAndShowUnitZAR;
+      const vatBearingCosts =
+        vatFin.activeHardBuildCostZAR + vatFin.contingencyReserveZAR + vatBearingSoft;
       const expectedInputVat = Math.round(
-        (vatFin.totalSoftCostsZAR + vatFin.activeHardBuildCostZAR) * 0.15
+        vatBearingCosts * (15 / 115) * (forSaleGdv / vatFin.gdvInclVatZAR)
       );
       expect(vatFin.claimableInputVatZAR).toBe(expectedInputVat);
 

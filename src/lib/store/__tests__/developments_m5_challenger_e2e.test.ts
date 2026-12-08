@@ -46,7 +46,7 @@ describe('Milestone 5 Challenger: E2E Cross-Module Lifecycle & Adversarial Stres
       const linkedFund = usePortfolioStore.getState().funding.find((f) => f.id === 'fund-dev-ferndale');
       expect(linkedFund).toBeDefined();
       expect(linkedFund?.capitalAmountZAR).toBe(4_200_000);
-      expect(linkedFund?.totalRepaidZAR).toBe(2_750_000);
+      expect(linkedFund?.totalRepaidZAR).toBe(2_391_304);
       expect(linkedFund?.status).toBe('Active');
 
       // Financial calculations verification
@@ -55,9 +55,9 @@ describe('Milestone 5 Challenger: E2E Cross-Module Lifecycle & Adversarial Stres
       expect(fin.unitsForSaleCount).toBe(4);
       expect(fin.unitsRetainedCount).toBe(2);
       expect(fin.preSoldUnitsCount).toBe(4); // Units 1, 2, 3, 4 are Sold, Bond Approved, or Reserved
-      expect(fin.isPreSalesHurdleMet).toBe(true); // 4 / 6 = 66.67% >= 60%
+      expect(fin.isPreSalesHurdleMet).toBe(true); // 100% of For-Sale GDV >= 60%
       expect(fin.isSection13SexEligible).toBe(false); // 2 < 5 units
-      expect(fin.outstandingDevFacilityZAR).toBe(4_200_000 - 2_750_000); // 1,450,000
+      expect(fin.outstandingDevFacilityZAR).toBe(4_200_000 - 2_391_304); // 1,808,696
     });
 
     it('verifies dev-2 (Kempton Park 10-Unit Micro-Apartments) structural and financial integrity', () => {
@@ -412,17 +412,17 @@ describe('Milestone 5 Challenger: E2E Cross-Module Lifecycle & Adversarial Stres
       expect(graduatedRental.status).toBe('Vacant');
       expect(graduatedRental.convertedFromDevelopmentId).toBe('dev-2');
 
-      // Verify Section 13sex eligibility (10 units >= 5)
+      // Verify Section 13sex eligibility (10 units >= 5) — gross 5% annual allowance (rentals.ts applies taxRate)
       expect(graduatedRental.section13SexEligible).toBe(true);
       const totalCostBasis = dev2.units.reduce((s, u) => s + (u.allocatedCostBasisZAR || 0), 0);
-      const expectedAnnualShield = Math.round(totalCostBasis * 0.55 * 0.05 * 0.27);
-      expect(graduatedRental.section13sexAnnualShieldZAR).toBe(expectedAnnualShield);
+      const expectedAnnualAllowance = Math.round(totalCostBasis * 0.55 * 0.05);
+      expect(graduatedRental.section13sexAnnualShieldZAR).toBe(expectedAnnualAllowance);
 
-      // Verify debt carryover & bond repayment
+      // Verify debt carryover & bond repayment (uses linked TUHF facility rate 11.5%)
       expect(graduatedRental.outstandingBondBalanceZAR).toBe(1_850_000);
-      expect(graduatedRental.bondInterestRatePercent).toBe(11.75);
+      expect(graduatedRental.bondInterestRatePercent).toBe(11.5);
       expect(graduatedRental.loanTermYears).toBe(15);
-      const expectedMonthlyBond = calculateMonthlyBondRepayment(1_850_000, 11.75, 15);
+      const expectedMonthlyBond = calculateMonthlyBondRepayment(1_850_000, 11.5, 15);
       expect(graduatedRental.monthlyBondPaymentZAR).toBe(expectedMonthlyBond);
 
       // Verify linked funding source retargeting
@@ -739,8 +739,8 @@ describe('Milestone 5 Challenger: E2E Cross-Module Lifecycle & Adversarial Stres
       expect(rental5.numberOfUnits).toBe(5);
       expect(rental5.section13SexEligible).toBe(true);
       // Total cost basis = 5 * 500,000 = 2,500,000
-      // Shield = 2,500,000 * 0.55 * 0.05 * 0.27 = 18,562.5 -> Math.round is 18,563
-      expect(rental5.section13sexAnnualShieldZAR).toBe(18_563);
+      // Gross 5% annual allowance = 2,500,000 * 0.55 * 0.05 = 68,750
+      expect(rental5.section13sexAnnualShieldZAR).toBe(68_750);
     });
 
     it('proves waterfall invariant under Monte Carlo random sale orderings', () => {

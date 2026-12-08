@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { DevelopmentProject } from '@/types';
 import {
   DevelopmentFinancialSummary,
+  calculateDevelopmentDebtWipeoutMatrix,
   calculateIncreasedAmount,
 } from '@/lib/calculations/developments';
 import { formatZAR, formatPercent } from '@/lib/formatters';
@@ -104,16 +105,18 @@ export function DevelopmentFinanceTab({
   }, [isRepayModalOpen, isDrawModalOpen]);
 
   const availableToDraw = financials.availableFacilityUndrawnZAR;
+  const maxRepayable = financials.outstandingDevFacilityZAR;
 
   const handleRecordRepayment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (readOnly || repayAmount <= 0) return;
+    if (readOnly || repayAmount <= 0 || maxRepayable <= 0) return;
+    const clampedRepay = Math.min(repayAmount, maxRepayable);
     if (onPayDownDebt) {
-      onPayDownDebt(repayAmount);
+      onPayDownDebt(clampedRepay);
     } else {
       const newRepaid = calculateIncreasedAmount(
         development.developmentFacilityRepaidZAR,
-        repayAmount
+        clampedRepay
       );
       onUpdateDevelopment({ developmentFacilityRepaidZAR: newRepaid });
     }
@@ -122,10 +125,11 @@ export function DevelopmentFinanceTab({
 
   const handleRecordDrawdown = (e: React.FormEvent) => {
     e.preventDefault();
-    if (readOnly || drawAmount <= 0) return;
+    if (readOnly || drawAmount <= 0 || availableToDraw <= 0) return;
+    const clampedDraw = Math.min(drawAmount, availableToDraw);
     const newDrawn = calculateIncreasedAmount(
       development.developmentFacilityDrawnZAR,
-      drawAmount
+      clampedDraw
     );
     onUpdateDevelopment({ developmentFacilityDrawnZAR: newDrawn });
     setIsDrawModalOpen(false);
@@ -134,23 +138,9 @@ export function DevelopmentFinanceTab({
   // Pre-sales hurdle metrics
   const hurdleRatio = financials.preSalesHurdleProgressRatioPercent;
 
-  const units = development.units || [];
-  const wipeoutUnitsCount = financials.unitsRequiredForDebtWipeout;
-
-  const visualUnits = units.map((unit, index) => {
-    const isDebtExtinguisher = index < wipeoutUnitsCount;
-    const isSold = unit.status === 'Sold & Transferred';
-    const isRetained = unit.status === 'Retained for Rental';
-    const debtIndex = index + 1;
-    const debtBadgeLabel = isDebtExtinguisher ? `Debt #${debtIndex}` : 'Free-Carry';
-    return {
-      unit,
-      isDebtExtinguisher,
-      isSold,
-      isRetained,
-      debtBadgeLabel,
-    };
-  });
+  const wipeoutMatrix = calculateDevelopmentDebtWipeoutMatrix(development, financials);
+  const wipeoutUnitsCount = wipeoutMatrix.unitsRequiredForDebtWipeout;
+  const visualUnits = wipeoutMatrix.unitsWaterfall;
 
   return (
     <div data-testid="development-finance-tab" className="space-y-6">
@@ -196,10 +186,14 @@ export function DevelopmentFinanceTab({
           <div className="flex items-center gap-2 pt-2">
             <button
               type="button"
-              disabled={readOnly}
-              onClick={() => !readOnly && setIsDrawModalOpen(true)}
+              disabled={readOnly || availableToDraw <= 0}
+              onClick={() => {
+                if (readOnly || availableToDraw <= 0) return;
+                setDrawAmount(Math.min(500000, availableToDraw));
+                setIsDrawModalOpen(true);
+              }}
               className={`flex-1 inline-flex items-center justify-center gap-1 text-center text-xs font-semibold px-2.5 py-1.5 rounded border transition-colors ${
-                readOnly
+                readOnly || availableToDraw <= 0
                   ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
                   : 'border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer'
               }`}
@@ -209,10 +203,14 @@ export function DevelopmentFinanceTab({
             </button>
             <button
               type="button"
-              disabled={readOnly}
-              onClick={() => !readOnly && setIsRepayModalOpen(true)}
+              disabled={readOnly || maxRepayable <= 0}
+              onClick={() => {
+                if (readOnly || maxRepayable <= 0) return;
+                setRepayAmount(Math.min(500000, maxRepayable));
+                setIsRepayModalOpen(true);
+              }}
               className={`flex-1 text-center text-xs font-semibold px-2.5 py-1.5 rounded transition-colors ${
-                readOnly
+                readOnly || maxRepayable <= 0
                   ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                   : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
               }`}
@@ -301,8 +299,8 @@ export function DevelopmentFinanceTab({
 
           <div className="space-y-1 text-xs text-slate-600">
             <div className="flex justify-between">
-              <span>Avg Net List Price:</span>
-              <span className="font-semibold tabular-nums">{formatZAR(financials.avgUnitListPriceZAR)}</span>
+              <span>{development.isVatRegisteredDeveloper ? 'Avg Net List Price (excl. VAT):' : 'Avg Net List Price:'}</span>
+              <span className="font-semibold tabular-nums">{formatZAR(financials.avgNetUnitProceedsZAR)}</span>
             </div>
             <div className="flex justify-between">
               <span>Outstanding Debt:</span>
@@ -336,7 +334,11 @@ export function DevelopmentFinanceTab({
               Interactive waterfall showing which sales extinguish senior debt (Units 1..K) and which units represent pure equity/profit (Units K+1..N).
             </p>
           </div>
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-slate-500">
+              <span className="w-3 h-3 rounded-xs bg-slate-300 inline-block" />
+              Settled Sale
+            </span>
             <span className="inline-flex items-center gap-1.5 text-slate-700">
               <span className="w-3 h-3 rounded-xs bg-slate-600 inline-block" />
               Senior Debt Repayment
@@ -350,50 +352,58 @@ export function DevelopmentFinanceTab({
 
         {/* Visual Units Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-          {visualUnits.map(({ unit, isDebtExtinguisher, isSold, isRetained, debtBadgeLabel }) => (
-            <div
-              key={unit.id}
+          {visualUnits.map((item) => {
+            const isSettled = item.waterfallRole === 'Settled Sale';
+            const isRetained = item.status === 'Retained for Rental';
+            return (
+              <div
+                key={item.unitId}
                 className={`rounded-lg border p-3 flex flex-col justify-between text-xs space-y-2 transition-all ${
-                  isDebtExtinguisher
-                    ? 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70'
-                    : 'border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50/70'
+                  isSettled
+                    ? 'border-slate-200 bg-slate-50/40 text-slate-600'
+                    : item.isDebtExtinguisher
+                      ? 'border-slate-300 bg-slate-50/80 hover:bg-slate-100/80'
+                      : 'border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50/70'
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900">{unit.unitNumber}</span>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-slate-900">{item.unitNumber}</span>
                     <span
-                      className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
-                        isDebtExtinguisher
-                          ? 'bg-slate-200/80 text-slate-700'
-                          : 'bg-emerald-100 text-emerald-800'
+                      className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap ${
+                        isSettled
+                          ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                          : item.isDebtExtinguisher
+                            ? 'bg-slate-200/90 text-slate-800'
+                            : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
-                      {debtBadgeLabel}
+                      {item.roleBadgeText}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">{unit.configuration}</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">{item.configuration}</div>
                   <div className="font-mono font-semibold text-slate-800 mt-1 tabular-nums">
-                    {formatZAR(unit.listPriceVatInclZAR)}
+                    {formatZAR(item.listPriceVatInclZAR)}
                   </div>
                 </div>
 
                 <div className="pt-2 border-t border-slate-200/60">
                   <span
-                    title={unit.status}
+                    title={item.status}
                     className={`text-[10px] font-medium block truncate ${
-                      isSold
+                      isSettled
                         ? 'text-emerald-700 font-bold'
                         : isRetained
-                        ? 'text-purple-700 font-bold'
-                        : 'text-slate-600'
+                          ? 'text-purple-700 font-bold'
+                          : 'text-slate-600'
                     }`}
                   >
-                    {unit.status}
+                    {item.status}
                   </span>
                 </div>
               </div>
-            ))}
+            );
+          })}
         </div>
       </div>
 
@@ -440,9 +450,10 @@ export function DevelopmentFinanceTab({
                   type="number"
                   required
                   min={0}
+                  max={maxRepayable}
                   step="any"
                   value={repayAmount}
-                  onChange={(e) => setRepayAmount(Number(e.target.value))}
+                  onChange={(e) => setRepayAmount(Math.min(maxRepayable, Math.max(0, Number(e.target.value))))}
                   className="w-full rounded border border-slate-300 px-3 py-1.5 font-semibold tabular-nums focus:ring-1 focus:ring-emerald-500"
                 />
                 <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
@@ -512,9 +523,10 @@ export function DevelopmentFinanceTab({
                   type="number"
                   required
                   min={0}
+                  max={availableToDraw}
                   step="any"
                   value={drawAmount}
-                  onChange={(e) => setDrawAmount(Number(e.target.value))}
+                  onChange={(e) => setDrawAmount(Math.min(availableToDraw, Math.max(0, Number(e.target.value))))}
                   className="w-full rounded border border-slate-300 px-3 py-1.5 font-semibold tabular-nums focus:ring-1 focus:ring-slate-400"
                 />
                 <p className="text-[11px] text-slate-400 mt-1 tabular-nums">

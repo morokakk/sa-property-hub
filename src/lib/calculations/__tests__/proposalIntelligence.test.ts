@@ -274,6 +274,8 @@ describe('proposalIntelligence — Guardrail #3 (Canonical ReturnTermType & Exit
       isDevelopment: true,
       isVatRegisteredDeveloper: dev1.isVatRegisteredDeveloper,
       estimatedInputVatCreditZAR: dev1Fin.estimatedInputVatCreditZAR,
+      // Retained rental units are VAT-exempt: no output VAT stripped on their GDV (hybrid apportionment parity)
+      vatExemptRetainedGdvZAR: dev1Fin.gdvInclVatZAR - dev1Fin.projectedSalesGdvZAR,
     });
 
     const dev1Base = dev1Stress.scenarios.find((s) => s.id === 'base')!;

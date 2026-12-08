@@ -339,6 +339,7 @@ export interface FundingSource {
   emailPhone: string;
   fundingType: FundingType;
   capitalAmountZAR: number; // Principal / Total Facility
+  drawnAmountZAR?: number; // Cumulative drawn balance for revolving / construction facilities
   disbursementDate: string; // YYYY-MM-DD
   maturityDate: string; // YYYY-MM-DD
   returnTermsType: ReturnTermType;
@@ -1417,6 +1418,7 @@ export interface DevelopmentProject {
   // Carrying & Finance
   monthlyPreApprovalHoldingBurnZAR: number;
   monthlyConstructionHoldingBurnZAR: number;
+  monthlySellDownHoldingBurnZAR?: number; // Optional standing burn during sell-down/transfer (defaults to pre-approval burn)
   developmentFacilityLimitZAR: number;
   developmentFacilityDrawnZAR: number;
   developmentFacilityRepaidZAR: number;

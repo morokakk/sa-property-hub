@@ -298,14 +298,16 @@ describe('Developments Pure Calculation Engine', () => {
       expect(finZero.contingencyReserveZAR).toBe(0);
     });
 
-    it('aggregates pre-approval and construction carrying holding burn', () => {
+    it('aggregates pre-approval, construction, and sell-down carrying holding burn', () => {
       const fin = calculateDevelopmentFinancials(sampleDevelopment);
       // Pre-approval: 8 months * 15,000 = 120,000
       expect(fin.totalPreApprovalCarryingCostZAR).toBe(120_000);
       // Construction: 10 months * 30,000 = 300,000
       expect(fin.totalConstructionCarryingCostZAR).toBe(300_000);
-      // Total carrying = 120k + 300k = 420,000
-      expect(fin.totalCarryingCostZAR).toBe(420_000);
+      // Sell-down: 6 months * 15,000 (defaults to pre-approval standing burn) = 90,000
+      expect(fin.totalSellDownCarryingCostZAR).toBe(90_000);
+      // Total carrying = 120k + 300k + 90k = 510,000
+      expect(fin.totalCarryingCostZAR).toBe(510_000);
     });
 
     it('computes total land and acquisition outlay including Sec 118 arrears', () => {
@@ -316,15 +318,15 @@ describe('Developments Pure Calculation Engine', () => {
 
     it('computes Total Development Cost (TDC), TDC per m2, and TDC per unit', () => {
       const fin = calculateDevelopmentFinancials(sampleDevelopment);
-      // TDC = Land/Acq(1,665,000) + Soft(560,000) + ActiveHard(4,680,000) + Contingency(468,000) + Carrying(420,000)
-      //     = 7,793,000
-      expect(fin.tdcZAR).toBe(7_793_000);
-      // TDC per m2 = round(7,793,000 / 390) = 19,982
-      expect(fin.tdcPerSqmZAR).toBe(Math.round(7_793_000 / 390));
-      expect(fin.tdcPerSqmZAR).toBe(19_982);
-      // TDC per unit = round(7,793,000 / 6) = 1,298,833
-      expect(fin.tdcPerUnitZAR).toBe(Math.round(7_793_000 / 6));
-      expect(fin.tdcPerUnitZAR).toBe(1_298_833);
+      // TDC = Land/Acq(1,665,000) + Soft(560,000) + ActiveHard(4,680,000) + Contingency(468,000) + Carrying(510,000)
+      //     = 7,883,000
+      expect(fin.tdcZAR).toBe(7_883_000);
+      // TDC per m2 = round(7,883,000 / 390) = 20,213
+      expect(fin.tdcPerSqmZAR).toBe(Math.round(7_883_000 / 390));
+      expect(fin.tdcPerSqmZAR).toBe(20_213);
+      // TDC per unit = round(7,883,000 / 6) = 1,313,833
+      expect(fin.tdcPerUnitZAR).toBe(Math.round(7_883_000 / 6));
+      expect(fin.tdcPerUnitZAR).toBe(1_313_833);
     });
 
     it('guards against division by zero when buildable area or unit count is zero', () => {
@@ -345,23 +347,24 @@ describe('Developments Pure Calculation Engine', () => {
   // 3. Gross Development Value (GDV) & South African VAT Stripping
   // =========================================================================
   describe('calculateDevelopmentFinancials - GDV & South African VAT Stripping', () => {
-    it('strips 15% output VAT on sold GDV and calculates 15% claimable input VAT for VAT-registered developer', () => {
+    it('strips 15% output VAT only on for-sale GDV and extracts 15/115 input VAT apportioned by for-sale share', () => {
       const fin = calculateDevelopmentFinancials(sampleDevelopment);
 
-      // Total units count = 6
+      // Total units count = 6 (4 for sale = 6,440,000; 2 retained = 3,220,000)
       expect(fin.totalUnitsCount).toBe(6);
-      // Gross GDV (VAT inclusive): 6 * 1,610,000 = 9,660,000
       expect(fin.gdvInclVatZAR).toBe(9_660_000);
       expect(fin.isVatRegisteredDeveloper).toBe(true);
 
-      // Net Realizable GDV (excl 15% VAT): round(9,660,000 / 1.15) = 8,400,000
-      expect(fin.netRealizableGdvZAR).toBe(8_400_000);
-      // Output VAT stripped: 9,660,000 - 8,400,000 = 1,260,000
-      expect(fin.outputVatZAR).toBe(1_260_000);
+      // Output VAT stripped ONLY on 4 for-sale units: round(6,440,000 / 1.15) = 5,600,000 -> outputVat = 840,000
+      // Net Realizable GDV = 5,600,000 + 3,220,000 (retained) = 8,820,000
+      expect(fin.netRealizableGdvZAR).toBe(8_820_000);
+      expect(fin.outputVatZAR).toBe(840_000);
 
-      // Claimable Input VAT on soft costs (560k) + active hard build (4.68M) = 5,240,000
-      // 5,240,000 * 15% = 786,000
-      expect(fin.claimableInputVatZAR).toBe(786_000);
+      // VAT-bearing TDC inputs: hard build (4.68M) + contingency (468k) + VAT-bearing soft costs (320k; excludes NHBRC/bulk/scrutiny) = 5,468,000
+      // Apportioned by for-sale share (4/6 = 2/3) * (15/115) = 475,478
+      const expectedInputVat = Math.round(5_468_000 * (15 / 115) * (6_440_000 / 9_660_000));
+      expect(fin.claimableInputVatZAR).toBe(expectedInputVat);
+      expect(fin.claimableInputVatZAR).toBe(475_478);
     });
 
     it('preserves full gross GDV and sets VAT claims to zero for non-VAT developer', () => {
@@ -377,8 +380,8 @@ describe('Developments Pure Calculation Engine', () => {
       expect(fin.outputVatZAR).toBe(0);
       expect(fin.claimableInputVatZAR).toBe(0);
 
-      // Net profit before tax for non-VAT = 9,660,000 - 7,793,000 = 1,867,000
-      expect(fin.netProfitBeforeTaxZAR).toBe(1_867_000);
+      // Net profit before tax for non-VAT = 9,660,000 - 7,883,000 = 1,777,000
+      expect(fin.netProfitBeforeTaxZAR).toBe(1_777_000);
     });
 
     it('handles zero GDV when units array is empty', () => {
@@ -402,21 +405,21 @@ describe('Developments Pure Calculation Engine', () => {
     it('calculates pre-tax POC % and 27% corporate tax provision for profitable corporate entity', () => {
       const fin = calculateDevelopmentFinancials(sampleDevelopment);
 
-      // Net profit before tax: (Net GDV 8,400,000 + Input VAT 786,000) - TDC 7,793,000
-      //                     = 9,186,000 - 7,793,000 = 1,393,000
-      expect(fin.netProfitBeforeTaxZAR).toBe(1_393_000);
+      // Net profit before tax: (Net GDV 8,820,000 + Input VAT 475,478) - TDC 7,883,000
+      //                     = 9,295,478 - 7,883,000 = 1,412,478
+      expect(fin.netProfitBeforeTaxZAR).toBe(1_412_478);
 
-      // Pre-tax POC %: (1,393,000 / 7,793,000) * 100 = ~17.875%
-      expect(fin.pocPercent).toBeCloseTo((1_393_000 / 7_793_000) * 100, 2);
+      // Pre-tax POC %: (1,412,478 / 7,883,000) * 100
+      expect(fin.pocPercent).toBeCloseTo((1_412_478 / 7_883_000) * 100, 2);
 
-      // 27% Corporate Tax provision: round(1,393,000 * 0.27) = 376,110
-      expect(fin.estimatedTaxProvisionZAR).toBe(376_110);
+      // 27% Corporate Tax provision: round(1,412,478 * 0.27) = 381,369
+      expect(fin.estimatedTaxProvisionZAR).toBe(381_369);
 
-      // Net profit after tax: 1,393,000 - 376,110 = 1,016,890
-      expect(fin.netProfitAfterTaxZAR).toBe(1_016_890);
+      // Net profit after tax: 1,412,478 - 381,369 = 1,031,109
+      expect(fin.netProfitAfterTaxZAR).toBe(1_031_109);
 
-      // After-tax POC %: (1,016,890 / 7,793,000) * 100 = ~13.049%
-      expect(fin.afterTaxPocPercent).toBeCloseTo((1_016_890 / 7_793_000) * 100, 2);
+      // After-tax POC %: (1,031,109 / 7,883,000) * 100
+      expect(fin.afterTaxPocPercent).toBeCloseTo((1_031_109 / 7_883_000) * 100, 2);
     });
 
     it('floors corporate tax provision to zero when project is in a deficit / loss position', () => {
@@ -476,17 +479,25 @@ describe('Developments Pure Calculation Engine', () => {
   // 5. Pre-Sales Hurdle Tracking
   // =========================================================================
   describe('calculateDevelopmentFinancials - Pre-Sales Hurdle Tracking', () => {
-    it('evaluates pre-sales hurdle as false when pre-sold GDV is strictly below the hurdle percentage', () => {
-      // In sampleDevelopment, units 1, 2, 3 qualify (Sold, Bond Approved, Reserved)
-      // 3 units * 1,610,000 = 4,830,000 out of 9,660,000 = 50.0%
-      // Pre-sales hurdle is 60.0% -> NOT MET
+    it('evaluates pre-sales hurdle against For-Sale GDV (ignoring retained rental units)', () => {
+      // In sampleDevelopment, 4 units are For-Sale (6,440,000); 3 of those 4 are pre-sold (4,830,000) = 75.0%
+      // Hurdle is 60.0% -> MET on For-Sale GDV
       const fin = calculateDevelopmentFinancials(sampleDevelopment);
 
       expect(fin.preSoldUnitsCount).toBe(3);
       expect(fin.preSoldGdvZAR).toBe(4_830_000);
-      expect(fin.preSoldGdvPercent).toBeCloseTo(50.0, 1);
+      expect(fin.preSoldGdvPercent).toBeCloseTo(75.0, 1);
       expect(fin.preSalesHurdlePercent).toBe(60);
-      expect(fin.isPreSalesHurdleMet).toBe(false);
+      expect(fin.isPreSalesHurdleMet).toBe(true);
+
+      // Below hurdle test: 2 of 4 for-sale units = 50% < 60% -> NOT MET
+      const belowDev: DevelopmentProject = {
+        ...sampleDevelopment,
+        units: sampleUnits.map((u, i) => (i === 2 ? { ...u, status: 'Available' } : u)),
+      };
+      const finBelow = calculateDevelopmentFinancials(belowDev);
+      expect(finBelow.preSoldGdvPercent).toBeCloseTo(50.0, 1);
+      expect(finBelow.isPreSalesHurdleMet).toBe(false);
     });
 
     it('evaluates pre-sales hurdle as true when pre-sold GDV exactly meets the hurdle percentage', () => {
@@ -509,7 +520,7 @@ describe('Developments Pure Calculation Engine', () => {
     });
 
     it('evaluates pre-sales hurdle as true when pre-sold GDV exceeds the hurdle percentage', () => {
-      // Mark Unit 4 as Reserved so 4 out of 6 units qualify (66.67% > 60%)
+      // Mark all 4 for-sale units as Reserved -> 4 out of 4 for-sale units (100% > 60%)
       const metDev: DevelopmentProject = {
         ...sampleDevelopment,
         units: sampleUnits.map((u, i) =>
@@ -519,7 +530,7 @@ describe('Developments Pure Calculation Engine', () => {
       const fin = calculateDevelopmentFinancials(metDev);
 
       expect(fin.preSoldUnitsCount).toBe(4);
-      expect(fin.preSoldGdvPercent).toBeCloseTo((4 / 6) * 100, 2);
+      expect(fin.preSoldGdvPercent).toBeCloseTo(100, 2);
       expect(fin.isPreSalesHurdleMet).toBe(true);
     });
 
@@ -561,16 +572,16 @@ describe('Developments Pure Calculation Engine', () => {
   // 6. Senior Debt Wipeout Breakeven (Integer Ceiling)
   // =========================================================================
   describe('calculateDevelopmentFinancials - Debt Wipeout Breakeven (Integer Ceiling)', () => {
-    it('calculates integer ceiling of units required to wipe out outstanding development debt', () => {
+    it('calculates integer ceiling of net-of-VAT units required to wipe out outstanding development debt', () => {
       // Drawn = 4,200,000; Repaid = 1,000,000 -> Outstanding = 3,200,000
-      // GDV = 9,660,000 for 6 units -> Avg price = 1,610,000
-      // 3,200,000 / 1,610,000 = 1.98757... units
-      // Math.ceil(1.98757...) = 2 units required
+      // Gross avg price = 1,610,000 -> Net-of-VAT = 1,400,000 per unsold for-sale unit
+      // 3,200,000 / 1,400,000 = 2.2857 -> requires 3 units (2 units = 2.8M < 3.2M; 3 units = 4.2M >= 3.2M)
       const fin = calculateDevelopmentFinancials(sampleDevelopment);
 
       expect(fin.outstandingDevFacilityZAR).toBe(3_200_000);
       expect(fin.avgUnitListPriceZAR).toBe(1_610_000);
-      expect(fin.unitsRequiredForDebtWipeout).toBe(2);
+      expect(fin.avgNetUnitProceedsZAR).toBe(1_400_000);
+      expect(fin.unitsRequiredForDebtWipeout).toBe(3);
     });
 
     it('rounds up to the next integer when partial unit price is needed (Math.ceil)', () => {
@@ -637,27 +648,32 @@ describe('Developments Pure Calculation Engine', () => {
       expect(fin.unitsSoldAndTransferredCount).toBe(1); // Unit 1
     });
 
-    it('calculates remaining debt on retained units when sold proceeds are insufficient to wipe out facility', () => {
-      // Only Unit 1 is 'Sold & Transferred' @ 1,610,000
-      // Outstanding debt = 3,200,000
-      // Sold proceeds = 1,610,000 < debt (3,200,000)
-      // Remaining debt on retained units = 3,200,000 - 1,610,000 = 1,590,000
-      // All 4 units for sale total 6,440,000; drawn facility is 4,200,000 -> projected net proceeds across all sale units = 2,240,000
+    it('calculates remaining debt on retained units without double-subtracting already-sold proceeds', () => {
+      // Unit 1 is already Sold & Transferred (already reflected in repaid 1,000,000 -> outstanding 3,200,000).
+      // Remaining 3 unsold for-sale units (2, 3, 4) yield 3 * 1,400,000 = 4,200,000 net -> covers 100% of 3,200,000!
+      // All 4 for-sale units net = 5,600,000 minus 4,200,000 drawn facility = 1,400,000 net sales proceeds after debt.
       const fin = calculateDevelopmentFinancials(sampleDevelopment);
 
       expect(fin.totalSoldProceedsZAR).toBe(1_610_000);
-      expect(fin.netSalesProceedsAfterDebtZAR).toBe(2_240_000);
-      expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(1_590_000);
+      expect(fin.netSalesProceedsAfterDebtZAR).toBe(1_400_000);
+      expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(0);
+
+      // When remaining unsold for-sale net proceeds (3 * 1.4M = 4.2M) fall short of outstanding debt (5.0M):
+      const shortfallDev: DevelopmentProject = {
+        ...sampleDevelopment,
+        developmentFacilityDrawnZAR: 6_000_000,
+        developmentFacilityRepaidZAR: 1_000_000, // outstanding = 5,000,000
+      };
+      const finShortfall = calculateDevelopmentFinancials(shortfallDev);
+      expect(finShortfall.remainingDebtOnRetainedUnitsZAR).toBe(800_000); // 5.0M - 4.2M
     });
 
-    it('achieves full Free-Carry (R0 remaining debt) and generates surplus cash when sold proceeds exceed debt', () => {
-      // Mark Units 1, 2, 3 as 'Sold & Transferred'
-      // Sold proceeds = 3 * 1,610,000 = 4,830,000
-      // Outstanding debt = 3,200,000
-      // Remaining debt on retained units = 0 (100% Free-Carry!)
-      // Projected net proceeds across all 4 sale units after 4.2m facility = 2,240,000
+    it('achieves full Free-Carry (R0 remaining debt) when remaining for-sale net proceeds cover outstanding debt', () => {
+      // Mark Units 1, 2, 3 as Sold & Transferred with debt repaid to 2,800,000 (outstanding = 1,400,000)
+      // Remaining unsold Unit 4 yields 1,400,000 net -> remainingDebtOnRetainedUnitsZAR = 0
       const surplusSalesDev: DevelopmentProject = {
         ...sampleDevelopment,
+        developmentFacilityRepaidZAR: 2_800_000,
         units: sampleUnits.map((u, i) =>
           i <= 2 ? { ...u, status: 'Sold & Transferred' } : u
         ),
@@ -666,7 +682,7 @@ describe('Developments Pure Calculation Engine', () => {
 
       expect(fin.unitsSoldAndTransferredCount).toBe(3);
       expect(fin.totalSoldProceedsZAR).toBe(4_830_000);
-      expect(fin.netSalesProceedsAfterDebtZAR).toBe(2_240_000);
+      expect(fin.netSalesProceedsAfterDebtZAR).toBe(1_400_000);
       expect(fin.remainingDebtOnRetainedUnitsZAR).toBe(0);
     });
 
@@ -848,15 +864,14 @@ describe('Developments Pure Calculation Engine', () => {
       // 4. availableFacilityUndrawnZAR = max(0, limit - drawn) = 5M - 4.2M = 800k
       expect(fin.availableFacilityUndrawnZAR).toBe(800_000);
 
-      // 5. preSalesHurdleProgressRatioPercent = min(100, round((preSoldGdvPercent / hurdlePercent) * 100))
-      expect(fin.preSalesHurdleProgressRatioPercent).toBe(83);
+      // 5. preSalesHurdleProgressRatioPercent = min(100, round((75 / 60) * 100)) = 100
+      expect(fin.preSalesHurdleProgressRatioPercent).toBe(100);
 
       // 6. debtFacilityRepaidPercent = min(100, round((1M / 4.2M) * 100)) = 24
       expect(fin.debtFacilityRepaidPercent).toBe(24);
 
-      // 7. unencumberedUnitsCount = max(0, totalUnitsCount - unitsRequiredForDebtWipeout)
-      // total = 6, wipeout = 2 (debt 3.2M / avg price 1.61M = 2) -> unencumbered = 4
-      expect(fin.unencumberedUnitsCount).toBe(4);
+      // 7. unencumberedUnitsCount = max(0, remainingActiveUnits(5) - unitsRequiredForDebtWipeout(3)) = 2
+      expect(fin.unencumberedUnitsCount).toBe(2);
 
       // 8. totalFloorAreaSqm = 6 * 65 = 390
       expect(fin.totalFloorAreaSqm).toBe(390);
@@ -1010,18 +1025,33 @@ describe('Developments Pure Calculation Engine', () => {
       expect(finLaa.isDeferredLandPaymentLAA).toBe(true);
       expect(finLaa.day1EquityOutlayZAR).toBe(120_000 + 45_000); // 165,000
 
-      // In devNoDebt: 4 units for sale total R 6,440,000; facility debt to extinguish is 0
-      // 1 unit is 'Sold & Transferred' at R 1,610,000; landCostPerUnit = 250,000
-      // deferredLandPayableAtExit = 1 * 250,000 = 250,000
-      // netSalesProceedsAfterDebt = totalSaleUnitsGdv (6,440,000) - 250,000 = 6,190,000
+      // In devNoDebt (VAT-registered): 4 units for sale = 6,440,000 incl VAT -> 5,600,000 net; facility debt = 0
+      // 1 unit is 'Sold & Transferred'; landCostPerUnit = 250,000 -> deferredLandPayableAtExit = 250,000
       expect(finLaa.deferredLandPayableAtExitZAR).toBe(250_000);
-      expect(finLaa.netSalesProceedsAfterDebtZAR).toBe(6_440_000 - 250_000);
-      expect(finStandard.netSalesProceedsAfterDebtZAR).toBe(6_440_000);
+      expect(finLaa.netSalesProceedsAfterDebtZAR).toBe(5_600_000 - 250_000);
+      expect(finStandard.netSalesProceedsAfterDebtZAR).toBe(5_600_000);
 
-      // dev-1 (Ferndale 6-Unit Cluster): 4 units for sale totaling R 5,540,000 minus R 4,200,000 facility = R 1,340,000
+      // dev-1 (Ferndale 6-Unit Cluster): 4 units for sale = 5,540,000 incl VAT -> 4,817,391 net minus 4,200,000 facility = 617,391
       const dev1 = INITIAL_DEVELOPMENTS[0];
       const finDev1 = calculateDevelopmentFinancials(dev1);
-      expect(finDev1.netSalesProceedsAfterDebtZAR).toBe(1_340_000);
+      expect(finDev1.netSalesProceedsAfterDebtZAR).toBe(Math.round(5_540_000 / 1.15) - 4_200_000);
+    });
+
+    it('reconciles calculateDevelopmentHoldingSensitivity +0d baseline 1:1 with calculateDevelopmentFinancials', () => {
+      const dev1 = INITIAL_DEVELOPMENTS[0];
+      const fin = calculateDevelopmentFinancials(dev1);
+      const sensitivity = calculateDevelopmentHoldingSensitivity(dev1, fin, 12.25);
+
+      expect(sensitivity.baselineNetProfitZAR).toBe(fin.netProfitAfterTaxZAR);
+      expect(sensitivity.scenarios[0].delayDays).toBe(0);
+      expect(sensitivity.scenarios[0].totalAdditionalCarryingCostZAR).toBe(0);
+      expect(sensitivity.scenarios[0].grossMarginPreTaxZAR).toBe(fin.netProfitBeforeTaxZAR);
+      expect(sensitivity.scenarios[0].estimatedTaxZAR).toBe(fin.estimatedTaxProvisionZAR);
+      expect(sensitivity.scenarios[0].netProfitAfterTaxZAR).toBe(fin.netProfitAfterTaxZAR);
+      expect(sensitivity.scenarios[0].netProfitErosionZAR).toBe(0);
+      // +30d erodes profit by standing holding burn + 12.25% facility interest on outstanding debt
+      expect(sensitivity.scenarios[1].totalAdditionalCarryingCostZAR).toBeGreaterThan(0);
+      expect(sensitivity.scenarios[1].netProfitAfterTaxZAR).toBeLessThan(fin.netProfitAfterTaxZAR);
     });
 
     it('derives suburbEndUserBondCeilingZAR from investment node and handles fallback ceiling', () => {

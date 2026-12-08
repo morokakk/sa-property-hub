@@ -130,10 +130,10 @@ describe('Milestone 3 Recheck Challenger: Edge Conditions & Adversarial Harness'
 
       const res = calculateDevelopmentHoldingSensitivity(zeroDev);
       expect(res).toBeDefined();
-      // calculateDelaySensitivityMatrix defaults durationMonths to 6 when 0 / falsy
+      // Duration includes sellDownMonths (6) when preApproval/construction are 0
       expect(res.scenarios[0].totalDurationMonths).toBe(6);
-      // Monthly holding defaults to 12500 when <= 0
-      expect(res.monthlyHoldingBurnZAR).toBe(12500);
+      // Zero holding burn stays 0 (no artificial 12500 floor distorting baseline)
+      expect(res.monthlyHoldingBurnZAR).toBe(0);
       expect(res.scenarios.length).toBeGreaterThan(0);
       for (const sc of res.scenarios) {
         expect(Number.isFinite(sc.additionalHoldingBurnZAR)).toBe(true);
@@ -142,26 +142,29 @@ describe('Milestone 3 Recheck Challenger: Edge Conditions & Adversarial Harness'
       }
     });
 
-    it('accepts pre-computed financials parameter avoiding recomputation', () => {
+    it('accepts pre-computed financials parameter and reconciles +0d baseline 1:1', () => {
       const dev = createBaseProject();
       const fin = calculateDevelopmentFinancials(dev);
       const res = calculateDevelopmentHoldingSensitivity(dev, fin);
       expect(res).toBeDefined();
-      expect(res.scenarios[0].totalDurationMonths).toBe(18);
+      // preApproval (6) + construction (12) + sellDown (6) = 24 months
+      expect(res.scenarios[0].totalDurationMonths).toBe(24);
+      expect(res.scenarios[0].netProfitAfterTaxZAR).toBe(fin.netProfitAfterTaxZAR);
     });
 
     it('handles negative durations and negative monthly burns safely', () => {
       const negDev = createBaseProject({
         preApprovalMonths: -5,
         constructionMonths: -10,
+        sellDownMonths: -3,
         monthlyPreApprovalHoldingBurnZAR: -10_000,
         monthlyConstructionHoldingBurnZAR: -20_000,
       });
 
       const res = calculateDevelopmentHoldingSensitivity(negDev);
       expect(res).toBeDefined();
-      // Since monthlyHolding is negative (-20000), it falls back to 12500
-      expect(res.monthlyHoldingBurnZAR).toBe(12500);
+      // Clamped safely to 0 without NaN
+      expect(res.monthlyHoldingBurnZAR).toBe(0);
       expect(Number.isFinite(res.zeroMarginDelayDays)).toBe(true);
     });
   });
@@ -396,15 +399,17 @@ describe('Milestone 3 Recheck Challenger: Edge Conditions & Adversarial Harness'
         preApprovalMonths: 10,
         monthlyPreApprovalHoldingBurnZAR: 20_000, // 200k
         constructionMonths: 10,
-        monthlyConstructionHoldingBurnZAR: 40_000, // 400k -> total carrying = 600k
+        monthlyConstructionHoldingBurnZAR: 40_000, // 400k
+        sellDownMonths: 6, // 6 * 20k = 120k -> total carrying = 720k
         totalBuildableAreaSqm: 1_000,
         budgetedHardCostPerSqmZAR: 10_000, // 10M hard cost
         contingencyPercent: 10, // 1M contingency
       });
       const fin = calculateDevelopmentFinancials(dev);
-      expect(fin.totalCarryingCostZAR).toBe(600_000);
+      expect(fin.totalSellDownCarryingCostZAR).toBe(120_000);
+      expect(fin.totalCarryingCostZAR).toBe(720_000);
       expect(fin.contingencyReserveZAR).toBe(1_000_000);
-      expect(fin.totalHoldingAndContingencyZAR).toBe(1_600_000);
+      expect(fin.totalHoldingAndContingencyZAR).toBe(1_720_000);
     });
 
     it('Field 4: availableFacilityUndrawnZAR handles overdrawn and undrawn facilities', () => {
@@ -524,24 +529,25 @@ describe('Milestone 3 Recheck Challenger: Edge Conditions & Adversarial Harness'
         status: 'Available',
       }));
 
+      // VAT-registered: 1M incl VAT = 869,565 net -> 4M debt needs ceil(4M / 869,565) = 5 units -> unencumbered = 5
       const dev6 = createBaseProject({
         developmentFacilityDrawnZAR: 4_000_000,
         developmentFacilityRepaidZAR: 0,
         units,
       });
       const fin6 = calculateDevelopmentFinancials(dev6);
-      expect(fin6.unitsRequiredForDebtWipeout).toBe(4);
-      expect(fin6.unencumberedUnitsCount).toBe(6);
+      expect(fin6.unitsRequiredForDebtWipeout).toBe(5);
+      expect(fin6.unencumberedUnitsCount).toBe(5);
 
-      // Debt = 15M > 10M GDV. Wipeout needs ceil(15M / 1M) = 15 units.
-      // Unencumbered = max(0, 10 - 15) = 0.
+      // Debt = 15M > net GDV. 10 units cover 8,695,650; shortfall = 6,304,350 -> +8 units = 18 units.
+      // Unencumbered = max(0, 10 - 18) = 0.
       const devUnderwater = createBaseProject({
         developmentFacilityDrawnZAR: 15_000_000,
         developmentFacilityRepaidZAR: 0,
         units,
       });
       const finUnder = calculateDevelopmentFinancials(devUnderwater);
-      expect(finUnder.unitsRequiredForDebtWipeout).toBe(15);
+      expect(finUnder.unitsRequiredForDebtWipeout).toBe(18);
       expect(finUnder.unencumberedUnitsCount).toBe(0);
     });
 

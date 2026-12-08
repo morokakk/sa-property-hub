@@ -302,8 +302,8 @@ describe('Adversarial & Edge State Suite: DevelopmentFeasibilitySection', () => 
       expect(wipeout.unitsForSaleCount).toBe(0);
       expect(wipeout.unitsRetainedCount).toBe(8);
       expect(wipeout.outstandingDebtZAR).toBe(3000000);
-      expect(wipeout.unitsRequiredForDebtWipeout).toBe(3); // Math.ceil(3M / 1M avg) = 3
-      expect(wipeout.unencumberedUnitsCount).toBe(5); // 8 - 3 = 5
+      expect(wipeout.unitsRequiredForDebtWipeout).toBe(4); // Math.ceil(3M / 869,565 net-of-VAT) = 4
+      expect(wipeout.unencumberedUnitsCount).toBe(4); // 8 - 4 = 4
 
       // All 8 units in waterfall MUST be 'Free-Carry Retained Equity' because none are for sale
       wipeout.unitsWaterfall.forEach((u) => {
@@ -404,39 +404,27 @@ describe('Adversarial & Edge State Suite: DevelopmentFeasibilitySection', () => 
 
       expect(wipeout.unitsForSaleCount).toBe(6);
       expect(wipeout.unitsRetainedCount).toBe(0);
-      expect(wipeout.unitsRequiredForDebtWipeout).toBe(3); // Math.ceil(4.5M / 1.5M) = 3
-      expect(wipeout.unencumberedUnitsCount).toBe(3); // 6 - 3 = 3
+      // Net-of-VAT price = Math.round(1.5M / 1.15) = 1,304,348 -> Math.ceil(4.5M / 1,304,348) = 4
+      expect(wipeout.unitsRequiredForDebtWipeout).toBe(4);
+      // All 6 units are already Sold & Transferred -> 0 active unencumbered units remaining
+      expect(wipeout.unencumberedUnitsCount).toBe(0);
 
-      // Units 1, 2, 3 must be 'Senior Debt Wipeout'
-      expect(wipeout.unitsWaterfall[0].waterfallRole).toBe('Senior Debt Wipeout');
-      expect(wipeout.unitsWaterfall[0].roleBadgeText).toBe('Debt #1');
-      expect(wipeout.unitsWaterfall[0].roleBadgeColor).toBe('blue');
+      // All 6 already-transferred units display as Settled Sale (never tagged Debt #1..#3 against remaining debt)
+      wipeout.unitsWaterfall.forEach((u) => {
+        expect(u.waterfallRole).toBe('Settled Sale');
+        expect(u.roleBadgeText).toBe('Settled');
+        expect(u.roleBadgeColor).toBe('slate');
+        expect(u.isDebtExtinguisher).toBe(false);
+      });
 
-      expect(wipeout.unitsWaterfall[1].waterfallRole).toBe('Senior Debt Wipeout');
-      expect(wipeout.unitsWaterfall[1].roleBadgeText).toBe('Debt #2');
-
-      expect(wipeout.unitsWaterfall[2].waterfallRole).toBe('Senior Debt Wipeout');
-      expect(wipeout.unitsWaterfall[2].roleBadgeText).toBe('Debt #3');
-
-      // Units 4, 5, 6 must be 'Unencumbered Cash Profit'
-      expect(wipeout.unitsWaterfall[3].waterfallRole).toBe('Unencumbered Cash Profit');
-      expect(wipeout.unitsWaterfall[3].roleBadgeText).toBe('Cash Profit');
-      expect(wipeout.unitsWaterfall[3].roleBadgeColor).toBe('emerald');
-
-      expect(wipeout.unitsWaterfall[4].waterfallRole).toBe('Unencumbered Cash Profit');
-      expect(wipeout.unitsWaterfall[5].waterfallRole).toBe('Unencumbered Cash Profit');
-
-      // Proceeds: Total sales = 9M, debt = 4.5M => net cash proceeds = 4.5M
+      // Proceeds: Gross sales = 9M, Net-of-VAT = 6 * 1,304,348 = 7,826,088; debt = 4.5M => net cash = 3,326,088
       expect(wipeout.totalSoldProceedsZAR).toBe(9000000);
-      expect(wipeout.netCashProceedsAfterDebtZAR).toBe(4500000);
+      expect(wipeout.netCashProceedsAfterDebtZAR).toBe(6 * Math.round(1500000 / 1.15) - 4500000);
       expect(wipeout.isSection13SexEligible).toBe(false);
 
       const html = renderToString(<DevelopmentFeasibilitySection development={devSold} financials={fin} />);
-      expect(html).toContain('3 of 6 Units');
-      expect(html).toContain('3 Units');
-      expect(html).toContain('Debt #1');
-      expect(html).toContain('Debt #3');
-      expect(html).toContain('Cash Profit');
+      expect(html).toContain('4 of 6 Units');
+      expect(html).toContain('Settled');
     });
 
     it('Scenario 2.4: Underwater project where debt wipeout requires MORE units than exist', () => {
@@ -583,11 +571,12 @@ describe('Adversarial & Edge State Suite: DevelopmentFeasibilitySection', () => 
       expect(wipeout.unitsNeededForSection13Sex).toBe(0);
 
       // Math: 3,000,000 * 55% = 1,650,000 deduction base
-      // Annual 5%: 1,650,000 * 5% = 82,500
-      // 20-Year cumulative: 82,500 * 20 = 1,650,000
+      // Annual 5% gross allowance: 1,650,000 * 5% = 82,500
+      // Annual 27% corporate tax saving: 82,500 * 27% = 22,275 -> 20-year cash saving: 445,500
       expect(wipeout.section13sexDeductionBaseZAR).toBe(1650000);
       expect(wipeout.section13sexAnnualAllowanceZAR).toBe(82500);
-      expect(wipeout.section13sexTwentyYearSavingsZAR).toBe(1650000);
+      expect(wipeout.section13sexAnnualTaxSavingZAR).toBe(22275);
+      expect(wipeout.section13sexTwentyYearSavingsZAR).toBe(445500);
 
       const html = renderToString(<DevelopmentFeasibilitySection development={dev5} financials={fin} />);
       expect(html).toContain('SARS Section 13sex 55% Residential Building Tax Shield (Active &amp; Unlocked)');
