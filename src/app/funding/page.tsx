@@ -360,12 +360,11 @@ export default function FundingTrackerPage() {
           linkedDeal &&
           ('municipalClearance' in linkedDeal
             ? linkedDeal.status === 'Delayed' ||
-              linkedDeal.municipalClearance?.rccStatus === 'Disputed' ||
-              Boolean(linkedDeal.municipalClearance?.disputeNotes)
+              linkedDeal.municipalClearance?.rccStatus === 'Disputed'
             : false);
         const blockedDevApproval = linkedDev
           ? Object.entries(linkedDev.approvals || {}).find(
-              ([, app]) => app?.status === 'Blocked / Queried'
+              ([, app]) => app?.status === 'Objection / Query'
             )
           : undefined;
         const isLinkedDealBlocked = Boolean(isLinkedFlipDelayed || blockedDevApproval);

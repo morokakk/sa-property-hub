@@ -529,9 +529,8 @@ describe('Adversarial Verification — Milestone 2 Cross-Module Bridges', () => 
       expect(promotedDev.preApprovalMonths).toBe(4);
       expect(promotedDev.sellDownMonths).toBe(3);
 
-      // Facility limit = (land + area * buildCostPerSqm) * 0.75
-      // (2,200,000 + 480 * 10,000) * 0.75 = 7,000,000 * 0.75 = 5,250,000
-      expect(promotedDev.developmentFacilityLimitZAR).toBe(5_250_000);
+      // Facility limit = full TDC (land 2.2M + acq 150k + hard 4.8M + 15% soft 720k + 7.5% cont 360k + carry 248k = 8,478,000) * 0.75 = 6,358,500
+      expect(promotedDev.developmentFacilityLimitZAR).toBe(6_358_500);
       expect(promotedDev.developmentFacilityDrawnZAR).toBe(0);
       expect(promotedDev.developmentFacilityRepaidZAR).toBe(0);
 

@@ -36,6 +36,8 @@ export interface FlipMaoParams {
   bondLtvPercent?: number;
   interestRatePercent?: number;
   bondInterestRatePercent?: number;
+  roiBasis?: 'totalCost' | 'cashInvested';
+  includeHoldingBondInterest?: boolean;
 }
 
 export interface FlipMaoResult {
@@ -72,6 +74,8 @@ export interface RentalMaoParams {
   bondLtvPercent?: number;
   interestRatePercent?: number;
   bondInterestRatePercent?: number;
+  roiBasis?: 'totalCost' | 'cashInvested';
+  includeHoldingBondInterest?: boolean;
 }
 
 export interface RentalMaoResult {
@@ -142,7 +146,8 @@ export function calculateFlipMao(params: FlipMaoParams): FlipMaoResult {
   }
 
   // Total allowable capital outlay to hit desired ROI (rounded to integer ZAR)
-  const totalAllowableOutlay = Math.round(targetExitPrice / (1 + desiredRoiPercent / 100));
+  const roiDecimal = desiredRoiPercent / 100;
+  const totalAllowableOutlay = Math.round(targetExitPrice / (1 + roiDecimal));
   const exitCommission = typeof exitCommissionPercent === 'number' && exitCommissionPercent > 0
     ? Math.round(targetExitPrice * (exitCommissionPercent / 100))
     : 0;
@@ -167,9 +172,6 @@ export function calculateFlipMao(params: FlipMaoParams): FlipMaoResult {
 
   // Baseline risk-free acquisition friction
   const acqRate = Math.max(0, estimatedAcquisitionCostRate);
-  const riskFreeMaxBid = allowableForAcquisition > 0
-    ? Math.round(allowableForAcquisition / (1 + acqRate))
-    : 0;
 
   // PIE Act Risk Adjustments
   const riskActive = params.occupantRisk ? isEvictionActive(params.occupantRisk) : false;
@@ -188,18 +190,67 @@ export function calculateFlipMao(params: FlipMaoParams): FlipMaoResult {
         : 0)
     : Math.max(0, evictionMonthlyFixedBurnZAR);
 
+  const evictionMonths = delayDays > 0 ? delayDays / DAYS_PER_MONTH : 0;
+  const fixedEvictionCost = legal + fixedBurn * evictionMonths;
+  const kEviction = (ltv / 100) * (rate / 100 / 12) * evictionMonths;
+  const kHoldBond = params.includeHoldingBondInterest
+    ? (ltv / 100) * (rate / 100 / 12) * holdingMonths
+    : 0;
+  const kPenalty = (isPenaltyActive && !hasFixedPenalty)
+    ? (ltv / 100) * (rate / 100) * (90 / 365)
+    : 0;
+
+  if (params.roiBasis === 'cashInvested') {
+    const fixedCashRiskFree = rehabCost + resolvedHoldingCost + municipalClearance;
+    const fixedCostRiskFree = fixedCashRiskFree + exitCommission + bondCancellation + fixedPenalty;
+    const cCashRiskFree = (1 - ltv / 100) + acqRate + kHoldBond;
+    const cCostRiskFree = 1 + acqRate + kHoldBond + kPenalty;
+    const denomRiskFree = cCostRiskFree + roiDecimal * cCashRiskFree;
+    const numRiskFree = targetExitPrice - fixedCostRiskFree - roiDecimal * fixedCashRiskFree;
+    const riskFreeMaxBid = denomRiskFree > 0 && numRiskFree > 0
+      ? Math.max(0, Math.round(numRiskFree / denomRiskFree))
+      : 0;
+
+    const fixedCash = fixedCashRiskFree + fixedEvictionCost;
+    const fixedCost = fixedCostRiskFree + fixedEvictionCost;
+    const cCash = cCashRiskFree + kEviction;
+    const cCost = cCostRiskFree + kEviction;
+    const denom = cCost + roiDecimal * cCash;
+    const num = targetExitPrice - fixedCost - roiDecimal * fixedCash;
+    const finalMaxBid = denom > 0 && num > 0
+      ? Math.max(0, Math.round(num / denom))
+      : 0;
+
+    const hasEvictionFactor = legal > 0 || delayDays > 0 || kEviction > 0;
+    const occupantRiskReductionZAR = hasEvictionFactor ? Math.max(0, riskFreeMaxBid - finalMaxBid) : 0;
+    const evictionCostAtMaoZAR = hasEvictionFactor
+      ? Math.round(fixedEvictionCost + finalMaxBid * kEviction)
+      : 0;
+    const cashInvestedAtMao = fixedCash + finalMaxBid * cCash;
+    const totalCostsAtMao = fixedCost + finalMaxBid * cCost;
+    const projectedProfitAtMao = finalMaxBid > 0 ? Math.round(targetExitPrice - totalCostsAtMao) : Math.round(targetExitPrice - totalAllowableOutlay);
+    const effectiveTotalOutlay = finalMaxBid > 0 ? Math.round(targetExitPrice - roiDecimal * cashInvestedAtMao) : totalAllowableOutlay;
+
+    return {
+      maxAllowableBid: finalMaxBid,
+      totalAllowableOutlay: effectiveTotalOutlay,
+      nonPurchaseCosts: Math.round(nonPurchaseCosts + finalMaxBid * kHoldBond),
+      projectedProfitAtMao,
+      occupantRiskReductionZAR,
+      evictionCostAtMaoZAR,
+      riskFreeMaxBid,
+    };
+  }
+
+  const riskFreeMaxBid = allowableForAcquisition > 0
+    ? Math.round(allowableForAcquisition / (1 + acqRate + kHoldBond))
+    : 0;
+
   let finalMaxBid = Math.max(0, riskFreeMaxBid);
   let occupantRiskReductionZAR = 0;
   let evictionCostAtMaoZAR = 0;
 
-  // Closed-form k factors for eviction delay interest AND 90-day early termination penalty
-  const evictionMonths = delayDays > 0 ? delayDays / DAYS_PER_MONTH : 0;
-  const fixedEvictionCost = legal + fixedBurn * evictionMonths;
-  const kEviction = (ltv / 100) * (rate / 100 / 12) * evictionMonths;
-  const kPenalty = (isPenaltyActive && !hasFixedPenalty)
-    ? (ltv / 100) * (rate / 100) * (90 / 365)
-    : 0;
-  const totalK = kEviction + kPenalty;
+  const totalK = kHoldBond + kEviction + kPenalty;
 
   if (legal > 0 || delayDays > 0 || totalK > 0) {
     const netAllowable = allowableForAcquisition - fixedEvictionCost;
@@ -208,9 +259,13 @@ export function calculateFlipMao(params: FlipMaoParams): FlipMaoResult {
       ? Math.max(0, Math.round(netAllowable / (1 + acqRate + totalK)))
       : 0;
 
-    occupantRiskReductionZAR = Math.max(0, riskFreeMaxBid - finalMaxBid);
+    occupantRiskReductionZAR = legal > 0 || delayDays > 0 || kEviction > 0
+      ? Math.max(0, riskFreeMaxBid - finalMaxBid)
+      : 0;
     const bondInterestAtMao = finalMaxBid * kEviction;
-    evictionCostAtMaoZAR = Math.round(fixedEvictionCost + bondInterestAtMao);
+    evictionCostAtMaoZAR = legal > 0 || delayDays > 0
+      ? Math.round(fixedEvictionCost + bondInterestAtMao)
+      : 0;
   }
 
   const projectedProfitAtMao = targetExitPrice - totalAllowableOutlay;

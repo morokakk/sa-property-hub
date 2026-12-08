@@ -21,7 +21,11 @@ import {
   buildDefaultSoftCostsFromAllowance,
 } from '@/lib/calculations/propertyMetrics';
 import { calculateZoningEnvelope } from '@/lib/calculations/zoning';
-import { calculateDevelopmentFinancials } from '@/lib/calculations/developments';
+import {
+  calculateDevelopmentFinancials,
+  calculateProRataUnitCostBases,
+} from '@/lib/calculations/developments';
+import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import { cloneDealOverride, omitDealOverride } from '@/lib/proposalCopy';
@@ -411,8 +415,13 @@ export const createDevelopmentSlice: StateCreator<
     const opp = get().opportunities.find((o) => o.id === oppId);
     if (!opp) return '';
 
-    const unitCount = opp.numberOfUnits && opp.numberOfUnits > 1 ? Math.round(opp.numberOfUnits) : 4;
-    const totalArea = opp.floorAreaSqm || 320;
+    const unitCount = opp.numberOfUnits && opp.numberOfUnits >= 1 ? Math.round(opp.numberOfUnits) : 4;
+    const totalArea =
+      opp.floorAreaSqm && opp.floorAreaSqm > 0
+        ? opp.floorAreaSqm
+        : opp.numberOfUnits === 1
+        ? 65
+        : 320;
     const unitArea = Math.round(totalArea / unitCount);
     const landPrice = opp.purchasePrice;
     const buildCostPerSqm =
@@ -445,13 +454,18 @@ export const createDevelopmentSlice: StateCreator<
         : 0;
     const soldUnitsCount = Math.max(0, unitCount - retainedUnitsCount);
 
+    const hasEviction = opp.occupantRisk ? isEvictionActive(opp.occupantRisk) : false;
+    const legalEvictionCost = hasEviction ? Math.max(0, opp.occupantRisk!.budgetedLegalEvictionCostZAR || 0) : 0;
+    const baseAcqCosts = opp.costs ? opp.costs.totalAcquisitionCost - landPrice : 75000;
+    const acquisitionCostsZAR = baseAcqCosts + (opp.auctioneerCommissionZAR || 0) + legalEvictionCost;
+
     const newDevId = `dev-${Date.now()}`;
-    const units: DevelopmentUnit[] = Array.from({ length: unitCount }, (_, idx) => ({
+    const baseUnits: DevelopmentUnit[] = Array.from({ length: unitCount }, (_, idx) => ({
       id: `dev-unit-${Date.now()}-${idx + 1}`,
       unitNumber: `${idx + 1}`,
       configuration: '2 Bed 1 Bath',
       floorAreaSqm: unitArea,
-      allocatedCostBasisZAR: Math.round((landPrice + hardBuildCostZAR) / unitCount),
+      allocatedCostBasisZAR: 0,
       listPriceVatInclZAR: estimatedUnitListPrice,
       estimatedMonthlyRentZAR: estimatedUnitRent,
       status: idx < soldUnitsCount ? 'Available' : 'Retained for Rental',
@@ -478,7 +492,7 @@ export const createDevelopmentSlice: StateCreator<
       }
     }
 
-    const newDev: DevelopmentProject = {
+    const baseDevDraft: DevelopmentProject = {
       id: newDevId,
       title: newDevTitle,
       address: opp.address,
@@ -493,7 +507,7 @@ export const createDevelopmentSlice: StateCreator<
       constructionMonths,
       sellDownMonths: 3,
       landPurchasePriceZAR: landPrice,
-      acquisitionCostsZAR: opp.costs ? opp.costs.totalAcquisitionCost - landPrice : 75000,
+      acquisitionCostsZAR,
       sec118ArrearsZAR: opp.municipalArrearsZAR || 0,
       softCosts,
       totalBuildableAreaSqm: totalArea,
@@ -502,12 +516,15 @@ export const createDevelopmentSlice: StateCreator<
       boqItems: [],
       monthlyPreApprovalHoldingBurnZAR: preApprovalBurn,
       monthlyConstructionHoldingBurnZAR: constructionBurn,
-      developmentFacilityLimitZAR: Math.round((landPrice + hardBuildCostZAR) * seniorLtcFraction),
+      developmentFacilityLimitZAR: 0,
       developmentFacilityDrawnZAR: 0,
       developmentFacilityRepaidZAR: 0,
       preSalesHurdlePercent: opp.preSalesHurdlePercent ?? (get().investorProfile?.defaultPreSalesHurdlePercent ?? 40),
       linkedFundingSourceId: existingLinkedFunding?.id,
       zoningProfile,
+      occupantRisk: opp.occupantRisk ? { ...opp.occupantRisk } : undefined,
+      driveVault: opp.driveVault ? { ...opp.driveVault } : undefined,
+      notes: opp.notes,
       approvals: {
         splumaRezoningSubdivision: {
           status: splumaStatus,
@@ -519,13 +536,25 @@ export const createDevelopmentSlice: StateCreator<
         sectionalTitleRegister: { status: 'Not Started' },
         occupancyCertificate: { status: 'Not Started' },
       },
-      units,
+      units: baseUnits,
       commentsLedger: Array.isArray(opp.commentsLedger)
         ? opp.commentsLedger.map((comment, idx) => ({
             ...structuredClone(comment),
             id: `dev-comment-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 7)}`,
           }))
         : [],
+    };
+
+    const fullTdc = calculateDevelopmentFinancials(baseDevDraft).tdcZAR;
+    const allocatedBasisMap = calculateProRataUnitCostBases(baseUnits, fullTdc);
+    const units: DevelopmentUnit[] = baseUnits.map((u) => ({
+      ...u,
+      allocatedCostBasisZAR: allocatedBasisMap.get(u.id) ?? Math.round(fullTdc / unitCount),
+    }));
+    const newDev: DevelopmentProject = {
+      ...baseDevDraft,
+      developmentFacilityLimitZAR: Math.round(fullTdc * seniorLtcFraction),
+      units,
     };
 
     const onboardingTask: TaskItem = {

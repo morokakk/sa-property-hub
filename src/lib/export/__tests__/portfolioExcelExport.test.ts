@@ -470,7 +470,7 @@ describe('Portfolio Multi-Tab Excel Workbook Export', () => {
       'Name,Category,Branch / Location,Contact Person,Phone,Email,Account No.,Discount Terms,CoC / NHBRC Accredited,Rating (1-5)'
     );
     expect(lines[1]).toBe(
-      '"Ace ""Plumbing"", Co.",Maintenance & Handyman,"Rivonia, Sandton",Sipho Dlamini,+27 82 555 1234,sipho@ace.co.za,AC-01,"5% Cash, Net 7",Yes,4'
+      '"Ace ""Plumbing"", Co.",Maintenance & Handyman,"Rivonia, Sandton",Sipho Dlamini,\'+27 82 555 1234,sipho@ace.co.za,AC-01,"5% Cash, Net 7",Yes,4'
     );
 
     const originalCreateObjectURL = URL.createObjectURL;

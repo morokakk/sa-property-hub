@@ -833,12 +833,14 @@ export function calculateDealMetrics(params: {
 
   const commissionRate = effectiveCommissionPercent / 100;
   const exitCommission = targetExitPrice * commissionRate;
-  const holdingBondInterest = monthlyBondInterest * holdingPeriodMonths;
-  const holdingLeviesAndRates = (monthlyLevies + monthlyRatesTaxes) * holdingPeriodMonths;
-  const totalHoldingCosts = holdingBondInterest + holdingLeviesAndRates;
-  const monthlyHoldingBurnZAR = Math.round(
-    monthlyBondPayment + monthlyLevies + monthlyRatesTaxes + monthlyInsurance + (occupantRisk?.monthlySiteSecurityZAR || 0)
-  );
+  const monthlyHoldingExpense =
+    monthlyBondInterest +
+    monthlyLevies +
+    monthlyRatesTaxes +
+    monthlyInsurance +
+    (occupantRisk?.monthlySiteSecurityZAR || 0);
+  const monthlyHoldingBurnZAR = Math.round(monthlyHoldingExpense);
+  const totalHoldingCosts = monthlyHoldingBurnZAR * holdingPeriodMonths;
 
   // Active Bond Exit Friction: Bond Cancellation Legal Fee & 90-Day Early Settlement Penalty
   const hasActiveBond = bondAmount > 0;

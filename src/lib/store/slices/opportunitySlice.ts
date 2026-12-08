@@ -133,7 +133,26 @@ export const createOpportunitySlice: StateCreator<
     const evictionDelayMs = hasEviction ? opp.occupantRisk!.estimatedEvictionDelayDays * 24 * 60 * 60 * 1000 : 0;
 
     const baseAcquisitionCosts = opp.costs.totalAcquisitionCost - opp.purchasePrice;
-    const totalAcquisitionCosts = baseAcquisitionCosts + legalEvictionCost;
+    const auctioneerCommission = Math.max(0, opp.auctioneerCommissionZAR || 0);
+    const municipalArrears = Math.max(0, opp.municipalArrearsZAR || 0);
+    const totalAcquisitionCosts = baseAcquisitionCosts + auctioneerCommission + legalEvictionCost;
+    const baselineRehab = opp.estimatedRehabCost ?? 0;
+
+    const leviesClean = opp.propertyType === 'Freehold House' ? 0 : (opp.monthlyLevies || 0);
+    const monthlyInsuranceClean =
+      opp.propertyType === 'Freehold House' && opp.annualInsurance
+        ? Math.round(opp.annualInsurance / 12)
+        : 0;
+    const computedMonthlyHolding = Math.round(
+      (opp.monthlyBondPaymentZAR || 0) +
+        leviesClean +
+        (opp.monthlyRatesTaxes || 0) +
+        monthlyInsuranceClean +
+        (opp.monthlyOtherHoldingCostZAR || 0)
+    );
+
+    const existingLinkedFunding = get().funding.filter((f) => f.linkedDealId === oppId);
+    const linkedFundingIds = existingLinkedFunding.map((f) => f.id);
 
     const baseDurationMs = (opp.holdingPeriodMonths || 6) * 30 * 24 * 60 * 60 * 1000;
     const targetCompletionDate = new Date(Date.now() + baseDurationMs + evictionDelayMs)
@@ -170,7 +189,7 @@ export const createOpportunitySlice: StateCreator<
       purchaseDate: new Date().toISOString().split('T')[0],
       purchasePriceZAR: opp.purchasePrice,
       acquisitionCostsZAR: totalAcquisitionCosts,
-      baselineRenovationBudgetZAR: opp.estimatedRehabCost || 250_000,
+      baselineRenovationBudgetZAR: baselineRehab,
       strategy: opp.strategy || 'Flip',
       projectStrategy:
         opp.strategy === 'Rental' || opp.strategy === 'BRRRR' || (opp.numberOfUnits && opp.numberOfUnits > 1)
@@ -185,25 +204,27 @@ export const createOpportunitySlice: StateCreator<
       monthlyLeviesZAR: opp.monthlyLevies,
       monthlyRatesTaxesZAR: opp.monthlyRatesTaxes,
       monthlyOtherHoldingCostZAR: opp.monthlyOtherHoldingCostZAR,
-      monthlyHoldingCostZAR:
-        opp.monthlyHoldingCostZAR ??
-        ((opp.monthlyLevies || 0) +
-          (opp.monthlyRatesTaxes || 0) +
-          (opp.monthlyCashFlow < 0 ? Math.abs(opp.monthlyCashFlow) : 0)),
+      monthlyHoldingCostZAR: opp.monthlyHoldingCostZAR ?? computedMonthlyHolding,
       targetExitPriceZAR: opp.targetExitPrice || opp.purchasePrice * 1.35,
       exitCommissionPercent: opp.exitCommissionPercent ?? 5.75,
+      bondCancellationFeeZAR: opp.bondCancellationFeeZAR,
+      earlyTerminationNoticeGiven: opp.earlyTerminationNoticeGiven,
+      earlyTerminationPenaltyZAR: opp.earlyTerminationPenaltyZAR,
       targetCompletionDate,
       occupantRisk: opp.occupantRisk ? { ...opp.occupantRisk } : undefined,
+      municipalClearance:
+        municipalArrears > 0
+          ? {
+              sec118ArrearsZAR: municipalArrears,
+              advanceCouncilDepositZAR: 0,
+              rccStatus: 'Pending Application',
+            }
+          : undefined,
       currentPhase: 'Acquisition & Conveyancing',
-      linkedFundingIds: [],
+      linkedFundingIds,
       fundingRequiredZAR:
         opp.fundingRequiredZAR ||
-        Math.round(
-          (opp.purchasePrice +
-            totalAcquisitionCosts +
-            (opp.estimatedRehabCost || 250_000)) *
-            0.7
-        ),
+        Math.round((opp.purchasePrice + totalAcquisitionCosts + municipalArrears + baselineRehab) * 0.7),
       capitalRaisedZAR: opp.capitalRaisedZAR || 0,
       primaryFunderName: opp.primaryFunderName,
       primaryFunderContact: opp.primaryFunderContact,
@@ -223,34 +244,7 @@ export const createOpportunitySlice: StateCreator<
             id: `flip-comment-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 7)}`,
           }))
         : [],
-      boq: [
-        {
-          id: `boq-${Date.now()}-1`,
-          category: 'Demolition & Prep',
-          itemDescription: 'Initial stripout & site prep',
-          unit: 'lump sum',
-          quantity: 1,
-          baselineUnitCostZAR: 30_000,
-          baselineTotalZAR: 30_000,
-          actualCostZAR: 0,
-          varianceZAR: -30_000,
-          supplierOrContractor: 'Pending tender',
-          status: 'Not Started',
-        },
-        {
-          id: `boq-${Date.now()}-2`,
-          category: 'Kitchen & Cabinetry',
-          itemDescription: 'Kitchen overhaul',
-          unit: 'lump sum',
-          quantity: 1,
-          baselineUnitCostZAR: 90_000,
-          baselineTotalZAR: 90_000,
-          actualCostZAR: 0,
-          varianceZAR: -90_000,
-          supplierOrContractor: 'Builders Warehouse Sandton',
-          status: 'Not Started',
-        },
-      ],
+      boq: [],
     };
 
     const conveyancingTask: TaskItem = {
@@ -277,6 +271,15 @@ export const createOpportunitySlice: StateCreator<
         flips: [newFlip, ...state.flips],
         opportunities: state.opportunities.map((o) =>
           o.id === oppId ? { ...o, status: 'Promoted to Flip' } : o
+        ),
+        funding: state.funding.map((f) =>
+          f.linkedDealId === oppId
+            ? {
+                ...f,
+                linkedDealId: newFlip.id,
+                linkedDealName: newFlip.title,
+              }
+            : f
         ),
         tasks: updatedTasks,
         proposalOverridesByDealId: cloneDealOverride(
@@ -400,9 +403,7 @@ export const createOpportunitySlice: StateCreator<
       managementType: 'Agency',
       agencyCommissionPercent: effectiveCommPct,
       agencyVatApplicable: opp.agencyVatApplicable !== false,
-      monthlyAgentFeeZAR: Math.round(
-        opp.monthlyRentalEstimate * (effectiveCommPct / 100) * vatMult
-      ),
+      monthlyAgentFeeZAR: 0,
       monthlyMaintenanceReserveZAR: (opp.monthlyMaintenanceReserveZAR ?? 500) + monthlySpvAdminZAR,
       monthlyPrepaidVendingFeeZAR: opp.monthlyPrepaidVendingFeeZAR,
       monthlyCommunalServicesZAR: opp.monthlyCommunalServicesZAR,
@@ -433,6 +434,15 @@ export const createOpportunitySlice: StateCreator<
         rentals: [newRental, ...state.rentals],
         opportunities: state.opportunities.map((o) =>
           o.id === oppId ? { ...o, status: 'Promoted to Rental' } : o
+        ),
+        funding: state.funding.map((f) =>
+          f.linkedDealId === oppId
+            ? {
+                ...f,
+                linkedDealId: newRental.id,
+                linkedDealName: newRental.title,
+              }
+            : f
         ),
         tasks: updatedTasks,
         proposalOverridesByDealId: cloneDealOverride(

@@ -492,4 +492,153 @@ describe('Refactoring Phase 3: Zustand Slice Pattern Migration Architectural Tes
       expect(clearedTasks).toHaveLength(0);
     });
   });
+
+  describe('5. Analyzer Pass 1B-1 Promotion Integrity & Funding Link Migration', () => {
+    it('promoteOpportunityToFlip preserves R0 rehab, distressed arrears/auction fees, bond exit terms, empty BOQ, and migrates funding links', () => {
+      const opp = usePortfolioStore.getState().opportunities[0];
+      const promoOpp = {
+        ...opp,
+        id: 'opp-flip-clean-1',
+        title: 'Clean Sheriff Auction',
+        estimatedRehabCost: 0,
+        auctioneerCommissionZAR: 150_000,
+        municipalArrearsZAR: 38_000,
+        monthlyBondPaymentZAR: 11_000,
+        monthlyLevies: 1_500,
+        monthlyRatesTaxes: 1_200,
+        propertyType: 'Freehold House' as const,
+        annualInsurance: 6_000, // R 500/mo
+        monthlyOtherHoldingCostZAR: 800,
+        monthlyHoldingCostZAR: undefined,
+        bondCancellationFeeZAR: 6_500,
+        earlyTerminationNoticeGiven: false,
+        earlyTerminationPenaltyZAR: 22_000,
+      };
+
+      usePortfolioStore.setState((s) => ({
+        opportunities: [promoOpp, ...s.opportunities],
+        funding: [
+          {
+            id: 'fund-migrate-flip',
+            lenderName: 'Bridge Syndicate',
+            entityOrContact: 'Desk',
+            emailPhone: '',
+            fundingType: 'Private Lender',
+            capitalAmountZAR: 900_000,
+            disbursementDate: '2026-11-01',
+            maturityDate: '2027-05-01',
+            returnTermsType: 'Fixed Interest',
+            returnRatePercent: 14,
+            paymentSchedule: 'Monthly Interest',
+            linkedDealId: 'opp-flip-clean-1',
+            linkedDealName: 'Clean Sheriff Auction',
+            totalRepaidZAR: 0,
+            status: 'Active',
+          },
+          ...s.funding,
+        ],
+      }));
+
+      usePortfolioStore.getState().promoteOpportunityToFlip('opp-flip-clean-1');
+      const state = usePortfolioStore.getState();
+      const flip = state.flips.find((f) => f.title === 'Clean Sheriff Auction (Flip)')!;
+      expect(flip).toBeDefined();
+      expect(flip.baselineRenovationBudgetZAR).toBe(0);
+      expect(flip.boq).toEqual([]);
+      expect(flip.municipalClearance?.sec118ArrearsZAR).toBe(38_000);
+      expect(flip.bondCancellationFeeZAR).toBe(6_500);
+      expect(flip.earlyTerminationNoticeGiven).toBe(false);
+      expect(flip.earlyTerminationPenaltyZAR).toBe(22_000);
+      // Freehold levies = 0; Bond 11,000 + Rates 1,200 + Insurance 500 + Other 800 = 13,500
+      expect(flip.monthlyHoldingCostZAR).toBe(13_500);
+      expect(flip.linkedFundingIds).toContain('fund-migrate-flip');
+
+      const migratedFunding = state.funding.find((f) => f.id === 'fund-migrate-flip')!;
+      expect(migratedFunding.linkedDealId).toBe(flip.id);
+      expect(migratedFunding.linkedDealName).toBe(flip.title);
+    });
+
+    it('promoteOpportunityToRental sets monthlyAgentFeeZAR=0 for Vacant leases and migrates linked funding', () => {
+      const opp = usePortfolioStore.getState().opportunities[1];
+      const promoRentalOpp = {
+        ...opp,
+        id: 'opp-rental-link-1',
+        title: 'Rosebank Vacant Suite',
+        monthlyRentalEstimate: 15_000,
+        managementFeePercent: 8,
+        tenantPlacementFeePercent: 0,
+      };
+      usePortfolioStore.setState((s) => ({
+        opportunities: [promoRentalOpp, ...s.opportunities],
+        funding: [
+          {
+            id: 'fund-migrate-rental',
+            lenderName: 'Rental Mezz Lender',
+            entityOrContact: 'Desk',
+            emailPhone: '',
+            fundingType: 'Private Lender',
+            capitalAmountZAR: 300_000,
+            disbursementDate: '2026-11-01',
+            maturityDate: '2027-11-01',
+            returnTermsType: 'Fixed Interest',
+            returnRatePercent: 12,
+            paymentSchedule: 'Monthly Interest',
+            linkedDealId: 'opp-rental-link-1',
+            linkedDealName: 'Rosebank Vacant Suite',
+            totalRepaidZAR: 0,
+            status: 'Active',
+          },
+          ...s.funding,
+        ],
+      }));
+
+      usePortfolioStore.getState().promoteOpportunityToRental('opp-rental-link-1');
+      const state = usePortfolioStore.getState();
+      const rental = state.rentals.find((r) => r.title === 'Rosebank Vacant Suite')!;
+      expect(rental).toBeDefined();
+      expect(rental.monthlyAgentFeeZAR).toBe(0);
+
+      const migratedFunding = state.funding.find((f) => f.id === 'fund-migrate-rental')!;
+      expect(migratedFunding.linkedDealId).toBe(rental.id);
+    });
+
+    it('promoteOpportunityToDevelopment preserves unitCount=1, auction/eviction costs, driveVault, and sizes facility & basis from full TDC', () => {
+      const opp = usePortfolioStore.getState().opportunities[0];
+      const singleUnitDevOpp = {
+        ...opp,
+        id: 'opp-dev-single-1',
+        title: 'Single Cluster Build',
+        strategy: 'Development' as const,
+        numberOfUnits: 1,
+        floorAreaSqm: 120,
+        purchasePrice: 900_000,
+        hardCostPerSqmZAR: 10_000,
+        seniorDebtLtcPercent: 65,
+        auctioneerCommissionZAR: 50_000,
+        costs: {
+          ...opp.costs,
+          purchasePrice: 900_000,
+          totalAcquisitionCost: 960_000,
+        },
+        driveVault: { masterFolderUrl: 'https://drive.example/single-dev' },
+      };
+
+      usePortfolioStore.setState((s) => ({
+        opportunities: [singleUnitDevOpp, ...s.opportunities],
+      }));
+
+      const devId = usePortfolioStore.getState().promoteOpportunityToDevelopment('opp-dev-single-1');
+      const dev = usePortfolioStore.getState().developments.find((d) => d.id === devId)!;
+
+      // unitCount=1 preserved instead of forced to 4
+      expect(dev.units).toHaveLength(1);
+      // Preserves auctioneerCommission (50k) + baseAcq (60k) + eviction legal (40k from opp[0]) = 150k
+      expect(dev.acquisitionCostsZAR).toBe(150_000);
+      expect(dev.driveVault?.masterFolderUrl).toBe('https://drive.example/single-dev');
+      expect(dev.occupantRisk).toBeDefined();
+      // Full TDC includes soft costs, contingency & carrying burn -> allocatedCostBasisZAR > land + hardBuild (900k + 1.2M = 2.1M)
+      expect(dev.units[0].allocatedCostBasisZAR).toBeGreaterThan(2_100_000);
+      expect(dev.developmentFacilityLimitZAR).toBe(Math.round(dev.units[0].allocatedCostBasisZAR * 0.65));
+    });
+  });
 });

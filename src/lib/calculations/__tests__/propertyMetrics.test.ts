@@ -788,6 +788,48 @@ describe('Property Metrics Calculation Engine & Communal Services OpEx', () => {
       const promotedBrrrr = usePortfolioStore.getState().rentals[0];
       expect(promotedBrrrr.marketValueZAR).toBe(1_350_000);
     });
+
+    it('reconciles monthlyHoldingBurnZAR * holdingPeriodMonths directly with totalHoldingCosts including insurance and security', () => {
+      const flipMetrics = calculateDealMetrics({
+        strategy: 'Flip',
+        purchasePrice: 1_000_000,
+        estimatedRehabCost: 100_000,
+        monthlyRentalEstimate: 0,
+        monthlyLevies: 0,
+        monthlyRatesTaxes: 1_500,
+        annualInsurance: 12_000, // R 1,000/mo freehold insurance
+        targetExitPrice: 1_800_000,
+        holdingPeriodMonths: 6,
+        loanToValuePercent: 80, // R 800,000 bond @ 12% = R 8,000/mo interest
+        interestRatePercent: 12,
+        loanTermYears: 20,
+        occupantRisk: {
+          occupancyStatus: 'vacant',
+          evictionRequired: false,
+          evictionJurisdiction: 'none',
+          estimatedEvictionDelayDays: 0,
+          budgetedLegalEvictionCostZAR: 0,
+          monthlySiteSecurityZAR: 2_000,
+          totalEvictionCarryingCostZAR: 0,
+        },
+        costs: {
+          purchasePrice: 1_000_000,
+          transferDuty: 0,
+          conveyancingFee: 25_000,
+          deedsOfficeFee: 0,
+          bondRegistrationFee: 25_000,
+          ficaSundries: 0,
+          totalAcquisitionCost: 1_050_000,
+        },
+        exitCommissionPercent: 5,
+        bondCancellationFeeZAR: 0,
+      });
+
+      // Interest (8,000) + Rates (1,500) + Insurance (1,000) + Security (2,000) = R 12,500/mo
+      expect(flipMetrics.monthlyHoldingBurnZAR).toBe(12_500);
+      // 6 months holding = 75,000; Exit comm = 90,000; Total costs = 1,050,000 + 100,000 + 75,000 + 90,000 = 1,315,000
+      expect(flipMetrics.projectedFlipNetProfit).toBe(1_800_000 - 1_315_000);
+    });
   });
 });
 

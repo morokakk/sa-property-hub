@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import type { RentalProperty } from '@/types';
+import type { FundingSource, RentalProperty } from '@/types';
 import {
   ACCOUNTANT_JOURNAL_HEADERS,
   buildAccountantJournalCSV,
   buildAccountantJournalRows,
+  buildFundingCSV,
+  escapeCSV,
   exportAccountantJournalCSV,
 } from '../csvExport';
 
@@ -359,6 +361,46 @@ describe('Accountant GL Journal export', () => {
         )
       );
       combinedTotals.forEach((cents) => expect(cents).toBe(0));
+    });
+  });
+
+  describe('csvExport Formula Injection Guard & Funding Headers', () => {
+    it('neutralizes formula prefixes on text values while preserving pure numeric values', () => {
+      expect(escapeCSV('+27 82 333 4455')).toBe("'+27 82 333 4455");
+      expect(escapeCSV('=CMD|"/C calc"!A0')).toBe('"\'=CMD|""/C calc""!A0"');
+      expect(escapeCSV('-R 5000')).toBe("'-R 5000");
+      expect(escapeCSV('@SUM(A1:A2)')).toBe("'@SUM(A1:A2)");
+      expect(escapeCSV('\tIndented')).toBe("'\tIndented");
+      expect(escapeCSV('\nNewline')).toBe('"\'\nNewline"');
+      expect(escapeCSV(-12345.67)).toBe('-12345.67');
+      expect(escapeCSV('-12345.67')).toBe('-12345.67');
+      expect(escapeCSV(42)).toBe('42');
+    });
+
+    it('exports Facility Notes header and neutralized phone numbers in buildFundingCSV', () => {
+      const sampleSource: FundingSource = {
+        id: 'fund-csv-test',
+        lenderName: 'Oom Piet Bezuidenhout',
+        entityOrContact: 'Personal Account',
+        emailPhone: '+27 82 333 4455',
+        fundingType: 'Ad-hoc Friends & Family',
+        capitalAmountZAR: 450_000,
+        disbursementDate: '2026-04-01',
+        maturityDate: '2027-04-01',
+        returnTermsType: 'Fixed Interest',
+        returnRatePercent: 11.5,
+        paymentSchedule: 'At Exit (Maturity)',
+        totalRepaidZAR: 0,
+        status: 'Standby',
+        notes: '=HYPERLINK("https://evil.example","Click")',
+      };
+
+      const csv = buildFundingCSV([sampleSource]);
+      const rows = parseCSV(csv);
+      expect(rows[0][rows[0].length - 1]).toBe('Facility Notes');
+      expect(rows[0]).not.toContain('Tranche Notes');
+      expect(rows[1][3]).toBe("'+27 82 333 4455");
+      expect(rows[1][rows[1].length - 1]).toBe('\'=HYPERLINK("https://evil.example","Click")');
     });
   });
 });

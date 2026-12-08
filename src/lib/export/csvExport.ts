@@ -87,13 +87,16 @@ export function computeFundingDrawnAndUndrawn(f: FundingSource): {
   };
 }
 
-function escapeCSV(val: string | number | undefined | null): string {
+export function escapeCSV(val: string | number | undefined | null): string {
   if (val === undefined || val === null) return '';
+  if (typeof val === 'number') return String(val);
   const str = String(val);
-  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
-    return `"${str.replace(/"/g, '""')}"`;
+  const isPureNumericString = /^-?\d+(\.\d+)?$/.test(str);
+  const safe = !isPureNumericString && /^[=+\-@\t\r\n]/.test(str) ? `'${str}` : str;
+  if (safe.includes(',') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return str;
+  return safe;
 }
 
 function downloadCSV(csvContent: string, filename: string) {
@@ -395,7 +398,7 @@ export function buildFundingCSV(funding: FundingSource[]): string {
     'Promised Return Rate (%)',
     'Payment Schedule',
     'Facility Status',
-    'Tranche Notes',
+    'Facility Notes',
   ];
 
   const rows = funding.map((f) => {

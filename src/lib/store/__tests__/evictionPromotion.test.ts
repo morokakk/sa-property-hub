@@ -21,6 +21,7 @@ describe('PIE Act Eviction Risk - Opportunity to Flip Promotion & Possession Flo
         totalAcquisitionCost: 1_100_000,
       },
       purchasePrice: 1_000_000,
+      auctioneerCommissionZAR: 0,
       occupantRisk: {
         occupancyStatus: 'vacant',
         evictionRequired: false,
@@ -72,8 +73,8 @@ describe('PIE Act Eviction Risk - Opportunity to Flip Promotion & Possession Flo
 
     const promotedFlip = usePortfolioStore.getState().flips[0];
     expect(promotedFlip.title).toBe('Distressed Auction Foreclosure with Illegal Occupants (Flip)');
-    // Folded acquisition cost: 100,000 base + 40,000 legal reserve = 140,000
-    expect(promotedFlip.acquisitionCostsZAR).toBe(140_000);
+    // Folded acquisition cost: 100,000 base + 201,250 auctioneer commission + 40,000 legal reserve = 341,250
+    expect(promotedFlip.acquisitionCostsZAR).toBe(341_250);
     expect(promotedFlip.occupantRisk?.budgetedLegalEvictionCostZAR).toBe(40_000);
     expect(promotedFlip.occupantRisk?.estimatedEvictionDelayDays).toBe(120);
     expect(isEvictionActive(promotedFlip.occupantRisk!)).toBe(true);

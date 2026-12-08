@@ -1431,6 +1431,7 @@ export interface DevelopmentProject {
   compliance?: ComplianceCertificates;
   driveVault?: DriveVaultLinks;
   zoningProfile?: ZoningProfile;
+  occupantRisk?: OccupantRiskProfile;
 
   // Collaboration & Action Ledger
   commentsLedger?: ProjectComment[];

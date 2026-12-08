@@ -781,6 +781,15 @@ export default function OpportunityAnalyzerPage() {
     return calculateEffectiveExitCommission(defaultAgentCommission, vatExemptAgent);
   }, [defaultAgentCommission, vatExemptAgent]);
 
+  const isSection13StrategyAllowed =
+    strategy !== 'Flip' && !(strategy === 'Development' && developmentExitMode === 'Build-to-Sell');
+
+  useEffect(() => {
+    if (!isSection13StrategyAllowed && isSection13Eligible) {
+      setIsSection13Eligible(false);
+    }
+  }, [isSection13StrategyAllowed, isSection13Eligible]);
+
   const calculatedMetrics = useMemo(() => {
     return calculateDealMetrics({
       strategy,
@@ -1053,13 +1062,12 @@ export default function OpportunityAnalyzerPage() {
     refinanceLtvPercent,
   ]);
 
-  // Holding reserve estimation for Flip MAO solver accounting for actual holdingPeriodMonths
+  // Holding reserve estimation for Flip MAO solver (non-bond expenses; holding bond interest is solved closed-form on bid)
   const flipHoldingReserve = useMemo(() => {
     const leviesClean = propertyType === 'Freehold House' ? 0 : monthlyLevies;
     const insuranceClean = propertyType === 'Freehold House' ? Math.round(annualInsurance / 12) : 0;
-    const siteSecurityAndUtilitiesAllowance = 1500;
     const holdingMonths = holdingPeriodMonths > 0 ? holdingPeriodMonths : 6;
-    return (leviesClean + monthlyRates + insuranceClean + siteSecurityAndUtilitiesAllowance) * holdingMonths;
+    return (leviesClean + monthlyRates + insuranceClean) * holdingMonths;
   }, [propertyType, monthlyLevies, monthlyRates, annualInsurance, holdingPeriodMonths]);
 
   const computedFlipMao = useMemo(() => {
@@ -1077,8 +1085,13 @@ export default function OpportunityAnalyzerPage() {
       earlyTerminationNoticeGiven,
       earlyPenaltyZAR: earlyTerminationPenalty,
       occupantRisk,
+      monthlyRates,
+      monthlyLevies: propertyType === 'Freehold House' ? 0 : monthlyLevies,
       bondLtvPercent: loanToValue,
+      interestRatePercent: interestRate,
       bondInterestRatePercent: interestRate,
+      roiBasis: 'cashInvested',
+      includeHoldingBondInterest: true,
     });
   }, [
     maoTargetExitPrice,
@@ -1093,6 +1106,9 @@ export default function OpportunityAnalyzerPage() {
     earlyTerminationPenalty,
     investorProfile?.defaultBondCancellationFeeZAR,
     occupantRisk,
+    propertyType,
+    monthlyLevies,
+    monthlyRates,
     loanToValue,
     interestRate,
   ]);
@@ -4520,62 +4536,71 @@ export default function OpportunityAnalyzerPage() {
                     </div>
 
                     <div className="space-y-2.5 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            data-testid="sec13-checkbox"
-                            checked={isSection13Eligible}
-                            onChange={(e) => setIsSection13Eligible(e.target.checked)}
-                            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                          />
-                          <span className="text-[11px]">{section13UiState.checkboxLabel}</span>
-                        </label>
+                      {isSection13StrategyAllowed ? (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                data-testid="sec13-checkbox"
+                                checked={isSection13Eligible}
+                                onChange={(e) => setIsSection13Eligible(e.target.checked)}
+                                className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                              />
+                              <span className="text-[11px]">{section13UiState.checkboxLabel}</span>
+                            </label>
 
-                        {isSection13Eligible && (
-                          <select
-                            value={section13TaxRate}
-                            onChange={(e) => setSection13TaxRate(Number(e.target.value))}
-                            className="text-[11px] font-semibold py-1 px-2 border border-emerald-300 rounded-md bg-white text-emerald-900 shrink-0"
-                          >
-                            <option value={27}>27% (Company/Trust)</option>
-                            <option value={31}>31% (Mid Individual)</option>
-                            <option value={45}>45% (Top Marginal)</option>
-                          </select>
-                        )}
-                      </div>
+                            {isSection13Eligible && (
+                              <select
+                                value={section13TaxRate}
+                                onChange={(e) => setSection13TaxRate(Number(e.target.value))}
+                                className="text-[11px] font-semibold py-1 px-2 border border-emerald-300 rounded-md bg-white text-emerald-900 shrink-0"
+                              >
+                                <option value={27}>27% (Company)</option>
+                                <option value={31}>31% (Mid Individual)</option>
+                                <option value={45}>45% (Top Marginal)</option>
+                              </select>
+                            )}
+                          </div>
 
-                      {isSection13Eligible && (
-                        <div className="grid grid-cols-2 gap-2 pt-1 border-t border-emerald-200/60">
-                          <div className="bg-white p-2 rounded-lg border border-emerald-100 shadow-2xs">
-                            <span className="text-[10px] text-slate-500 block">55% Building Base</span>
-                            <span className="font-bold text-slate-800 text-xs">
-                              {formatZAR(calculatedSection13.buildingDeductionBaseZAR)}
-                            </span>
-                          </div>
-                          <div className="bg-white p-2 rounded-lg border border-emerald-100 shadow-2xs">
-                            <span className="text-[10px] text-slate-500 block">Annual Write-off (5%)</span>
-                            <span className="font-bold text-emerald-700 text-xs">
-                              {formatZAR(calculatedSection13.annualAllowanceZAR)}/yr
-                            </span>
-                          </div>
-                          <div className="bg-emerald-100/70 p-2 rounded-lg border border-emerald-200 col-span-2 flex items-center justify-between">
-                            <div>
-                              <span className="text-[10px] text-emerald-900 font-medium block">
-                                Annual Tax Shield Cash Savings
-                              </span>
-                              <span className="text-sm font-extrabold text-emerald-800">
-                                +{formatZAR(calculatedSection13.annualTaxSavingsZAR)}/year
-                              </span>
+                          {isSection13Eligible && (
+                            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-emerald-200/60">
+                              <div className="bg-white p-2 rounded-lg border border-emerald-100 shadow-2xs">
+                                <span className="text-[10px] text-slate-500 block">55% Building Base</span>
+                                <span className="font-bold text-slate-800 text-xs">
+                                  {formatZAR(calculatedSection13.buildingDeductionBaseZAR)}
+                                </span>
+                              </div>
+                              <div className="bg-white p-2 rounded-lg border border-emerald-100 shadow-2xs">
+                                <span className="text-[10px] text-slate-500 block">Annual Write-off (5%)</span>
+                                <span className="font-bold text-emerald-700 text-xs">
+                                  {formatZAR(calculatedSection13.annualAllowanceZAR)}/yr
+                                </span>
+                              </div>
+                              <div className="bg-emerald-100/70 p-2 rounded-lg border border-emerald-200 col-span-2 flex items-center justify-between">
+                                <div>
+                                  <span className="text-[10px] text-emerald-900 font-medium block">
+                                    Annual Tax Shield Cash Savings
+                                  </span>
+                                  <span className="text-sm font-extrabold text-emerald-800">
+                                    +{formatZAR(calculatedSection13.annualTaxSavingsZAR)}/year
+                                  </span>
+                                </div>
+                                <div className="text-right">
+                                  <span className="text-[9px] text-slate-500 block">20-Yr Cumulative</span>
+                                  <span className="text-xs font-bold text-slate-800">
+                                    {formatZAR(calculatedSection13.twentyYearCumulativeSavingsZAR)}
+                                  </span>
+                                </div>
+                              </div>
                             </div>
-                            <div className="text-right">
-                              <span className="text-[9px] text-slate-500 block">20-Yr Cumulative</span>
-                              <span className="text-xs font-bold text-slate-800">
-                                {formatZAR(calculatedSection13.twentyYearCumulativeSavingsZAR)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-[11px] text-slate-500 bg-white/80 border border-slate-200 rounded-lg px-2.5 py-2">
+                          Section 13sex applies strictly to residential units held for letting — disabled for{' '}
+                          {strategy === 'Flip' ? 'Buy & Flip' : '100% Build-to-Sell'} trading stock.
+                        </p>
                       )}
 
                       <p
@@ -5975,15 +6000,29 @@ export default function OpportunityAnalyzerPage() {
                 projectedFlipRoi={calculatedMetrics.projectedFlipRoi}
                 bondTermYears={bondTermYears}
                 netEquityFinal={calculatedProjections[calculatedProjections.length - 1]?.netEquity || 0}
-                isSection13Eligible={isSection13Eligible || calculatedMetrics.devIsSection13SexEligible}
+                isSection13Eligible={
+                  strategy === 'Development'
+                    ? developmentExitMode !== 'Build-to-Sell' && Boolean(calculatedMetrics.devIsSection13SexEligible)
+                    : strategy === 'Flip'
+                    ? false
+                    : isSection13Eligible
+                }
                 section13AnnualSavings={
-                  strategy === 'Development' && calculatedMetrics.devIsSection13SexEligible
-                    ? calculatedMetrics.devSection13SexAnnualShieldZAR
+                  strategy === 'Development'
+                    ? developmentExitMode !== 'Build-to-Sell' && calculatedMetrics.devIsSection13SexEligible
+                      ? calculatedMetrics.devSection13SexAnnualShieldZAR
+                      : 0
+                    : strategy === 'Flip'
+                    ? 0
                     : calculatedSection13.annualTaxSavingsZAR
                 }
                 section13TwentyYearSavings={
-                  strategy === 'Development' && calculatedMetrics.devIsSection13SexEligible
-                    ? calculatedMetrics.devSection13SexAnnualShieldZAR * 20
+                  strategy === 'Development'
+                    ? developmentExitMode !== 'Build-to-Sell' && calculatedMetrics.devIsSection13SexEligible
+                      ? calculatedMetrics.devSection13SexAnnualShieldZAR * 20
+                      : 0
+                    : strategy === 'Flip'
+                    ? 0
                     : calculatedSection13.twentyYearCumulativeSavingsZAR
                 }
                 netRoi={calculatedMetrics.netRoi}

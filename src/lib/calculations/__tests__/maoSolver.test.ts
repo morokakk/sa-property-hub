@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { calculateFlipMao, calculateRentalMao } from '../maoSolver';
+import { calculateDealMetrics } from '../propertyMetrics';
 
 describe('MAO Solver Engine', () => {
   describe('calculateFlipMao', () => {
@@ -661,6 +662,62 @@ describe('MAO Solver Engine', () => {
         Math.round(85_000 + (1_500 + 2_500 + 3_000) * expectedMonths)
       );
       expect(withFixed.maxAllowableBid).toBeLessThan(withoutFixed.maxAllowableBid);
+    });
+
+    it('matches Calculator Flip cashInvested ROI denominator and holding bond interest when roiBasis is cashInvested', () => {
+      const targetExitPrice = 2_400_000;
+      const desiredRoiPercent = 25;
+      const rehabCost = 250_000;
+      const monthlyLevies = 1_500;
+      const monthlyRates = 1_200;
+      const holdingPeriodMonths = 6;
+      const nonBondHolding = (monthlyLevies + monthlyRates) * holdingPeriodMonths;
+
+      const mao = calculateFlipMao({
+        targetExitPrice,
+        desiredRoiPercent,
+        rehabCost,
+        holdingCost: nonBondHolding,
+        holdingPeriodMonths,
+        estimatedAcquisitionCostRate: 0.05,
+        exitCommissionPercent: 5.75,
+        bondLtvPercent: 80,
+        interestRatePercent: 12,
+        bondCancellationFeeZAR: 5_200,
+        roiBasis: 'cashInvested',
+        includeHoldingBondInterest: true,
+      });
+
+      const bid = mao.maxAllowableBid;
+      expect(bid).toBeGreaterThan(0);
+
+      // Feed the solved bid back into Calculator calculateDealMetrics with exact 5% acquisition fees
+      const dealMetrics = calculateDealMetrics({
+        strategy: 'Flip',
+        purchasePrice: bid,
+        estimatedRehabCost: rehabCost,
+        monthlyRentalEstimate: 0,
+        monthlyLevies,
+        monthlyRatesTaxes: monthlyRates,
+        targetExitPrice,
+        holdingPeriodMonths,
+        loanToValuePercent: 80,
+        interestRatePercent: 12,
+        loanTermYears: 20,
+        exitCommissionPercent: 5.75,
+        bondCancellationFeeZAR: 5_200,
+        costs: {
+          purchasePrice: bid,
+          transferDuty: 0,
+          conveyancingFee: Math.round(bid * 0.05),
+          deedsOfficeFee: 0,
+          bondRegistrationFee: 0,
+          ficaSundries: 0,
+          totalAcquisitionCost: bid + Math.round(bid * 0.05),
+        },
+      });
+
+      expect(dealMetrics.projectedFlipRoi).toBeCloseTo(desiredRoiPercent, 1);
     });
   });
 });
