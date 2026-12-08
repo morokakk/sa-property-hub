@@ -3,11 +3,14 @@ import {
   calculateRentalCashflow,
   computeRentalPropertyMetrics,
   calculateDealMetrics,
+  computeOpportunityDealLiveMetrics,
+  evaluateDealCriteria,
   generateRentalLongTermProjection,
   estimateRemainingBondMonths,
 } from '../propertyMetrics';
+import { calculateBondRegistrationFee } from '../sarsTax';
 import { calculateRentalMao } from '../maoSolver';
-import { RentalProperty } from '@/types';
+import { RentalProperty, OpportunityDeal } from '@/types';
 import { computePortfolioSummary } from '@/lib/store/selectors/portfolioSummarySelector';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { INITIAL_RENTALS, INITIAL_OPPORTUNITIES } from '@/lib/store/initialData';
@@ -352,16 +355,24 @@ describe('Property Metrics Calculation Engine & Communal Services OpEx', () => {
 
       // Refinance loan at 75% of R1.6M ARV = R1,200,000
       expect(metrics.brrrrRefinanceLoanZAR).toBe(1_200_000);
-      // Total all-in outlay = Deposit (200k) + Initial Bond (800k) + Rehab (200k) + Fees (~47k) = ~1,247k
-      // Cash left in deal = max(0, ~1,247k - 1,200k) = ~47k
-      expect(metrics.brrrrCashLeftInDealZAR).toBe(metrics.initialCapitalRequired + metrics.bondAmount - 1_200_000);
+      // Total all-in outlay includes deposit + bond + rehab + acq fees + 6m holding burn + refi bond reg + prior bond cancel
+      const refiRegFee = calculateBondRegistrationFee(1_200_000);
+      const expectedAllIn = Math.round(
+        metrics.initialCapitalRequired +
+          metrics.bondAmount +
+          metrics.monthlyHoldingBurnZAR * 6 +
+          refiRegFee +
+          5_200
+      );
+      expect(metrics.brrrrAllInOutlayZAR).toBe(expectedAllIn);
+      expect(metrics.brrrrCashLeftInDealZAR).toBe(Math.max(0, expectedAllIn - 1_200_000));
       expect(metrics.brrrrEquityExtractedZAR).toBe(0);
       expect(metrics.brrrrPostRefiBondPaymentZAR).toBeGreaterThan(metrics.monthlyBondPayment);
       expect(metrics.brrrrPostRefiCashflowZAR).toBe(
         Math.round(metrics.annualNetOperatingIncome / 12 - metrics.brrrrPostRefiBondPaymentZAR)
       );
 
-      // Verify full cash-out BRRRR when ARV is R1,800,000 (75% = R1,350,000 > R1,247k all-in outlay)
+      // Verify full cash-out BRRRR when ARV is R1,900,000 (75% = R1,425,000 > all-in outlay)
       const fullOutMetrics = calculateDealMetrics({
         strategy: 'BRRRR',
         purchasePrice: 1_000_000,
@@ -370,16 +381,16 @@ describe('Property Metrics Calculation Engine & Communal Services OpEx', () => {
         monthlyRentalEstimate: 18_000,
         monthlyLevies: 1_200,
         monthlyRatesTaxes: 900,
-        targetExitPrice: 1_800_000,
+        targetExitPrice: 1_900_000,
         refinanceLtvPercent: 75,
         loanToValuePercent: 80,
         interestRatePercent: 11.0,
         loanTermYears: 20,
       });
-      expect(fullOutMetrics.brrrrRefinanceLoanZAR).toBe(1_350_000);
+      expect(fullOutMetrics.brrrrRefinanceLoanZAR).toBe(1_425_000);
       expect(fullOutMetrics.brrrrCashLeftInDealZAR).toBe(0);
       expect(fullOutMetrics.brrrrEquityExtractedZAR).toBe(
-        1_350_000 - (fullOutMetrics.initialCapitalRequired + fullOutMetrics.bondAmount)
+        1_425_000 - fullOutMetrics.brrrrAllInOutlayZAR
       );
     });
 
@@ -829,6 +840,121 @@ describe('Property Metrics Calculation Engine & Communal Services OpEx', () => {
       expect(flipMetrics.monthlyHoldingBurnZAR).toBe(12_500);
       // 6 months holding = 75,000; Exit comm = 90,000; Total costs = 1,050,000 + 100,000 + 75,000 + 90,000 = 1,315,000
       expect(flipMetrics.projectedFlipNetProfit).toBe(1_800_000 - 1_315_000);
+    });
+
+    it('excludes prior bond cancellation fee on all-cash BRRRR acquisition while charging refi bond registration and holding burn', () => {
+      const cashBrrrr = calculateDealMetrics({
+        strategy: 'BRRRR',
+        purchasePrice: 1_000_000,
+        estimatedRehabCost: 150_000,
+        monthlyRentalEstimate: 18_000,
+        monthlyLevies: 1_200,
+        monthlyRatesTaxes: 900,
+        targetExitPrice: 1_600_000,
+        refinanceLtvPercent: 75,
+        holdingPeriodMonths: 10,
+        loanToValuePercent: 0,
+        interestRatePercent: 11.0,
+        loanTermYears: 20,
+      });
+
+      const refiRegFee = calculateBondRegistrationFee(cashBrrrr.brrrrRefinanceLoanZAR);
+      const expectedCashAllIn = Math.round(
+        cashBrrrr.initialCapitalRequired +
+          cashBrrrr.monthlyHoldingBurnZAR * 10 +
+          refiRegFee
+      );
+      expect(cashBrrrr.bondAmount).toBe(0);
+      expect(cashBrrrr.brrrrAllInOutlayZAR).toBe(expectedCashAllIn);
+
+      const leveragedBrrrr = calculateDealMetrics({
+        strategy: 'BRRRR',
+        purchasePrice: 1_000_000,
+        estimatedRehabCost: 150_000,
+        monthlyRentalEstimate: 18_000,
+        monthlyLevies: 1_200,
+        monthlyRatesTaxes: 900,
+        targetExitPrice: 1_600_000,
+        refinanceLtvPercent: 75,
+        holdingPeriodMonths: 10,
+        loanToValuePercent: 80,
+        interestRatePercent: 11.0,
+        loanTermYears: 20,
+      });
+
+      expect(leveragedBrrrr.brrrrAllInOutlayZAR).toBe(
+        Math.round(
+          leveragedBrrrr.initialCapitalRequired +
+            leveragedBrrrr.bondAmount +
+            leveragedBrrrr.monthlyHoldingBurnZAR * 10 +
+            calculateBondRegistrationFee(leveragedBrrrr.brrrrRefinanceLoanZAR) +
+            5_200
+        )
+      );
+    });
+
+    it('reconciles computeOpportunityDealLiveMetrics with Development and BRRRR buy-box evaluation', () => {
+      const devDeal: OpportunityDeal = {
+        ...INITIAL_OPPORTUNITIES[0],
+        id: 'opp-live-dev-1',
+        title: 'Melville 8-Unit Infill',
+        address: '42 Main Rd, Melville',
+        city: 'Johannesburg',
+        source: 'Private Agent',
+        propertyType: 'Sectional Title Apartment',
+        strategy: 'Development',
+        developmentType: 'Sectional Title Apartments',
+        isVatRegisteredDeveloper: true,
+        developmentExitMode: 'Split-Exit Hybrid',
+        unitsRetainedCount: 2,
+        numberOfUnits: 8,
+        floorAreaSqm: 520,
+        hardCostPerSqmZAR: 9_800,
+        contingencyPercent: 7.5,
+        softCostAllowancePercent: 15,
+        preApprovalMonths: 6,
+        constructionMonths: 10,
+        monthlyPreApprovalBurnZAR: 15_000,
+        monthlyConstructionBurnZAR: 22_000,
+        seniorDebtLtcPercent: 65,
+        sCurveUtilizationPercent: 55,
+        purchasePrice: 1_800_000,
+        openMarketValueZAR: 1_800_000,
+        estimatedRehabCost: 0,
+        targetExitPrice: 12_800_000,
+        monthlyRentalEstimate: 11_000,
+        monthlyLevies: 1_500,
+        monthlyRatesTaxes: 1_200,
+        managementFeePercent: 8,
+        agencyVatApplicable: true,
+        vacancyRatePercent: 5,
+        bondLTV: 80,
+        depositZAR: 360_000,
+        interestRatePercent: 11.75,
+        bondTermYears: 20,
+        status: 'Screening',
+      };
+
+      const testProfile = usePortfolioStore.getState().investorProfile;
+      const live = computeOpportunityDealLiveMetrics(devDeal, testProfile);
+      expect(live.devTdcZAR).toBeGreaterThan(0);
+      expect(live.devPocPercent).toBeGreaterThan(0);
+      expect(live.devYieldOnCostPercent).toBeGreaterThan(0);
+      expect(live.devUnitsRequiredForDebtWipeout).toBeGreaterThan(0);
+
+      const tightCashResult = evaluateDealCriteria(
+        live,
+        { ...testProfile, liquidCapitalReserveZAR: 100_000 },
+        'Development'
+      );
+      expect(tightCashResult.criteriaMap['maxDay1Cash']).toBe(false);
+
+      const fundedCashResult = evaluateDealCriteria(
+        live,
+        { ...testProfile, liquidCapitalReserveZAR: live.devEquityRequiredZAR + 50_000 },
+        'Development'
+      );
+      expect(fundedCashResult.criteriaMap['maxDay1Cash']).toBe(true);
     });
   });
 });

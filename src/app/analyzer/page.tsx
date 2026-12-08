@@ -13,6 +13,7 @@ import {
   calculateDealMetrics,
   calculateDealDscr,
   computeBuiltInEquity,
+  computeOpportunityDealLiveMetrics,
   computeAmenityScore,
   generateLongTermProjection,
   calculateMonthlyBondRepayment,
@@ -928,21 +929,38 @@ export default function OpportunityAnalyzerPage() {
   const reserveDelta = liquidCapitalReserve - activeCapitalRequired;
   const isReserveSufficient = reserveDelta >= 0;
 
-  // Rate-Shock Sensitivity Scenarios (Rental & BRRRR)
+  // Rate-Shock Sensitivity Scenarios (Rental & BRRRR: use post-refi loan in BRRRR mode)
+  const effectiveRateShockBond =
+    strategy === 'BRRRR' ? calculatedMetrics.brrrrRefinanceLoanZAR : calculatedMetrics.bondAmount;
   const rateShockScenarios = useMemo(() => {
-    if (strategy === 'Flip' || strategy === 'Development' || calculatedMetrics.bondAmount <= 0) return [];
+    if (strategy === 'Flip' || strategy === 'Development' || effectiveRateShockBond <= 0) return [];
     return calculateRateShockScenarios({
       monthlyNoi: calculatedMetrics.monthlyNOI,
-      bondAmount: calculatedMetrics.bondAmount,
+      bondAmount: effectiveRateShockBond,
       baseRatePercent: interestRate,
       loanTermYears: bondTermYears,
       minDscr: investorProfile?.minDscr ?? 1.2,
     });
-  }, [strategy, calculatedMetrics.monthlyNOI, calculatedMetrics.bondAmount, interestRate, bondTermYears, investorProfile?.minDscr]);
+  }, [strategy, calculatedMetrics.monthlyNOI, effectiveRateShockBond, interestRate, bondTermYears, investorProfile?.minDscr]);
 
   // Development Senior Facility SARB Rate-Shock & +2 Month Delay Scenarios
+  // Use Development BTR NOI inputs directly (never hidden single-property levies/rates/insurance)
   const developmentRateShockScenarios = useMemo(() => {
     if (strategy !== 'Development' || calculatedMetrics.devSeniorFacilityLimitZAR <= 0) return [];
+    const devBtrGrossRent =
+      calculatedMetrics.devRetainedMonthlyRentZAR > 0
+        ? calculatedMetrics.devRetainedMonthlyRentZAR
+        : monthlyRent;
+    const devBtrVacancyLoss = (devBtrGrossRent * Math.max(0, vacancyRate)) / 100;
+    const devBtrVatMult = agencyVatApplicable ? 1.15 : 1.0;
+    const devBtrMgmtFee =
+      (devBtrGrossRent * Math.max(0, managementFee)) / 100 * devBtrVatMult;
+    const devBtrPlacementFee =
+      (devBtrGrossRent * Math.max(0, tenantPlacementFeePercent || 0)) / 100 * devBtrVatMult;
+    const devBtrSpvAdmin = Math.max(0, annualSpvAdminAuditFeeZAR || 0) / 12;
+    const devBtrMonthlyNoi = Math.round(
+      devBtrGrossRent - devBtrVacancyLoss - devBtrMgmtFee - devBtrPlacementFee - devBtrSpvAdmin
+    );
     return calculateDevelopmentRateShockScenarios({
       seniorDebtZAR: calculatedMetrics.devSeniorFacilityLimitZAR,
       sCurveUtilizationPercent,
@@ -956,7 +974,7 @@ export default function OpportunityAnalyzerPage() {
       netRealizableGdvPlusInputVatZAR:
         calculatedMetrics.devNetRealizableGdvZAR + calculatedMetrics.devClaimableInputVatZAR,
       exitMode: developmentExitMode,
-      monthlyNoi: calculatedMetrics.monthlyNOI,
+      monthlyNoi: devBtrMonthlyNoi,
       loanTermYears: bondTermYears,
       minDscr: investorProfile?.minDscr ?? 1.2,
     });
@@ -967,7 +985,13 @@ export default function OpportunityAnalyzerPage() {
     calculatedMetrics.devTotalCarryingCostZAR,
     calculatedMetrics.devNetRealizableGdvZAR,
     calculatedMetrics.devClaimableInputVatZAR,
-    calculatedMetrics.monthlyNOI,
+    calculatedMetrics.devRetainedMonthlyRentZAR,
+    monthlyRent,
+    vacancyRate,
+    managementFee,
+    agencyVatApplicable,
+    tenantPlacementFeePercent,
+    annualSpvAdminAuditFeeZAR,
     sCurveUtilizationPercent,
     interestRate,
     preApprovalMonths,
@@ -984,14 +1008,27 @@ export default function OpportunityAnalyzerPage() {
     return calculateSection13sex(purchasePrice, section13TaxRate, isSection13Eligible);
   }, [purchasePrice, section13TaxRate, isSection13Eligible]);
 
-  // Long-Term Wealth & Cashflow Projections Engine
+  // Long-Term Wealth & Cashflow Projections Engine (BRRRR uses post-refi loan & ARV)
   const calculatedProjections = useMemo(() => {
+    const isBrrrrMode = strategy === 'BRRRR';
+    const brrrrArv =
+      targetExitPrice > 0
+        ? targetExitPrice
+        : openMarketValue > 0
+        ? openMarketValue
+        : purchasePrice;
+    const brrrrLoan = calculatedMetrics.brrrrRefinanceLoanZAR;
+    const projectionPrincipalBase = isBrrrrMode ? Math.max(brrrrArv, brrrrLoan) : purchasePrice;
+    const projectionDeposit = isBrrrrMode
+      ? Math.max(0, projectionPrincipalBase - brrrrLoan)
+      : depositZAR;
+
     return generateLongTermProjection({
-      purchasePrice,
-      openMarketValueZAR: openMarketValue,
-      depositZAR,
-      bondLTV: loanToValue,
-      loanToValuePercent: loanToValue,
+      purchasePrice: projectionPrincipalBase,
+      openMarketValueZAR: isBrrrrMode ? brrrrArv : openMarketValue,
+      depositZAR: projectionDeposit,
+      bondLTV: isBrrrrMode ? undefined : loanToValue,
+      loanToValuePercent: isBrrrrMode ? undefined : loanToValue,
       interestRatePercent: interestRate,
       loanTermYears: bondTermYears,
       bondTermYears,
@@ -1013,6 +1050,9 @@ export default function OpportunityAnalyzerPage() {
       extraMonthlyPaymentZAR: extraMonthlyPayment,
     });
   }, [
+    strategy,
+    targetExitPrice,
+    calculatedMetrics.brrrrRefinanceLoanZAR,
     purchasePrice,
     openMarketValue,
     depositZAR,
@@ -1040,18 +1080,26 @@ export default function OpportunityAnalyzerPage() {
 
   // Comparative Paydown & BRRRR Refinance Acceleration Impact
   const paydownImpact = useMemo(() => {
-    if (strategy === 'Flip' || extraMonthlyPayment <= 0 || calculatedMetrics.bondAmount <= 0) return null;
+    const effectivePaydownPrincipal =
+      strategy === 'BRRRR' ? calculatedMetrics.brrrrRefinanceLoanZAR : calculatedMetrics.bondAmount;
+    if (strategy === 'Flip' || extraMonthlyPayment <= 0 || effectivePaydownPrincipal <= 0) return null;
+    const effectiveStartVal =
+      strategy === 'BRRRR'
+        ? (targetExitPrice > 0 ? targetExitPrice : (openMarketValue > 0 ? openMarketValue : purchasePrice))
+        : (openMarketValue > 0 ? openMarketValue : purchasePrice);
     return calculatePaydownImpact({
-      principal: calculatedMetrics.bondAmount,
+      principal: effectivePaydownPrincipal,
       annualRatePercent: interestRate,
       termYears: bondTermYears,
       extraMonthlyPaymentZAR: extraMonthlyPayment,
-      startPropertyValue: openMarketValue > 0 ? openMarketValue : purchasePrice,
+      startPropertyValue: effectiveStartVal,
       annualGrowthPercent: annualCapitalGrowth,
       refinanceLtvPercent,
     });
   }, [
     strategy,
+    targetExitPrice,
+    calculatedMetrics.brrrrRefinanceLoanZAR,
     extraMonthlyPayment,
     calculatedMetrics.bondAmount,
     interestRate,
@@ -1565,11 +1613,35 @@ export default function OpportunityAnalyzerPage() {
       agencyVatApplicable,
       vacancyRatePercent: vacancyRate,
       targetExitPrice,
-      exitCommissionPercent: 5.75,
-      holdingPeriodMonths: 6,
+      exitCommissionPercent: effectiveExitCommissionPercent,
+      vatExemptAgent,
+      holdingPeriodMonths,
       monthlyBondPaymentZAR: calculatedMetrics.monthlyBondPayment,
-      monthlyOtherHoldingCostZAR: 1500,
-      monthlyHoldingCostZAR: monthlyHolding,
+      monthlyOtherHoldingCostZAR: occupantRisk?.monthlySiteSecurityZAR ?? 0,
+      monthlyHoldingCostZAR: calculatedMetrics.monthlyHoldingBurnZAR,
+      bondCancellationFeeZAR: bondCancellationFee,
+      earlyTerminationNoticeGiven,
+      earlyTerminationPenaltyZAR: earlyTerminationPenalty,
+      developmentType,
+      isVatRegisteredDeveloper,
+      developmentExitMode,
+      unitsRetainedCount,
+      hardCostPerSqmZAR,
+      contingencyPercent,
+      softCostAllowancePercent,
+      useCustomSoftCosts,
+      softCosts,
+      preApprovalMonths,
+      constructionMonths,
+      monthlyPreApprovalBurnZAR,
+      monthlyConstructionBurnZAR,
+      seniorDebtLtcPercent,
+      sCurveUtilizationPercent,
+      preSalesHurdlePercent,
+      projectedDevTdcZAR: calculatedMetrics.devTdcZAR,
+      projectedDevGdvZAR: calculatedMetrics.devGdvInclVatZAR,
+      projectedDevNetProfitZAR: calculatedMetrics.devNetProfitBeforeTaxZAR,
+      projectedDevPocPercent: calculatedMetrics.devPocPercent,
       loanToValuePercent: loanToValue,
       bondLTV: loanToValue,
       depositZAR,
@@ -6774,20 +6846,34 @@ export default function OpportunityAnalyzerPage() {
                         .filter((d) => selectedDealIds.includes(d.id))
                         .map((deal) => {
                           const dscrInfo = calculateDealDscr(deal, investorProfile?.defaultPrimeRatePercent);
+                          const liveDealMetrics = computeOpportunityDealLiveMetrics(deal, investorProfile);
+                          const profileWithReserve = {
+                            ...(investorProfile || {}),
+                            liquidCapitalReserveZAR: liquidCapitalReserve,
+                          };
 
                           const evalResult = evaluateDealCriteria(
                             {
-                              capRate: deal.capRate,
-                              grossYield: deal.grossYield,
-                              netRoi: deal.netRoi,
-                              monthlyCashFlow: deal.monthlyCashFlow,
-                              initialCapitalRequired: deal.initialCapitalRequired,
-                              projectedFlipRoi: deal.projectedFlipRoi,
-                              projectedFlipNetProfit: deal.projectedFlipNetProfit,
-                              dscr: dscrInfo.rawDscr,
-                              monthlyBondPayment: dscrInfo.monthlyBondPayment,
+                              ...liveDealMetrics,
+                              capRate: deal.capRate ?? liveDealMetrics.capRate,
+                              grossYield: deal.grossYield ?? liveDealMetrics.grossYield,
+                              netRoi: deal.netRoi ?? liveDealMetrics.netRoi,
+                              monthlyCashFlow: deal.monthlyCashFlow ?? liveDealMetrics.monthlyCashFlow,
+                              initialCapitalRequired:
+                                deal.initialCapitalRequired ?? liveDealMetrics.initialCapitalRequired,
+                              projectedFlipRoi: deal.projectedFlipRoi ?? liveDealMetrics.projectedFlipRoi,
+                              projectedFlipNetProfit:
+                                deal.projectedFlipNetProfit ?? liveDealMetrics.projectedFlipNetProfit,
+                              devPocPercent: deal.projectedDevPocPercent ?? liveDealMetrics.devPocPercent,
+                              devEquityRequiredZAR:
+                                deal.strategy === 'Development'
+                                  ? liveDealMetrics.devEquityRequiredZAR
+                                  : deal.initialCapitalRequired ?? liveDealMetrics.initialCapitalRequired,
+                              dscr: dscrInfo.rawDscr ?? liveDealMetrics.dscr,
+                              monthlyBondPayment:
+                                dscrInfo.monthlyBondPayment || liveDealMetrics.monthlyBondPayment,
                             },
-                            investorProfile,
+                            profileWithReserve,
                             deal.strategy ?? 'Rental'
                           );
 

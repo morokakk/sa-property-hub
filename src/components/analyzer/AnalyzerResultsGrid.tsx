@@ -494,16 +494,36 @@ export function AnalyzerResultsGrid({
                   Cash Left in Deal
                 </span>
                 {brrrrCashLeftInDealZAR === 0 && (
-                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">
-                    R 0 = Infinite ROI
-                  </span>
+                  brrrrPostRefiCashflowZAR > 0 ? (
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">
+                      R 0 = Infinite ROI
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-700/60">
+                      {brrrrPostRefiCashflowZAR < 0 ? 'Neg. Post-Refi CF' : '0% Cashflow Margin'}
+                    </span>
+                  )
                 )}
               </div>
-              <div className={`text-sm sm:text-base font-bold font-mono ${brrrrCashLeftInDealZAR === 0 ? 'text-emerald-400' : 'text-white'}`}>
+              <div
+                className={`text-sm sm:text-base font-bold font-mono ${
+                  brrrrCashLeftInDealZAR === 0
+                    ? brrrrPostRefiCashflowZAR > 0
+                      ? 'text-emerald-400'
+                      : 'text-rose-400'
+                    : 'text-white'
+                }`}
+              >
                 {formatZAR(brrrrCashLeftInDealZAR)}
               </div>
               <span className="text-[10px] text-slate-400 block">
-                {brrrrCashLeftInDealZAR === 0 ? '100% Capital Recycled' : 'Unrecovered Day-1 Equity'}
+                {brrrrCashLeftInDealZAR === 0
+                  ? brrrrPostRefiCashflowZAR > 0
+                    ? '100% Capital Recycled'
+                    : brrrrPostRefiCashflowZAR < 0
+                    ? 'Refinanced (Negative CF)'
+                    : 'Refinanced (Breakeven CF)'
+                  : 'Unrecovered Day-1 Equity'}
               </span>
             </div>
 

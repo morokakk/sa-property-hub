@@ -8,7 +8,12 @@ import { findInvestmentNode, getNodeComplianceProfile } from '@/lib/constants/in
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { formatOpportunityForWhatsApp } from '@/lib/whatsappFormatter';
 import { formatZAR, formatPercent } from '@/lib/formatters';
-import { calculateDealDscr, evaluateDealCriteria } from '@/lib/calculations/propertyMetrics';
+import {
+  calculateDealDscr,
+  computeOpportunityDealLiveMetrics,
+  evaluateDealCriteria,
+} from '@/lib/calculations/propertyMetrics';
+import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useViewportDropdownPosition } from '@/hooks/useViewportDropdownPosition';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
@@ -112,32 +117,46 @@ function PipelineDealCard({
   const openMarket = deal.openMarketValueZAR ?? deal.purchasePrice;
   const builtInEquity = openMarket - deal.purchasePrice;
   const builtInPercent = openMarket > 0 ? (builtInEquity / openMarket) * 100 : 0;
+  const storeLiquidCapitalReserve = usePortfolioStore((s) => s.liquidCapitalReserve);
   const dscrInfo = useMemo(
     () => calculateDealDscr(deal, investorProfile?.defaultPrimeRatePercent),
     [deal, investorProfile?.defaultPrimeRatePercent]
   );
   const dealDscr = dscrInfo.dscr;
-  const buyBoxResult = useMemo(
-    () =>
-      evaluateDealCriteria(
-        {
-          capRate: deal.capRate,
-          grossYield: deal.grossYield,
-          netRoi: deal.netRoi,
-          monthlyCashFlow: deal.monthlyCashFlow,
-          initialCapitalRequired: deal.initialCapitalRequired,
-          projectedFlipRoi: deal.projectedFlipRoi,
-          projectedFlipNetProfit: deal.projectedFlipNetProfit,
-          devPocPercent: deal.projectedDevPocPercent ?? deal.projectedFlipRoi,
-          devEquityRequiredZAR: deal.initialCapitalRequired,
-          dscr: dscrInfo.rawDscr,
-          monthlyBondPayment: dscrInfo.monthlyBondPayment,
-        },
-        investorProfile,
-        deal.strategy ?? 'Rental'
-      ),
-    [deal, investorProfile, dscrInfo.rawDscr, dscrInfo.monthlyBondPayment]
+  const liveDealMetrics = useMemo(
+    () => computeOpportunityDealLiveMetrics(deal, investorProfile),
+    [deal, investorProfile]
   );
+  const buyBoxResult = useMemo(() => {
+    const profileWithReserve = {
+      ...(investorProfile || {}),
+      liquidCapitalReserveZAR:
+        investorProfile?.liquidCapitalReserveZAR ?? storeLiquidCapitalReserve,
+    };
+    return evaluateDealCriteria(
+      {
+        ...liveDealMetrics,
+        capRate: deal.capRate ?? liveDealMetrics.capRate,
+        grossYield: deal.grossYield ?? liveDealMetrics.grossYield,
+        netRoi: deal.netRoi ?? liveDealMetrics.netRoi,
+        monthlyCashFlow: deal.monthlyCashFlow ?? liveDealMetrics.monthlyCashFlow,
+        initialCapitalRequired:
+          deal.initialCapitalRequired ?? liveDealMetrics.initialCapitalRequired,
+        projectedFlipRoi: deal.projectedFlipRoi ?? liveDealMetrics.projectedFlipRoi,
+        projectedFlipNetProfit:
+          deal.projectedFlipNetProfit ?? liveDealMetrics.projectedFlipNetProfit,
+        devPocPercent: deal.projectedDevPocPercent ?? liveDealMetrics.devPocPercent,
+        devEquityRequiredZAR:
+          deal.strategy === 'Development'
+            ? liveDealMetrics.devEquityRequiredZAR
+            : deal.initialCapitalRequired ?? liveDealMetrics.initialCapitalRequired,
+        dscr: dscrInfo.rawDscr ?? liveDealMetrics.dscr,
+        monthlyBondPayment: dscrInfo.monthlyBondPayment || liveDealMetrics.monthlyBondPayment,
+      },
+      profileWithReserve,
+      deal.strategy ?? 'Rental'
+    );
+  }, [deal, investorProfile, storeLiquidCapitalReserve, liveDealMetrics, dscrInfo.rawDscr, dscrInfo.monthlyBondPayment]);
 
   const isFlipStrategy = deal.strategy === 'Flip';
   const isDevelopmentStrategy = deal.strategy === 'Development';

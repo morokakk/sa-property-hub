@@ -1,6 +1,11 @@
 import { formatZAR, formatPercent, formatDate } from './formatters';
 import { OpportunityDeal, FlipProject, InvestorProfile, DealStrategy, DealSource, RentalProperty, TenantPaymentRecord, OccupantRiskProfile, ReturnTermType, AncillaryIncome, UtilityStatement, LeaseInspectionRecord } from '@/types';
-import { generateLongTermProjection, calculateMonthlyBondRepayment, calculateDealMetrics } from './calculations/propertyMetrics';
+import {
+  generateLongTermProjection,
+  calculateMonthlyBondRepayment,
+  calculateDealMetrics,
+  computeOpportunityDealLiveMetrics,
+} from './calculations/propertyMetrics';
 import { calculatePropertyArrears, formatMonthLabel, getMonthKey, calculateTenantStatementTiers } from './calculations/arrears';
 import { isEvictionActive, calculateEvictionCarryingCost } from './calculations/occupantRisk';
 import { calculateInspectionDepositSummary, ensureInspectionItems } from './calculations/inspections';
@@ -107,12 +112,15 @@ export function formatOpportunityForWhatsApp(
   deal: OpportunityDeal,
   investorProfile?: InvestorProfile
 ): string {
+  const isDevelopment = deal.strategy === 'Development';
   const isFlip = deal.strategy === 'Flip';
   const isBrrrr = deal.strategy === 'BRRRR';
-  const isSection13 = deal.section13sex?.isEligible;
+  const isSection13 = !isFlip && deal.section13sex?.isEligible;
 
   // Header and Strategy Tag
-  let text = isFlip
+  let text = isDevelopment
+    ? `*DEVELOPMENT FEASIBILITY OPPORTUNITY*\n`
+    : isFlip
     ? `*BUY-AND-FLIP OPPORTUNITY*\n`
     : isBrrrr
     ? `*HYBRID BRRRR INVESTMENT OPPORTUNITY*\n`
@@ -134,13 +142,52 @@ export function formatOpportunityForWhatsApp(
     text += `  - Schools: ${deal.amenityScorecard.schools} | Police: ${deal.amenityScorecard.policeStation}\n`;
     text += `  - Healthcare: ${deal.amenityScorecard.medicalClinic} | Retail/Mall: ${deal.amenityScorecard.shoppingMall}\n`;
   }
-  text += `• Strategy: ${isFlip ? 'Buy & Flip' : isBrrrr ? 'Hybrid BRRRR' : 'Buy & Hold Rental'} • Sourcing: ${deal.source} • Status: ${deal.status}\n\n`;
+  text += `• Strategy: ${
+    isDevelopment
+      ? `Development (${deal.developmentExitMode ?? 'Build-to-Sell'})`
+      : isFlip
+      ? 'Buy & Flip'
+      : isBrrrr
+      ? 'Hybrid BRRRR'
+      : 'Buy & Hold Rental'
+  } • Sourcing: ${deal.source} • Status: ${deal.status}\n\n`;
 
   if (deal.occupantRisk?.occupancyStatus === 'unlawful_occupant') {
     text += formatPieActWhatsAppBlock(deal.occupantRisk);
   }
 
-  if (isFlip) {
+  if (isDevelopment) {
+    // DEVELOPMENT FEASIBILITY & SPLIT-EXIT SUMMARY
+    const devMetrics = computeOpportunityDealLiveMetrics(deal, investorProfile);
+    const exitMode = deal.developmentExitMode ?? 'Build-to-Sell';
+    const seniorLtc = deal.seniorDebtLtcPercent ?? 65;
+
+    text += `*DEVELOPMENT CAPITAL STACK & FEASIBILITY (ZAR)*\n`;
+    text += `• Development Type: *${deal.developmentType ?? 'Subdivision & Cluster'}*\n`;
+    text += `• Scheme Exit Mode: *${exitMode}* (${devMetrics.devUnitsForSaleCount} For Sale / ${devMetrics.devUnitsRetainedCount} Retained of ${devMetrics.devUnitsTotalCount} Units)\n`;
+    text += `• Land Purchase Price: *${formatZAR(deal.purchasePrice)}*\n`;
+    text += `• Hard Build Cost: *${formatZAR(devMetrics.devHardBuildCostZAR)}* | Contingency & Soft: *${formatZAR(devMetrics.devContingencyZAR + devMetrics.devSoftCostsZAR)}*\n`;
+    text += `• Total Development Cost (TDC): *${formatZAR(devMetrics.devTdcZAR)}* (${formatZAR(devMetrics.devTdcPerSqmZAR)}/m2 | ${formatZAR(devMetrics.devTdcPerUnitZAR)}/unit)\n`;
+    text += `• Senior Bank Facility (${seniorLtc}% LTC): *${formatZAR(devMetrics.devSeniorFacilityLimitZAR)}*\n`;
+    text += `• Developer Equity Required (Day 1): *${formatZAR(devMetrics.devEquityRequiredZAR)}*\n\n`;
+
+    text += `*GDV, PROFIT ON COST & DEBT WIPEOUT*\n`;
+    text += `• Gross Development Value (GDV): *${formatZAR(devMetrics.devGdvInclVatZAR)}*${deal.isVatRegisteredDeveloper !== false ? ` (Net Realizable ex-VAT: ${formatZAR(devMetrics.devNetRealizableGdvZAR)})` : ''}\n`;
+    text += `• Projected Net Profit (Pre-Tax): *${formatZAR(devMetrics.devNetProfitBeforeTaxZAR)}*\n`;
+    text += `• Profit on Cost (POC): *${formatPercent(devMetrics.devPocPercent)}* | Dev Margin: *${formatPercent(devMetrics.devMarginPercent)}*\n`;
+    text += `• Debt Wipeout Breakeven: *${devMetrics.devUnitsRequiredForDebtWipeout} of ${devMetrics.devUnitsTotalCount} Units*\n`;
+
+    if (devMetrics.devUnitsRetainedCount > 0) {
+      text += `\n*RETAINED RENTAL & SECTION 13SEX SUMMARY*\n`;
+      text += `• Retained Gross Monthly Rent: *${formatZAR(devMetrics.devRetainedMonthlyRentZAR)}/m* (${devMetrics.devUnitsRetainedCount} Units)\n`;
+      text += `• Yield on Cost (BTR): *${formatPercent(devMetrics.devYieldOnCostPercent)}*\n`;
+      text += `• SARS Section 13sex Tax Shield: *${
+        devMetrics.devIsSection13SexEligible
+          ? `Qualified (+${formatZAR(devMetrics.devSection13SexAnnualShieldZAR)}/yr)`
+          : `Pending (${devMetrics.devUnitsRetainedCount}/5 retained units)`
+      }*\n`;
+    }
+  } else if (isFlip) {
     // BUY-AND-FLIP METRICS
     const holdingDuration = deal.holdingPeriodMonths || 6;
     const bondLtv = deal.bondLTV ?? deal.loanToValuePercent ?? 100;

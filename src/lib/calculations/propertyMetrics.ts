@@ -960,7 +960,15 @@ export function calculateDealMetrics(params: {
     : (effectiveMarketValue > 0 ? effectiveMarketValue : purchasePrice);
   const effectiveRefiLtv = refinanceLtvPercent ?? 75;
   const brrrrRefinanceLoanZAR = Math.round(brrrrValuationBase * (effectiveRefiLtv / 100));
-  const totalDealAllInOutlay = initialCapitalRequired + bondAmount;
+  const brrrrRefiBondRegFeeZAR = calculateBondRegistrationFee(brrrrRefinanceLoanZAR);
+  const brrrrPriorBondCancelFeeZAR = bondAmount > 0 ? bondCancellationFeeZAR : 0;
+  const totalDealAllInOutlay =
+    initialCapitalRequired +
+    bondAmount +
+    totalHoldingCosts +
+    evictionHoldingBurn +
+    brrrrRefiBondRegFeeZAR +
+    brrrrPriorBondCancelFeeZAR;
   const brrrrCashLeftInDealZAR = Math.max(0, Math.round(totalDealAllInOutlay - brrrrRefinanceLoanZAR));
   const brrrrEquityExtractedZAR = Math.max(0, Math.round(brrrrRefinanceLoanZAR - totalDealAllInOutlay));
   const brrrrPostRefiBondPaymentZAR = calculateMonthlyBondRepayment(
@@ -1198,6 +1206,96 @@ export function calculateDealMetrics(params: {
     devIsSection13SexEligible,
     devSection13SexAnnualShieldZAR,
   };
+}
+
+/**
+ * Evaluates live OpportunityMetricsResult from a stored OpportunityDeal so
+ * Pipeline cards, Side-by-Side Comparison Modal, and WhatsApp exporters share
+ * identical metrics and Buy-Box verdicts with the active Analyzer calculator.
+ */
+export function computeOpportunityDealLiveMetrics(
+  deal: OpportunityDeal,
+  investorProfile?: InvestorProfile
+): OpportunityMetricsResult {
+  const defaultRate = investorProfile?.defaultPrimeRatePercent ?? 11.75;
+  const effectiveLtv = deal.bondLTV ?? deal.loanToValuePercent ?? 80;
+  const effectiveRate =
+    deal.interestRatePercent ??
+    (deal.interestRateMargin !== undefined
+      ? defaultRate + deal.interestRateMargin
+      : defaultRate);
+  const isFreehold = deal.propertyType === 'Freehold House';
+  const deposit =
+    deal.depositZAR !== undefined
+      ? deal.depositZAR
+      : Math.round(deal.purchasePrice * (1 - effectiveLtv / 100));
+
+  return calculateDealMetrics({
+    strategy: deal.strategy ?? 'Rental',
+    purchasePrice: deal.purchasePrice,
+    openMarketValueZAR: deal.openMarketValueZAR,
+    numberOfUnits: deal.numberOfUnits,
+    floorAreaSqm: deal.floorAreaSqm,
+    isVatInclusiveDeveloperSale: deal.isVatInclusiveDeveloperSale,
+    tenantPlacementFeePercent: deal.tenantPlacementFeePercent,
+    annualSpvAdminAuditFeeZAR: deal.annualSpvAdminAuditFeeZAR,
+    refinanceLtvPercent: deal.refinanceLtvPercent,
+    estimatedRehabCost: deal.estimatedRehabCost ?? 0,
+    monthlyRentalEstimate: deal.monthlyRentalEstimate ?? 0,
+    monthlyLevies: isFreehold ? 0 : (deal.monthlyLevies ?? 0),
+    monthlyRatesTaxes: deal.monthlyRatesTaxes ?? 0,
+    annualInsurance: isFreehold ? (deal.annualInsurance ?? 0) : 0,
+    managementFeePercent: deal.managementFeePercent ?? 8,
+    agencyVatApplicable: deal.agencyVatApplicable ?? true,
+    monthlyMaintenanceReserveZAR: deal.monthlyMaintenanceReserveZAR,
+    monthlyPrepaidVendingFeeZAR: deal.monthlyPrepaidVendingFeeZAR,
+    monthlyCommunalServicesZAR: deal.monthlyCommunalServicesZAR,
+    vacancyRatePercent: deal.vacancyRatePercent ?? 5,
+    targetExitPrice: deal.targetExitPrice ?? 0,
+    holdingPeriodMonths: deal.holdingPeriodMonths ?? 6,
+    loanToValuePercent: effectiveLtv,
+    depositZAR: deposit,
+    bondLTV: effectiveLtv,
+    interestRatePercent: effectiveRate,
+    loanTermYears: deal.bondTermYears ?? deal.loanTermYears ?? 20,
+    annualCapitalGrowthPercent: deal.annualCapitalGrowthPercent,
+    annualRentalEscalationPercent: deal.annualRentalEscalationPercent,
+    annualExpenseInflationPercent: deal.annualExpenseInflationPercent,
+    extraMonthlyPaymentZAR: deal.extraMonthlyPaymentZAR,
+    costs: deal.costs,
+    auctioneerCommissionZAR: deal.auctioneerCommissionZAR,
+    municipalArrearsZAR: deal.municipalArrearsZAR,
+    exitCommissionPercent: deal.exitCommissionPercent,
+    defaultAgentCommissionPercent: investorProfile?.defaultAgentCommissionPercent ?? 5,
+    vatExemptAgent: deal.vatExemptAgent,
+    bondCancellationFeeZAR: deal.bondCancellationFeeZAR,
+    defaultBondCancellationFeeZAR: investorProfile?.defaultBondCancellationFeeZAR ?? 5200,
+    earlyTerminationNoticeGiven: deal.earlyTerminationNoticeGiven,
+    earlyTerminationPenaltyZAR: deal.earlyTerminationPenaltyZAR,
+    occupantRisk: deal.occupantRisk,
+    developmentType: deal.developmentType,
+    isVatRegisteredDeveloper: deal.isVatRegisteredDeveloper,
+    developmentExitMode: deal.developmentExitMode,
+    unitsRetainedCount: deal.unitsRetainedCount,
+    hardCostPerSqmZAR: deal.hardCostPerSqmZAR,
+    contingencyPercent: deal.contingencyPercent,
+    softCostAllowancePercent: deal.softCostAllowancePercent,
+    useCustomSoftCosts: deal.useCustomSoftCosts,
+    softCosts: deal.softCosts,
+    preApprovalMonths: deal.preApprovalMonths,
+    constructionMonths: deal.constructionMonths,
+    monthlyPreApprovalBurnZAR: deal.monthlyPreApprovalBurnZAR,
+    monthlyConstructionBurnZAR: deal.monthlyConstructionBurnZAR,
+    seniorDebtLtcPercent: deal.seniorDebtLtcPercent,
+    sCurveUtilizationPercent: deal.sCurveUtilizationPercent,
+    preSalesHurdlePercent: deal.preSalesHurdlePercent,
+    entityTaxRatePercent:
+      investorProfile?.defaultTaxEntityType === 'Individual (45%)'
+        ? 45
+        : investorProfile?.defaultTaxEntityType === 'Pre-Tax'
+        ? 0
+        : 27,
+  });
 }
 
 export interface BuyBoxEvaluationResult {

@@ -1268,4 +1268,58 @@ describe('whatsappFormatter - Strategy Adaptive Formatting', () => {
       expect(msg).not.toMatch(emojiRegex);
     });
   });
+
+  describe('Analyzer Pass 1B-2 — Development Strategy WhatsApp Formatting', () => {
+    const emojiRegex = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}\u{1F1E6}-\u{1F1FF}]/u;
+
+    it('formats Development feasibility, capital stack, POC, and retained rental summary without rental-card fallback or emojis', () => {
+      const devDeal: OpportunityDeal = {
+        ...baseFlipDeal,
+        id: 'opp-dev-wa-1',
+        title: 'Melville 8-Unit Infill',
+        address: '42 Main Rd, Melville',
+        strategy: 'Development',
+        developmentType: 'Sectional Title Apartments',
+        isVatRegisteredDeveloper: true,
+        developmentExitMode: 'Split-Exit Hybrid',
+        unitsRetainedCount: 2,
+        numberOfUnits: 8,
+        floorAreaSqm: 520,
+        hardCostPerSqmZAR: 9_800,
+        contingencyPercent: 7.5,
+        softCostAllowancePercent: 15,
+        preApprovalMonths: 6,
+        constructionMonths: 10,
+        monthlyPreApprovalBurnZAR: 15_000,
+        monthlyConstructionBurnZAR: 22_000,
+        seniorDebtLtcPercent: 65,
+        sCurveUtilizationPercent: 55,
+        purchasePrice: 1_800_000,
+        openMarketValueZAR: 1_800_000,
+        estimatedRehabCost: 0,
+        targetExitPrice: 12_800_000,
+        monthlyRentalEstimate: 11_000,
+        monthlyLevies: 1_500,
+        monthlyRatesTaxes: 1_200,
+        interestRatePercent: 11.75,
+        status: 'Screening',
+      };
+
+      const msg = formatOpportunityForWhatsApp(devDeal, mockInvestorProfile);
+
+      expect(msg).toContain('*DEVELOPMENT FEASIBILITY OPPORTUNITY*');
+      expect(msg).toContain('Strategy: Development (Split-Exit Hybrid)');
+      expect(msg).toContain('*DEVELOPMENT CAPITAL STACK & FEASIBILITY (ZAR)*');
+      expect(msg).toContain('Total Development Cost (TDC):');
+      expect(msg).toContain('Senior Bank Facility (65% LTC):');
+      expect(msg).toContain('Developer Equity Required (Day 1):');
+      expect(msg).toContain('*GDV, PROFIT ON COST & DEBT WIPEOUT*');
+      expect(msg).toContain('Gross Development Value (GDV):');
+      expect(msg).toContain('Profit on Cost (POC):');
+      expect(msg).toContain('Debt Wipeout Breakeven:');
+      expect(msg).toContain('*RETAINED RENTAL & SECTION 13SEX SUMMARY*');
+      expect(msg).not.toContain('BUY-AND-HOLD RENTAL OPPORTUNITY');
+      expect(msg).not.toMatch(emojiRegex);
+    });
+  });
 });
