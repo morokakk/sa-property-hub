@@ -131,6 +131,11 @@ export const createDevelopmentSlice: StateCreator<
     set((state) => ({
       developments: state.developments.filter((d) => d.id !== id),
       tasks: state.tasks.filter((t) => t.linkedEntity?.id !== id),
+      funding: state.funding.map((f) =>
+        f.linkedDealId === id
+          ? { ...f, linkedDealId: undefined, linkedDealName: undefined }
+          : f
+      ),
       proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
     })),
 

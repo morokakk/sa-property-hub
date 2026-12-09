@@ -349,6 +349,13 @@ export default function FundingTrackerPage() {
         const monthlyInterest = isInterestBearingFacility(item)
           ? Math.round((activeDrawnBalance * (item.returnRatePercent / 100)) / 12)
           : 0;
+        const isActiveBulletFacility =
+          item.status !== 'Settled' &&
+          item.status !== 'Standby' &&
+          item.returnTermsType === 'Bullet Repayment';
+        const accruedBulletMonthlyInterest = isActiveBulletFacility
+          ? Math.round((activeDrawnBalance * (item.returnRatePercent / 100)) / 12)
+          : 0;
         const delayCarryingCost =
           item.delayExtensionDays && item.delayExtensionDays > 0 && item.returnTermsType !== 'Equity Profit Split'
             ? Math.round(((activeDrawnBalance * (item.returnRatePercent / 100)) / 365) * item.delayExtensionDays)
@@ -384,6 +391,7 @@ export default function FundingTrackerPage() {
           hasTranches,
           activeDrawnBalance,
           monthlyInterest,
+          accruedBulletMonthlyInterest,
           delayCarryingCost,
           linkedDev,
           linkedFlip,
@@ -1016,6 +1024,7 @@ export default function FundingTrackerPage() {
                         hasTranches,
                         activeDrawnBalance,
                         monthlyInterest,
+                        accruedBulletMonthlyInterest,
                         delayCarryingCost,
                         linkedDev,
                         isLinkedDealBlocked,
@@ -1094,6 +1103,15 @@ export default function FundingTrackerPage() {
                                   {item.status === 'Standby'
                                     ? 'R 0/mo (Undrawn Standby)'
                                     : `${formatZAR(monthlyInterest)}/mo on drawn`}
+                                </div>
+                              )}
+                              {item.returnTermsType === 'Bullet Repayment' && (
+                                <div className="text-[10px] text-slate-500 font-normal mt-0.5 tabular-nums">
+                                  {item.status === 'Standby'
+                                    ? 'R 0/mo (Undrawn Standby)'
+                                    : item.status === 'Settled'
+                                    ? 'R 0/mo (Settled)'
+                                    : `R 0/mo cash • Accrues ${formatZAR(accruedBulletMonthlyInterest)}/mo at exit`}
                                 </div>
                               )}
                             </td>
@@ -1189,6 +1207,7 @@ export default function FundingTrackerPage() {
                       hasTranches,
                       activeDrawnBalance,
                       monthlyInterest,
+                      accruedBulletMonthlyInterest,
                       delayCarryingCost,
                       linkedDev,
                       isLinkedDealBlocked,
@@ -1252,6 +1271,12 @@ export default function FundingTrackerPage() {
                                   ? item.status === 'Standby'
                                     ? 'R 0/mo (Undrawn)'
                                     : `${formatZAR(monthlyInterest)}/mo`
+                                  : item.returnTermsType === 'Bullet Repayment'
+                                  ? item.status === 'Standby'
+                                    ? 'R 0/mo (Undrawn)'
+                                    : item.status === 'Settled'
+                                    ? 'R 0/mo (Settled)'
+                                    : `R 0/mo cash • Accrues ${formatZAR(accruedBulletMonthlyInterest)}/mo at exit`
                                   : item.returnTermsType}
                               </div>
                             </div>

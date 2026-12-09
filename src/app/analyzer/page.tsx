@@ -167,13 +167,19 @@ export default function OpportunityAnalyzerPage() {
   const applyAnalyzerLayoutPreset = usePortfolioStore((state) => state.applyAnalyzerLayoutPreset);
   const draftDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const pendingDraftUpdatesRef = useRef<Record<string, unknown>>({});
+  const isEditingDealRef = useRef<boolean>(false);
 
   const debouncedUpdateAnalyzerDraft = useCallback((patch: Record<string, unknown>) => {
+    if (isEditingDealRef.current) return;
     pendingDraftUpdatesRef.current = { ...pendingDraftUpdatesRef.current, ...patch };
     if (draftDebounceTimerRef.current) {
       clearTimeout(draftDebounceTimerRef.current);
     }
     draftDebounceTimerRef.current = setTimeout(() => {
+      if (isEditingDealRef.current) {
+        pendingDraftUpdatesRef.current = {};
+        return;
+      }
       usePortfolioStore.getState().updateAnalyzerDraft(pendingDraftUpdatesRef.current as any);
       pendingDraftUpdatesRef.current = {};
     }, 500);
@@ -183,7 +189,7 @@ export default function OpportunityAnalyzerPage() {
     return () => {
       if (draftDebounceTimerRef.current) {
         clearTimeout(draftDebounceTimerRef.current);
-        if (Object.keys(pendingDraftUpdatesRef.current).length > 0) {
+        if (!isEditingDealRef.current && Object.keys(pendingDraftUpdatesRef.current).length > 0) {
           usePortfolioStore.getState().updateAnalyzerDraft(pendingDraftUpdatesRef.current as any);
         }
       }
@@ -448,7 +454,7 @@ export default function OpportunityAnalyzerPage() {
 
   // Synchronize scratchpad calculator inputs when store draft changes (e.g. Clear Demo Data or Reset Demo)
   useEffect(() => {
-    if (analyzerDraft) {
+    if (analyzerDraft && !isEditingDealRef.current) {
       if (analyzerDraft.strategy) setStrategy(analyzerDraft.strategy);
       if (analyzerDraft.source) setSource(analyzerDraft.source);
       setOpenMarketValue(analyzerDraft.openMarketValue ?? 0);
@@ -1723,8 +1729,115 @@ export default function OpportunityAnalyzerPage() {
 
   // Active Deal Editing State
   const [editingDealId, setEditingDealId] = useState<string | null>(null);
+  isEditingDealRef.current = editingDealId !== null;
+
+  const restoreFormFromDraft = () => {
+    const draft = usePortfolioStore.getState().analyzerDraft ?? analyzerDraft;
+    const nextPropType = draft?.propertyType ?? 'Sectional Title Apartment';
+    const nextMargin = draft?.interestRateMargin ?? 0.0;
+    const nextPrime = investorProfile?.defaultPrimeRatePercent ?? 10.75;
+    const nextDefaultBondCancel = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
+
+    setTitle(draft?.title ?? '');
+    setAddress(draft?.address ?? '');
+    setCity(draft?.city ?? 'Johannesburg');
+    setProvince((draft?.province as Province) ?? 'Gauteng');
+    setSource(draft?.source ?? 'Private Agent');
+    setPropertyType(nextPropType);
+    setAgmDate(draft?.agmDate ?? '');
+    setOpenMarketValue(draft?.openMarketValue ?? 1_450_000);
+    setPurchasePrice(draft?.purchasePrice ?? 1_250_000);
+    setRehabCost(draft?.rehabCost ?? 30_000);
+    setMonthlyRent(draft?.monthlyRent ?? 17_500);
+    setMonthlyLevies(nextPropType === 'Freehold House' ? 0 : (draft?.monthlyLevies ?? 1_400));
+    setAnnualInsurance(
+      draft?.annualInsurance !== undefined
+        ? draft.annualInsurance
+        : nextPropType === 'Freehold House'
+        ? 7_200
+        : 0
+    );
+    setMonthlyRates(draft?.monthlyRates ?? 800);
+    setTargetExitPrice(draft?.targetExitPrice ?? 1_650_000);
+    setStrategy(draft?.strategy ?? 'Rental');
+    setAuctioneerCommission(draft?.auctioneerCommission ?? 0);
+    setMunicipalArrears(draft?.municipalArrears ?? 0);
+    setLoanToValue(draft?.loanToValue ?? 80);
+    setDepositZAR(draft?.depositZAR ?? 250_000);
+    setInterestRateMargin(nextMargin);
+    setInterestRate(Number((nextPrime + nextMargin).toFixed(2)));
+    setHoldingPeriodMonths(draft?.holdingPeriodMonths ?? 6);
+    setVatExemptAgent(draft?.vatExemptAgent ?? investorProfile?.vatExemptAgent ?? false);
+    setBondCancellationFee(
+      draft?.bondCancellationFeeZAR !== undefined && draft?.bondCancellationFeeZAR !== null
+        ? draft.bondCancellationFeeZAR
+        : nextDefaultBondCancel
+    );
+    setEarlyTerminationNoticeGiven(draft?.earlyTerminationNoticeGiven ?? true);
+    setEarlyTerminationPenalty(draft?.earlyTerminationPenaltyZAR);
+    setMonthlyMaintenanceReserve(draft?.monthlyMaintenanceReserveZAR ?? 800);
+    setMonthlyPrepaidVendingFee(draft?.monthlyPrepaidVendingFeeZAR ?? 150);
+    setMonthlyCommunalServices(draft?.monthlyCommunalServicesZAR ?? 0);
+    setNumberOfUnits(draft?.numberOfUnits ?? 1);
+    setFloorAreaSqm(draft?.floorAreaSqm ?? 0);
+    setIsVatInclusiveDeveloperSale(
+      draft?.isVatInclusiveDeveloperSale ?? (draft?.source === 'iGrow Rentals')
+    );
+    setTenantPlacementFeePercent(draft?.tenantPlacementFeePercent ?? 0);
+    setAnnualSpvAdminAuditFeeZAR(draft?.annualSpvAdminAuditFeeZAR ?? 0);
+    setRefinanceLtvPercent(draft?.refinanceLtvPercent ?? 75);
+    setIsFiveYearExitOverridden(false);
+    setOverrideTax(false);
+    setCustomTransferDuty(0);
+    setOverrideLegal(false);
+    setCustomConveyancing(0);
+    setAnnualCapitalGrowth(draft?.annualCapitalGrowthPercent ?? 5.0);
+    setAnnualRentalEscalation(draft?.annualRentalEscalationPercent ?? 6.0);
+    setAnnualExpenseInflation(draft?.annualExpenseInflationPercent ?? 6.0);
+    setExtraMonthlyPayment(draft?.extraMonthlyPaymentZAR ?? 0);
+    setBondTermYears(draft?.bondTermYears ?? 20);
+    setLoanTermYears(draft?.bondTermYears ?? 20);
+    setVacancyRate(draft?.vacancyRatePercent ?? 6.0);
+    setManagementFee(draft?.managementFeePercent ?? 8.0);
+    setAgencyVatApplicable(draft?.agencyVatApplicable ?? true);
+    setOccupantRisk(draft?.occupantRisk ?? getOccupantRiskDefaults('vacant'));
+    setDevelopmentType(draft?.developmentType ?? 'Subdivision & Cluster');
+    setIsVatRegisteredDeveloper(
+      draft?.isVatRegisteredDeveloper ?? investorProfile?.defaultVatRegisteredDeveloper ?? true
+    );
+    setDevelopmentExitMode(draft?.developmentExitMode ?? 'Build-to-Sell');
+    setUnitsRetainedCount(draft?.unitsRetainedCount ?? 2);
+    setHardCostPerSqmZAR(
+      draft?.hardCostPerSqmZAR ?? investorProfile?.defaultHardBuildRatePerSqmZAR ?? 9_800
+    );
+    setContingencyPercent(draft?.contingencyPercent ?? 7.5);
+    setSoftCostAllowancePercent(draft?.softCostAllowancePercent ?? 15.0);
+    setUseCustomSoftCosts(draft?.useCustomSoftCosts ?? false);
+    if (draft?.softCosts) setSoftCosts(draft.softCosts);
+    setPreApprovalMonths(draft?.preApprovalMonths ?? 4);
+    setConstructionMonths(draft?.constructionMonths ?? 8);
+    setMonthlyPreApprovalBurnZAR(draft?.monthlyPreApprovalBurnZAR ?? 3_500);
+    setMonthlyConstructionBurnZAR(draft?.monthlyConstructionBurnZAR ?? 12_500);
+    setSeniorDebtLtcPercent(draft?.seniorDebtLtcPercent ?? 65);
+    setSCurveUtilizationPercent(draft?.sCurveUtilizationPercent ?? 60);
+    setPreSalesHurdlePercent(
+      draft?.preSalesHurdlePercent ?? investorProfile?.defaultPreSalesHurdlePercent ?? 40
+    );
+    setZoningProfile(draft?.zoningProfile);
+    setIsSection13Eligible(false);
+    setLastRepairSnapshot(null);
+  };
 
   const handleEditDeal = (deal: OpportunityDeal) => {
+    if (draftDebounceTimerRef.current) {
+      clearTimeout(draftDebounceTimerRef.current);
+      draftDebounceTimerRef.current = null;
+      if (Object.keys(pendingDraftUpdatesRef.current).length > 0) {
+        usePortfolioStore.getState().updateAnalyzerDraft(pendingDraftUpdatesRef.current as any);
+        pendingDraftUpdatesRef.current = {};
+      }
+    }
+    isEditingDealRef.current = true;
     setEditingDealId(deal.id);
     setTitle(deal.title);
     setAddress(deal.address || '');
@@ -1750,6 +1863,13 @@ export default function OpportunityAnalyzerPage() {
     setHoldingPeriodMonths(deal.holdingPeriodMonths ?? 6);
     setInterestRateMargin(deal.interestRateMargin ?? 0.0);
     setVatExemptAgent(deal.vatExemptAgent ?? (investorProfile?.vatExemptAgent ?? false));
+    setBondCancellationFee(
+      deal.bondCancellationFeeZAR !== undefined && deal.bondCancellationFeeZAR !== null
+        ? deal.bondCancellationFeeZAR
+        : undefined
+    );
+    setEarlyTerminationNoticeGiven(deal.earlyTerminationNoticeGiven ?? true);
+    setEarlyTerminationPenalty(deal.earlyTerminationPenaltyZAR);
     setMonthlyMaintenanceReserve(deal.monthlyMaintenanceReserveZAR !== undefined ? deal.monthlyMaintenanceReserveZAR : (analyzerDraft?.monthlyMaintenanceReserveZAR ?? 800));
     setMonthlyPrepaidVendingFee(deal.monthlyPrepaidVendingFeeZAR !== undefined ? deal.monthlyPrepaidVendingFeeZAR : (analyzerDraft?.monthlyPrepaidVendingFeeZAR ?? 150));
     setMonthlyCommunalServices(deal.monthlyCommunalServicesZAR !== undefined ? deal.monthlyCommunalServicesZAR : (analyzerDraft?.monthlyCommunalServicesZAR ?? 0));
@@ -1831,47 +1951,9 @@ export default function OpportunityAnalyzerPage() {
   };
 
   const handleCancelEdit = () => {
+    isEditingDealRef.current = false;
     setEditingDealId(null);
-    setTitle(analyzerDraft?.title ?? '');
-    setAddress(analyzerDraft?.address ?? '');
-    setPropertyType(analyzerDraft?.propertyType ?? 'Sectional Title Apartment');
-    setAgmDate(analyzerDraft?.agmDate ?? '');
-    setAnnualInsurance(0);
-    setStrategy(analyzerDraft?.strategy ?? 'Rental');
-    setAuctioneerCommission(0);
-    setMunicipalArrears(0);
-    setLoanToValue(analyzerDraft?.loanToValue ?? 80);
-    setDepositZAR(analyzerDraft?.depositZAR ?? 250_000);
-    setInterestRateMargin(0.0);
-    setInterestRate(defaultPrimeRate);
-    setHoldingPeriodMonths(6);
-    setVatExemptAgent(investorProfile?.vatExemptAgent ?? false);
-    setMonthlyMaintenanceReserve(analyzerDraft?.monthlyMaintenanceReserveZAR ?? 800);
-    setMonthlyPrepaidVendingFee(analyzerDraft?.monthlyPrepaidVendingFeeZAR ?? 150);
-    setMonthlyCommunalServices(analyzerDraft?.monthlyCommunalServicesZAR ?? 0);
-    setNumberOfUnits(analyzerDraft?.numberOfUnits ?? 1);
-    setFloorAreaSqm(analyzerDraft?.floorAreaSqm ?? 0);
-    setIsVatInclusiveDeveloperSale(analyzerDraft?.isVatInclusiveDeveloperSale ?? false);
-    setTenantPlacementFeePercent(analyzerDraft?.tenantPlacementFeePercent ?? 0);
-    setAnnualSpvAdminAuditFeeZAR(analyzerDraft?.annualSpvAdminAuditFeeZAR ?? 0);
-    setRefinanceLtvPercent(analyzerDraft?.refinanceLtvPercent ?? 75);
-    setIsFiveYearExitOverridden(false);
-    setOverrideTax(false);
-    setCustomTransferDuty(0);
-    setOverrideLegal(false);
-    setCustomConveyancing(0);
-    setAnnualCapitalGrowth(5.0);
-    setAnnualRentalEscalation(6.0);
-    setAnnualExpenseInflation(6.0);
-    setExtraMonthlyPayment(0);
-    setBondTermYears(20);
-    setLoanTermYears(20);
-    setVacancyRate(analyzerDraft?.vacancyRatePercent ?? 6.0);
-    setManagementFee(analyzerDraft?.managementFeePercent ?? 8.0);
-    setAgencyVatApplicable(analyzerDraft?.agencyVatApplicable ?? true);
-    setOccupantRisk(analyzerDraft?.occupantRisk ?? getOccupantRiskDefaults('vacant'));
-    setZoningProfile(analyzerDraft?.zoningProfile);
-    setLastRepairSnapshot(null);
+    restoreFormFromDraft();
   };
 
   const handleSaveOpportunity = (e: React.FormEvent) => {
@@ -1920,6 +2002,9 @@ export default function OpportunityAnalyzerPage() {
         holdingPeriodMonths,
         exitCommissionPercent: effectiveExitCommissionPercent,
         vatExemptAgent,
+        bondCancellationFeeZAR: bondCancellationFee,
+        earlyTerminationNoticeGiven,
+        earlyTerminationPenaltyZAR: earlyTerminationPenalty,
         interestRateMargin,
         monthlyBondPaymentZAR: calculatedMetrics.monthlyBondPayment,
         monthlyOtherHoldingCostZAR: (monthlyMaintenanceReserve || 0) + (monthlyPrepaidVendingFee || 0) + (monthlyCommunalServices || 0),
@@ -1990,46 +2075,9 @@ export default function OpportunityAnalyzerPage() {
         meetsBuyBox: Boolean(repairPrescription.meetsBuyBox),
       });
       alert(`Deal "${title}" updated with new metrics!`);
+      isEditingDealRef.current = false;
       setEditingDealId(null);
-      setTitle('');
-      setAddress('');
-      setCity('Johannesburg CBD & Maboneng');
-      setProvince('Gauteng');
-      setPropertyType('Sectional Title Apartment');
-      setAgmDate('');
-      setAnnualInsurance(0);
-      setStrategy('Rental');
-      setAuctioneerCommission(0);
-      setMunicipalArrears(0);
-      setLoanToValue(100);
-      setDepositZAR(0);
-      setInterestRateMargin(0.0);
-      setInterestRate(defaultPrimeRate);
-      setHoldingPeriodMonths(6);
-      setVatExemptAgent(investorProfile?.vatExemptAgent ?? false);
-      setMonthlyMaintenanceReserve(analyzerDraft?.monthlyMaintenanceReserveZAR ?? 800);
-      setMonthlyPrepaidVendingFee(analyzerDraft?.monthlyPrepaidVendingFeeZAR ?? 150);
-      setMonthlyCommunalServices(analyzerDraft?.monthlyCommunalServicesZAR ?? 0);
-      setNumberOfUnits(analyzerDraft?.numberOfUnits ?? 1);
-      setFloorAreaSqm(analyzerDraft?.floorAreaSqm ?? 0);
-      setIsVatInclusiveDeveloperSale(analyzerDraft?.isVatInclusiveDeveloperSale ?? false);
-      setTenantPlacementFeePercent(analyzerDraft?.tenantPlacementFeePercent ?? 0);
-      setAnnualSpvAdminAuditFeeZAR(analyzerDraft?.annualSpvAdminAuditFeeZAR ?? 0);
-      setRefinanceLtvPercent(analyzerDraft?.refinanceLtvPercent ?? 75);
-      setIsFiveYearExitOverridden(false);
-      setOverrideTax(false);
-      setCustomTransferDuty(0);
-      setOverrideLegal(false);
-      setCustomConveyancing(0);
-      setAnnualCapitalGrowth(5.0);
-      setAnnualRentalEscalation(6.0);
-      setAnnualExpenseInflation(6.0);
-      setBondTermYears(20);
-      setLoanTermYears(20);
-      setVacancyRate(analyzerDraft?.vacancyRatePercent ?? 6.0);
-      setManagementFee(analyzerDraft?.managementFeePercent ?? 8.0);
-      setAgencyVatApplicable(analyzerDraft?.agencyVatApplicable ?? true);
-      setOccupantRisk(getOccupantRiskDefaults('vacant'));
+      restoreFormFromDraft();
       return;
     }
 
@@ -2065,6 +2113,9 @@ export default function OpportunityAnalyzerPage() {
       targetExitPrice,
       exitCommissionPercent: effectiveExitCommissionPercent,
       vatExemptAgent,
+      bondCancellationFeeZAR: bondCancellationFee,
+      earlyTerminationNoticeGiven,
+      earlyTerminationPenaltyZAR: earlyTerminationPenalty,
       interestRateMargin,
       holdingPeriodMonths,
       monthlyBondPaymentZAR: calculatedMetrics.monthlyBondPayment,

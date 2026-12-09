@@ -37,6 +37,16 @@ export const createFundingSlice: StateCreator<
     set((state) => ({
       funding: state.funding.filter((f) => f.id !== id),
       tasks: state.tasks.filter((t) => t.linkedEntity?.id !== id),
+      developments: state.developments.map((d) =>
+        d.linkedFundingSourceId === id
+          ? { ...d, linkedFundingSourceId: undefined }
+          : d
+      ),
+      flips: state.flips.map((f) =>
+        f.linkedFundingIds?.includes(id)
+          ? { ...f, linkedFundingIds: f.linkedFundingIds.filter((fid) => fid !== id) }
+          : f
+      ),
     })),
 
   syncFundingWithDealDelay: (fundingId, delayDays, reason) =>
