@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { OpportunityDeal, PassReason, AmenityScorecard } from '@/types';
 import { PropertyTypeBadge, AgmDateChip } from '@/components/common/PropertyTypeBadge';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import { findInvestmentNode, getNodeComplianceProfile } from '@/lib/constants/investmentNodes';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { formatOpportunityForWhatsApp } from '@/lib/whatsappFormatter';
@@ -83,6 +84,13 @@ function PipelineDealCard({
   const [isPassModalOpen, setIsPassModalOpen] = useState(false);
   const [passReason, setPassReason] = useState<PassReason>('Yield Too Low');
   const [passNotes, setPassNotes] = useState('');
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    tone: 'danger' | 'primary';
+    onConfirm: () => void;
+  } | null>(null);
   const passSheetDrag = useBottomSheetDragToDismiss({
     onClose: () => setIsPassModalOpen(false),
   });
@@ -340,9 +348,13 @@ function PipelineDealCard({
                     type="button"
                     onClick={() => {
                       setIsMenuOpen(false);
-                      if (confirm(`Promote "${deal.title}" to Rental Portfolio?`)) {
-                        onPromoteToRental(deal.id);
-                      }
+                      setPendingConfirm({
+                        title: 'Promote to Rental Portfolio',
+                        message: `Promote "${deal.title}" to Rental Portfolio?`,
+                        confirmLabel: 'Promote to Rental',
+                        tone: 'primary',
+                        onConfirm: () => onPromoteToRental(deal.id),
+                      });
                     }}
                     className="w-full px-3 py-2 text-left text-emerald-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer font-medium border-t border-slate-100"
                   >
@@ -354,9 +366,13 @@ function PipelineDealCard({
                     type="button"
                     onClick={() => {
                       setIsMenuOpen(false);
-                      if (confirm(`Promote "${deal.title}" to Buy-and-Flip Manager?`)) {
-                        onPromoteToFlip(deal.id);
-                      }
+                      setPendingConfirm({
+                        title: 'Promote to Buy-and-Flip Manager',
+                        message: `Promote "${deal.title}" to Buy-and-Flip Manager?`,
+                        confirmLabel: 'Promote to Flip',
+                        tone: 'primary',
+                        onConfirm: () => onPromoteToFlip(deal.id),
+                      });
                     }}
                     className="w-full px-3 py-2 text-left text-emerald-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer font-medium border-t border-slate-100"
                   >
@@ -371,9 +387,13 @@ function PipelineDealCard({
                     type="button"
                     onClick={() => {
                       setIsMenuOpen(false);
-                      if (confirm(`Promote "${deal.title}" to Developments Project (/developments)?`)) {
-                        onPromoteToDevelopment(deal.id);
-                      }
+                      setPendingConfirm({
+                        title: 'Promote to Developments',
+                        message: `Promote "${deal.title}" to Developments Project (/developments)?`,
+                        confirmLabel: 'Promote to Development',
+                        tone: 'primary',
+                        onConfirm: () => onPromoteToDevelopment(deal.id),
+                      });
                     }}
                     title="Promote to Development (/developments)"
                     className="w-full px-3 py-2 text-left text-amber-800 hover:bg-amber-50 flex items-center gap-2 cursor-pointer font-medium border-t border-slate-100"
@@ -389,9 +409,13 @@ function PipelineDealCard({
                   type="button"
                   onClick={() => {
                     setIsMenuOpen(false);
-                    if (confirm(`Delete "${deal.title}" from pipeline?`)) {
-                      onDelete(deal.id);
-                    }
+                    setPendingConfirm({
+                      title: 'Delete Pipeline Deal',
+                      message: `Delete "${deal.title}" from pipeline? This action cannot be undone.`,
+                      confirmLabel: 'Delete Deal',
+                      tone: 'danger',
+                      onConfirm: () => onDelete(deal.id),
+                    });
                   }}
                   className="w-full px-3 py-2 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer font-medium"
                 >
@@ -684,9 +708,13 @@ function PipelineDealCard({
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm(`Promote "${deal.title}" to Developments Manager (/developments)?`)) {
-                    onPromoteToDevelopment(deal.id);
-                  }
+                  setPendingConfirm({
+                    title: 'Promote to Developments',
+                    message: `Promote "${deal.title}" to Developments Manager (/developments)?`,
+                    confirmLabel: 'Promote to Development',
+                    tone: 'primary',
+                    onConfirm: () => onPromoteToDevelopment(deal.id),
+                  });
                 }}
                 title="Promote to Developments Manager"
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer ${
@@ -702,9 +730,13 @@ function PipelineDealCard({
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm(`Promote "${deal.title}" to Buy-and-Flip Manager?`)) {
-                    onPromoteToFlip(deal.id);
-                  }
+                  setPendingConfirm({
+                    title: 'Promote to Buy-and-Flip Manager',
+                    message: `Promote "${deal.title}" to Buy-and-Flip Manager?`,
+                    confirmLabel: 'Promote to Flip',
+                    tone: 'primary',
+                    onConfirm: () => onPromoteToFlip(deal.id),
+                  });
                 }}
                 title="Promote to Buy-and-Flip Manager"
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer ${
@@ -720,9 +752,13 @@ function PipelineDealCard({
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm(`Promote "${deal.title}" to Rental Portfolio?`)) {
-                    onPromoteToRental(deal.id);
-                  }
+                  setPendingConfirm({
+                    title: 'Promote to Rental Portfolio',
+                    message: `Promote "${deal.title}" to Rental Portfolio?`,
+                    confirmLabel: 'Promote to Rental',
+                    tone: 'primary',
+                    onConfirm: () => onPromoteToRental(deal.id),
+                  });
                 }}
                 title="Promote to Rental Portfolio"
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer ${
@@ -840,6 +876,20 @@ function PipelineDealCard({
           </div>
         </div>
       )}
+
+      <ConfirmActionModal
+        isOpen={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title ?? ''}
+        message={pendingConfirm?.message ?? ''}
+        confirmLabel={pendingConfirm?.confirmLabel}
+        tone={pendingConfirm?.tone}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const action = pendingConfirm?.onConfirm;
+          setPendingConfirm(null);
+          action?.();
+        }}
+      />
     </div>
   );
 }

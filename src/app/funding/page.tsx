@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import TopHeader from '@/components/navigation/TopHeader';
 import AddFundingModal from '@/components/funding/AddFundingModal';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import {
@@ -104,6 +105,7 @@ export default function FundingTrackerPage() {
   // New / Edit Capital Source Form State
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingFacility, setEditingFacility] = useState<FundingSource | null>(null);
+  const [pendingDeleteFacility, setPendingDeleteFacility] = useState<FundingSource | null>(null);
 
   // Facility Tasks Modal State
   const [tasksModalSource, setTasksModalSource] = useState<FundingSource | null>(null);
@@ -601,11 +603,7 @@ export default function FundingTrackerPage() {
         </button>
         <button
           type="button"
-          onClick={() => {
-            if (confirm(`Delete funding source "${item.lenderName}"?`)) {
-              deleteFunding(item.id);
-            }
-          }}
+          onClick={() => setPendingDeleteFacility(item)}
           className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer shrink-0"
           title="Delete"
         >
@@ -1818,9 +1816,33 @@ export default function FundingTrackerPage() {
         />
       )}
 
+      <ConfirmActionModal
+        isOpen={Boolean(pendingDeleteFacility)}
+        title="Delete Funding Source"
+        message={
+          pendingDeleteFacility
+            ? `Delete funding source "${pendingDeleteFacility.lenderName}"? Any linked development or flip references will be unlinked.`
+            : ''
+        }
+        confirmLabel="Delete Facility"
+        tone="danger"
+        onCancel={() => setPendingDeleteFacility(null)}
+        onConfirm={() => {
+          if (!pendingDeleteFacility) return;
+          const deletedName = pendingDeleteFacility.lenderName;
+          deleteFunding(pendingDeleteFacility.id);
+          setPendingDeleteFacility(null);
+          setToastMessage(`Deleted funding source "${deletedName}"`);
+        }}
+      />
+
       {/* Dual Action Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200"
+        >
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>

@@ -1968,7 +1968,7 @@ export default function OpportunityAnalyzerPage() {
   const handleSaveOpportunity = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title) {
-      alert('Please enter a property or deal name.');
+      setFeeResetToast('Please enter a property or deal name.');
       return;
     }
 
@@ -2083,7 +2083,7 @@ export default function OpportunityAnalyzerPage() {
         strategy,
         meetsBuyBox: Boolean(repairPrescription.meetsBuyBox),
       });
-      alert(`Deal "${title}" updated with new metrics!`);
+      setFeeResetToast(`Deal "${title}" updated with new metrics!`);
       isEditingDealRef.current = false;
       setEditingDealId(null);
       restoreFormFromDraft();
@@ -2230,7 +2230,7 @@ export default function OpportunityAnalyzerPage() {
     setManagementFee(analyzerDraft?.managementFeePercent ?? 8.0);
     setAgencyVatApplicable(analyzerDraft?.agencyVatApplicable ?? true);
     setOccupantRisk(getOccupantRiskDefaults('vacant'));
-    alert(`Deal "${title}" added to Deal Pipeline!`);
+    setFeeResetToast(`Deal "${title}" added to Deal Pipeline!`);
   };
 
   // Pipeline Triage computed filter sets
@@ -7028,7 +7028,11 @@ export default function OpportunityAnalyzerPage() {
 
         {/* Fee Reset Toast Notification */}
         {feeResetToast && (
-          <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200">
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200"
+          >
             <Scale className="w-4 h-4 text-amber-400 shrink-0" />
             <span>{feeResetToast}</span>
             {lastRepairSnapshot && (
