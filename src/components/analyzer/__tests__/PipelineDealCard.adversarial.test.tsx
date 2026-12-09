@@ -3,9 +3,10 @@ import { renderToString } from 'react-dom/server';
 
 let mockIsMenuOpen = false;
 let capturedPromoteButtonProps: any = null;
+let setPendingConfirmSpy = vi.fn();
 let callIndex = 0;
 
-// Mock react's useState to selectively open isMenuOpen when mockIsMenuOpen is true
+// Mock react's useState to selectively open isMenuOpen and spy on pendingConfirm state
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
   return {
@@ -17,6 +18,9 @@ vi.mock('react', async (importOriginal) => {
         if (callIndex === 1) {
           return [true, vi.fn()];
         }
+      }
+      if (initial === null) {
+        return [null, setPendingConfirmSpy];
       }
       return actual.useState(initial);
     },
@@ -170,6 +174,7 @@ describe('Adversarial & Edge State Suite: PipelineDealCard Promotion & Badges', 
   describe('Edge Case 4.3: Confirmation Dialog & Callback Execution', () => {
     it('executes onPromoteToDevelopment with deal.id when user confirms dialog', () => {
       mockIsMenuOpen = true;
+      setPendingConfirmSpy = vi.fn();
       const onPromote = vi.fn();
       const props = createProps({ status: 'Due Diligence', title: 'Sandton Infill Erf 401' }, onPromote);
 
@@ -178,17 +183,18 @@ describe('Adversarial & Edge State Suite: PipelineDealCard Promotion & Badges', 
       expect(capturedPromoteButtonProps).toBeDefined();
       expect(capturedPromoteButtonProps?.onClick).toBeTypeOf('function');
 
-      const confirmMock = vi.fn().mockReturnValue(true);
-      globalThis.confirm = confirmMock;
-
-      // Click button
+      // Click button -> opens ConfirmActionModal via pendingConfirm state
       capturedPromoteButtonProps.onClick();
 
-      // Verify confirm prompt formatting
-      expect(confirmMock).toHaveBeenCalledTimes(1);
-      expect(confirmMock).toHaveBeenCalledWith(
+      expect(setPendingConfirmSpy).toHaveBeenCalledTimes(1);
+      const pendingPayload = setPendingConfirmSpy.mock.calls[0][0];
+      expect(pendingPayload.message).toBe(
         'Promote "Sandton Infill Erf 401" to Developments Project (/developments)?'
       );
+      expect(onPromote).not.toHaveBeenCalled();
+
+      // Simulate user confirming modal
+      pendingPayload.onConfirm();
 
       // Verify callback executed with deal.id
       expect(onPromote).toHaveBeenCalledTimes(1);
@@ -197,18 +203,16 @@ describe('Adversarial & Edge State Suite: PipelineDealCard Promotion & Badges', 
 
     it('cancels promotion without calling onPromoteToDevelopment when user rejects dialog', () => {
       mockIsMenuOpen = true;
+      setPendingConfirmSpy = vi.fn();
       const onPromote = vi.fn();
       const props = createProps({ status: 'Due Diligence', title: 'Sandton Infill Erf 401' }, onPromote);
 
       renderToString(<PipelineDealCard {...props} />);
 
-      const confirmMock = vi.fn().mockReturnValue(false); // User clicks "Cancel"
-      globalThis.confirm = confirmMock;
-
-      // Click button
+      // Click button -> opens ConfirmActionModal, user does not confirm (clicks Cancel)
       capturedPromoteButtonProps.onClick();
 
-      expect(confirmMock).toHaveBeenCalledTimes(1);
+      expect(setPendingConfirmSpy).toHaveBeenCalledTimes(1);
       expect(onPromote).not.toHaveBeenCalled();
     });
 

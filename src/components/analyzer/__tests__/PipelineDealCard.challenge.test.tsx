@@ -50,7 +50,8 @@ vi.mock('react/jsx-dev-runtime', async (importOriginal) => {
  */
 function renderWithMenuOpen(
   element: React.ReactElement,
-  onCaptureButton?: (buttonProps: any) => void
+  onCaptureButton?: (buttonProps: any) => void,
+  onSetPendingConfirm?: (payload: any) => void
 ): string {
   capturedButtonPropsGlobal = onCaptureButton || null;
   const ReactInternals = (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
@@ -64,6 +65,10 @@ function renderWithMenuOpen(
       // First useState call in PipelineDealCard is isMenuOpen
       if (callIdx === 1) {
         return [true, () => {}];
+      }
+      // pendingConfirm state in PipelineDealCard initializes to null
+      if (init === null && onSetPendingConfirm) {
+        return [null, onSetPendingConfirm];
       }
       return origUseState(init);
     };
@@ -163,26 +168,32 @@ describe('Milestone 4 Challenger: PipelineDealCard Adversarial Stress Tests', ()
     it('executes confirmation dialog on click and triggers onPromoteToDevelopment when confirmed (true)', () => {
       let capturedButtonProps: any = null;
       const onPromote = vi.fn();
+      const setPendingConfirmSpy = vi.fn();
       const props = createProps({ onPromoteToDevelopment: onPromote });
 
-      renderWithMenuOpen(<PipelineDealCard {...props} />, (btn) => {
-        capturedButtonProps = btn;
-      });
+      renderWithMenuOpen(
+        <PipelineDealCard {...props} />,
+        (btn) => {
+          capturedButtonProps = btn;
+        },
+        setPendingConfirmSpy
+      );
 
       expect(capturedButtonProps).not.toBeNull();
       expect(typeof capturedButtonProps.onClick).toBe('function');
 
-      // Mock window.confirm returning true
-      const confirmSpy = vi.fn().mockReturnValue(true);
-      (globalThis as any).confirm = confirmSpy;
-
-      // Simulate user clicking "Promote to Development"
+      // Simulate user clicking "Promote to Development" -> opens ConfirmActionModal
       capturedButtonProps.onClick();
 
-      expect(confirmSpy).toHaveBeenCalledTimes(1);
-      expect(confirmSpy).toHaveBeenCalledWith(
+      expect(setPendingConfirmSpy).toHaveBeenCalledTimes(1);
+      const pendingPayload = setPendingConfirmSpy.mock.calls[0][0];
+      expect(pendingPayload.message).toBe(
         `Promote "${baseOpportunity.title}" to Developments Project (/developments)?`
       );
+      expect(onPromote).not.toHaveBeenCalled();
+
+      // Simulate confirming the modal
+      pendingPayload.onConfirm();
       expect(onPromote).toHaveBeenCalledTimes(1);
       expect(onPromote).toHaveBeenCalledWith(baseOpportunity.id);
     });
@@ -190,21 +201,23 @@ describe('Milestone 4 Challenger: PipelineDealCard Adversarial Stress Tests', ()
     it('does NOT trigger onPromoteToDevelopment when confirmation dialog is cancelled (false)', () => {
       let capturedButtonProps: any = null;
       const onPromote = vi.fn();
+      const setPendingConfirmSpy = vi.fn();
       const props = createProps({ onPromoteToDevelopment: onPromote });
 
-      renderWithMenuOpen(<PipelineDealCard {...props} />, (btn) => {
-        capturedButtonProps = btn;
-      });
+      renderWithMenuOpen(
+        <PipelineDealCard {...props} />,
+        (btn) => {
+          capturedButtonProps = btn;
+        },
+        setPendingConfirmSpy
+      );
 
       expect(capturedButtonProps).not.toBeNull();
 
-      // Mock window.confirm returning false (user pressed Cancel)
-      const confirmSpy = vi.fn().mockReturnValue(false);
-      (globalThis as any).confirm = confirmSpy;
-
+      // Click opens modal; without confirming (user clicks Cancel), callback is never fired
       capturedButtonProps.onClick();
 
-      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      expect(setPendingConfirmSpy).toHaveBeenCalledTimes(1);
       expect(onPromote).not.toHaveBeenCalled();
     });
 
