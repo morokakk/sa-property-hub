@@ -108,7 +108,7 @@ export default function FundingTrackerPage() {
 
   // Deal Delay Sync Modal State
   const [syncModalSource, setSyncModalSource] = useState<FundingSource | null>(null);
-  const [selectedDelayDays, setSelectedDelayDays] = useState<number>(30);
+  const [selectedDelayDays, setSelectedDelayDays] = useState<number | ''>(30);
   const [delayReason, setDelayReason] = useState<string>('Contractor Snagging & Conveyancing Lodgement');
 
   // Tranche expansion state in ledger table
@@ -536,7 +536,10 @@ export default function FundingTrackerPage() {
             <span>Tranches</span>
           </button>
         )}
-        {item.linkedDealId && (
+        {item.linkedDealId &&
+          item.status !== 'Standby' &&
+          item.status !== 'Settled' &&
+          item.fundingType !== 'Phased Own-Cash (Brick-by-Brick)' && (
           <button
             type="button"
             onClick={() => openSyncDelayModal(entry)}
@@ -1101,10 +1104,10 @@ export default function FundingTrackerPage() {
                                 {item.status === 'Standby' ? 'R 0 (Undrawn)' : formatZAR(activeDrawnBalance)}
                               </div>
                               <div className="text-[9.5px] sm:text-[10px] text-slate-400 tabular-nums">
-                                Repaid: {formatZAR(item.totalRepaidZAR)}
-                                <span className="hidden sm:inline">
-                                  {item.totalInterestPaidZAR ? ` • Int: ${formatZAR(item.totalInterestPaidZAR)}` : ''}
-                                </span>
+                                Facility: {formatZAR(item.capitalAmountZAR)} • Repaid: {formatZAR(item.totalRepaidZAR)}
+                                {item.totalInterestPaidZAR && item.totalInterestPaidZAR > 0
+                                  ? ` • Int: ${formatZAR(item.totalInterestPaidZAR)}`
+                                  : ''}
                               </div>
                               {item.lastPaymentReference && (
                                 <div
@@ -1206,6 +1209,9 @@ export default function FundingTrackerPage() {
                               </div>
                               <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
                                 Facility {formatZAR(item.capitalAmountZAR)} • Repaid {formatZAR(item.totalRepaidZAR)}
+                                {item.totalInterestPaidZAR && item.totalInterestPaidZAR > 0
+                                  ? ` • Interest Paid ${formatZAR(item.totalInterestPaidZAR)}`
+                                  : ''}
                               </div>
                             </div>
 
@@ -1414,7 +1420,17 @@ export default function FundingTrackerPage() {
                     type="number"
                     min="1"
                     value={selectedDelayDays}
-                    onChange={(e) => setSelectedDelayDays(Math.max(1, Number(e.target.value)))}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === '') {
+                        setSelectedDelayDays('');
+                        return;
+                      }
+                      const parsed = Number(raw);
+                      if (!Number.isNaN(parsed)) {
+                        setSelectedDelayDays(Math.max(0, Math.floor(parsed)));
+                      }
+                    }}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-slate-900"
                   />
                 </div>
@@ -1444,15 +1460,24 @@ export default function FundingTrackerPage() {
               {(() => {
                 const { drawn } = getFundingDrawnAndUndrawn(syncModalSource);
                 const activeBalance = Math.max(0, drawn - (syncModalSource.totalRepaidZAR || 0));
+                const previewDelayDays =
+                  typeof selectedDelayDays === 'number' && selectedDelayDays >= 1 ? selectedDelayDays : 0;
                 const delayInterest = Math.round(
-                  (activeBalance * (syncModalSource.returnRatePercent / 100) / 365) * selectedDelayDays
+                  ((activeBalance * (syncModalSource.returnRatePercent / 100)) / 365) * previewDelayDays
                 );
-                const originalDate = new Date(syncModalSource.originalMaturityDate || syncModalSource.maturityDate);
+                const originalMaturity = syncModalSource.originalMaturityDate || syncModalSource.maturityDate;
                 const priorDelay = syncModalSource.delayExtensionDays || 0;
-                const newTotalDelay = priorDelay + selectedDelayDays;
-                const newDate = new Date(originalDate);
-                newDate.setDate(newDate.getDate() + newTotalDelay);
-                const newDateStr = newDate.toISOString().split('T')[0];
+                const newTotalDelay = priorDelay + previewDelayDays;
+                const [yearStr, monthStr, dayStr] = originalMaturity.split('-');
+                const year = Number(yearStr);
+                const month = Number(monthStr);
+                const day = Number(dayStr);
+                let newDateStr = originalMaturity;
+                if (Number.isFinite(year) && Number.isFinite(month) && Number.isFinite(day)) {
+                  const utcDate = new Date(Date.UTC(year, month - 1, day));
+                  utcDate.setUTCDate(utcDate.getUTCDate() + newTotalDelay);
+                  newDateStr = utcDate.toISOString().slice(0, 10);
+                }
 
                 return (
                   <div className="p-3 bg-amber-50/80 border border-amber-200/90 rounded-xl space-y-1.5">
@@ -1487,12 +1512,16 @@ export default function FundingTrackerPage() {
                 </button>
                 <button
                   type="button"
+                  disabled={typeof selectedDelayDays !== 'number' || selectedDelayDays < 1}
                   onClick={() => {
-                    syncFundingWithDealDelay(syncModalSource.id, selectedDelayDays, delayReason);
-                    setToastMessage(`Funding maturity extended +${selectedDelayDays} days for ${syncModalSource.lenderName}`);
+                    const validDays =
+                      typeof selectedDelayDays === 'number' ? selectedDelayDays : Number(selectedDelayDays);
+                    if (!Number.isFinite(validDays) || validDays < 1) return;
+                    syncFundingWithDealDelay(syncModalSource.id, validDays, delayReason);
+                    setToastMessage(`Funding maturity extended +${validDays} days for ${syncModalSource.lenderName}`);
                     setSyncModalSource(null);
                   }}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer shadow-xs transition-colors"
+                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold cursor-pointer shadow-xs transition-colors"
                 >
                   Confirm Maturity Extension
                 </button>

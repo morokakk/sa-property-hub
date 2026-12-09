@@ -176,11 +176,33 @@ export const getSectionApplicability = (
       };
     }
   }
-  if (id === 'vacancyAgent' && strategy === 'Development' && developmentExitMode === 'Build-to-Sell') {
-    return {
-      isApplicable: false,
-      notice: 'Inactive in 100% Build-to-Sell',
-    };
+  if (id === 'vacancyAgent') {
+    if (strategy === 'Flip') {
+      return {
+        isApplicable: false,
+        notice: 'Hidden for Buy & Flip',
+      };
+    }
+    if (strategy === 'Development' && developmentExitMode === 'Build-to-Sell') {
+      return {
+        isApplicable: false,
+        notice: 'Inactive in 100% Build-to-Sell',
+      };
+    }
+  }
+  if (id === 'longTermProjections') {
+    if (strategy === 'Flip') {
+      return {
+        isApplicable: false,
+        notice: 'Hidden for Buy & Flip',
+      };
+    }
+    if (strategy === 'Development' && developmentExitMode === 'Build-to-Sell') {
+      return {
+        isApplicable: false,
+        notice: 'Inactive in 100% Build-to-Sell',
+      };
+    }
   }
   return {
     isApplicable: true,

@@ -32,6 +32,12 @@ export interface AnalyzerStickyRibbonProps {
   minDevPocHurdle?: number;
   devUnitsRequiredForDebtWipeout?: number;
   devIsSection13SexEligible?: boolean;
+  devLandAndAcquisitionZAR?: number;
+  devHardBuildCostZAR?: number;
+  devContingencyZAR?: number;
+  devSoftCostsZAR?: number;
+  devTotalCarryingCostZAR?: number;
+  devSeniorFacilityLimitZAR?: number;
   isEditing?: boolean;
   onSaveDeal: () => void;
   onScrollToResults?: () => void;
@@ -42,6 +48,7 @@ export interface AnalyzerStickyRibbonProps {
   rehabCost?: number;
   auctioneerCommission?: number;
   municipalArrears?: number;
+  evictionLegalCostZAR?: number;
 }
 
 export function AnalyzerStickyRibbon({
@@ -69,6 +76,12 @@ export function AnalyzerStickyRibbon({
   minDevPocHurdle = 20.0,
   devUnitsRequiredForDebtWipeout = 0,
   devIsSection13SexEligible = false,
+  devLandAndAcquisitionZAR,
+  devHardBuildCostZAR,
+  devContingencyZAR,
+  devSoftCostsZAR,
+  devTotalCarryingCostZAR,
+  devSeniorFacilityLimitZAR,
   isEditing = false,
   onSaveDeal,
   onScrollToResults,
@@ -78,6 +91,7 @@ export function AnalyzerStickyRibbon({
   rehabCost,
   auctioneerCommission,
   municipalArrears,
+  evictionLegalCostZAR,
 }: AnalyzerStickyRibbonProps) {
   const [showBreakdownPopover, setShowBreakdownPopover] = useState(false);
   const meetsDevPocHurdle = devPocPercent >= minDevPocHurdle;
@@ -256,45 +270,100 @@ export function AnalyzerStickyRibbon({
 
               {/* Itemized Table */}
               <div className="space-y-1.5 text-xs">
-                {cashDeposit !== undefined && (
-                  <div className="flex justify-between text-slate-300">
-                    <span>Cash Deposit:</span>
-                    <span className="font-semibold text-emerald-400 font-mono">{formatZAR(cashDeposit)}</span>
-                  </div>
-                )}
-                {transferDuty !== undefined && (
-                  <div className="flex justify-between text-slate-300">
-                    <span>SARS Transfer Duty:</span>
-                    <span className="font-semibold text-slate-200 font-mono">{formatZAR(transferDuty)}</span>
-                  </div>
-                )}
-                {legalFees !== undefined && (
-                  <div className="flex justify-between text-slate-300">
-                    <span>Legal &amp; Bond Fees:</span>
-                    <span className="font-semibold text-slate-200 font-mono">{formatZAR(legalFees)}</span>
-                  </div>
-                )}
-                {rehabCost !== undefined && (
-                  <div className="flex justify-between text-slate-300">
-                    <span>Renovation / Capex:</span>
-                    <span className="font-semibold text-slate-200 font-mono">{formatZAR(rehabCost)}</span>
-                  </div>
-                )}
-                {auctioneerCommission !== undefined && auctioneerCommission > 0 && (
-                  <div className="flex justify-between text-amber-300">
-                    <span>Auctioneer Commission:</span>
-                    <span className="font-semibold font-mono">{formatZAR(auctioneerCommission)}</span>
-                  </div>
-                )}
-                {municipalArrears !== undefined && municipalArrears > 0 && (
-                  <div className="flex justify-between text-rose-300">
-                    <span>Rates &amp; Taxes Arrears:</span>
-                    <span className="font-semibold font-mono">{formatZAR(municipalArrears)}</span>
-                  </div>
+                {strategy === 'Development' ? (
+                  <>
+                    {devLandAndAcquisitionZAR !== undefined && (
+                      <div className="flex justify-between text-slate-300">
+                        <span>Land &amp; Acquisition:</span>
+                        <span className="font-semibold text-slate-200 font-mono">
+                          {formatZAR(devLandAndAcquisitionZAR)}
+                        </span>
+                      </div>
+                    )}
+                    {(devHardBuildCostZAR !== undefined || devContingencyZAR !== undefined) && (
+                      <div className="flex justify-between text-slate-300">
+                        <span>Hard Build &amp; Contingency:</span>
+                        <span className="font-semibold text-slate-200 font-mono">
+                          {formatZAR((devHardBuildCostZAR ?? 0) + (devContingencyZAR ?? 0))}
+                        </span>
+                      </div>
+                    )}
+                    {devSoftCostsZAR !== undefined && (
+                      <div className="flex justify-between text-slate-300">
+                        <span>Professional &amp; Soft Costs:</span>
+                        <span className="font-semibold text-slate-200 font-mono">
+                          {formatZAR(devSoftCostsZAR)}
+                        </span>
+                      </div>
+                    )}
+                    {devTotalCarryingCostZAR !== undefined && (
+                      <div className="flex justify-between text-slate-300">
+                        <span>2-Stage Carrying &amp; Interest:</span>
+                        <span className="font-semibold text-slate-200 font-mono">
+                          {formatZAR(devTotalCarryingCostZAR)}
+                        </span>
+                      </div>
+                    )}
+                    {devSeniorFacilityLimitZAR !== undefined && devSeniorFacilityLimitZAR > 0 && (
+                      <div className="flex justify-between text-emerald-300">
+                        <span>Less: Senior Bank Facility:</span>
+                        <span className="font-semibold font-mono">
+                          -{formatZAR(devSeniorFacilityLimitZAR)}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {cashDeposit !== undefined && (
+                      <div className="flex justify-between text-slate-300">
+                        <span>Cash Deposit:</span>
+                        <span className="font-semibold text-emerald-400 font-mono">{formatZAR(cashDeposit)}</span>
+                      </div>
+                    )}
+                    {transferDuty !== undefined && (
+                      <div className="flex justify-between text-slate-300">
+                        <span>SARS Transfer Duty:</span>
+                        <span className="font-semibold text-slate-200 font-mono">{formatZAR(transferDuty)}</span>
+                      </div>
+                    )}
+                    {legalFees !== undefined && (
+                      <div className="flex justify-between text-slate-300">
+                        <span>Legal &amp; Bond Fees:</span>
+                        <span className="font-semibold text-slate-200 font-mono">{formatZAR(legalFees)}</span>
+                      </div>
+                    )}
+                    {rehabCost !== undefined && (
+                      <div className="flex justify-between text-slate-300">
+                        <span>Renovation / Capex:</span>
+                        <span className="font-semibold text-slate-200 font-mono">{formatZAR(rehabCost)}</span>
+                      </div>
+                    )}
+                    {auctioneerCommission !== undefined && auctioneerCommission > 0 && (
+                      <div className="flex justify-between text-amber-300">
+                        <span>Auctioneer Commission:</span>
+                        <span className="font-semibold font-mono">{formatZAR(auctioneerCommission)}</span>
+                      </div>
+                    )}
+                    {municipalArrears !== undefined && municipalArrears > 0 && (
+                      <div className="flex justify-between text-rose-300">
+                        <span>Rates &amp; Taxes Arrears:</span>
+                        <span className="font-semibold font-mono">{formatZAR(municipalArrears)}</span>
+                      </div>
+                    )}
+                    {evictionLegalCostZAR !== undefined && evictionLegalCostZAR > 0 && (
+                      <div className="flex justify-between text-rose-300">
+                        <span>PIE Act Eviction Reserve:</span>
+                        <span className="font-semibold font-mono">{formatZAR(evictionLegalCostZAR)}</span>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 <div className="pt-2 mt-2 border-t border-slate-700 flex justify-between items-center font-bold">
-                  <span className="text-white text-xs">Total Day-1 Capital Required:</span>
+                  <span className="text-white text-xs">
+                    {strategy === 'Development' ? 'Total Developer Equity Required:' : 'Total Day-1 Capital Required:'}
+                  </span>
                   <span className="text-emerald-400 font-mono text-sm">{formatZAR(dayOneCapitalRequired)}</span>
                 </div>
               </div>

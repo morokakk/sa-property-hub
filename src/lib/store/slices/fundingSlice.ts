@@ -48,9 +48,16 @@ export const createFundingSlice: StateCreator<
       const currentDelay = prev.delayExtensionDays || 0;
       const newTotalDelay = currentDelay + delayDays;
 
-      const baseDate = new Date(originalMaturity);
-      baseDate.setDate(baseDate.getDate() + newTotalDelay);
-      const newMaturityStr = baseDate.toISOString().split('T')[0];
+      const [yearStr, monthStr, dayStr] = originalMaturity.split('-');
+      const year = Number(yearStr);
+      const month = Number(monthStr);
+      const day = Number(dayStr);
+      let newMaturityStr = originalMaturity;
+      if (Number.isFinite(year) && Number.isFinite(month) && Number.isFinite(day)) {
+        const utcDate = new Date(Date.UTC(year, month - 1, day));
+        utcDate.setUTCDate(utcDate.getUTCDate() + newTotalDelay);
+        newMaturityStr = utcDate.toISOString().slice(0, 10);
+      }
 
       const newNotes = prev.delayNotes
         ? `${prev.delayNotes}; +${delayDays}d: ${reason}`

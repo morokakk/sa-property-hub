@@ -1333,6 +1333,8 @@ export function evaluateDealCriteria(
     devUnitsRequiredForDebtWipeout?: number;
     devMaxDebtWipeoutUnits?: number;
     devUnitsTotalCount?: number;
+    devUnitsRetainedCount?: number;
+    developmentExitMode?: DevelopmentExitMode;
     devNetProfitBeforeTaxZAR?: number;
     devEquityRequiredZAR?: number;
   },
@@ -1404,8 +1406,14 @@ export function evaluateDealCriteria(
         ? profile.liquidCapitalReserveZAR
         : maxDay1Cash;
 
+    const isBuildToSellOnly =
+      metrics.developmentExitMode === 'Build-to-Sell' ||
+      (metrics.devUnitsRetainedCount !== undefined && metrics.devUnitsRetainedCount <= 0);
+
     criteriaMap['minDevelopmentPoc'] = devPoc >= minDevelopmentPoc;
-    criteriaMap['minDevelopmentYoc'] = devYoc >= minDevelopmentYoc;
+    if (!isBuildToSellOnly) {
+      criteriaMap['minDevelopmentYoc'] = devYoc >= minDevelopmentYoc;
+    }
     criteriaMap['maxDebtWipeoutUnits'] = wipeoutUnits <= maxWipeoutUnits;
     criteriaMap['maxDay1Cash'] = devEq !== undefined ? devEq <= effectiveEquityCap : false;
   } else {

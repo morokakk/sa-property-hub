@@ -3335,7 +3335,7 @@ export default function OpportunityAnalyzerPage() {
         );
 
       case 'vacancyAgent':
-        if (strategy === 'Development' && developmentExitMode === 'Build-to-Sell') return null;
+        if (strategy === 'Flip' || (strategy === 'Development' && developmentExitMode === 'Build-to-Sell')) return null;
         return (
           <div key="vacancyAgent" data-section-id="vacancyAgent" className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200 shadow-2xs">
             <div>
@@ -4256,6 +4256,7 @@ export default function OpportunityAnalyzerPage() {
         );
 
       case 'longTermProjections':
+        if (strategy === 'Flip' || (strategy === 'Development' && developmentExitMode === 'Build-to-Sell')) return null;
         return (
           <div key="longTermProjections" data-section-id="longTermProjections" className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
             <button
@@ -4421,31 +4422,29 @@ export default function OpportunityAnalyzerPage() {
                   </div>
 
                   {/* Extra Monthly Bond Payment (Voluntary Capital Injection) */}
-                  {strategy !== 'Flip' && (
-                    <div className="bg-white p-3 rounded-xl border border-slate-200 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold text-slate-800">
-                          Extra Monthly Bond
-                        </label>
-                        <span className="text-[10px] text-indigo-600 font-semibold">Accelerate Paydown</span>
-                      </div>
-                      <div className="flex items-center">
-                        <span className="mr-1.5 text-xs text-slate-500 font-bold">R</span>
-                        <input
-                          type="number"
-                          name="extraMonthlyPaymentZAR"
-                          autoComplete="off"
-                          step="500"
-                          min="0"
-                          placeholder="0"
-                          value={extraMonthlyPayment || ''}
-                          onChange={(e) => handleExtraMonthlyPaymentChange(Number(e.target.value) || 0)}
-                          className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-indigo-700 bg-white"
-                        />
-                      </div>
-                      <p className="text-[10px] text-slate-400">Voluntary capital: reduces principal only (Sec 11(a))</p>
+                  <div className="bg-white p-3 rounded-xl border border-slate-200 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-slate-800">
+                        Extra Monthly Bond
+                      </label>
+                      <span className="text-[10px] text-indigo-600 font-semibold">Accelerate Paydown</span>
                     </div>
-                  )}
+                    <div className="flex items-center">
+                      <span className="mr-1.5 text-xs text-slate-500 font-bold">R</span>
+                      <input
+                        type="number"
+                        name="extraMonthlyPaymentZAR"
+                        autoComplete="off"
+                        step="500"
+                        min="0"
+                        placeholder="0"
+                        value={extraMonthlyPayment || ''}
+                        onChange={(e) => handleExtraMonthlyPaymentChange(Number(e.target.value) || 0)}
+                        className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-indigo-700 bg-white"
+                      />
+                    </div>
+                    <p className="text-[10px] text-slate-400">Voluntary capital: reduces principal only (Sec 11(a))</p>
+                  </div>
                 </div>
 
                 {/* Reset to SA Averages Button */}
@@ -4785,6 +4784,12 @@ export default function OpportunityAnalyzerPage() {
             minDevPocHurdle={investorProfile?.minDevPocPercent ?? investorProfile?.minDevelopmentPocPercent ?? 20}
             devUnitsRequiredForDebtWipeout={calculatedMetrics.devUnitsRequiredForDebtWipeout}
             devIsSection13SexEligible={calculatedMetrics.devIsSection13SexEligible}
+            devLandAndAcquisitionZAR={calculatedMetrics.devLandAndAcquisitionZAR}
+            devHardBuildCostZAR={calculatedMetrics.devHardBuildCostZAR}
+            devContingencyZAR={calculatedMetrics.devContingencyZAR}
+            devSoftCostsZAR={calculatedMetrics.devSoftCostsZAR}
+            devTotalCarryingCostZAR={calculatedMetrics.devTotalCarryingCostZAR}
+            devSeniorFacilityLimitZAR={calculatedMetrics.devSeniorFacilityLimitZAR}
             isEditing={Boolean(editingDealId)}
             onSaveDeal={() => formRef.current?.requestSubmit()}
             onScrollToResults={() => {
@@ -4801,6 +4806,7 @@ export default function OpportunityAnalyzerPage() {
             rehabCost={rehabCost}
             auctioneerCommission={auctioneerCommission}
             municipalArrears={municipalArrears}
+            evictionLegalCostZAR={calculatedMetrics.evictionLegalCostZAR}
           />
         )}
 
@@ -6664,14 +6670,10 @@ export default function OpportunityAnalyzerPage() {
                   onPass={(dealId, reason, notes) => passOpportunity(dealId, reason, notes)}
                   onReactivate={reactivateOpportunity}
                   onPromoteToFlip={(dealId) => {
-                    if (confirm(`Promote "${deal.title}" to Buy-and-Flip Manager?`)) {
-                      promoteOpportunityToFlip(dealId);
-                    }
+                    promoteOpportunityToFlip(dealId);
                   }}
                   onPromoteToRental={(dealId) => {
-                    if (confirm(`Promote "${deal.title}" to Rental Portfolio?`)) {
-                      promoteOpportunityToRental(dealId);
-                    }
+                    promoteOpportunityToRental(dealId);
                   }}
                   onPromoteToDevelopment={(dealId) => {
                     promoteOpportunityToDevelopment(dealId);
