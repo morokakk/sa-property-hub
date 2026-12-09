@@ -199,11 +199,12 @@ describe('dealIntelligence — 3-Strategy Matrix & Guardrail #1 (Exact Net-to-Gr
     expect(Object.keys(matrix.strategies)).toEqual(['Rental', 'Flip', 'BRRRR', 'Development']);
     expect(matrix.strategies.Development).toBeDefined();
     expect(matrix.strategies.Development?.primaryKpiLabel).toBe('Net Dev Profit / POC');
-    // Objective ranking: Development fails 2/4 hurdles, so it is no longer pinned to #1
+    // Objective ranking: Build-to-Sell excludes BTR Yield on Cost (3 hurdles: POC, Debt Wipeout, Day-1 Equity)
     expect(matrix.recommendedStrategy).toBe(matrix.orderedStrategies[0].strategy);
     expect(matrix.recommendedStrategy).not.toBe('Development');
     expect(matrix.strategies.Development?.isNodeRecommended).toBe(true);
-    expect(matrix.strategies.Development?.buyBox.totalCount).toBe(4);
+    expect(matrix.strategies.Development?.buyBox.totalCount).toBe(3);
+    expect(matrix.strategies.Development?.buyBox.criteriaMap['minDevelopmentYoc']).toBeUndefined();
 
     const devMetrics = calculateDealMetrics(devDeal);
     expect(devMetrics.devTdcZAR).toBeGreaterThan(5_000_000);
@@ -215,7 +216,7 @@ describe('dealIntelligence — 3-Strategy Matrix & Guardrail #1 (Exact Net-to-Gr
       'Development',
       'Sandton'
     );
-    expect(repairPlan.totalCount).toBe(4);
+    expect(repairPlan.totalCount).toBe(3);
     expect(repairPlan.failedHurdles.map((h) => h.key)).toContain('minDevelopmentPoc');
     expect(repairPlan.failedHurdles.map((h) => h.key)).toContain('maxDay1Cash');
 

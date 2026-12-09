@@ -573,7 +573,7 @@ export function solveDealRepairLevers(
         gapLabel: `${(devPoc - minDevPoc).toFixed(1)}%`,
       });
     }
-    if (!currentBuyBox.criteriaMap['minDevelopmentYoc']) {
+    if (currentBuyBox.criteriaMap['minDevelopmentYoc'] === false) {
       failedHurdles.push({
         key: 'minDevelopmentYoc',
         label: 'Yield on Cost (BTR YoC %)',
@@ -850,7 +850,7 @@ export function solveDealRepairLevers(
         const simEval = evaluateDealCriteria(simMetrics, profile, 'Development');
         const pocAndWipeoutPass =
           simEval.criteriaMap['minDevelopmentPoc'] &&
-          simEval.criteriaMap['minDevelopmentYoc'] &&
+          (simEval.criteriaMap['minDevelopmentYoc'] ?? true) &&
           simEval.criteriaMap['maxDebtWipeoutUnits'];
         if (pocAndWipeoutPass) {
           bestPrice = mid;
@@ -1308,7 +1308,7 @@ export function solveDealRepairLevers(
               : mode === 'poc'
               ? Boolean(
                   simEval.criteriaMap['minDevelopmentPoc'] &&
-                    simEval.criteriaMap['minDevelopmentYoc'] &&
+                    (simEval.criteriaMap['minDevelopmentYoc'] ?? true) &&
                     simEval.criteriaMap['maxDebtWipeoutUnits']
                 )
               : simEval.passedCount > currentBuyBox.passedCount && diff.newlyBrokenLabels.length === 0;
