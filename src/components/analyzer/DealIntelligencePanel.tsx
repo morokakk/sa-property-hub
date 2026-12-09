@@ -119,7 +119,11 @@ export function DealIntelligencePanel({
               )}
             </div>
             <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-              {strategyMatrix.recommendationReason}
+              {activeStrategy === 'Development' &&
+              strategyMatrix.recommendedStrategy !== 'Development' &&
+              strategyMatrix.strategies.Development
+                ? `${strategyMatrix.strategies.Development.summary} (${repairPrescription.passedCount}/${repairPrescription.totalCount} Development hurdles met).`
+                : strategyMatrix.recommendationReason}
             </p>
           </div>
         </div>

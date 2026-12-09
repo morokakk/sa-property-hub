@@ -339,10 +339,10 @@ export function AnalyzerResultsGrid({
         {/* Row 2 dynamically adapts to selected Investment Strategy */}
         {strategy === 'Rental' && (
           <>
-            {/* Metric 5: Net Cashflow (P.M.) */}
+            {/* Metric 5: Net Cashflow (/mo) */}
             <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700/80 flex flex-col justify-between min-h-[76px]">
               <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
-                Net Cashflow (P.M.)
+                Net Cashflow (/mo)
               </span>
               <div className={`text-sm sm:text-base font-bold font-mono ${monthlyCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {formatZAR(monthlyCashFlow)}

@@ -316,8 +316,18 @@ export function ZoningEnvelopeSubPanel({
                 type="number"
                 min="10"
                 step="50"
-                value={zoningProfile?.erfSizeSqm || 1000}
-                onChange={(e) => onUpdateZoning({ erfSizeSqm: Math.max(0, Number(e.target.value) || 0) })}
+                value={zoningProfile?.erfSizeSqm === undefined ? 1000 : (zoningProfile.erfSizeSqm || '')}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === '') {
+                    onUpdateZoning({ erfSizeSqm: 0 });
+                    return;
+                  }
+                  const parsed = Number(raw);
+                  if (!Number.isNaN(parsed)) {
+                    onUpdateZoning({ erfSizeSqm: Math.max(0, parsed) });
+                  }
+                }}
                 className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg font-semibold text-slate-900 bg-white"
               />
             </div>

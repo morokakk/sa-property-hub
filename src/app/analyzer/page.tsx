@@ -745,7 +745,8 @@ export default function OpportunityAnalyzerPage() {
   };
 
   const handleDepositChange = (val: number) => {
-    const safeDeposit = Math.max(0, isNaN(val) ? 0 : val);
+    const rawDeposit = Math.max(0, isNaN(val) ? 0 : val);
+    const safeDeposit = purchasePrice > 0 ? Math.min(rawDeposit, purchasePrice) : rawDeposit;
     setDepositZAR(safeDeposit);
     // Recalculate LTV: ((purchasePrice - deposit) / purchasePrice) * 100
     if (purchasePrice > 0) {
@@ -1403,6 +1404,8 @@ export default function OpportunityAnalyzerPage() {
     seniorDebtLtcPercent: number;
     loanTermYears: number;
     bondTermYears: number;
+    numberOfUnits: number;
+    floorAreaSqm: number;
     strategy: DealStrategy;
   } | null>(null);
 
@@ -1451,6 +1454,8 @@ export default function OpportunityAnalyzerPage() {
       seniorDebtLtcPercent,
       loanTermYears,
       bondTermYears,
+      numberOfUnits,
+      floorAreaSqm,
       strategy,
     });
 
@@ -1512,6 +1517,8 @@ export default function OpportunityAnalyzerPage() {
     setSeniorDebtLtcPercent(snap.seniorDebtLtcPercent);
     setLoanTermYears(snap.loanTermYears);
     setBondTermYears(snap.bondTermYears);
+    setNumberOfUnits(snap.numberOfUnits);
+    setFloorAreaSqm(snap.floorAreaSqm);
     setStrategy(snap.strategy);
     updateAnalyzerDraft({
       purchasePrice: snap.purchasePrice,
@@ -1523,6 +1530,8 @@ export default function OpportunityAnalyzerPage() {
       hardCostPerSqmZAR: snap.hardCostPerSqmZAR,
       seniorDebtLtcPercent: snap.seniorDebtLtcPercent,
       bondTermYears: snap.bondTermYears,
+      numberOfUnits: snap.numberOfUnits,
+      floorAreaSqm: snap.floorAreaSqm,
       strategy: snap.strategy,
     });
     setLastRepairSnapshot(null);
