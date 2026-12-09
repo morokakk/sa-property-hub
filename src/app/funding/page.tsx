@@ -43,6 +43,7 @@ import {
   Search,
   LayoutGrid,
   List,
+  Pencil,
   ListChecks,
 } from 'lucide-react';
 import { exportFundingCSV } from '@/lib/export/csvExport';
@@ -100,8 +101,9 @@ export default function FundingTrackerPage() {
   const tasks = usePortfolioStore((state) => state.tasks);
   const syncFundingReminders = usePortfolioStore((state) => state.syncFundingReminders);
 
-  // New Capital Source Form State
+  // New / Edit Capital Source Form State
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingFacility, setEditingFacility] = useState<FundingSource | null>(null);
 
   // Facility Tasks Modal State
   const [tasksModalSource, setTasksModalSource] = useState<FundingSource | null>(null);
@@ -577,6 +579,20 @@ export default function FundingTrackerPage() {
         </button>
         <button
           type="button"
+          onClick={() => setEditingFacility(item)}
+          data-testid={
+            layout === 'ledger'
+              ? `funding-row-edit-${item.id}`
+              : `funding-card-edit-${item.id}`
+          }
+          className="px-1.5 sm:px-2 py-0.5 sm:py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded text-[10px] sm:text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+          title={`Edit ${item.lenderName}`}
+        >
+          <Pencil className="w-3 h-3 shrink-0" />
+          <span>Edit</span>
+        </button>
+        <button
+          type="button"
           onClick={() => {
             if (confirm(`Delete funding source "${item.lenderName}"?`)) {
               deleteFunding(item.id);
@@ -718,7 +734,10 @@ export default function FundingTrackerPage() {
               </button>
             )}
             <button
-              onClick={() => setShowAddModal(true)}
+              onClick={() => {
+                setEditingFacility(null);
+                setShowAddModal(true);
+              }}
               className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg shadow-sm transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Plus className="w-4 h-4 shrink-0" />
@@ -1319,11 +1338,21 @@ export default function FundingTrackerPage() {
         </div>
       </main>
 
-      {/* Add Funding Source Modal */}
+      {/* Add / Edit Funding Source Modal */}
       <AddFundingModal
-        isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        onSuccess={() => setToastMessage('Capital source registered successfully')}
+        isOpen={showAddModal || Boolean(editingFacility)}
+        editingFacility={editingFacility}
+        onClose={() => {
+          setShowAddModal(false);
+          setEditingFacility(null);
+        }}
+        onSuccess={() =>
+          setToastMessage(
+            editingFacility
+              ? 'Capital source updated successfully'
+              : 'Capital source registered successfully'
+          )
+        }
       />
 
       {/* Sync Deal Delay Action Modal */}

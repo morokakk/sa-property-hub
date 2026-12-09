@@ -12,7 +12,7 @@ import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 function scaleTranchesToPrincipal(
   tranches: FundingTranche[],
   targetPrincipalZAR: number,
-  status: 'Active' | 'Standby'
+  status: FundingSource['status']
 ): FundingTranche[] {
   if (tranches.length === 0) return tranches;
   const safeTarget = Math.max(0, Math.round(targetPrincipalZAR));
@@ -62,28 +62,33 @@ function addMonthsToIsoDate(baseIsoDate: string, months: number): string {
 export interface AddFundingModalProps {
   isOpen: boolean;
   onClose: () => void;
+  editingFacility?: FundingSource | null;
   initialValues?: Partial<FundingSource>;
-  onSuccess?: (createdFunding: FundingSource) => void;
+  onSuccess?: (savedFunding: FundingSource) => void;
 }
 
 export default function AddFundingModal({
   isOpen,
   onClose,
+  editingFacility,
   initialValues,
   onSuccess,
 }: AddFundingModalProps) {
+  const isEditMode = Boolean(editingFacility);
   const flips = usePortfolioStore((s) => s.flips);
   const developments = usePortfolioStore((s) => s.developments);
   const rentals = usePortfolioStore((s) => s.rentals);
   const opportunities = usePortfolioStore((s) => s.opportunities);
   const addFunding = usePortfolioStore((s) => s.addFunding);
+  const updateFunding = usePortfolioStore((s) => s.updateFunding);
   const updateDevelopment = usePortfolioStore((s) => s.updateDevelopment);
 
   const [lenderName, setLenderName] = useState('');
   const [entityOrContact, setEntityOrContact] = useState('');
   const [emailPhone, setEmailPhone] = useState('');
+  const [securityOffered, setSecurityOffered] = useState('');
   const [fundingType, setFundingType] = useState<FundingType>('Private Lender');
-  const [facilityStatus, setFacilityStatus] = useState<'Active' | 'Standby'>('Active');
+  const [facilityStatus, setFacilityStatus] = useState<FundingSource['status']>('Active');
   const [capitalAmountZAR, setCapitalAmountZAR] = useState<number>(500_000);
   const [returnTermsType, setReturnTermsType] = useState<ReturnTermType>('Fixed Interest');
   const [returnRatePercent, setReturnRatePercent] = useState<number>(14);
@@ -141,20 +146,22 @@ export default function AddFundingModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Synchronize state whenever modal opens or initialValues change
+  // Synchronize state whenever modal opens or editingFacility / initialValues change
   useEffect(() => {
     if (!isOpen) return;
 
-    const defLender = initialValues?.lenderName || '';
-    const defEntity = initialValues?.entityOrContact || initialValues?.contactPerson || '';
-    const defEmailPhone = initialValues?.emailPhone || '';
-    const defFundingType = initialValues?.fundingType || 'Private Lender';
-    const defStatus = (initialValues?.status as 'Active' | 'Standby') || 'Active';
-    const defAmount = initialValues?.capitalAmountZAR ?? 500_000;
-    const defReturnType: ReturnTermType = initialValues?.returnTermsType || 'Fixed Interest';
-    const defReturnRate = initialValues?.returnRatePercent ?? (defReturnType === 'Equity Profit Split' ? 50 : 14);
+    const source: Partial<FundingSource> | undefined = editingFacility ?? initialValues;
+    const defLender = source?.lenderName || '';
+    const defEntity = source?.entityOrContact || source?.contactPerson || '';
+    const defEmailPhone = source?.emailPhone || '';
+    const defSecurity = source?.securityOffered || '';
+    const defFundingType = source?.fundingType || 'Private Lender';
+    const defStatus: FundingSource['status'] = source?.status || 'Active';
+    const defAmount = source?.capitalAmountZAR ?? 500_000;
+    const defReturnType: ReturnTermType = source?.returnTermsType || 'Fixed Interest';
+    const defReturnRate = source?.returnRatePercent ?? (defReturnType === 'Equity Profit Split' ? 50 : 14);
 
-    let defSchedule = initialValues?.paymentSchedule;
+    let defSchedule = source?.paymentSchedule;
     if (!defSchedule) {
       if (defReturnType === 'Equity Profit Split' || defReturnType === 'Bullet Repayment') {
         defSchedule = 'At Exit (Maturity)';
@@ -163,22 +170,20 @@ export default function AddFundingModal({
       }
     }
 
-    const defLinkedDeal = initialValues?.linkedDealId || '';
-    const defDisbursement = initialValues?.disbursementDate || new Date().toISOString().split('T')[0];
-    const defMaturity = initialValues?.maturityDate || (() => {
+    const defLinkedDeal = source?.linkedDealId || '';
+    const defDisbursement = source?.disbursementDate || new Date().toISOString().split('T')[0];
+    const defMaturity = source?.maturityDate || (() => {
       const d = new Date();
       d.setFullYear(d.getFullYear() + 1);
       return d.toISOString().split('T')[0];
     })();
 
-    let defNotes = initialValues?.notes || '';
-    if (initialValues?.securityOffered && !defNotes.includes(initialValues.securityOffered)) {
-      defNotes = defNotes ? `Security: ${initialValues.securityOffered} • ${defNotes}` : `Security: ${initialValues.securityOffered}`;
-    }
+    const defNotes = source?.notes || '';
 
     setLenderName(defLender);
     setEntityOrContact(defEntity);
     setEmailPhone(defEmailPhone);
+    setSecurityOffered(defSecurity);
     setFundingType(defFundingType);
     setFacilityStatus(defStatus);
     setCapitalAmountZAR(defAmount);
@@ -190,13 +195,13 @@ export default function AddFundingModal({
     setMaturityDate(defMaturity);
     setNotes(defNotes);
 
-    if (initialValues?.tranches && initialValues.tranches.length > 0) {
+    if (source?.tranches && source.tranches.length > 0) {
       prevEnableTranchesRef.current = true;
       setEnableTranches(true);
       setCustomTranches(
         defStatus === 'Standby'
-          ? initialValues.tranches.map((t) => ({ ...t, isDisbursed: false }))
-          : initialValues.tranches
+          ? source.tranches.map((t) => ({ ...t, isDisbursed: false }))
+          : source.tranches.map((t) => ({ ...t }))
       );
     } else {
       prevEnableTranchesRef.current = false;
@@ -207,7 +212,7 @@ export default function AddFundingModal({
         { id: `tr-${Date.now()}-2`, name: 'Tranche 2: Renovation', amountZAR: defAmount - half, isDisbursed: false, linkedMilestonePhase: 'Finishes' },
       ]);
     }
-  }, [isOpen, initialValues]);
+  }, [isOpen, editingFacility, initialValues]);
 
   const handleReturnTermsChange = (newStructure: ReturnTermType) => {
     setReturnTermsType(newStructure);
@@ -302,6 +307,36 @@ export default function AddFundingModal({
       }
     }
 
+    if (editingFacility) {
+      const updates: Partial<FundingSource> = {
+        lenderName: lenderName.trim(),
+        entityOrContact: entityOrContact.trim(),
+        contactPerson: entityOrContact.trim(),
+        emailPhone: emailPhone.trim(),
+        fundingType,
+        capitalAmountZAR: finalPrincipal,
+        disbursementDate,
+        maturityDate,
+        returnTermsType,
+        returnRatePercent,
+        paymentSchedule,
+        linkedDealId: linkedDealId || undefined,
+        linkedDealName: linkedDeal
+          ? linkedDeal.title
+          : linkedDealId
+          ? editingFacility.linkedDealName
+          : 'General Portfolio Liquidity',
+        status: facilityStatus,
+        securityOffered: securityOffered.trim() || undefined,
+        notes: notes.trim(),
+        tranches: finalTranches,
+      };
+      updateFunding(editingFacility.id, updates);
+      onSuccess?.({ ...editingFacility, ...updates });
+      onClose();
+      return;
+    }
+
     const newSource: FundingSource = {
       id: `fund-${Date.now()}`,
       lenderName: lenderName.trim(),
@@ -321,7 +356,7 @@ export default function AddFundingModal({
       totalInterestPaidZAR: 0,
       status: facilityStatus,
       contactPerson: entityOrContact.trim(),
-      securityOffered: initialValues?.securityOffered,
+      securityOffered: securityOffered.trim() || undefined,
       notes: notes.trim(),
       tranches: finalTranches,
     };
@@ -365,7 +400,7 @@ export default function AddFundingModal({
         >
           <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <Coins className="w-5 h-5 text-emerald-600" />
-            Add Financing / Capital Source
+            {isEditMode ? 'Edit Financing / Capital Source' : 'Add Financing / Capital Source'}
           </h3>
           <button
             type="button"
@@ -378,8 +413,9 @@ export default function AddFundingModal({
         </div>
 
         <form onSubmit={handleAddFunding} noValidate className="space-y-4 text-xs">
-          {/* Quick Micro-Developer & Build-to-Rent Facility Templates */}
-          <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
+          {/* Quick Micro-Developer & Build-to-Rent Facility Templates (Create mode only) */}
+          {!isEditMode && (
+            <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
                 Quick Construction &amp; Micro-Developer Templates (4-Phase BOQ Tranches)
@@ -452,7 +488,8 @@ export default function AddFundingModal({
                 </div>
               </button>
             </div>
-          </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -525,46 +562,62 @@ export default function AddFundingModal({
 
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Facility Status</label>
-              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Facility Status">
-                <button
-                  type="button"
-                  onClick={() => setFacilityStatus('Active')}
-                  aria-pressed={facilityStatus === 'Active'}
-                  className={`px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
-                    facilityStatus === 'Active'
-                      ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
+              {isEditMode ? (
+                <select
+                  name="status"
+                  aria-label="Facility Status"
+                  value={facilityStatus}
+                  onChange={(e) => setFacilityStatus(e.target.value as FundingSource['status'])}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-semibold text-slate-900"
                 >
-                  <div className="font-bold text-xs leading-tight">Active</div>
-                  <div
-                    className={`text-[10px] mt-0.5 ${
-                      facilityStatus === 'Active' ? 'text-emerald-300' : 'text-slate-400'
+                  <option value="Active">Active (Disbursed / Accruing)</option>
+                  <option value="Standby">Standby (Pre-Approved / Undrawn)</option>
+                  <option value="Accruing">Accruing</option>
+                  <option value="Matured">Matured</option>
+                  <option value="Settled">Settled</option>
+                </select>
+              ) : (
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Facility Status">
+                  <button
+                    type="button"
+                    onClick={() => setFacilityStatus('Active')}
+                    aria-pressed={facilityStatus === 'Active'}
+                    className={`px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                      facilityStatus === 'Active'
+                        ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    Disbursed / Accruing
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFacilityStatus('Standby')}
-                  aria-pressed={facilityStatus === 'Standby'}
-                  className={`px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
-                    facilityStatus === 'Standby'
-                      ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="font-bold text-xs leading-tight">Standby</div>
-                  <div
-                    className={`text-[10px] mt-0.5 ${
-                      facilityStatus === 'Standby' ? 'text-amber-300' : 'text-slate-400'
+                    <div className="font-bold text-xs leading-tight">Active</div>
+                    <div
+                      className={`text-[10px] mt-0.5 ${
+                        facilityStatus === 'Active' ? 'text-emerald-300' : 'text-slate-400'
+                      }`}
+                    >
+                      Disbursed / Accruing
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFacilityStatus('Standby')}
+                    aria-pressed={facilityStatus === 'Standby'}
+                    className={`px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                      facilityStatus === 'Standby'
+                        ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    Pre-Approved / Undrawn
-                  </div>
-                </button>
-              </div>
+                    <div className="font-bold text-xs leading-tight">Standby</div>
+                    <div
+                      className={`text-[10px] mt-0.5 ${
+                        facilityStatus === 'Standby' ? 'text-amber-300' : 'text-slate-400'
+                      }`}
+                    >
+                      Pre-Approved / Undrawn
+                    </div>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -760,13 +813,40 @@ export default function AddFundingModal({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Contact Email / Phone</label>
+              <input
+                type="text"
+                name="emailPhone"
+                autoComplete="off"
+                placeholder="Email or phone (e.g. +27 82 555 1234)"
+                value={emailPhone}
+                onChange={(e) => setEmailPhone(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Security / Collateral (Optional)</label>
+              <input
+                type="text"
+                name="securityOffered"
+                autoComplete="off"
+                placeholder="e.g. 2nd Mortgage Bond / Surety"
+                value={securityOffered}
+                onChange={(e) => setSecurityOffered(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Contact Email / Phone / Notes</label>
+            <label className="block font-semibold text-slate-700 mb-1">Facility Notes</label>
             <input
               type="text"
               name="fundingNotes"
               autoComplete="off"
-              placeholder="e.g. +27 82 123 4567 • Security: 2nd Mortgage Bond"
+              placeholder="e.g. Drawdown conditions, covenants, or lender reference"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg"
@@ -931,7 +1011,7 @@ export default function AddFundingModal({
               type="submit"
               className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-lg shadow-sm cursor-pointer"
             >
-              Save Capital Source
+              {isEditMode ? 'Save Changes' : 'Save Capital Source'}
             </button>
           </div>
         </form>
