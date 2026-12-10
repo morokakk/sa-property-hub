@@ -2490,10 +2490,10 @@ export const INITIAL_FUNDING: FundingSource[] = [
     linkedDealId: 'flip-1',
     linkedDealName: 'Kloof Street Heritage Redesign',
     totalRepaidZAR: 0,
-    totalInterestPaidZAR: 105_000, // Monthly coupon payments made (R17,500 x 6)
+    totalInterestPaidZAR: 105_000, // Interest coupons paid to date (R 0 principal repaid)
     lastPaymentReference: 'EFT-MEYER-20260901',
     status: 'Active',
-    notes: 'Registered 2nd Mortgage Bond over Kloof Street. Monthly coupon R17,500.',
+    notes: 'Registered 2nd Mortgage Bond over Kloof Street. R 1,300,000 drawn across Tranches 1 & 2 (~R 15,167/mo coupon at 14% p.a.); R 105,000 interest paid to date, R 0 principal repaid.',
     tranches: [
       {
         id: 'tr-1',
@@ -2530,7 +2530,7 @@ export const INITIAL_FUNDING: FundingSource[] = [
     fundingType: 'Proposal-backed',
     capitalAmountZAR: 800_000,
     disbursementDate: '2026-05-15',
-    maturityDate: '2027-04-30',
+    maturityDate: '2027-04-29',
     originalMaturityDate: '2027-02-28',
     returnTermsType: 'Equity Profit Split',
     returnRatePercent: 25.0, // 25% share of net flip profit
@@ -2539,7 +2539,7 @@ export const INITIAL_FUNDING: FundingSource[] = [
     linkedDealName: 'Waterkloof Diplomatic Fixer',
     totalRepaidZAR: 0,
     status: 'Active',
-    notes: 'JV syndicate backing the Waterkloof acquisition & BOQ tranche.',
+    notes: 'JV syndicate backing the Waterkloof acquisition & BOQ tranches (25% net profit split at exit; maturity extended +60d to Apr 2027).',
     delayExtensionDays: 60,
     delayNotes: '+60d: City of Tshwane Sec 118 rates clearance processing delay',
     tranches: [
