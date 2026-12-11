@@ -10,6 +10,8 @@ import {
   EffectiveNodeBenchmarks,
 } from '@/lib/constants/investmentNodes';
 import { CustomNodeBenchmarkOverride, SouthAfricanProvince } from '@/types';
+import { escapeCSV } from '@/lib/export/csvExport';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import {
   Sliders,
   RotateCcw,
@@ -41,6 +43,169 @@ const SA_PROVINCES: (SouthAfricanProvince | 'All')[] = [
   'Northern Cape',
 ];
 
+const VALID_NODE_IDS = new Set(ALL_INVESTMENT_NODES.map((n) => n.id));
+
+export function buildNodeBenchmarksCsv(
+  customNodeBenchmarks: Record<string, CustomNodeBenchmarkOverride>
+): string {
+  const headers = [
+    'Node ID',
+    'Node Name',
+    'Province',
+    'Min Gross Yield %',
+    'Max Gross Yield %',
+    'Typical Vacancy %',
+    'Typical Capital Growth %',
+    'Min Price/m²',
+    'Max Price/m²',
+    'Annual Rates (cents in R)',
+    'Data Source',
+    'As-Of Date',
+    'Status',
+  ];
+
+  const rows = ALL_INVESTMENT_NODES.map((node) => {
+    const effective = getEffectiveNodeBenchmarks(node, customNodeBenchmarks)!;
+    const override = customNodeBenchmarks[node.id];
+    const cents =
+      override?.centsInRandAnnual ??
+      Number((effective.typicalMonthlyRatesPercentOfVal * 12).toFixed(4));
+
+    return [
+      escapeCSV(node.id),
+      escapeCSV(node.name),
+      escapeCSV(node.province),
+      escapeCSV(effective.grossYieldRangePercent[0]),
+      escapeCSV(effective.grossYieldRangePercent[1]),
+      escapeCSV(effective.typicalVacancyPercent),
+      escapeCSV(effective.typicalCapitalGrowthPercent),
+      escapeCSV(effective.pricePerSqmRangeZAR[0]),
+      escapeCSV(effective.pricePerSqmRangeZAR[1]),
+      escapeCSV(cents),
+      escapeCSV(effective.source || ''),
+      escapeCSV(effective.asOfDate || ''),
+      escapeCSV(effective.provenance === 'custom_verified' ? 'Custom / Verified' : 'Industry Baseline'),
+    ].join(',');
+  });
+
+  return '\uFEFF' + [headers.map((h) => escapeCSV(h)).join(','), ...rows].join('\r\n');
+}
+
+export function sanitizeImportedNodeBenchmarksJson(
+  raw: unknown
+): Record<string, CustomNodeBenchmarkOverride> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Invalid JSON structure: expected object of corridor overrides.');
+  }
+
+  const candidate =
+    'customNodeBenchmarks' in raw && (raw as Record<string, unknown>).customNodeBenchmarks !== undefined
+      ? (raw as Record<string, unknown>).customNodeBenchmarks
+      : raw;
+
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    throw new Error('Invalid JSON structure: expected object of corridor overrides.');
+  }
+
+  const sanitized: Record<string, CustomNodeBenchmarkOverride> = {};
+
+  for (const [nodeId, rawEntry] of Object.entries(candidate as Record<string, unknown>)) {
+    if (!VALID_NODE_IDS.has(nodeId)) continue;
+    if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
+
+    const entry = rawEntry as Record<string, unknown>;
+    const clean: CustomNodeBenchmarkOverride = {};
+    let hasValidField = false;
+
+    if (
+      Array.isArray(entry.grossYieldRangePercent) &&
+      entry.grossYieldRangePercent.length === 2 &&
+      typeof entry.grossYieldRangePercent[0] === 'number' &&
+      typeof entry.grossYieldRangePercent[1] === 'number' &&
+      Number.isFinite(entry.grossYieldRangePercent[0]) &&
+      Number.isFinite(entry.grossYieldRangePercent[1]) &&
+      entry.grossYieldRangePercent[0] >= 0 &&
+      entry.grossYieldRangePercent[1] >= entry.grossYieldRangePercent[0]
+    ) {
+      clean.grossYieldRangePercent = [entry.grossYieldRangePercent[0], entry.grossYieldRangePercent[1]];
+      hasValidField = true;
+    }
+
+    if (
+      typeof entry.typicalVacancyPercent === 'number' &&
+      Number.isFinite(entry.typicalVacancyPercent) &&
+      entry.typicalVacancyPercent >= 0 &&
+      entry.typicalVacancyPercent <= 100
+    ) {
+      clean.typicalVacancyPercent = entry.typicalVacancyPercent;
+      hasValidField = true;
+    }
+
+    if (
+      typeof entry.typicalCapitalGrowthPercent === 'number' &&
+      Number.isFinite(entry.typicalCapitalGrowthPercent) &&
+      entry.typicalCapitalGrowthPercent >= -50 &&
+      entry.typicalCapitalGrowthPercent <= 100
+    ) {
+      clean.typicalCapitalGrowthPercent = entry.typicalCapitalGrowthPercent;
+      hasValidField = true;
+    }
+
+    if (
+      Array.isArray(entry.pricePerSqmRangeZAR) &&
+      entry.pricePerSqmRangeZAR.length === 2 &&
+      typeof entry.pricePerSqmRangeZAR[0] === 'number' &&
+      typeof entry.pricePerSqmRangeZAR[1] === 'number' &&
+      Number.isFinite(entry.pricePerSqmRangeZAR[0]) &&
+      Number.isFinite(entry.pricePerSqmRangeZAR[1]) &&
+      entry.pricePerSqmRangeZAR[0] >= 0 &&
+      entry.pricePerSqmRangeZAR[1] >= entry.pricePerSqmRangeZAR[0]
+    ) {
+      clean.pricePerSqmRangeZAR = [entry.pricePerSqmRangeZAR[0], entry.pricePerSqmRangeZAR[1]];
+      hasValidField = true;
+    }
+
+    if (
+      typeof entry.centsInRandAnnual === 'number' &&
+      Number.isFinite(entry.centsInRandAnnual) &&
+      entry.centsInRandAnnual >= 0
+    ) {
+      clean.centsInRandAnnual = entry.centsInRandAnnual;
+      clean.typicalMonthlyRatesPercentOfVal = Number((entry.centsInRandAnnual / 12).toFixed(6));
+      hasValidField = true;
+    } else if (
+      typeof entry.typicalMonthlyRatesPercentOfVal === 'number' &&
+      Number.isFinite(entry.typicalMonthlyRatesPercentOfVal) &&
+      entry.typicalMonthlyRatesPercentOfVal >= 0
+    ) {
+      clean.typicalMonthlyRatesPercentOfVal = entry.typicalMonthlyRatesPercentOfVal;
+      hasValidField = true;
+    }
+
+    if (typeof entry.source === 'string' && entry.source.trim().length > 0) {
+      clean.source = entry.source.trim();
+      hasValidField = true;
+    }
+
+    if (typeof entry.asOfDate === 'string' && entry.asOfDate.trim().length > 0) {
+      clean.asOfDate = entry.asOfDate.trim();
+      hasValidField = true;
+    }
+
+    if (hasValidField) {
+      clean.updatedAt =
+        typeof entry.updatedAt === 'string' ? entry.updatedAt : new Date().toISOString();
+      sanitized[nodeId] = clean;
+    }
+  }
+
+  if (Object.keys(sanitized).length === 0) {
+    throw new Error('No valid corridor benchmark overrides found in JSON file.');
+  }
+
+  return sanitized;
+}
+
 interface NodeBenchmarkEditorProps {
   customNodeBenchmarks: Record<string, CustomNodeBenchmarkOverride>;
   onChange: (updated: Record<string, CustomNodeBenchmarkOverride>) => void;
@@ -54,6 +219,27 @@ export default function NodeBenchmarkEditor({
   const [selectedProvince, setSelectedProvince] = useState<SouthAfricanProvince | 'All'>('All');
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [isResetAllModalOpen, setIsResetAllModalOpen] = useState(false);
+  const [draftValues, setDraftValues] = useState<Record<string, string>>({});
+
+  const getDraftValue = (nodeId: string, field: string, fallback: number): string | number => {
+    const key = `${nodeId}:${field}`;
+    return key in draftValues ? draftValues[key] : fallback;
+  };
+
+  const setDraftValue = (nodeId: string, field: string, raw: string) => {
+    setDraftValues((prev) => ({ ...prev, [`${nodeId}:${field}`]: raw }));
+  };
+
+  const clearDraftValue = (nodeId: string, field: string) => {
+    setDraftValues((prev) => {
+      const key = `${nodeId}:${field}`;
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
 
   const fileInputCsvRef = useRef<HTMLInputElement>(null);
   const fileInputJsonRef = useRef<HTMLInputElement>(null);
@@ -121,56 +307,19 @@ export default function NodeBenchmarkEditor({
 
   // Reset all nodes to industry baseline
   const handleResetAll = () => {
-    if (window.confirm('Are you sure you want to reset all 35 Regional Node Overrides to SA Industry Baselines?')) {
-      onChange({});
-      showNotification('All 35 Regional Nodes reset to SA Industry Baselines.');
-    }
+    setIsResetAllModalOpen(true);
+  };
+
+  const confirmResetAll = () => {
+    setIsResetAllModalOpen(false);
+    setDraftValues({});
+    onChange({});
+    showNotification('All 35 Regional Nodes reset to SA Industry Baselines.');
   };
 
   // CSV Export
   const handleExportCsv = () => {
-    const headers = [
-      'Node ID',
-      'Node Name',
-      'Province',
-      'Min Gross Yield %',
-      'Max Gross Yield %',
-      'Typical Vacancy %',
-      'Typical Capital Growth %',
-      'Min Price/m²',
-      'Max Price/m²',
-      'Annual Rates (cents in R)',
-      'Data Source',
-      'As-Of Date',
-      'Status',
-    ];
-
-    const rows = ALL_INVESTMENT_NODES.map((node) => {
-      const effective = getEffectiveNodeBenchmarks(node, customNodeBenchmarks)!;
-      const override = customNodeBenchmarks[node.id];
-      // Guardrail 2: Read exact user entered centsInRandAnnual with fallback to derived 4 decimal tariff
-      const cents =
-        override?.centsInRandAnnual ??
-        Number((effective.typicalMonthlyRatesPercentOfVal * 12).toFixed(4));
-
-      return [
-        `"${node.id}"`,
-        `"${node.name.replace(/"/g, '""')}"`,
-        `"${node.province}"`,
-        effective.grossYieldRangePercent[0],
-        effective.grossYieldRangePercent[1],
-        effective.typicalVacancyPercent,
-        effective.typicalCapitalGrowthPercent,
-        effective.pricePerSqmRangeZAR[0],
-        effective.pricePerSqmRangeZAR[1],
-        cents,
-        `"${(effective.source || '').replace(/"/g, '""')}"`,
-        `"${effective.asOfDate || ''}"`,
-        `"${effective.provenance === 'custom_verified' ? 'Custom / Verified' : 'Industry Baseline'}"`,
-      ].join(',');
-    });
-
-    const csvContent = [headers.join(','), ...rows].join('\r\n');
+    const csvContent = buildNodeBenchmarksCsv(customNodeBenchmarks);
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -339,15 +488,11 @@ export default function NodeBenchmarkEditor({
       try {
         const text = event.target?.result as string;
         const parsed = JSON.parse(text);
-        const benchmarks = parsed.customNodeBenchmarks || parsed;
+        const sanitized = sanitizeImportedNodeBenchmarksJson(parsed);
 
-        if (typeof benchmarks !== 'object' || benchmarks === null) {
-          throw new Error('Invalid JSON structure: expected object of corridor overrides.');
-        }
-
-        const nextState = { ...customNodeBenchmarks, ...benchmarks };
+        const nextState = { ...customNodeBenchmarks, ...sanitized };
         onChange(nextState);
-        showNotification(`Successfully imported JSON benchmarks (${Object.keys(benchmarks).length} corridors).`);
+        showNotification(`Successfully imported JSON benchmarks (${Object.keys(sanitized).length} corridors).`);
       } catch (err: any) {
         showNotification(err.message || 'Failed to parse JSON file.', 'error');
       }
@@ -637,30 +782,46 @@ export default function NodeBenchmarkEditor({
                         <div className="flex items-center gap-1.5">
                           <input
                             type="number"
+                            min="0"
                             step="0.1"
                             data-testid={`input-min-yield-${node.id}`}
-                            value={effective.grossYieldRangePercent[0]}
+                            value={getDraftValue(node.id, 'minYield', effective.grossYieldRangePercent[0])}
                             onChange={(e) => {
-                              const val = parseFloat(e.target.value) || 0;
+                              const raw = e.target.value;
+                              setDraftValue(node.id, 'minYield', raw);
+                              if (raw.trim() === '') return;
+                              const parsed = parseFloat(raw);
+                              if (!Number.isFinite(parsed)) return;
+                              const val = Math.max(0, parsed);
+                              const nextMax = Math.max(effective.grossYieldRangePercent[1], val);
                               handleUpdateNode(node.id, {
-                                grossYieldRangePercent: [val, effective.grossYieldRangePercent[1]],
+                                grossYieldRangePercent: [val, nextMax],
                               });
                             }}
+                            onBlur={() => clearDraftValue(node.id, 'minYield')}
                             className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
                             placeholder="Min %"
                           />
                           <span className="text-slate-400 font-bold">–</span>
                           <input
                             type="number"
+                            min="0"
                             step="0.1"
                             data-testid={`input-max-yield-${node.id}`}
-                            value={effective.grossYieldRangePercent[1]}
+                            value={getDraftValue(node.id, 'maxYield', effective.grossYieldRangePercent[1])}
                             onChange={(e) => {
-                              const val = parseFloat(e.target.value) || 0;
+                              const raw = e.target.value;
+                              setDraftValue(node.id, 'maxYield', raw);
+                              if (raw.trim() === '') return;
+                              const parsed = parseFloat(raw);
+                              if (!Number.isFinite(parsed)) return;
+                              const val = Math.max(0, parsed);
+                              const nextMin = Math.min(effective.grossYieldRangePercent[0], val);
                               handleUpdateNode(node.id, {
-                                grossYieldRangePercent: [effective.grossYieldRangePercent[0], val],
+                                grossYieldRangePercent: [nextMin, val],
                               });
                             }}
+                            onBlur={() => clearDraftValue(node.id, 'maxYield')}
                             className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
                             placeholder="Max %"
                           />
@@ -675,13 +836,22 @@ export default function NodeBenchmarkEditor({
                         </label>
                         <input
                           type="number"
+                          min="0"
+                          max="100"
                           step="0.5"
                           data-testid={`input-vacancy-${node.id}`}
-                          value={effective.typicalVacancyPercent}
+                          value={getDraftValue(node.id, 'vacancy', effective.typicalVacancyPercent)}
                           onChange={(e) => {
-                            const val = parseFloat(e.target.value) || 0;
-                            handleUpdateNode(node.id, { typicalVacancyPercent: val });
+                            const raw = e.target.value;
+                            setDraftValue(node.id, 'vacancy', raw);
+                            if (raw.trim() === '') return;
+                            const parsed = parseFloat(raw);
+                            if (!Number.isFinite(parsed)) return;
+                            handleUpdateNode(node.id, {
+                              typicalVacancyPercent: Math.min(100, Math.max(0, parsed)),
+                            });
                           }}
+                          onBlur={() => clearDraftValue(node.id, 'vacancy')}
                           className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
                         />
                         <span className="text-[10px] text-slate-400">Baseline: {node.benchmarks.typicalVacancyPercent}%</span>
@@ -696,11 +866,16 @@ export default function NodeBenchmarkEditor({
                           type="number"
                           step="0.5"
                           data-testid={`input-growth-${node.id}`}
-                          value={effective.typicalCapitalGrowthPercent}
+                          value={getDraftValue(node.id, 'growth', effective.typicalCapitalGrowthPercent)}
                           onChange={(e) => {
-                            const val = parseFloat(e.target.value) || 0;
-                            handleUpdateNode(node.id, { typicalCapitalGrowthPercent: val });
+                            const raw = e.target.value;
+                            setDraftValue(node.id, 'growth', raw);
+                            if (raw.trim() === '' || raw === '-') return;
+                            const parsed = parseFloat(raw);
+                            if (!Number.isFinite(parsed)) return;
+                            handleUpdateNode(node.id, { typicalCapitalGrowthPercent: parsed });
                           }}
+                          onBlur={() => clearDraftValue(node.id, 'growth')}
                           className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
                         />
                         <span className="text-[10px] text-slate-400">Baseline: {node.benchmarks.typicalCapitalGrowthPercent}%</span>
@@ -718,13 +893,19 @@ export default function NodeBenchmarkEditor({
                         </div>
                         <input
                           type="number"
+                          min="0"
                           step="0.01"
                           data-testid={`input-rates-cents-${node.id}`}
-                          value={currentCentsInRand}
+                          value={getDraftValue(node.id, 'rates', currentCentsInRand)}
                           onChange={(e) => {
-                            const val = parseFloat(e.target.value) || 0;
-                            handleUpdateNode(node.id, { centsInRandAnnual: val });
+                            const raw = e.target.value;
+                            setDraftValue(node.id, 'rates', raw);
+                            if (raw.trim() === '') return;
+                            const parsed = parseFloat(raw);
+                            if (!Number.isFinite(parsed)) return;
+                            handleUpdateNode(node.id, { centsInRandAnnual: Math.max(0, parsed) });
                           }}
+                          onBlur={() => clearDraftValue(node.id, 'rates')}
                           className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
                           placeholder="e.g. 0.85"
                         />
@@ -741,30 +922,46 @@ export default function NodeBenchmarkEditor({
                         <div className="flex items-center gap-1.5">
                           <input
                             type="number"
+                            min="0"
                             step="500"
                             data-testid={`input-min-sqm-${node.id}`}
-                            value={effective.pricePerSqmRangeZAR[0]}
+                            value={getDraftValue(node.id, 'minSqm', effective.pricePerSqmRangeZAR[0])}
                             onChange={(e) => {
-                              const val = parseInt(e.target.value, 10) || 0;
+                              const raw = e.target.value;
+                              setDraftValue(node.id, 'minSqm', raw);
+                              if (raw.trim() === '') return;
+                              const parsed = parseInt(raw, 10);
+                              if (!Number.isFinite(parsed)) return;
+                              const val = Math.max(0, parsed);
+                              const nextMax = Math.max(effective.pricePerSqmRangeZAR[1], val);
                               handleUpdateNode(node.id, {
-                                pricePerSqmRangeZAR: [val, effective.pricePerSqmRangeZAR[1]],
+                                pricePerSqmRangeZAR: [val, nextMax],
                               });
                             }}
+                            onBlur={() => clearDraftValue(node.id, 'minSqm')}
                             className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
                             placeholder="Min R/m²"
                           />
                           <span className="text-slate-400 font-bold">–</span>
                           <input
                             type="number"
+                            min="0"
                             step="500"
                             data-testid={`input-max-sqm-${node.id}`}
-                            value={effective.pricePerSqmRangeZAR[1]}
+                            value={getDraftValue(node.id, 'maxSqm', effective.pricePerSqmRangeZAR[1])}
                             onChange={(e) => {
-                              const val = parseInt(e.target.value, 10) || 0;
+                              const raw = e.target.value;
+                              setDraftValue(node.id, 'maxSqm', raw);
+                              if (raw.trim() === '') return;
+                              const parsed = parseInt(raw, 10);
+                              if (!Number.isFinite(parsed)) return;
+                              const val = Math.max(0, parsed);
+                              const nextMin = Math.min(effective.pricePerSqmRangeZAR[0], val);
                               handleUpdateNode(node.id, {
-                                pricePerSqmRangeZAR: [effective.pricePerSqmRangeZAR[0], val],
+                                pricePerSqmRangeZAR: [nextMin, val],
                               });
                             }}
+                            onBlur={() => clearDraftValue(node.id, 'maxSqm')}
                             className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
                             placeholder="Max R/m²"
                           />
@@ -809,6 +1006,16 @@ export default function NodeBenchmarkEditor({
           })
         )}
       </div>
+
+      <ConfirmActionModal
+        isOpen={isResetAllModalOpen}
+        title="Reset All Regional Node Overrides"
+        message="Are you sure you want to reset all 35 Regional Node Overrides to SA Industry Baselines?"
+        confirmLabel="Reset All"
+        tone="danger"
+        onConfirm={confirmResetAll}
+        onCancel={() => setIsResetAllModalOpen(false)}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import TopHeader from '@/components/navigation/TopHeader';
 import PublishLinkGuidanceBanner from '@/components/rentals/PublishLinkGuidanceBanner';
@@ -61,7 +61,8 @@ import {
 } from '@/lib/ai/modelConfig';
 import { formatZAR, formatPercent } from '@/lib/formatters';
 import NodeBenchmarkEditor from '@/components/settings/NodeBenchmarkEditor';
-import { CustomNodeBenchmarkOverride } from '@/types';
+import { CustomNodeBenchmarkOverride, InvestorProfile, AiSettings } from '@/types';
+import { pushNow, markSignedOut } from '@/hooks/useAutoCloudSync';
 import {
   resetAnalyticsSession,
   syncAnalyticsStorageMode,
@@ -111,6 +112,12 @@ function SettingsContent() {
   const [bioSummary, setBioSummary] = useState(investorProfile.bioSummary || '');
   const [logoBase64, setLogoBase64] = useState<string>(investorProfile.logoBase64 || '');
   const [bankName, setBankName] = useState(investorProfile.bankName || '');
+  const [isCustomBank, setIsCustomBank] = useState<boolean>(
+    Boolean(
+      investorProfile.bankName &&
+        !SOUTH_AFRICAN_BANKS.some((b) => b.name === investorProfile.bankName)
+    )
+  );
   const [accountHolder, setAccountHolder] = useState(investorProfile.accountHolder || '');
   const [accountNumber, setAccountNumber] = useState(investorProfile.accountNumber || '');
   const [accountType, setAccountType] = useState<string>(investorProfile.accountType || 'Cheque / Current');
@@ -120,13 +127,10 @@ function SettingsContent() {
 
   // Default acquisition metrics
   const [defaultPrimeRate, setDefaultPrimeRate] = useState<number>(
-    investorProfile.defaultPrimeRatePercent || 10.75
-  );
-  const [baselineHurdleYield, setBaselineHurdleYield] = useState<number>(
-    investorProfile.baselineHurdleYieldPercent || 10.0
+    investorProfile.defaultPrimeRatePercent ?? 10.75
   );
   const [defaultCommission, setDefaultCommission] = useState<number>(
-    investorProfile.defaultAgentCommissionPercent || 5.0
+    investorProfile.defaultAgentCommissionPercent ?? 5.0
   );
   const [defaultBondCancellationFee, setDefaultBondCancellationFee] = useState<number>(
     investorProfile.defaultBondCancellationFeeZAR ?? 5200
@@ -178,14 +182,79 @@ function SettingsContent() {
   );
 
   // Client-Side BYOK AI Settings
-  const [aiProvider, setAiProvider] = useState<'anthropic' | 'google'>(
-    aiSettings?.provider || 'anthropic'
-  );
+  const initialAiProvider = aiSettings?.provider || 'anthropic';
+  const initialAiModel = normalizeAiModel(aiSettings?.model, initialAiProvider);
+  const [aiProvider, setAiProvider] = useState<'anthropic' | 'google'>(initialAiProvider);
   const [aiApiKey, setAiApiKey] = useState<string>(aiSettings?.apiKey || '');
-  const [aiModel, setAiModel] = useState<string>(
-    normalizeAiModel(aiSettings?.model)
+  const [aiModel, setAiModel] = useState<string>(initialAiModel);
+  const [isCustomAiModel, setIsCustomAiModel] = useState<boolean>(
+    !(getProviderConfig(initialAiProvider).supportedModels as readonly string[]).includes(initialAiModel)
   );
   const [showApiKey, setShowApiKey] = useState(false);
+
+  const hasHydratedFormRef = useRef(false);
+
+  const hydrateFormFromStore = useCallback(
+    (profile: InvestorProfile, ai: AiSettings | undefined) => {
+      const nextProvider = ai?.provider || 'anthropic';
+      const nextModel = normalizeAiModel(ai?.model, nextProvider);
+      const nextBank = profile.bankName || '';
+      setEntityName(profile.entityName || '');
+      setTradingAs(profile.tradingAs || '');
+      setRegistrationOrId(profile.registrationOrId || '');
+      setContactNumber(profile.contactNumber || '');
+      setEmail(profile.email || '');
+      setWebsite(profile.website || '');
+      setPhysicalAddress(profile.physicalAddress || '');
+      setBioSummary(profile.bioSummary || '');
+      setLogoBase64(profile.logoBase64 || '');
+      setBankName(nextBank);
+      setIsCustomBank(
+        Boolean(nextBank && !SOUTH_AFRICAN_BANKS.some((b) => b.name === nextBank))
+      );
+      setAccountHolder(profile.accountHolder || '');
+      setAccountNumber(profile.accountNumber || '');
+      setAccountType(profile.accountType || 'Cheque / Current');
+      setBranchCode(profile.branchCode || '');
+      setSwiftCode(profile.swiftCode || '');
+      setRemittanceInstructions(profile.remittanceInstructions || '');
+      setDefaultPrimeRate(profile.defaultPrimeRatePercent ?? 10.75);
+      setDefaultCommission(profile.defaultAgentCommissionPercent ?? 5.0);
+      setDefaultBondCancellationFee(profile.defaultBondCancellationFeeZAR ?? 5200);
+      setDefaultTaxEntity(profile.defaultTaxEntityType);
+      setVatExemptAgent(profile.vatExemptAgent ?? false);
+      setMinNetYield(profile.minNetYieldPercent ?? 8.0);
+      setMinMonthlyCashflow(profile.minMonthlyCashflowZAR ?? 1500);
+      setMinNetRoi(profile.minNetRoiPercent ?? 8.0);
+      setMinFlipRoi(profile.minFlipRoiPercent ?? 18.0);
+      setMinDevPoc(profile.minDevPocPercent ?? profile.minDevelopmentPocPercent ?? 20.0);
+      setMinDevYoc(profile.minDevYocPercent ?? 12.0);
+      setDefaultPreSalesHurdle(profile.defaultPreSalesHurdlePercent ?? 40.0);
+      setDefaultHardBuildRatePerSqm(profile.defaultHardBuildRatePerSqmZAR ?? 9800);
+      setDefaultVatRegisteredDeveloper(profile.defaultVatRegisteredDeveloper ?? true);
+      setMaxDay1Cash(profile.maxDay1CashZAR ?? 500000);
+      setMinDscr(profile.minDscr ?? 1.20);
+      setMarginalTaxRate(profile.marginalTaxRatePercent ?? 31.0);
+      setCustomNodeBenchmarks(profile.customNodeBenchmarks || {});
+      setAiProvider(nextProvider);
+      setAiApiKey(ai?.apiKey || '');
+      setAiModel(nextModel);
+      setIsCustomAiModel(
+        !(getProviderConfig(nextProvider).supportedModels as readonly string[]).includes(nextModel)
+      );
+      setLogoError(null);
+    },
+    []
+  );
+
+  // Re-sync local form state whenever Zustand updates externally (Refresh from Cloud, Reset Demo, Import JSON, Sign Out)
+  useEffect(() => {
+    if (!hasHydratedFormRef.current) {
+      hasHydratedFormRef.current = true;
+      return;
+    }
+    hydrateFormFromStore(investorProfile, aiSettings);
+  }, [investorProfile, aiSettings, hydrateFormFromStore]);
 
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
@@ -237,6 +306,9 @@ function SettingsContent() {
     } else if (hash.includes('settings-buybox')) {
       targetTab = 'underwriting';
       targetElementId = 'settings-buybox';
+    } else if (hash.includes('settings-node-benchmarks')) {
+      targetTab = 'underwriting';
+      targetElementId = 'settings-node-benchmarks';
     } else if (hash.includes('settings-ai')) {
       targetTab = 'ai';
       targetElementId = 'settings-ai';
@@ -328,12 +400,18 @@ function SettingsContent() {
 
   // Compute dirty changes state
   const isDirty = useMemo(() => {
+    const baselineEmail =
+      (!investorProfile.email || investorProfile.email === 'invest@lmtrading.co.za') &&
+      currentUser?.email
+        ? currentUser.email
+        : investorProfile.email || '';
+    const baselineAiProvider = aiSettings?.provider || 'anthropic';
     return (
       entityName !== (investorProfile.entityName || '') ||
       tradingAs !== (investorProfile.tradingAs || '') ||
       registrationOrId !== (investorProfile.registrationOrId || '') ||
       contactNumber !== (investorProfile.contactNumber || '') ||
-      email !== (investorProfile.email || '') ||
+      email !== baselineEmail ||
       website !== (investorProfile.website || '') ||
       physicalAddress !== (investorProfile.physicalAddress || '') ||
       bioSummary !== (investorProfile.bioSummary || '') ||
@@ -345,9 +423,8 @@ function SettingsContent() {
       branchCode !== (investorProfile.branchCode || '') ||
       swiftCode !== (investorProfile.swiftCode || '') ||
       remittanceInstructions !== (investorProfile.remittanceInstructions || '') ||
-      defaultPrimeRate !== (investorProfile.defaultPrimeRatePercent || 10.75) ||
-      baselineHurdleYield !== (investorProfile.baselineHurdleYieldPercent || 10.0) ||
-      defaultCommission !== (investorProfile.defaultAgentCommissionPercent || 5.0) ||
+      defaultPrimeRate !== (investorProfile.defaultPrimeRatePercent ?? 10.75) ||
+      defaultCommission !== (investorProfile.defaultAgentCommissionPercent ?? 5.0) ||
       defaultBondCancellationFee !== (investorProfile.defaultBondCancellationFeeZAR ?? 5200) ||
       defaultTaxEntity !== investorProfile.defaultTaxEntityType ||
       vatExemptAgent !== (investorProfile.vatExemptAgent ?? false) ||
@@ -364,13 +441,14 @@ function SettingsContent() {
       minDscr !== (investorProfile.minDscr ?? 1.20) ||
       marginalTaxRate !== (investorProfile.marginalTaxRatePercent ?? 31.0) ||
       JSON.stringify(customNodeBenchmarks) !== JSON.stringify(investorProfile.customNodeBenchmarks || {}) ||
-      aiProvider !== (aiSettings?.provider || 'anthropic') ||
+      aiProvider !== baselineAiProvider ||
       aiApiKey !== (aiSettings?.apiKey || '') ||
-      aiModel !== normalizeAiModel(aiSettings?.model)
+      aiModel !== normalizeAiModel(aiSettings?.model, baselineAiProvider)
     );
   }, [
     investorProfile,
     aiSettings,
+    currentUser,
     entityName,
     tradingAs,
     registrationOrId,
@@ -388,7 +466,6 @@ function SettingsContent() {
     swiftCode,
     remittanceInstructions,
     defaultPrimeRate,
-    baselineHurdleYield,
     defaultCommission,
     defaultBondCancellationFee,
     defaultTaxEntity,
@@ -399,6 +476,7 @@ function SettingsContent() {
     minFlipRoi,
     minDevPoc,
     minDevYoc,
+    defaultPreSalesHurdle,
     defaultHardBuildRatePerSqm,
     defaultVatRegisteredDeveloper,
     maxDay1Cash,
@@ -411,45 +489,7 @@ function SettingsContent() {
   ]);
 
   const handleDiscardChanges = () => {
-    setEntityName(investorProfile.entityName || '');
-    setTradingAs(investorProfile.tradingAs || '');
-    setRegistrationOrId(investorProfile.registrationOrId || '');
-    setContactNumber(investorProfile.contactNumber || '');
-    setEmail(investorProfile.email || '');
-    setWebsite(investorProfile.website || '');
-    setPhysicalAddress(investorProfile.physicalAddress || '');
-    setBioSummary(investorProfile.bioSummary || '');
-    setLogoBase64(investorProfile.logoBase64 || '');
-    setBankName(investorProfile.bankName || '');
-    setAccountHolder(investorProfile.accountHolder || '');
-    setAccountNumber(investorProfile.accountNumber || '');
-    setAccountType(investorProfile.accountType || 'Cheque / Current');
-    setBranchCode(investorProfile.branchCode || '');
-    setSwiftCode(investorProfile.swiftCode || '');
-    setRemittanceInstructions(investorProfile.remittanceInstructions || '');
-    setDefaultPrimeRate(investorProfile.defaultPrimeRatePercent || 10.75);
-    setBaselineHurdleYield(investorProfile.baselineHurdleYieldPercent || 10.0);
-    setDefaultCommission(investorProfile.defaultAgentCommissionPercent || 5.0);
-    setDefaultBondCancellationFee(investorProfile.defaultBondCancellationFeeZAR ?? 5200);
-    setDefaultTaxEntity(investorProfile.defaultTaxEntityType);
-    setVatExemptAgent(investorProfile.vatExemptAgent ?? false);
-    setMinNetYield(investorProfile.minNetYieldPercent ?? 8.0);
-    setMinMonthlyCashflow(investorProfile.minMonthlyCashflowZAR ?? 1500);
-    setMinNetRoi(investorProfile.minNetRoiPercent ?? 8.0);
-    setMinFlipRoi(investorProfile.minFlipRoiPercent ?? 18.0);
-    setMinDevPoc(investorProfile.minDevPocPercent ?? investorProfile.minDevelopmentPocPercent ?? 20.0);
-    setMinDevYoc(investorProfile.minDevYocPercent ?? 12.0);
-    setDefaultPreSalesHurdle(investorProfile.defaultPreSalesHurdlePercent ?? 40.0);
-    setDefaultHardBuildRatePerSqm(investorProfile.defaultHardBuildRatePerSqmZAR ?? 9800);
-    setDefaultVatRegisteredDeveloper(investorProfile.defaultVatRegisteredDeveloper ?? true);
-    setMaxDay1Cash(investorProfile.maxDay1CashZAR ?? 500000);
-    setMinDscr(investorProfile.minDscr ?? 1.20);
-    setMarginalTaxRate(investorProfile.marginalTaxRatePercent ?? 31.0);
-    setCustomNodeBenchmarks(investorProfile.customNodeBenchmarks || {});
-    setAiProvider(aiSettings?.provider || 'anthropic');
-    setAiApiKey(aiSettings?.apiKey || '');
-    setAiModel(normalizeAiModel(aiSettings?.model));
-    setLogoError(null);
+    hydrateFormFromStore(investorProfile, aiSettings);
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -581,10 +621,13 @@ function SettingsContent() {
   };
 
   const handleSignOut = async () => {
+    markSignedOut();
     await supabase.auth.signOut();
     resetAnalyticsSession();
     syncAnalyticsStorageMode('local_only');
     resetToDemoData();
+    const freshState = usePortfolioStore.getState();
+    hydrateFormFromStore(freshState.investorProfile, freshState.aiSettings);
     setCurrentUser(null);
     setLastSyncTime(null);
     setSyncResult(null);
@@ -601,6 +644,8 @@ function SettingsContent() {
       const result = await hydrateFromCloud();
       if (result.success) {
         if (result.hydrated) {
+          const freshState = usePortfolioStore.getState();
+          hydrateFormFromStore(freshState.investorProfile, freshState.aiSettings);
           setHydrateFeedback(
             result.hasNewLocalItems
               ? 'Portfolio hydrated from cloud & new local items synchronized!'
@@ -711,13 +756,17 @@ function SettingsContent() {
     }
   };
 
-  // Universal Save handler: updates Zustand store, stamps settingsSavedAt, and syncs to Supabase
+  // Universal Save handler: updates Zustand store, stamps settingsSavedAt, and flushes via auto-sync
   const handleSave = (e?: React.FormEvent) => {
     if (e && e.preventDefault) {
       e.preventDefault();
     }
 
     const nowIso = new Date().toISOString();
+    const resolvedAccountHolder = accountHolder || entityName;
+    if (resolvedAccountHolder !== accountHolder) {
+      setAccountHolder(resolvedAccountHolder);
+    }
 
     updateInvestorProfile({
       entityName,
@@ -730,14 +779,13 @@ function SettingsContent() {
       logoBase64,
       bioSummary,
       bankName,
-      accountHolder: accountHolder || entityName,
+      accountHolder: resolvedAccountHolder,
       accountNumber,
       accountType,
       branchCode,
       swiftCode,
       remittanceInstructions,
       defaultPrimeRatePercent: defaultPrimeRate,
-      baselineHurdleYieldPercent: baselineHurdleYield,
       defaultAgentCommissionPercent: defaultCommission,
       defaultBondCancellationFeeZAR: defaultBondCancellationFee,
       defaultTaxEntityType: defaultTaxEntity,
@@ -776,51 +824,7 @@ function SettingsContent() {
     });
 
     if (currentUser?.id) {
-      supabase
-        .from('profiles')
-        .update({
-          entity_name: entityName,
-          trading_as: tradingAs || null,
-          registration_or_id: registrationOrId || null,
-          contact_number: contactNumber || null,
-          email: email || null,
-          website: website || null,
-          physical_address: physicalAddress || null,
-          logo_base64: logoBase64 || null,
-          bio_summary: bioSummary || null,
-          bank_name: bankName || null,
-          account_holder: (accountHolder || entityName) || null,
-          account_number: accountNumber || null,
-          account_type: accountType || null,
-          branch_code: branchCode || null,
-          swift_code: swiftCode || null,
-          remittance_instructions: remittanceInstructions || null,
-          default_prime_rate_percent: defaultPrimeRate,
-          baseline_hurdle_yield_percent: baselineHurdleYield,
-          default_agent_commission_percent: defaultCommission,
-          default_tax_entity_type: defaultTaxEntity,
-          min_net_yield_percent: minNetYield,
-          min_monthly_cashflow_zar: minMonthlyCashflow,
-          min_net_roi_percent: minNetRoi,
-          min_flip_roi_percent: minFlipRoi,
-          min_dev_poc_percent: minDevPoc,
-          min_dev_yoc_percent: minDevYoc,
-          default_hard_build_rate_per_sqm_zar: defaultHardBuildRatePerSqm,
-          default_vat_registered_developer: defaultVatRegisteredDeveloper,
-          default_pre_sales_hurdle_percent: defaultPreSalesHurdle,
-          max_day1_cash_zar: maxDay1Cash,
-          min_dscr: minDscr,
-          marginal_tax_rate_percent: marginalTaxRate,
-          vat_exempt_agent: vatExemptAgent,
-          custom_node_benchmarks: (customNodeBenchmarks as any) || null,
-          updated_at: nowIso,
-        })
-        .eq('user_id', currentUser.id)
-        .then(({ error }) => {
-          if (error) {
-            console.error('Failed to sync profile changes to Supabase:', error.message);
-          }
-        });
+      void pushNow();
     }
 
     setSavedSuccess(true);
@@ -842,6 +846,7 @@ function SettingsContent() {
     const newConfig = getProviderConfig(newProvider);
     if (!(newConfig.supportedModels as readonly string[]).includes(aiModel)) {
       setAiModel(newConfig.defaultModel);
+      setIsCustomAiModel(false);
     }
   };
 
@@ -1825,12 +1830,26 @@ function SettingsContent() {
                     </label>
                     <div className="space-y-1.5">
                       <select
-                        value={SOUTH_AFRICAN_BANKS.some((b) => b.name === bankName) ? bankName : bankName ? 'Other' : ''}
+                        value={
+                          isCustomBank
+                            ? 'Other'
+                            : SOUTH_AFRICAN_BANKS.some((b) => b.name === bankName)
+                              ? bankName
+                              : bankName
+                                ? 'Other'
+                                : ''
+                        }
                         onChange={(e) => {
                           if (e.target.value === 'Other') {
+                            setIsCustomBank(true);
                             setBankName('');
+                            setBranchCode('');
                           } else {
+                            setIsCustomBank(false);
                             handleBankSelect(e.target.value);
+                            if (e.target.value === '') {
+                              setBranchCode('');
+                            }
                           }
                         }}
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 bg-white text-slate-900 font-medium"
@@ -1844,7 +1863,9 @@ function SettingsContent() {
                         <option value="Other">Other / Custom Bank</option>
                       </select>
 
-                      {(!SOUTH_AFRICAN_BANKS.some((b) => b.name === bankName) || bankName === '') && (
+                      {(isCustomBank ||
+                        (Boolean(bankName) &&
+                          !SOUTH_AFRICAN_BANKS.some((b) => b.name === bankName))) && (
                         <input
                           type="text"
                           placeholder="Enter custom bank name"
@@ -1902,7 +1923,6 @@ function SettingsContent() {
                           {t}
                         </option>
                       ))}
-                      <option value="Transmission">Transmission</option>
                     </select>
                   </div>
 
@@ -1983,7 +2003,7 @@ function SettingsContent() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
                   <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
                     <label className="block font-semibold text-slate-700 mb-1">
                       Default SA Prime Lending Rate
@@ -1999,26 +2019,6 @@ function SettingsContent() {
                         value={defaultPrimeRate}
                         onChange={(e) => setDefaultPrimeRate(Number(e.target.value))}
                         className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-slate-900 bg-white"
-                      />
-                      <span className="ml-1.5 font-bold text-slate-600">%</span>
-                    </div>
-                  </div>
-
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Baseline Investment Hurdle Yield
-                    </label>
-                    <p className="text-[10px] text-slate-400 mb-2">Minimum net yield required to greenlight</p>
-                    <div className="flex items-center">
-                      <input
-                        type="number"
-                        name="baselineHurdleYield"
-                        autoComplete="off"
-                        min="0"
-                        step="any"
-                        value={baselineHurdleYield}
-                        onChange={(e) => setBaselineHurdleYield(Number(e.target.value))}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-emerald-700 bg-white"
                       />
                       <span className="ml-1.5 font-bold text-slate-600">%</span>
                     </div>
@@ -2467,12 +2467,19 @@ function SettingsContent() {
                     <label className="block font-semibold text-slate-700 mb-1">Extraction Model</label>
                     <select
                       value={
-                        (currentProviderConfig.supportedModels as readonly string[]).includes(aiModel)
-                          ? aiModel
-                          : 'custom'
+                        isCustomAiModel ||
+                        !(currentProviderConfig.supportedModels as readonly string[]).includes(aiModel)
+                          ? 'custom'
+                          : aiModel
                       }
                       onChange={(e) => {
-                        if (e.target.value !== 'custom') {
+                        if (e.target.value === 'custom') {
+                          setIsCustomAiModel(true);
+                          if ((currentProviderConfig.supportedModels as readonly string[]).includes(aiModel)) {
+                            setAiModel('');
+                          }
+                        } else {
+                          setIsCustomAiModel(false);
                           setAiModel(e.target.value);
                         }
                       }}
@@ -2495,9 +2502,11 @@ function SettingsContent() {
                       )}
                       <option value="custom">Custom Model Identifier...</option>
                     </select>
-                    {!(currentProviderConfig.supportedModels as readonly string[]).includes(aiModel) && (
+                    {(isCustomAiModel ||
+                      !(currentProviderConfig.supportedModels as readonly string[]).includes(aiModel)) && (
                       <input
                         type="text"
+                        autoFocus
                         value={aiModel}
                         onChange={(e) => setAiModel(e.target.value)}
                         placeholder={`Enter custom model identifier (e.g. ${currentProviderConfig.defaultModel})`}
