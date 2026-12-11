@@ -296,6 +296,11 @@ describe('Rentals Pass 1 — P0 Financial, Data-Loss & POPIA Fixes', () => {
     expect(stmtSrc).toContain('target.leases.map((l, idx) =>');
     expect(paymentSrc).toContain('isSameLeaseDepositEdit');
     expect(paymentSrc).toContain('Allocation breakdown');
+    // Guard against React error #310: no hooks after early return in PaymentModal
+    const earlyReturnIdx = paymentSrc.indexOf('if (!isOpen || !property) return null;');
+    expect(earlyReturnIdx).toBeGreaterThan(-1);
+    const afterEarlyReturn = paymentSrc.slice(earlyReturnIdx);
+    expect(afterEarlyReturn).not.toMatch(/\buse(State|Effect|Memo|Callback|Ref)\s*[<(]/);
     expect(portfolioHookSrc).toContain('province: payload.province');
     expect(portfolioHookSrc).toContain('loanTermYears: payload.loanTermYears');
     expect(portfolioHookSrc).toContain('extraMonthlyPaymentZAR: payload.extraMonthlyPaymentZAR');

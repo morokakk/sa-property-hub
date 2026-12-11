@@ -86,8 +86,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [localNotes, setLocalNotes] = useState<string>('');
   const [localAllocations, setLocalAllocations] = useState<PaymentAllocation[]>([]);
   const [localShowAllocationsEditor, setLocalShowAllocationsEditor] = useState<boolean>(false);
+  const [allocationError, setAllocationError] = useState<string | null>(null);
 
   useEffect(() => {
+    setAllocationError(null);
     if (isOpen && property && propLeaseId === undefined) {
       if (editingPayment) {
         setLocalLeaseId(editingPayment.leaseId || '');
@@ -131,8 +133,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const showAllocationsEditor = propShowAllocationsEditor !== undefined ? propShowAllocationsEditor : localShowAllocationsEditor;
 
   const targetLease = property.leases?.find((l) => l.id === leaseId);
-
-  const [allocationError, setAllocationError] = useState<string | null>(null);
 
   const handleLeaseIdChange = (newLeaseId: string) => {
     setAllocationError(null);
