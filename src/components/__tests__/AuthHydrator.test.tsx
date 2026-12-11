@@ -41,6 +41,7 @@ vi.mock('@/lib/supabaseClient', () => {
 
 vi.mock('@/lib/db/hydrateFromCloud', () => ({
   hydrateFromCloud: vi.fn().mockResolvedValue({ success: true, hydrated: true }),
+  isApplyingCloudSnapshot: { current: false },
 }));
 
 describe('AuthHydrator Component (DBSYNC-02)', () => {

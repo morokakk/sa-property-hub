@@ -45,17 +45,17 @@ describe('Get Started checklist (completedGuideSteps)', () => {
     expect(usePortfolioStore.getState().completedGuideSteps).toEqual([]);
   });
 
-  it('survives Clear Demo, Reset Demo, JSON import and cloud hydration (progress is user-level, not portfolio data)', () => {
+  it('survives Clear Demo, JSON import and cloud hydration, while Reset Demo clears it (DB-07)', () => {
     const s = usePortfolioStore.getState();
     s.toggleGuideStep('go-live-clear-demo');
     s.clearAllData();
-    expect(usePortfolioStore.getState().completedGuideSteps).toEqual(['go-live-clear-demo']);
-    usePortfolioStore.getState().resetToDemoData();
     expect(usePortfolioStore.getState().completedGuideSteps).toEqual(['go-live-clear-demo']);
     usePortfolioStore.getState().importPortfolioJSON(JSON.stringify({ rentals: [] }));
     expect(usePortfolioStore.getState().completedGuideSteps).toEqual(['go-live-clear-demo']);
     usePortfolioStore.getState().hydrateFromCloudState({ rentals: [] } as never);
     expect(usePortfolioStore.getState().completedGuideSteps).toEqual(['go-live-clear-demo']);
+    usePortfolioStore.getState().resetToDemoData();
+    expect(usePortfolioStore.getState().completedGuideSteps).toEqual([]);
   });
 
   it('does not change portfolio data when toggled', () => {

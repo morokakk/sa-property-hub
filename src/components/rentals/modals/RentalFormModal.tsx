@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import {
   RentalProperty,
   PropertyTitleType,
@@ -34,7 +35,10 @@ import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import { TenantVettingDrawer } from './TenantVettingDrawer';
-import { LeaseInspectionDrawer } from './LeaseInspectionDrawer';
+const LeaseInspectionDrawer = dynamic(
+  () => import('./LeaseInspectionDrawer').then((m) => ({ default: m.LeaseInspectionDrawer })),
+  { ssr: false }
+);
 import InvestmentNodeSelect, { InvestmentNodeBanner } from '@/components/common/InvestmentNodeSelect';
 import { getNodeComplianceProfile } from '@/lib/constants/investmentNodes';
 

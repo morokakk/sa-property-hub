@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, Suspense, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import TopHeader from '@/components/navigation/TopHeader';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
@@ -15,7 +16,9 @@ import {
 import { formatProposalPitchForWhatsApp } from '@/lib/whatsappFormatter';
 import LongTermProjectionChart from '@/components/analytics/LongTermProjectionChart';
 import RateShockStrip from '@/components/analytics/RateShockStrip';
-import AddFundingModal from '@/components/funding/AddFundingModal';
+const AddFundingModal = dynamic(() => import('@/components/funding/AddFundingModal'), {
+  ssr: false,
+});
 import { DealStrategy, DealSource, OccupantRiskProfile, ReturnTermType, FundingSource, ProposalCopyOverrides } from '@/types';
 import { DevelopmentFeasibilitySection, mapDevelopmentToProposalDeal } from '@/components/proposal/DevelopmentFeasibilitySection';
 import { EditableNarrativeBlock, EditableBulletListEditor } from '@/components/proposal/EditableProposalBlocks';
@@ -561,7 +564,7 @@ function ProposalGeneratorContent() {
         bondLTV: (r.outstandingBondBalanceZAR || 0) > 0 && openMarket > 0 ? Math.round(((r.outstandingBondBalanceZAR || 0) / openMarket) * 100) : 0,
         completionDate: r.leases?.[0]?.leaseEndDate || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         boq: [],
-        notes: r.notes || `Seasoned portfolio asset. Tenant: ${showTenantNames ? (r.leases?.[0]?.tenantName || 'In-place') : 'In-Place (Masked)'}. Gross Rent: ${formatZAR(r.monthlyGrossRentZAR)}/mo. Bond balance: ${formatZAR(r.outstandingBondBalanceZAR || 0)}.`,
+        notes: r.notes || '',
         fundingRequiredZAR: fundingDetails.fundingRequiredZAR,
         capitalRaisedZAR: fundingDetails.capitalRaisedZAR,
         primaryFunderName: fundingDetails.primaryFunderName,
@@ -617,7 +620,7 @@ function ProposalGeneratorContent() {
       };
     }),
     ...developments.map((d) => mapDevelopmentToProposalDeal(d, funding)),
-  ], [flips, opportunities, rentals, developments, funding, showTenantNames]);
+  ], [flips, opportunities, rentals, developments, funding]);
 
   const [selectedDealId, setSelectedDealId] = useState<string>(
     queryDealId || allDeals[0]?.id || ''
@@ -647,7 +650,11 @@ function ProposalGeneratorContent() {
   }, [pitchStrategy]);
 
   const activeOverrides = deal ? proposalOverridesByDealId[deal.id] : undefined;
-  const defaultDealThesisQuote = deal?.notes || '';
+  const defaultDealThesisQuote =
+    deal?.notes ||
+    (deal?.type === 'rental' && (deal as any).rawRental
+      ? `Seasoned portfolio asset. Tenant: ${showTenantNames ? ((deal as any).rawRental.leases?.[0]?.tenantName || 'In-place') : 'In-Place (Masked)'}. Gross Rent: ${formatZAR((deal as any).rawRental.monthlyGrossRentZAR)}/mo. Bond balance: ${formatZAR((deal as any).rawRental.outstandingBondBalanceZAR || 0)}.`
+      : '');
   const resolvedDealThesisQuote = activeOverrides?.dealThesisQuote ?? defaultDealThesisQuote;
 
   const isFlip = pitchStrategy === 'Flip';

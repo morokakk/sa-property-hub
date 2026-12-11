@@ -314,7 +314,16 @@ export function mapProfile(
     ai_settings: extra.aiSettings
       ? { provider: extra.aiSettings.provider, model: extra.aiSettings.model, apiKey: '' }
       : null,
-    analyzer_draft: (extra.analyzerDraft as any) || null,
+    analyzer_draft: (() => {
+      const baseDraft = extra.analyzerDraft ? JSON.parse(JSON.stringify(extra.analyzerDraft)) : null;
+      if (profile.defaultBondCancellationFeeZAR !== undefined) {
+        return {
+          ...(baseDraft || {}),
+          _defaultBondCancellationFeeZAR: profile.defaultBondCancellationFeeZAR,
+        };
+      }
+      return baseDraft;
+    })() as any,
     proposal_copy_overrides: (extra.proposalOverridesByDealId || {}) as any,
     bank_name: profile.bankName || null,
     account_holder: profile.accountHolder || null,
@@ -374,6 +383,15 @@ export function mapRentals(rentals: RentalProperty[] = [], userId: string): Prop
     coc_checklist: (() => {
       const baseCoc = r.cocChecklist ? JSON.parse(JSON.stringify(r.cocChecklist)) : {};
       if (r.zoningProfile !== undefined) baseCoc._zoningProfile = r.zoningProfile;
+      const exitMeta: Record<string, unknown> = {};
+      if (r.bondCancellationFeeZAR !== undefined) exitMeta.bondCancellationFeeZAR = r.bondCancellationFeeZAR;
+      if (r.earlyTerminationNoticeGiven !== undefined) exitMeta.earlyTerminationNoticeGiven = r.earlyTerminationNoticeGiven;
+      if (r.earlyTerminationPenaltyZAR !== undefined) exitMeta.earlyTerminationPenaltyZAR = r.earlyTerminationPenaltyZAR;
+      if (r.exitCommissionPercent !== undefined) exitMeta.exitCommissionPercent = r.exitCommissionPercent;
+      if (r.convertedFromDevelopmentId !== undefined) exitMeta.convertedFromDevelopmentId = r.convertedFromDevelopmentId;
+      if (r.section13SexEligible !== undefined) exitMeta.section13SexEligible = r.section13SexEligible;
+      if (r.totalCapitalDeployedZAR !== undefined) exitMeta.totalCapitalDeployedZAR = r.totalCapitalDeployedZAR;
+      if (Object.keys(exitMeta).length > 0) baseCoc._exitMeta = exitMeta;
       return baseCoc;
     })() as any,
     drive_vault: (r.driveVault ? JSON.parse(JSON.stringify(r.driveVault)) : {}) as any,
@@ -386,7 +404,9 @@ export function mapRentals(rentals: RentalProperty[] = [], userId: string): Prop
     is_brrrr_property: r.isBrrrrProperty ?? null,
     total_equity_extracted_zar: toNullableNumeric(r.totalEquityExtractedZAR),
     refinance_history: (r.refinanceHistory ? JSON.parse(JSON.stringify(r.refinanceHistory)) : []) as any,
-    utility_statements: (r.utilityStatements ? JSON.parse(JSON.stringify(r.utilityStatements)) : []) as any,
+    utility_statements: (Array.isArray(r.utilityStatements)
+      ? r.utilityStatements.map(({ rawText: _rawText, ...rest }) => JSON.parse(JSON.stringify(rest)))
+      : []) as any,
     meter_readings: (r.meterReadings ? JSON.parse(JSON.stringify(r.meterReadings)) : []) as any,
     meter_registry: (r.meterRegistry ? JSON.parse(JSON.stringify(r.meterRegistry)) : []) as any,
     tax_entity_type_override: r.taxEntityTypeOverride || null,
@@ -449,6 +469,14 @@ export function mapFlips(flips: FlipProject[] = [], userId: string): FlipInsert[
       if (f.zoningProfile !== undefined) baseCoc._zoningProfile = f.zoningProfile;
       if (f.graduatedUnitsCount !== undefined) baseCoc._graduatedUnitsCount = f.graduatedUnitsCount;
       if (f.linkedRentalPropertyId !== undefined) baseCoc._linkedRentalPropertyId = f.linkedRentalPropertyId;
+      const exitMeta: Record<string, unknown> = {};
+      if (f.bondCancellationFeeZAR !== undefined) exitMeta.bondCancellationFeeZAR = f.bondCancellationFeeZAR;
+      if (f.earlyTerminationNoticeGiven !== undefined) exitMeta.earlyTerminationNoticeGiven = f.earlyTerminationNoticeGiven;
+      if (f.earlyTerminationPenaltyZAR !== undefined) exitMeta.earlyTerminationPenaltyZAR = f.earlyTerminationPenaltyZAR;
+      if (Object.keys(exitMeta).length > 0) baseCoc._exitMeta = exitMeta;
+      if (Array.isArray(f.commentsLedger) && f.commentsLedger.length > 0) {
+        baseCoc._commentsLedger = JSON.parse(JSON.stringify(f.commentsLedger));
+      }
       return baseCoc;
     })() as any,
     drive_vault: (f.driveVault ? JSON.parse(JSON.stringify(f.driveVault)) : {}) as any,
@@ -752,6 +780,18 @@ export function mapOpportunities(opportunities: OpportunityDeal[] = [], userId: 
       if (opp.zoningProfile !== undefined) {
         baseCosts.zoningProfile = opp.zoningProfile;
       }
+      if (opp.bondCancellationFeeZAR !== undefined) {
+        baseCosts.bondCancellationFeeZAR = opp.bondCancellationFeeZAR;
+      }
+      if (opp.earlyTerminationNoticeGiven !== undefined) {
+        baseCosts.earlyTerminationNoticeGiven = opp.earlyTerminationNoticeGiven;
+      }
+      if (opp.earlyTerminationPenaltyZAR !== undefined) {
+        baseCosts.earlyTerminationPenaltyZAR = opp.earlyTerminationPenaltyZAR;
+      }
+      if (Array.isArray(opp.commentsLedger) && opp.commentsLedger.length > 0) {
+        baseCosts.commentsLedger = JSON.parse(JSON.stringify(opp.commentsLedger));
+      }
       return baseCosts;
     })() as any,
     section_13sex: (opp.section13sex ? JSON.parse(JSON.stringify(opp.section13sex)) : {}) as any,
@@ -807,8 +847,37 @@ export function mapSuppliers(suppliers: LocalSupplier[] = [], userId: string): S
   }));
 }
 
+export type CloudCollectionTable =
+  | 'properties'
+  | 'flips'
+  | 'developments'
+  | 'boq_items'
+  | 'funding_sources'
+  | 'opportunities'
+  | 'tasks'
+  | 'suppliers';
+
+export async function deleteCloudRecord(
+  table: CloudCollectionTable,
+  id: string
+): Promise<{ success: boolean; error?: string }> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+  if (authError || !user) return { success: false, error: 'NO_AUTH' };
+  const { error } = await supabase
+    .from(table)
+    .delete()
+    .eq('user_id', user.id)
+    .eq('id', id);
+  if (error) return { success: false, error: error.message };
+  return { success: true };
+}
+
 export async function migrateToCloud(options?: {
   state?: PortfolioMigrationPayload;
+  explicitDeletes?: Partial<Record<CloudCollectionTable, string[]>>;
 }): Promise<MigrationResult> {
   const counts: MigrationCounts = {
     profile: 0,
@@ -1001,7 +1070,7 @@ export async function migrateToCloud(options?: {
     // Step 4.9: Deletion Reconciliation (DBSYNC-01, DBSYNC-05)
     // Reconcile deleted records in cloud that are no longer present in local payload
     const deleteRecordsNotInPayload = async (
-      table: 'properties' | 'flips' | 'developments' | 'boq_items' | 'funding_sources' | 'opportunities' | 'tasks' | 'suppliers',
+      table: CloudCollectionTable,
       localIds: string[]
     ) => {
       try {
@@ -1019,19 +1088,27 @@ export async function migrateToCloud(options?: {
           return;
         }
 
-        // Accidental account-wipe guard (DBSYNC-01):
-        // If local payload is empty but cloud has items, skip deletion to prevent catastrophic wipe.
-        if (localIds.length === 0 && cloudItems.length > 0) {
-          console.warn(
-            `Deletion reconciliation skipped for ${table}: local payload is empty but ${cloudItems.length} cloud records exist.`
-          );
-          return;
-        }
+        const explicitIdsForTable = new Set(options?.explicitDeletes?.[table] || []);
 
-        const localIdSet = new Set(localIds);
-        const idsToDelete = cloudItems
-          .map((item: any) => item.id)
-          .filter((id: string) => !localIdSet.has(id));
+        // Accidental account-wipe guard (DBSYNC-01):
+        // If local payload is empty but cloud has items, only delete explicitly tombstoned IDs.
+        let idsToDelete: string[];
+        if (localIds.length === 0 && cloudItems.length > 0) {
+          if (explicitIdsForTable.size === 0) {
+            console.warn(
+              `Deletion reconciliation skipped for ${table}: local payload is empty but ${cloudItems.length} cloud records exist.`
+            );
+            return;
+          }
+          idsToDelete = cloudItems
+            .map((item: any) => item.id)
+            .filter((id: string) => explicitIdsForTable.has(id));
+        } else {
+          const localIdSet = new Set(localIds);
+          idsToDelete = cloudItems
+            .map((item: any) => item.id)
+            .filter((id: string) => !localIdSet.has(id));
+        }
 
         if (idsToDelete.length === 0) return;
 

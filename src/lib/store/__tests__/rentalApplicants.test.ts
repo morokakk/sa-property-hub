@@ -171,10 +171,11 @@ describe('Rental Applicants & Turnover Onboarding Engine', () => {
     // Gross rent recomputed from all active non-vacant leases (12,500 + 10,000)
     expect(prop.monthlyGrossRentZAR).toBe(22_500);
 
-    // Target lease replaced with fresh ID and cleared statementToken
+    // Target lease replaced with fresh ID and auto-minted statementToken (SEC-V2-05)
     const unitA = prop.leases.find((l) => l.unitName === 'Unit A')!;
     expect(unitA.id).not.toBe('lease-vacant-old-token');
-    expect(unitA.statementToken).toBeUndefined();
+    expect(unitA.statementToken).toBeTruthy();
+    expect(unitA.statementToken).not.toBe('old-token-xyz');
     expect(unitA.status).toBe('Occupied');
     expect(unitA.tenantName).toBe('Lerato Molefe');
     expect(unitA.tenantPhone).toBe('083 111 2222');

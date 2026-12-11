@@ -3,7 +3,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import TopHeader from '@/components/navigation/TopHeader';
-import AddFundingModal from '@/components/funding/AddFundingModal';
+const AddFundingModal = dynamic(() => import('@/components/funding/AddFundingModal'), {
+  ssr: false,
+});
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';

@@ -40,8 +40,8 @@ export function RentalForecastSection({
   };
 
   const projectionData = useMemo(
-    () => generateRentalLongTermProjection(property),
-    [property]
+    () => (isExpanded ? generateRentalLongTermProjection(property) : []),
+    [isExpanded, property]
   );
 
   const configuredTermYears = property.loanTermYears ?? 20;
@@ -52,6 +52,7 @@ export function RentalForecastSection({
     6;
 
   const paydownImpact = useMemo(() => {
+    if (!isExpanded) return null;
     const extra = property.extraMonthlyPaymentZAR || 0;
     const balance = property.outstandingBondBalanceZAR || 0;
     if (extra <= 0 || balance <= 0) return null;
@@ -71,7 +72,7 @@ export function RentalForecastSection({
       annualGrowthPercent: 5,
       refinanceLtvPercent: 75,
     });
-  }, [property, configuredTermYears]);
+  }, [isExpanded, property, configuredTermYears]);
 
   return (
     <div className="border-t border-slate-200 bg-slate-50/50">

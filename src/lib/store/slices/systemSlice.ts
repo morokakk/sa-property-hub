@@ -90,6 +90,7 @@ export const createSystemSlice: StateCreator<
       rentalForecastView: 'wealth-only',
       analyzerSectionOrder: [...DEFAULT_ANALYZER_SECTION_ORDER],
       hiddenAnalyzerSections: [],
+      completedGuideSteps: [],
       proposalOverridesByDealId: {},
     });
   },

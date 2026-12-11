@@ -43,6 +43,21 @@ function settleUnitApplicantsAfterPlacement(
   );
 }
 
+function mintStatementToken(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `st-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function ensureLeaseTokens(leases: Lease[] | undefined, existingLeaseIds?: Set<string>): Lease[] {
+  return (leases || []).map((l) => {
+    if (l.statementToken) return l;
+    if (existingLeaseIds && existingLeaseIds.has(l.id)) return l;
+    return { ...l, statementToken: mintStatementToken() };
+  });
+}
+
 export const createRentalSlice: StateCreator<
   RootStoreState,
   [['zustand/persist', unknown]],
@@ -51,11 +66,16 @@ export const createRentalSlice: StateCreator<
 > = (set, get) => ({
   rentals: INITIAL_RENTALS,
 
-  addRental: (rental) =>
-    set((state) => ({
-      rentals: [rental, ...state.rentals],
-      tasks: syncRentalTasks(state.tasks, rental),
-    })),
+  addRental: (rental) => {
+    const rentalWithTokens: RentalProperty = {
+      ...rental,
+      leases: ensureLeaseTokens(rental.leases),
+    };
+    return set((state) => ({
+      rentals: [rentalWithTokens, ...state.rentals],
+      tasks: syncRentalTasks(state.tasks, rentalWithTokens),
+    }));
+  },
 
   bulkAddRentals: (newRentals) => {
     let duplicateCount = 0;
@@ -63,7 +83,12 @@ export const createRentalSlice: StateCreator<
     const currentTasks = get().tasks;
     let updatedTasks = [...currentTasks];
 
-    newRentals.forEach((r) => {
+    const tokenizedRentals = newRentals.map((r) => ({
+      ...r,
+      leases: ensureLeaseTokens(r.leases),
+    }));
+
+    tokenizedRentals.forEach((r) => {
       const isDup = currentRentals.some(
         (cr) =>
           cr.title.trim().toLowerCase() === r.title.trim().toLowerCase() ||
@@ -75,11 +100,11 @@ export const createRentalSlice: StateCreator<
     });
 
     set((state) => ({
-      rentals: [...newRentals, ...state.rentals],
+      rentals: [...tokenizedRentals, ...state.rentals],
       tasks: updatedTasks,
     }));
 
-    return { addedCount: newRentals.length, duplicateCount };
+    return { addedCount: tokenizedRentals.length, duplicateCount };
   },
 
   reconcileImportedRentals: (units: ExtractedRentalUnit[]) => {
@@ -183,7 +208,8 @@ export const createRentalSlice: StateCreator<
             monthlyRentZAR: unit.grossRentZAR,
             depositHeldZAR: unit.depositHeldZAR ?? unit.grossRentZAR * 2,
             annualEscalationPercent: 7.0,
-            status: 'Occupied'
+            status: 'Occupied',
+            statementToken: mintStatementToken(),
           }],
         };
         updatedCount++;
@@ -234,6 +260,7 @@ export const createRentalSlice: StateCreator<
             depositHeldZAR: unit.depositHeldZAR ?? unit.grossRentZAR * 2,
             annualEscalationPercent: 7.0,
             status: 'Occupied',
+            statementToken: mintStatementToken(),
           }],
           managementType: 'Agency',
           agencyName: unit.managingAgent || 'iGrow Rentals / WeconnectU',
@@ -273,6 +300,10 @@ export const createRentalSlice: StateCreator<
       const updatedRentals = state.rentals.map((r) => {
         if (r.id !== id) return r;
         const reconciledUpdates = { ...updates };
+        if (updates.leases !== undefined) {
+          const existingLeaseIds = new Set((r.leases || []).map((l) => l.id));
+          reconciledUpdates.leases = ensureLeaseTokens(updates.leases, existingLeaseIds);
+        }
         if (updates.arrearsOpeningBalanceZAR !== undefined) {
           reconciledUpdates.arrearsOpeningBalanceZAR = Math.max(0, updates.arrearsOpeningBalanceZAR);
         }
@@ -583,6 +614,7 @@ export const createRentalSlice: StateCreator<
             guarantorContact: params.replacementLease.guarantorContact,
             deedOfSuretyshipRef: params.replacementLease.deedOfSuretyshipRef,
             inspectionRecord: undefined,
+            statementToken: mintStatementToken(),
           };
           updatedLeases = (r.leases || []).map((l) => (l.id === leaseId ? replacement : l));
           if (replacement.monthlyRentZAR !== departingLease.monthlyRentZAR) {
@@ -721,7 +753,7 @@ export const createRentalSlice: StateCreator<
           status: 'Occupied',
           vettingScorecard: applicant.vettingScorecard,
           inspectionRecord: undefined,
-          statementToken: undefined,
+          statementToken: mintStatementToken(),
         };
 
         const updatedLeases = (r.leases || []).map((l) => (l.id === leaseId ? newLease : l));

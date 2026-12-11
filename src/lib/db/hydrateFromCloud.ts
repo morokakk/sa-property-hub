@@ -86,6 +86,14 @@ export function unmapProfile(row?: Database['public']['Tables']['profiles']['Row
   proposalOverridesByDealId?: Record<string, ProposalCopyOverrides>;
 } {
   if (!row) return {};
+  const rawAnalyzerDraft = parseJson<Record<string, any> | undefined>(row.analyzer_draft, undefined);
+  let defaultBondCancellationFeeZAR: number | undefined;
+  let cleanAnalyzerDraft: AnalyzerDraft | undefined;
+  if (rawAnalyzerDraft && typeof rawAnalyzerDraft === 'object') {
+    const { _defaultBondCancellationFeeZAR, ...restDraft } = rawAnalyzerDraft;
+    defaultBondCancellationFeeZAR = toNullableNum(_defaultBondCancellationFeeZAR);
+    cleanAnalyzerDraft = Object.keys(restDraft).length > 0 ? (restDraft as AnalyzerDraft) : undefined;
+  }
   const profile: InvestorProfile = {
     entityName: row.entity_name || 'Portfolio Owner',
     tradingAs: row.trading_as || undefined,
@@ -97,6 +105,7 @@ export function unmapProfile(row?: Database['public']['Tables']['profiles']['Row
     logoBase64: row.logo_base64 || undefined,
     bioSummary: row.bio_summary || '',
     defaultPrimeRatePercent: toNum(row.default_prime_rate_percent, 10.75),
+    defaultBondCancellationFeeZAR,
     baselineHurdleYieldPercent: toNum(row.baseline_hurdle_yield_percent, 10.0),
     defaultAgentCommissionPercent: toNum(row.default_agent_commission_percent, 5.0),
     defaultTaxEntityType: (row.default_tax_entity_type as any) || 'Company (27%)',
@@ -129,7 +138,7 @@ export function unmapProfile(row?: Database['public']['Tables']['profiles']['Row
     liquidCapitalReserve: toNum(row.liquid_capital_reserve_zar, 650_000),
     rentalForecastView: (row.rental_forecast_view as any) || 'wealth-only',
     aiSettings: parseJson<AiSettings | undefined>(row.ai_settings, undefined),
-    analyzerDraft: parseJson<AnalyzerDraft | undefined>(row.analyzer_draft, undefined),
+    analyzerDraft: cleanAnalyzerDraft,
     proposalOverridesByDealId: sanitizeProposalOverridesMap(
       parseJson((row as any).proposal_copy_overrides, {})
     ),
@@ -139,7 +148,7 @@ export function unmapProfile(row?: Database['public']['Tables']['profiles']['Row
 export function unmapRentals(rows: Database['public']['Tables']['properties']['Row'][] = []): RentalProperty[] {
   return rows.map((r) => {
     const rawCoc = r.coc_checklist ? (parseJson(r.coc_checklist, undefined) as any) : undefined;
-    const { _zoningProfile: rentalZoning, ...cleanCoc } = rawCoc || {};
+    const { _zoningProfile: rentalZoning, _exitMeta: rentalExitMeta, ...cleanCoc } = rawCoc || {};
     return migrateNegativeArrearsToRental({
     id: r.id,
     title: r.title,
@@ -199,6 +208,19 @@ export function unmapRentals(rows: Database['public']['Tables']['properties']['R
     netCashProceedsZAR: toNullableNum(r.net_cash_proceeds_zar),
     soldDate: r.sold_date || undefined,
     exitNotes: r.exit_notes || undefined,
+    bondCancellationFeeZAR: toNullableNum(rentalExitMeta?.bondCancellationFeeZAR),
+    earlyTerminationNoticeGiven:
+      rentalExitMeta?.earlyTerminationNoticeGiven !== undefined
+        ? Boolean(rentalExitMeta.earlyTerminationNoticeGiven)
+        : undefined,
+    earlyTerminationPenaltyZAR: toNullableNum(rentalExitMeta?.earlyTerminationPenaltyZAR),
+    exitCommissionPercent: toNullableNum(rentalExitMeta?.exitCommissionPercent),
+    convertedFromDevelopmentId: rentalExitMeta?.convertedFromDevelopmentId || undefined,
+    section13SexEligible:
+      rentalExitMeta?.section13SexEligible !== undefined
+        ? Boolean(rentalExitMeta.section13SexEligible)
+        : undefined,
+    totalCapitalDeployedZAR: toNullableNum(rentalExitMeta?.totalCapitalDeployedZAR),
     transactions: r.transactions ? parseJson(r.transactions, []) : undefined,
     convertedFromFlipId: r.converted_from_flip_id || undefined,
     isBrrrrProperty: r.is_brrrr_property ?? undefined,
@@ -265,6 +287,8 @@ export function unmapFlips(
       _zoningProfile: flipZoning,
       _graduatedUnitsCount: flipGraduatedUnitsCount,
       _linkedRentalPropertyId: flipLinkedRentalPropertyId,
+      _exitMeta: flipExitMeta,
+      _commentsLedger: flipCommentsLedger,
       ...cleanCoc
     } = rawCoc || {};
     return {
@@ -316,6 +340,13 @@ export function unmapFlips(
     netCashProceedsZAR: toNullableNum(f.net_cash_proceeds_zar),
     soldDate: f.sold_date || undefined,
     exitNotes: f.exit_notes || undefined,
+    bondCancellationFeeZAR: toNullableNum(flipExitMeta?.bondCancellationFeeZAR),
+    earlyTerminationNoticeGiven:
+      flipExitMeta?.earlyTerminationNoticeGiven !== undefined
+        ? Boolean(flipExitMeta.earlyTerminationNoticeGiven)
+        : undefined,
+    earlyTerminationPenaltyZAR: toNullableNum(flipExitMeta?.earlyTerminationPenaltyZAR),
+    commentsLedger: Array.isArray(flipCommentsLedger) ? flipCommentsLedger : undefined,
     exitStrategy: (f.exit_strategy as any) || undefined,
     convertedToRentalId: f.converted_to_rental_id || undefined,
     graduatedUnitsCount: flipGraduatedUnitsCount !== undefined ? Number(flipGraduatedUnitsCount) : undefined,
@@ -480,6 +511,10 @@ export function unmapOpportunities(
         projectedDevPocPercent: _pdp,
         zoningProfile: _zp,
         _zoningProfile: _zp2,
+        bondCancellationFeeZAR: _bcf,
+        earlyTerminationNoticeGiven: _etng,
+        earlyTerminationPenaltyZAR: _etp,
+        commentsLedger: _cl,
         ...restCosts
       } = rawCosts;
       extractedZoning = _zp || _zp2 || (rawCosts as any).zoningProfile || (rawCosts as any)._zoningProfile;
@@ -555,6 +590,13 @@ export function unmapOpportunities(
       projectedDevNetProfitZAR: toNullableNum(rawCosts?.projectedDevNetProfitZAR),
       projectedDevPocPercent: toNullableNum(rawCosts?.projectedDevPocPercent),
       zoningProfile: extractedZoning || undefined,
+      bondCancellationFeeZAR: toNullableNum(rawCosts?.bondCancellationFeeZAR),
+      earlyTerminationNoticeGiven:
+        rawCosts?.earlyTerminationNoticeGiven !== undefined
+          ? Boolean(rawCosts.earlyTerminationNoticeGiven)
+          : undefined,
+      earlyTerminationPenaltyZAR: toNullableNum(rawCosts?.earlyTerminationPenaltyZAR),
+      commentsLedger: Array.isArray(rawCosts?.commentsLedger) ? rawCosts.commentsLedger : undefined,
       annualInsurance: toNum(opp.annual_insurance_zar, 0),
       managementFeePercent: toNum(opp.management_fee_percent, 8.0),
       agencyVatApplicable: opp.agency_vat_applicable ?? true,
@@ -659,9 +701,13 @@ export function unmapSuppliers(
   }));
 }
 
+export const isApplyingCloudSnapshot = { current: false };
+
 let activeHydrationPromise: Promise<HydrationResult> | null = null;
 
-export async function hydrateFromCloud(): Promise<HydrationResult> {
+export async function hydrateFromCloud(options?: {
+  shouldSkipApply?: () => boolean;
+}): Promise<HydrationResult> {
   if (activeHydrationPromise) {
     return activeHydrationPromise;
   }
@@ -794,8 +840,20 @@ export async function hydrateFromCloud(): Promise<HydrationResult> {
         hasNewLocalItems = mergeResult.hasNewLocalItems;
       }
 
-      // 4. Update Zustand store atomically
-      usePortfolioStore.getState().hydrateFromCloudState(mergedState);
+      // 4. Update Zustand store atomically (unless user edited local state while fetch was in flight)
+      if (options?.shouldSkipApply?.()) {
+        return {
+          success: true,
+          hydrated: false,
+          hasNewLocalItems: true,
+        };
+      }
+      isApplyingCloudSnapshot.current = true;
+      try {
+        usePortfolioStore.getState().hydrateFromCloudState(mergedState);
+      } finally {
+        isApplyingCloudSnapshot.current = false;
+      }
 
       // 5. If new local items were preserved, auto-upload to Supabase
       if (hasNewLocalItems) {

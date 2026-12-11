@@ -20,14 +20,15 @@ import {
   removeProjectComment,
   isDemoDevelopment,
 } from '@/lib/calculations/commentsLedger';
-import { exportDevelopmentProjectToExcel } from '@/lib/export/excelExport';
 import { formatZAR, formatPercent } from '@/lib/formatters';
 import { DevelopmentKpiBanner } from '@/components/developments/DevelopmentKpiBanner';
 import { DevelopmentUnitInventoryTab } from '@/components/developments/DevelopmentUnitInventoryTab';
 import { DevelopmentCostStackTab } from '@/components/developments/DevelopmentCostStackTab';
 import { DevelopmentApprovalsTab } from '@/components/developments/DevelopmentApprovalsTab';
 import { DevelopmentFinanceTab } from '@/components/developments/DevelopmentFinanceTab';
-import CloudPublishModal from '@/components/rentals/CloudPublishModal';
+const CloudPublishModal = dynamic(() => import('@/components/rentals/CloudPublishModal'), {
+  ssr: false,
+});
 import { supabase } from '@/lib/supabaseClient';
 import { migrateToCloud } from '@/lib/db/migrateToCloud';
 import {
@@ -319,6 +320,7 @@ export default function DevelopmentsPage() {
 
   const handleExportTeamExcel = async () => {
     if (!activeDev || !financials) return;
+    const { exportDevelopmentProjectToExcel } = await import('@/lib/export/excelExport');
     await exportDevelopmentProjectToExcel(
       activeDev,
       financials,

@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Production Readiness V2 — Tier-P2 Hardening Close-Out] - 2026-12-11
+
+### Security & Token Hardening (`SEC-09`, `SEC-V2-05`)
+- **Anon-Only Public RPC Clients (`src/app/statement/[lease_id]/page.tsx`, `src/app/deal-room/[token]/page.tsx`)**: Removed the unnecessary `SUPABASE_SERVICE_ROLE_KEY` fallback; both public server routes now strictly instantiate Supabase with `NEXT_PUBLIC_SUPABASE_ANON_KEY` against anon-executable `SECURITY DEFINER` RPCs.
+- **Automatic `statementToken` Minting & SA WhatsApp Normalization (`src/lib/store/slices/rentalSlice.ts`, `src/components/rentals/RentalCardHeader.tsx`)**: Auto-minted `crypto.randomUUID()` `statementToken` values on all newly created leases (preserving un-tokenized demo leases `lease-1..lease-4`), and switched agency WhatsApp links in `RentalCardHeader.tsx` to `normalizeWhatsAppPhone` (`0xx -> 27xx`).
+
+### Cloud Sync, Hydration & Storage Hygiene (`DB-06`, `DB-07`, `LS-03`)
+- **Secondary Field & Settings Sync (`src/app/settings/page.tsx`, `src/lib/db/migrateToCloud.ts`, `src/lib/db/hydrateFromCloud.ts`)**: Added `default_pre_sales_hurdle_percent` to the settings profile sync, packed/unpacked secondary fields (`defaultBondCancellationFeeZAR`, rental exit/BRRRR metadata, and flip/opportunity `commentsLedger` + bond early-termination fields) via existing JSONB bags without schema churn, and stripped `UtilityStatement.rawText` in `mapRentals`.
+- **Hydration Race & Last-Item Delete Safety (`src/lib/store/slices/systemSlice.ts`, `src/hooks/useAutoCloudSync.ts`, `src/lib/db/migrateToCloud.ts`)**: Reset `completedGuideSteps: []` in `resetToDemoData()`, added `mutatedDuringHydration` + `isApplyingCloudSnapshot` guards so in-flight cloud fetches never overwrite local edits, and added single-collection `1 -> 0` explicit delete tombstones + exported `deleteCloudRecord(table, id)` while preserving the `DBSYNC-01` empty-array bulk-wipe guard.
+
+### SQL Scale & POPIA Polish (`DB-08`, `SEC-V2-05`)
+- **GIN-Indexable Lease Statement Lookup (`supabase/migrations/20261211_p2_rpc_and_schema_polish.sql`)**: Added GIN `jsonb_path_ops` indexes on `properties.leases` and `properties.archived_leases`, split `get_public_tenant_statement` into separate `@>` containment lookups (preserving `SET search_path = public, pg_temp` and token-first matching), omitted unused `registration_or_id` from `v_landlord`, and applied live via Supabase MCP.
+
+### Bundle & Render Micro-Optimizations (`BND-02`, `BND-03`, `PERF-V2-03`)
+- **Dynamic Imports (`src/app/developments/page.tsx`, `src/components/developments/DealRoomViewer.tsx`, `src/components/rentals/modals/RentalFormModal.tsx`, `src/app/funding/page.tsx`, `src/app/proposal/page.tsx`)**: Converted `exportDevelopmentProjectToExcel` to on-click dynamic imports and lazy-loaded `LeaseInspectionDrawer`, `CloudPublishModal`, and `AddFundingModal` via `next/dynamic(..., { ssr: false })`.
+- **Memo & Projection Gating (`src/app/proposal/page.tsx`, `src/components/rentals/RentalForecastSection.tsx`)**: Removed `showTenantNames` from `/proposal`'s `allDeals` `useMemo` dependencies (masking at render time) and gated `RentalForecastSection`'s 20-year projection and paydown calculations on `isExpanded`.
+
+### Verified
+- Added [p2Hardening.test.tsx](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/store/__tests__/p2Hardening.test.tsx) (`5/5` passed) and updated 4 affected test suites (`30/30` passed).
+- `npx.cmd tsc --noEmit`: Exited with code `0`.
+- `npx.cmd vitest run --maxWorkers=4`: `139/139` test files passed (`1,607` tests passed, `0` failed).
+
 ## [Funding & Analyzer Pass 2: Unified Edit Modal, 4-Tone Palette & Verification Polish] - 2026-12-10 to 2026-12-11
 
 ### Added

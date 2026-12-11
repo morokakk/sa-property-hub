@@ -8,6 +8,7 @@ import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { calculateRentalTaxProvision } from '@/lib/calculations/rentals';
 import { formatCompactRentalZoningPill } from '@/lib/calculations/rentalZoning';
+import { normalizeWhatsAppPhone } from '@/lib/calculations/inspections';
 import {
   Building2,
   Phone,
@@ -33,7 +34,7 @@ export interface RentalCardHeaderProps {
 export function renderAgencyContactLinks(contact: string) {
   if (!contact) return null;
   const isEmail = contact.includes('@');
-  const cleanPhone = contact.replace(/[^\d]/g, '');
+  const cleanPhone = normalizeWhatsAppPhone(contact);
   const isPhone = !isEmail && cleanPhone.length >= 7;
 
   return (

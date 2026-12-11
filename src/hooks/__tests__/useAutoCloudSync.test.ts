@@ -33,6 +33,7 @@ vi.mock('@/lib/supabaseClient', () => ({
 
 vi.mock('@/lib/db/hydrateFromCloud', () => ({
   hydrateFromCloud: vi.fn(),
+  isApplyingCloudSnapshot: { current: false },
 }));
 
 vi.mock('@/lib/db/migrateToCloud', () => ({

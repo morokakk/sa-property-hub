@@ -807,6 +807,7 @@ function SettingsContent() {
           min_dev_yoc_percent: minDevYoc,
           default_hard_build_rate_per_sqm_zar: defaultHardBuildRatePerSqm,
           default_vat_registered_developer: defaultVatRegisteredDeveloper,
+          default_pre_sales_hurdle_percent: defaultPreSalesHurdle,
           max_day1_cash_zar: maxDay1Cash,
           min_dscr: minDscr,
           marginal_tax_rate_percent: marginalTaxRate,

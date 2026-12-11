@@ -3,8 +3,8 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabaseClient';
-import { hydrateFromCloud } from '@/lib/db/hydrateFromCloud';
-import { migrateToCloud } from '@/lib/db/migrateToCloud';
+import { hydrateFromCloud, isApplyingCloudSnapshot } from '@/lib/db/hydrateFromCloud';
+import { migrateToCloud, type CloudCollectionTable } from '@/lib/db/migrateToCloud';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { PORTFOLIO_STORAGE_KEY } from '@/lib/store/persistence/portfolioMigrations';
 import type { RootStoreState } from '@/lib/store/types';
@@ -79,17 +79,41 @@ export function cancelPendingPush() {
 }
 
 /** Inbound: pull cloud portfolio into Zustand without triggering an outbound push. */
+let mutatedDuringHydration = false;
+const pendingExplicitDeletes: Partial<Record<CloudCollectionTable, Set<string>>> = {};
+
+const COLLECTION_SLICE_TO_TABLE: ReadonlyArray<{
+  sliceKey: 'rentals' | 'flips' | 'developments' | 'funding' | 'opportunities' | 'tasks' | 'suppliers';
+  table: CloudCollectionTable;
+}> = [
+  { sliceKey: 'rentals', table: 'properties' },
+  { sliceKey: 'flips', table: 'flips' },
+  { sliceKey: 'developments', table: 'developments' },
+  { sliceKey: 'funding', table: 'funding_sources' },
+  { sliceKey: 'opportunities', table: 'opportunities' },
+  { sliceKey: 'tasks', table: 'tasks' },
+  { sliceKey: 'suppliers', table: 'suppliers' },
+];
+
 export async function hydrateNow(): Promise<void> {
   cancelPendingPush();
   setSync({ isAuthenticated: true, status: 'syncing', error: null });
+  mutatedDuringHydration = false;
   isHydratingFromCloud.current = true;
+  let shouldResyncLocalEdits = false;
   try {
-    const res = await hydrateFromCloud();
+    const res = await hydrateFromCloud({
+      shouldSkipApply: () => mutatedDuringHydration,
+    });
     if (res.success) {
       hasHydratedThisSession = true;
-      recordSyncedNow();
-      syncAnalyticsStorageMode('cloud_synced');
-      trackPrivacySafeEvent('cloud_sync_triggered', { status: 'synced' });
+      if (mutatedDuringHydration) {
+        shouldResyncLocalEdits = true;
+      } else {
+        recordSyncedNow();
+        syncAnalyticsStorageMode('cloud_synced');
+        trackPrivacySafeEvent('cloud_sync_triggered', { status: 'synced' });
+      }
     } else if (res.error === 'NO_AUTH') {
       hasHydratedThisSession = false;
       setSync({ isAuthenticated: false, status: 'local_only', error: null });
@@ -107,6 +131,10 @@ export async function hydrateNow(): Promise<void> {
     captureSanitizedError('CLOUD_HYDRATE_EXCEPTION', { operation: 'hydrate' });
   } finally {
     isHydratingFromCloud.current = false;
+    mutatedDuringHydration = false;
+    if (shouldResyncLocalEdits) {
+      schedulePush();
+    }
   }
 }
 
@@ -129,8 +157,29 @@ export async function pushNow(): Promise<void> {
 
       setSync({ status: 'syncing', error: null });
       try {
-        const res = await migrateToCloud({ state: usePortfolioStore.getState() });
+        const explicitDeletesPayload: Partial<Record<CloudCollectionTable, string[]>> = {};
+        for (const [tbl, idSet] of Object.entries(pendingExplicitDeletes) as Array<
+          [CloudCollectionTable, Set<string> | undefined]
+        >) {
+          if (idSet && idSet.size > 0) {
+            explicitDeletesPayload[tbl] = Array.from(idSet);
+          }
+        }
+        const res = await migrateToCloud({
+          state: usePortfolioStore.getState(),
+          explicitDeletes:
+            Object.keys(explicitDeletesPayload).length > 0 ? explicitDeletesPayload : undefined,
+        });
         if (res.success) {
+          for (const [tbl, ids] of Object.entries(explicitDeletesPayload) as Array<
+            [CloudCollectionTable, string[]]
+          >) {
+            const setRef = pendingExplicitDeletes[tbl];
+            if (setRef) {
+              ids.forEach((id) => setRef.delete(id));
+              if (setRef.size === 0) delete pendingExplicitDeletes[tbl];
+            }
+          }
           recordSyncedNow();
           syncAnalyticsStorageMode('cloud_synced');
           trackPrivacySafeEvent('cloud_sync_triggered', { status: 'synced' });
@@ -193,9 +242,32 @@ export function markSignedOut() {
 /** Subscribes to portfolio data slice mutations; returns unsubscribe. */
 export function startPortfolioMutationListener(): () => void {
   return usePortfolioStore.subscribe((state, prev) => {
-    if (isHydratingFromCloud.current) return;
+    if (isApplyingCloudSnapshot.current) return;
     const changed = SYNCED_SLICE_KEYS.some((k) => state[k] !== prev[k]);
-    if (changed) schedulePush();
+    if (!changed) return;
+
+    // Track explicit single-collection 1 -> 0 deletes (never bulk multi-collection clears)
+    const emptiedCollections = COLLECTION_SLICE_TO_TABLE.filter(({ sliceKey }) => {
+      const prevArr = prev[sliceKey];
+      const nextArr = state[sliceKey];
+      return Array.isArray(prevArr) && Array.isArray(nextArr) && prevArr.length === 1 && nextArr.length === 0;
+    });
+    if (emptiedCollections.length === 1) {
+      const { sliceKey, table } = emptiedCollections[0];
+      const deletedId = (prev[sliceKey] as Array<{ id?: string }>)[0]?.id;
+      if (deletedId) {
+        if (!pendingExplicitDeletes[table]) {
+          pendingExplicitDeletes[table] = new Set();
+        }
+        pendingExplicitDeletes[table]!.add(deletedId);
+      }
+    }
+
+    if (isHydratingFromCloud.current) {
+      mutatedDuringHydration = true;
+      return;
+    }
+    schedulePush();
   });
 }
 

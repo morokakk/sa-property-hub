@@ -40,7 +40,6 @@ import {
   maskDevelopmentForPublicDealRoom,
   mergeProjectComments,
 } from '@/lib/calculations/commentsLedger';
-import { exportDevelopmentProjectToExcel } from '@/lib/export/excelExport';
 import { submitDevelopmentComment } from '@/app/actions/submitDevelopmentComment';
 import { DevelopmentKpiBanner } from '@/components/developments/DevelopmentKpiBanner';
 import { DevelopmentUnitInventoryTab } from '@/components/developments/DevelopmentUnitInventoryTab';
@@ -125,6 +124,7 @@ export default function DealRoomViewer({ dealRoomData, token }: DealRoomViewerPr
   );
 
   const handleExportTeamExcel = async () => {
+    const { exportDevelopmentProjectToExcel } = await import('@/lib/export/excelExport');
     await exportDevelopmentProjectToExcel(
       effectiveDevelopment,
       financials,

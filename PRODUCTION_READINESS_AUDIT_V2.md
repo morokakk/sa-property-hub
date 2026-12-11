@@ -287,6 +287,9 @@ Preserve 100% pass rates across Vitest and Playwright (`e2e/tenant-statement-por
 
 ## 5. Verification & Read-Only Integrity Attestation
 
+> [!NOTE]
+> **Tier-P2 Close-Out (2026-12-11):** All 9 deferred Tier-P2 items (`SEC-09`, `SEC-V2-05`, `DB-06`, `DB-07`, `LS-03`, `DB-08`, `BND-02`, `BND-03`, `PERF-V2-03`) have been implemented and verified (`npx.cmd tsc --noEmit` 0 errors, `139/139` Vitest files / `1,607` tests passing, and `supabase/migrations/20261211_p2_rpc_and_schema_polish.sql` applied live to `SA Property Hub`).
+
 1. **Read-Only Tree Verification:**
    ```cmd
    cmd /c git status --short
