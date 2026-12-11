@@ -176,7 +176,7 @@ export function calculateLinkedSyndicateDebtMetrics(
         ? f.tranches
             .filter((t) => t.isDisbursed)
             .reduce((s, t) => s + (t.amountZAR || 0), 0)
-        : f.capitalAmountZAR || 0;
+        : (f.drawnAmountZAR ?? f.capitalAmountZAR ?? 0);
     const drawnPrincipal = Math.max(0, rawDrawn - (f.totalRepaidZAR || 0));
     if (drawnPrincipal <= 0) return;
 
@@ -516,11 +516,12 @@ export function calculateArchivedFlipFinancials(
   }
 
   const isBrrrr = flip.exitStrategy === 'BRRRR';
-  const totalBoqActual = (flip.boq || []).reduce(
-    (sum, b) => sum + (b?.actualCostZAR || b?.baselineTotalZAR || 0),
+  const boqList = flip.boq || [];
+  const totalBoqActual = boqList.reduce(
+    (sum, b) => sum + getEffectiveBoqItemCostZAR(b),
     0
   );
-  const renoCost = totalBoqActual > 0 ? totalBoqActual : (flip.baselineRenovationBudgetZAR || 0);
+  const renoCost = boqList.length > 0 ? totalBoqActual : (flip.baselineRenovationBudgetZAR || 0);
   const costBasis =
     (flip.purchasePriceZAR || 0) +
     (flip.acquisitionCostsZAR || 0) +

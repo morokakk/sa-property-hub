@@ -126,7 +126,19 @@ export interface FlipSliceActions {
   addBOQItem: (flipId: string, item: Omit<BOQItem, 'id'>) => void;
   updateBOQItem: (flipId: string, boqId: string, updates: Partial<BOQItem>) => void;
   deleteBOQItem: (flipId: string, boqId: string) => void;
-  markFlipAsCompleted: (flipId: string, actualSalePrice: number, netCashProceeds: number, soldDate: string, exitNotes?: string) => void;
+  markFlipAsCompleted: (
+    flipId: string,
+    actualSalePrice: number,
+    netCashProceeds: number,
+    soldDate: string,
+    exitNotes?: string,
+    exitDetails?: {
+      exitCommissionPercent?: number;
+      bondCancellationFeeZAR?: number;
+      earlyTerminationNoticeGiven?: boolean;
+      earlyTerminationPenaltyZAR?: number;
+    }
+  ) => void;
   reopenFlip: (flipId: string) => void;
   convertFlipToRental: (params: FlipToRentalConversionParams) => RentalProperty;
   syncFlipReminders: (flipId: string) => number;

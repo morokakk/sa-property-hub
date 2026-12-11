@@ -19,6 +19,13 @@ import { calculateAgencyCommission, reconcilePropertyStatus } from '@/lib/calcul
 import { calculateBondPrincipalFromRepayment } from '@/lib/calculations/propertyMetrics';
 import { omitDealOverride } from '@/lib/proposalCopy';
 
+function mintStatementToken(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `stmt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 function buildGraduatedLeases(opts: {
   startUnitIndex: number;
   unitsCount: number;
@@ -37,6 +44,7 @@ function buildGraduatedLeases(opts: {
     return [
       {
         id: `lease-${opts.timestamp}`,
+        statementToken: mintStatementToken(),
         unitName: 'Main Unit',
         tenantName: opts.tenantName || 'Tenant Pending Placement',
         tenantPhone: opts.tenantPhone || '+27 —',
@@ -60,6 +68,7 @@ function buildGraduatedLeases(opts: {
     const isFirstOccupied = idx === 0 && opts.hasInitialTenant;
     return {
       id: `lease-${opts.timestamp}-${unitNumber}`,
+      statementToken: mintStatementToken(),
       unitName: `Unit ${unitNumber}`,
       tenantName: isFirstOccupied ? opts.tenantName! : 'Tenant Pending Placement',
       tenantPhone: isFirstOccupied ? opts.tenantPhone || '+27 —' : '+27 —',
@@ -164,7 +173,7 @@ export const createFlipSlice: StateCreator<
         if (f.id !== flipId) return f;
         const newItem: BOQItem = {
           ...item,
-          id: `boq-${Date.now()}`,
+          id: `boq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           varianceZAR: (item.actualCostZAR || 0) - (item.baselineTotalZAR || 0),
         };
         return {
@@ -202,10 +211,10 @@ export const createFlipSlice: StateCreator<
       }),
     })),
 
-  markFlipAsCompleted: (flipId, actualSalePrice, netCashProceeds, soldDate, exitNotes) =>
+  markFlipAsCompleted: (flipId, actualSalePrice, netCashProceeds, soldDate, exitNotes, exitDetails) =>
     set((state) => {
       const flip = state.flips.find((f) => f.id === flipId);
-      if (!flip) return state;
+      if (!flip || flip.status === 'Completed') return state;
       return {
         flips: state.flips.map((f) =>
           f.id === flipId
@@ -217,6 +226,18 @@ export const createFlipSlice: StateCreator<
                 netCashProceedsZAR: netCashProceeds,
                 soldDate,
                 exitNotes,
+                ...(exitDetails?.exitCommissionPercent !== undefined
+                  ? { exitCommissionPercent: exitDetails.exitCommissionPercent }
+                  : {}),
+                ...(exitDetails?.bondCancellationFeeZAR !== undefined
+                  ? { bondCancellationFeeZAR: exitDetails.bondCancellationFeeZAR }
+                  : {}),
+                ...(exitDetails?.earlyTerminationNoticeGiven !== undefined
+                  ? { earlyTerminationNoticeGiven: exitDetails.earlyTerminationNoticeGiven }
+                  : {}),
+                ...(exitDetails?.earlyTerminationPenaltyZAR !== undefined
+                  ? { earlyTerminationPenaltyZAR: exitDetails.earlyTerminationPenaltyZAR }
+                  : {}),
               }
             : f
         ),
@@ -228,12 +249,45 @@ export const createFlipSlice: StateCreator<
   reopenFlip: (flipId) =>
     set((state) => {
       const flip = state.flips.find((f) => f.id === flipId);
-      if (!flip) return state;
+      if (
+        !flip ||
+        (flip.status !== 'Completed' &&
+          !flip.graduatedUnitsCount &&
+          !flip.linkedRentalPropertyId)
+      ) {
+        return state;
+      }
       const deducted = Math.max(0, state.liquidCapitalReserve - (flip.netCashProceedsZAR || 0));
       const targetRentalId = flip.convertedToRentalId || flip.linkedRentalPropertyId;
-      const nextRentals = targetRentalId
-        ? state.rentals.filter((r) => r.id !== targetRentalId)
-        : state.rentals;
+      const targetRental = targetRentalId
+        ? state.rentals.find((r) => r.id === targetRentalId)
+        : undefined;
+      const hasActiveOrHistoricalRentalData = Boolean(
+        targetRental &&
+          ((targetRental.leases || []).some((l) => l.status !== 'Vacant') ||
+            (targetRental.paymentRecords?.length ?? 0) > 0 ||
+            (targetRental.utilityStatements?.length ?? 0) > 0 ||
+            (targetRental.archivedLeases?.length ?? 0) > 0)
+      );
+      const nextRentals =
+        targetRentalId && !hasActiveOrHistoricalRentalData
+          ? state.rentals.filter((r) => r.id !== targetRentalId)
+          : state.rentals;
+
+      const linkedFundingIds = new Set(flip.linkedFundingIds || []);
+      const nextFunding = state.funding.map((f) => {
+        if (
+          (targetRentalId && f.linkedDealId === targetRentalId) ||
+          linkedFundingIds.has(f.id)
+        ) {
+          return {
+            ...f,
+            linkedDealId: flip.id,
+            linkedDealName: flip.title,
+          };
+        }
+        return f;
+      });
 
       const reopenedFlip: FlipProject = {
         ...flip,
@@ -250,6 +304,7 @@ export const createFlipSlice: StateCreator<
 
       return {
         rentals: nextRentals,
+        funding: nextFunding,
         flips: state.flips.map((f) => (f.id === flipId ? reopenedFlip : f)),
         tasks: syncFlipTasks(state.tasks, reopenedFlip),
         liquidCapitalReserve: deducted,
@@ -260,12 +315,17 @@ export const createFlipSlice: StateCreator<
     const flip = get().flips.find((f) => f.id === params.flipId);
     if (!flip) throw new Error(`Flip with id ${params.flipId} not found`);
 
-    const flipFin = calculateFlipFinancials(flip);
+    const linkedFunding = get().funding.filter(
+      (f) => f && (f.linkedDealId === flip.id || (flip.linkedFundingIds || []).includes(f.id))
+    );
+    const defaultBondCancelFee = get().investorProfile?.defaultBondCancellationFeeZAR;
+    const flipFin = calculateFlipFinancials(flip, defaultBondCancelFee, linkedFunding);
     const totalCostBasis =
       (flip.purchasePriceZAR || 0) +
       (flip.acquisitionCostsZAR || 0) +
       flipFin.totalBOQActualZAR +
-      flipFin.totalHoldingCostZAR;
+      flipFin.totalHoldingCostZAR +
+      flipFin.totalSyndicateInterestZAR;
 
     const totalPlannedUnits = Math.max(
       1,
@@ -311,9 +371,11 @@ export const createFlipSlice: StateCreator<
       const isHouse = flip.propertyType === 'Freehold House';
       const commPercent = params.agencyCommissionPercent ?? 8.0;
       const isAgency = params.managementType !== 'Self-Managed';
-      const agentFee = isAgency
-        ? calculateAgencyCommission(initialRent, commPercent, true, params.agencyName).monthlyAgentFeeZAR
-        : 0;
+      const activeInitialRent = hasInitialTenant ? initialRent : 0;
+      const agentFee =
+        isAgency && activeInitialRent > 0
+          ? calculateAgencyCommission(activeInitialRent, commPercent, true, params.agencyName).monthlyAgentFeeZAR
+          : 0;
       const marketVal = params.marketValuationZAR || flip.targetExitPriceZAR || totalCostBasis;
       const loanTermYears = params.loanTermYears ?? 20;
       const bondRate = params.bondInterestRatePercent ?? 11.75;
@@ -364,7 +426,7 @@ export const createFlipSlice: StateCreator<
         agencyName: params.agencyName || 'Pam Golding Rentals',
         agencyCommissionPercent: commPercent,
         agencyVatApplicable: true,
-        monthlyGrossRentZAR: initialRent,
+        monthlyGrossRentZAR: activeInitialRent,
         monthlyLeviesZAR: isHouse ? 0 : (flip.monthlyLeviesZAR || 0),
         monthlyRatesTaxesZAR: flip.monthlyRatesTaxesZAR || 0,
         monthlyAgentFeeZAR: agentFee,
@@ -372,8 +434,9 @@ export const createFlipSlice: StateCreator<
         maintenanceHistory: [],
         status: reconcilePropertyStatus(leases),
         section13SexEligible: isSec13Sex ? true : undefined,
+        // Store gross 5% annual allowance; rentals.ts multiplies by active entity tax rate
         section13sexAnnualShieldZAR: isSec13Sex
-          ? Math.round(totalCostBasis * 0.55 * 0.05 * 0.27)
+          ? Math.round(totalCostBasis * 0.55 * 0.05)
           : undefined,
         cocChecklist: flip.cocChecklist ? { ...flip.cocChecklist } : undefined,
         driveVault: flip.driveVault ? { ...flip.driveVault } : undefined,
@@ -403,16 +466,15 @@ export const createFlipSlice: StateCreator<
       });
 
       const mergedLeases = [...(existingRental.leases || []), ...appendedLeases];
-      const updatedGrossRent = mergedLeases.reduce(
-        (sum, l) => sum + (l.monthlyRentZAR || 0),
-        0
-      );
+      const updatedGrossRent = mergedLeases
+        .filter((l) => l.status !== 'Vacant')
+        .reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
       const effectiveMgmtType = params.managementType || existingRental.managementType || 'Agency';
       const effectiveCommPercent =
         params.agencyCommissionPercent ?? existingRental.agencyCommissionPercent ?? 8.0;
       const effectiveAgencyName = params.agencyName || existingRental.agencyName;
       const updatedAgentFee =
-        effectiveMgmtType !== 'Self-Managed'
+        effectiveMgmtType !== 'Self-Managed' && updatedGrossRent > 0
           ? calculateAgencyCommission(
               updatedGrossRent,
               effectiveCommPercent,
@@ -424,7 +486,7 @@ export const createFlipSlice: StateCreator<
       const isSec13Sex = newTotalGraduated >= 5 || Boolean(existingRental.section13SexEligible);
       const sec13Shield = isSec13Sex
         ? existingRental.section13sexAnnualShieldZAR ||
-          Math.round(totalCostBasis * 0.55 * 0.05 * 0.27)
+          Math.round(totalCostBasis * 0.55 * 0.05)
         : existingRental.section13sexAnnualShieldZAR;
 
       targetRental = {

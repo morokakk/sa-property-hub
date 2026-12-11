@@ -73,7 +73,8 @@ describe('Phased Multi-Unit Graduation (Build-to-Rent) & Tembisa Seed', () => {
     const state = usePortfolioStore.getState();
     expect(state.rentals.length).toBe(initialRentalCount + 1);
     expect(phase1Rental.numberOfUnits).toBe(4);
-    expect(phase1Rental.monthlyGrossRentZAR).toBe(14_000);
+    expect(phase1Rental.monthlyGrossRentZAR).toBe(0);
+    expect(phase1Rental.monthlyAgentFeeZAR).toBe(0);
     expect(phase1Rental.leases).toHaveLength(4);
     expect(phase1Rental.leases?.map((l) => l.unitName)).toEqual([
       'Unit 1',
@@ -172,12 +173,12 @@ describe('Phased Multi-Unit Graduation (Build-to-Rent) & Tembisa Seed', () => {
     expect(phase2Units.every((l) => l.status === 'Vacant')).toBe(true);
     expect(phase2Units.reduce((sum, l) => sum + l.monthlyRentZAR, 0)).toBe(14_800);
 
-    // Status, Section 13sex eligibility, market valuation, and gross rent reconciled
+    // Status, Section 13sex eligibility, market valuation, and active-only gross rent reconciled
     expect(mergedRental.status).toBe('Partially Vacant');
     expect(mergedRental.section13SexEligible).toBe(true);
     expect(mergedRental.marketValueZAR).toBe(1_400_000);
-    // Preserves live Unit 1 & 2 rent increases (3,600*2) + Unit 3 & 4 (3,500*2) + Phase 2 (14,800) = 29,000
-    expect(mergedRental.monthlyGrossRentZAR).toBe(29_000);
+    // Excludes Vacant units (Unit 3-4 & Phase 2 Units 5-8); includes active Occupied units only (Unit 1 & 2 @ 3,600 each = 7,200)
+    expect(mergedRental.monthlyGrossRentZAR).toBe(7_200);
     expect((mergedRental.totalCapitalDeployedZAR || 0) > 0).toBe(true);
 
     // Flip is now cleanly closed and archived

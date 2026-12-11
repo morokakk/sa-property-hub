@@ -164,7 +164,7 @@ export default function FlipsManagerPage() {
       <FlipProjectModal isOpen={modals.isOpen('addFlip') || modals.isOpen('editFlip')} editingFlip={modals.isOpen('editFlip') ? active : null} onClose={modals.closeModal} onSave={(p, isNew) => { if (isNew) { const id = p.id || `flip-${Date.now()}`; usePortfolioStore.getState().addFlip({ ...p, id } as any); selection.setSelectedFlipId(id); } else if (active) { usePortfolioStore.getState().updateFlip(active.id, p); } modals.closeModal(); }} />
       <AddBOQItemModal
         isOpen={modals.isOpen('addBOQ') && Boolean(active)}
-        flipId={selection.selectedFlipId}
+        flipId={active ? active.id : selection.selectedFlipId}
         editingItem={editingBoqItem}
         onClose={() => {
           setEditingBoqItem(null);
@@ -173,7 +173,16 @@ export default function FlipsManagerPage() {
       />
       {active && (
         <>
-          <FlipExitModal isOpen={modals.isOpen('exit')} flip={active} totalCostBasisZAR={financials?.totalCostBasisZAR || active.purchasePriceZAR} onClose={modals.closeModal} onFlipCompleted={() => selection.setViewTab('archive')} />
+          <FlipExitModal
+            isOpen={modals.isOpen('exit')}
+            flip={active}
+            totalCostBasisZAR={
+              ((financials?.preExitCashOutlayZAR ?? 0) + (financials?.totalSyndicateInterestZAR ?? 0)) ||
+              active.purchasePriceZAR
+            }
+            onClose={modals.closeModal}
+            onFlipCompleted={() => selection.setViewTab('archive')}
+          />
           <FlipToRentalModal
             isOpen={modals.isOpen('convert')}
             flip={active}

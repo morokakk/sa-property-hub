@@ -101,8 +101,9 @@ describe('BRRRR Transition & Rental Refinance Workflow', () => {
     // Acquisition costs: 150,000
     // BOQ actual: 135,000 + 190,000 = 325,000
     // Holding: 6 months * 15,000/mo = 90,000
-    // Total cost basis = 2,000,000 + 150,000 + 325,000 + 90,000 = 2,565,000
-    const expectedCostBasis = 2_000_000 + 150_000 + 325_000 + 90_000;
+    // Linked syndicate interest: 500,000 * 14% / 12 = 5,833/mo * 6 = 34,998
+    // Total cost basis = 2,000,000 + 150,000 + 325,000 + 90,000 + 34,998 = 2,599,998
+    const expectedCostBasis = 2_000_000 + 150_000 + 325_000 + 90_000 + 34_998;
 
     const newRental = usePortfolioStore.getState().convertFlipToRental({
       flipId: testFlipId,

@@ -414,16 +414,16 @@ describe('Flips Pure Calculations Engine', () => {
 
       const arch = calculateArchivedFlipFinancials(soldFlip);
 
-      // BOQ actual = 170,000
-      // Cost basis = 2,000,000 + 160,000 + 170,000 = 2,330,000
+      // BOQ effective actual (honoring boq-3 sponsored actualCashOutflowZAR = 25,000) = 165,000
+      // Cost basis = 2,000,000 + 160,000 + 165,000 = 2,325,000
       // Holding = 6 * 15,000 = 90,000
       // Sec118 = 12,000 + 24,000 = 36,000
       // Exit commission = 3,300,000 * 5% = 165,000
-      // Full cost basis = 2,330,000 + 90,000 + 36,000 + 165,000 = 2,621,000
-      expect(arch.fullCostBasisZAR).toBe(2_621_000);
+      // Full cost basis = 2,325,000 + 90,000 + 36,000 + 165,000 = 2,616,000
+      expect(arch.fullCostBasisZAR).toBe(2_616_000);
       expect(arch.realizedSalePriceZAR).toBe(3_300_000);
-      expect(arch.realizedNetProfitZAR).toBe(3_300_000 - 2_621_000); // 679,000
-      expect(arch.realizedRoiPercent).toBeCloseTo((679_000 / 2_621_000) * 100, 2);
+      expect(arch.realizedNetProfitZAR).toBe(3_300_000 - 2_616_000); // 684,000
+      expect(arch.realizedRoiPercent).toBeCloseTo((684_000 / 2_616_000) * 100, 2);
     });
 
     it('calculates BRRRR converted flip metrics with 0 exit commission and equity created', () => {
@@ -438,11 +438,11 @@ describe('Flips Pure Calculations Engine', () => {
       const arch = calculateArchivedFlipFinancials(brrrrFlip);
 
       // Full cost basis with 0 commission for BRRRR:
-      // Cost basis (2,330,000) + Holding (90,000) + Sec118 (36,000) + 0 commission = 2,456,000
-      expect(arch.fullCostBasisZAR).toBe(2_456_000);
+      // Cost basis (2,325,000) + Holding (90,000) + Sec118 (36,000) + 0 commission = 2,451,000
+      expect(arch.fullCostBasisZAR).toBe(2_451_000);
       expect(arch.brrrrTargetValuationZAR).toBe(3_500_000);
-      // Equity created: 3,500,000 - 2,456,000 = 1,044,000
-      expect(arch.brrrrEquityCreatedZAR).toBe(1_044_000);
+      // Equity created: 3,500,000 - 2,451,000 = 1,049,000
+      expect(arch.brrrrEquityCreatedZAR).toBe(1_049_000);
     });
 
     it('includes bond cancellation fee and 90-day early penalty in fullCostBasis for a bonded Sold flip (preventing profit jump)', () => {
@@ -462,12 +462,12 @@ describe('Flips Pure Calculations Engine', () => {
       // Bond cancellation = 5,200
       // Early penalty = 3 * 10,000 = 30,000
       // Total exit legal = 35,200
-      // Full cost basis = 2,621,000 (unbonded) + 35,200 = 2,656,200
+      // Full cost basis = 2,616,000 (unbonded) + 35,200 = 2,651,200
       expect(arch.bondCancellationFeeZAR).toBe(5_200);
       expect(arch.earlyTerminationPenaltyZAR).toBe(30_000);
       expect(arch.exitLegalCostsZAR).toBe(35_200);
-      expect(arch.fullCostBasisZAR).toBe(2_656_200);
-      expect(arch.realizedNetProfitZAR).toBe(3_300_000 - 2_656_200);
+      expect(arch.fullCostBasisZAR).toBe(2_651_200);
+      expect(arch.realizedNetProfitZAR).toBe(3_300_000 - 2_651_200);
     });
 
     it('applies bond cancellation fee on bonded BRRRR flip while keeping exit commission at 0', () => {
@@ -481,14 +481,14 @@ describe('Flips Pure Calculations Engine', () => {
 
       const arch = calculateArchivedFlipFinancials(bondedBrrrrFlip);
 
-      // Unbonded BRRRR full cost basis = 2,456,000
+      // Unbonded BRRRR full cost basis = 2,451,000
       // Bond cancellation = 5,200
-      // Bonded full cost basis = 2,456,000 + 5,200 = 2,461,200
+      // Bonded full cost basis = 2,451,000 + 5,200 = 2,456,200
       expect(arch.bondCancellationFeeZAR).toBe(5_200);
       expect(arch.earlyTerminationPenaltyZAR).toBe(0);
       expect(arch.exitLegalCostsZAR).toBe(5_200);
-      expect(arch.fullCostBasisZAR).toBe(2_461_200);
-      expect(arch.brrrrEquityCreatedZAR).toBe(3_500_000 - 2_461_200); // 1,038,800
+      expect(arch.fullCostBasisZAR).toBe(2_456_200);
+      expect(arch.brrrrEquityCreatedZAR).toBe(3_500_000 - 2_456_200); // 1,043,800
     });
 
     it('preserves strict zero-override for bond cancellation fee on archived flip', () => {
@@ -506,7 +506,7 @@ describe('Flips Pure Calculations Engine', () => {
 
       expect(arch.bondCancellationFeeZAR).toBe(0);
       expect(arch.exitLegalCostsZAR).toBe(0);
-      expect(arch.fullCostBasisZAR).toBe(2_621_000);
+      expect(arch.fullCostBasisZAR).toBe(2_616_000);
     });
 
     it('respects custom bank quote override for early termination penalty on archived flip', () => {
@@ -526,7 +526,7 @@ describe('Flips Pure Calculations Engine', () => {
       expect(arch.bondCancellationFeeZAR).toBe(5_200);
       expect(arch.earlyTerminationPenaltyZAR).toBe(12_500);
       expect(arch.exitLegalCostsZAR).toBe(17_700);
-      expect(arch.fullCostBasisZAR).toBe(2_621_000 + 17_700);
+      expect(arch.fullCostBasisZAR).toBe(2_616_000 + 17_700);
     });
 
     it('handles null or undefined flip safely in calculateArchivedFlipFinancials', () => {

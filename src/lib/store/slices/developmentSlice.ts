@@ -30,6 +30,13 @@ import { getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import { cloneDealOverride, omitDealOverride } from '@/lib/proposalCopy';
 
+function mintStatementToken(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `stmt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export const createDevelopmentSlice: StateCreator<
   RootStoreState,
   [['zustand/persist', unknown]],
@@ -150,13 +157,31 @@ export const createDevelopmentSlice: StateCreator<
       const trimmedBuyer = buyerName?.trim();
       const trimmedRef = conveyancerRef?.trim();
 
-      // Guard against duplicate sale processing on already sold units (idempotent double-click protection)
-      if (
-        unit.status === 'Sold & Transferred' &&
-        (!trimmedBuyer || unit.buyerName === trimmedBuyer) &&
-        (!trimmedRef || unit.conveyancerRef === trimmedRef)
-      ) {
-        return state;
+      // Idempotent metadata-only update when unit is already sold & transferred
+      if (unit.status === 'Sold & Transferred') {
+        const nextBuyerName = trimmedBuyer || unit.buyerName;
+        const nextConveyancerRef = trimmedRef ?? unit.conveyancerRef;
+        if (nextBuyerName === unit.buyerName && nextConveyancerRef === unit.conveyancerRef) {
+          return state;
+        }
+        return {
+          developments: state.developments.map((d) =>
+            d.id === devId
+              ? {
+                  ...d,
+                  units: (d.units || []).map((u) =>
+                    u.id === unitId
+                      ? {
+                          ...u,
+                          buyerName: nextBuyerName,
+                          conveyancerRef: nextConveyancerRef,
+                        }
+                      : u
+                  ),
+                }
+              : d
+          ),
+        };
       }
 
       const effectivePrice =
@@ -312,10 +337,11 @@ export const createDevelopmentSlice: StateCreator<
           : `Unit ${rawUnitNum}`;
       return {
         id: `lease-${newRentalId}-${u.id || idx + 1}`,
+        statementToken: mintStatementToken(),
         unitName,
         tenantName: 'Tenant Pending Placement',
         tenantPhone: '+27 —',
-        tenantEmail: 'pending@tenant.co.za',
+        tenantEmail: '',
         leaseStartDate: today,
         leaseEndDate: oneYearLater,
         monthlyRentZAR: u.estimatedMonthlyRentZAR || 0,
@@ -356,10 +382,10 @@ export const createDevelopmentSlice: StateCreator<
       managementType: 'Agency',
       agencyCommissionPercent: 8.0,
       agencyVatApplicable: true,
-      monthlyGrossRentZAR: totalGrossRent,
+      monthlyGrossRentZAR: 0,
       monthlyLeviesZAR: 0,
       monthlyRatesTaxesZAR: Math.round(totalGrossRent * 0.06),
-      monthlyAgentFeeZAR: Math.round(totalGrossRent * 0.08 * 1.15),
+      monthlyAgentFeeZAR: 0,
       monthlyMaintenanceReserveZAR: Math.max(500, retainedUnits.length * 250),
       maintenanceHistory: [],
       status: 'Vacant',
@@ -386,7 +412,9 @@ export const createDevelopmentSlice: StateCreator<
         : d
     );
 
-    // Preserve FundingSource.linkedDealId on the development while unsold for-sale units still remain to settle the facility
+    // Preserve FundingSource.linkedDealId on the development while unsold for-sale units still remain to settle the facility.
+    // Once all for-sale units are settled and residual debt carries onto the RentalProperty bond, mark the facility as 'Bank Bond'
+    // so portfolioSummarySelector never deducts the same residual debt in both totalBondLiabilities and totalPrivateFundingLiability.
     const updatedFunding = hasRemainingUnsoldForSaleUnits
       ? get().funding
       : get().funding.map((f) => {
@@ -395,6 +423,7 @@ export const createDevelopmentSlice: StateCreator<
               ...f,
               linkedDealId: newRental.id,
               linkedDealName: newRental.title,
+              ...(residualDebtForRental > 0 ? { fundingType: 'Bank Bond' as const } : {}),
             };
           }
           return f;

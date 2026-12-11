@@ -190,7 +190,12 @@ export const FlipExitModal: React.FC<FlipExitModalProps> = ({
     }
     e.preventDefault();
     if (salePrice <= 0) return;
-    markFlipAsCompleted(flip.id, salePrice, netProceeds, soldDate, notes);
+    markFlipAsCompleted(flip.id, salePrice, netProceeds, soldDate, notes, {
+      exitCommissionPercent: effectiveCommissionRate,
+      bondCancellationFeeZAR: hasActiveBond ? bondCancellationFee : 0,
+      earlyTerminationNoticeGiven: earlyNoticeGiven,
+      earlyTerminationPenaltyZAR: currentPenaltyZAR,
+    });
     onFlipCompleted({
       actualSalePriceZAR: salePrice,
       soldDate,

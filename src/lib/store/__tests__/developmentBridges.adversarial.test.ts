@@ -381,11 +381,11 @@ describe('Adversarial Verification — Milestone 2 Cross-Module Bridges', () => 
         expect(lease.roomType).toBe(matchingUnit.configuration);
       });
 
-      // Operational expense benchmarks
+      // Operational expense benchmarks (100%-vacant graduated rental has R 0 gross rent & R 0 agency fee)
       const totalGrossRent = retainedUnits.reduce((sum, u) => sum + (u.estimatedMonthlyRentZAR || 0), 0);
-      expect(newRental.monthlyGrossRentZAR).toBe(totalGrossRent);
+      expect(newRental.monthlyGrossRentZAR).toBe(0);
       expect(newRental.monthlyRatesTaxesZAR).toBe(Math.round(totalGrossRent * 0.06));
-      expect(newRental.monthlyAgentFeeZAR).toBe(Math.round(totalGrossRent * 0.08 * 1.15));
+      expect(newRental.monthlyAgentFeeZAR).toBe(0);
       expect(newRental.monthlyMaintenanceReserveZAR).toBe(Math.max(500, retainedUnits.length * 250));
 
       // Property type mapping
