@@ -483,6 +483,8 @@ export default function FundingTrackerPage() {
         ? 'bg-emerald-100 text-emerald-800'
         : status === 'Standby'
         ? 'bg-amber-100 text-amber-900 border border-amber-300'
+        : status === 'Matured'
+        ? 'bg-rose-100 text-rose-800 border border-rose-200'
         : status === 'Settled'
         ? 'bg-slate-200 text-slate-700'
         : 'bg-amber-100 text-amber-800';
@@ -541,7 +543,7 @@ export default function FundingTrackerPage() {
             type="button"
             onClick={() => setExpandedTranchesId(isExpanded ? null : item.id)}
             aria-expanded={isExpanded}
-            className="px-1.5 py-0.5 sm:py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[10px] sm:text-[11px] font-semibold inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+            className="px-1.5 py-0.5 sm:py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded text-[10px] sm:text-[11px] font-semibold inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
             title={isExpanded ? 'Hide Tranches' : 'View Tranches'}
           >
             {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
@@ -555,7 +557,7 @@ export default function FundingTrackerPage() {
           <button
             type="button"
             onClick={() => openSyncDelayModal(entry)}
-            className="px-1.5 sm:px-2 py-0.5 sm:py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[10px] sm:text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+            className="px-1.5 sm:px-2 py-0.5 sm:py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded text-[10px] sm:text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
             title="Sync maturity date with deal delay"
           >
             <Clock className="w-3 h-3 shrink-0" />
@@ -566,7 +568,7 @@ export default function FundingTrackerPage() {
           <button
             type="button"
             onClick={() => handleMatchFacilityToBoq(item.id, linkedFlip)}
-            className="px-1.5 sm:px-2 py-0.5 sm:py-1 text-[10px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded cursor-pointer sm:whitespace-nowrap"
+            className="px-1.5 sm:px-2 py-0.5 sm:py-1 text-[10px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer sm:whitespace-nowrap"
             title={`Split facility into 4 BOQ tranches (20/30/30/20) for ${linkedFlip.title}`}
           >
             Match 4-Phase BOQ
@@ -621,7 +623,7 @@ export default function FundingTrackerPage() {
       <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-100">
           <div className="flex items-center gap-2 flex-wrap">
-            <Layers className="w-4 h-4 text-indigo-600" />
+            <Layers className="w-4 h-4 text-slate-600" />
             <span className="font-bold text-slate-900 text-xs">
               Milestone Tranches: {item.lenderName}
             </span>
@@ -629,7 +631,7 @@ export default function FundingTrackerPage() {
               <button
                 type="button"
                 onClick={() => handleMatchFacilityToBoq(item.id, linkedFlip)}
-                className="text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded transition-colors cursor-pointer"
+                className="text-[10px] font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-0.5 rounded transition-colors cursor-pointer"
                 title={`Align tranches to ${linkedFlip.title}'s 4-phase BOQ (20/30/30/20)`}
               >
                 Match 4-Phase BOQ (20/30/30/20)
@@ -681,7 +683,7 @@ export default function FundingTrackerPage() {
                           boqStatus.statusKey === 'signed_disbursed'
                             ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                             : boqStatus.statusKey === 'signed_ready'
-                            ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
                             : boqStatus.statusKey === 'early_disbursed'
                             ? 'bg-amber-100 text-amber-900 border-amber-300'
                             : 'bg-slate-100 text-slate-600 border-slate-300'
@@ -1323,7 +1325,7 @@ export default function FundingTrackerPage() {
                           {hasTranches && (
                             <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
                               <div className="flex items-center justify-between text-[11px]">
-                                <span className="font-semibold text-indigo-700 inline-flex items-center gap-1">
+                                <span className="font-semibold text-slate-700 inline-flex items-center gap-1">
                                   <Layers className="w-3 h-3" />
                                   {drawnCount}/{totalTranches} Tranches Drawn ({formatZAR(drawn)})
                                 </span>
@@ -1331,7 +1333,7 @@ export default function FundingTrackerPage() {
                                   type="button"
                                   onClick={() => setExpandedTranchesId(isExpanded ? null : item.id)}
                                   aria-expanded={isExpanded}
-                                  className="text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-0.5 cursor-pointer"
+                                  className="text-slate-700 hover:text-slate-900 font-semibold inline-flex items-center gap-0.5 cursor-pointer"
                                 >
                                   {isExpanded ? 'Hide Tranches ▲' : 'View Tranches ▼'}
                                 </button>
@@ -1395,7 +1397,7 @@ export default function FundingTrackerPage() {
               className="flex items-center justify-between pb-3 border-b border-slate-100 touch-none sm:touch-auto select-none sm:select-auto"
             >
               <div className="flex items-center gap-2">
-                <Clock className="w-5 h-5 text-indigo-600" />
+                <Clock className="w-5 h-5 text-amber-600" />
                 <h3 className="text-base font-bold text-slate-900">Sync Funding With Deal Delay</h3>
               </div>
               <button
@@ -1414,7 +1416,7 @@ export default function FundingTrackerPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Linked Project:</span>
-                <span className="font-semibold text-indigo-700">{syncModalSource.linkedDealName || 'General Portfolio'}</span>
+                <span className="font-semibold text-slate-900">{syncModalSource.linkedDealName || 'General Portfolio'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Original Maturity:</span>
@@ -1454,12 +1456,18 @@ export default function FundingTrackerPage() {
                       }}
                       className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
                         selectedDelayDays === preset.days
-                          ? 'border-indigo-600 bg-indigo-50/80 text-indigo-900 font-semibold shadow-xs'
+                          ? 'border-slate-900 bg-slate-900 text-white font-semibold shadow-xs'
                           : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                       }`}
                     >
                       <div className="font-bold text-xs">{preset.label}</div>
-                      <div className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">{preset.reason}</div>
+                      <div
+                        className={`text-[10px] line-clamp-1 mt-0.5 ${
+                          selectedDelayDays === preset.days ? 'text-slate-300' : 'text-slate-500'
+                        }`}
+                      >
+                        {preset.reason}
+                      </div>
                     </button>
                   ))}
                 </div>
@@ -1573,7 +1581,7 @@ export default function FundingTrackerPage() {
                     setToastMessage(`Funding maturity extended +${validDays} days for ${syncModalSource.lenderName}`);
                     setSyncModalSource(null);
                   }}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold cursor-pointer shadow-xs transition-colors"
+                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold cursor-pointer shadow-xs transition-colors"
                 >
                   Confirm Maturity Extension
                 </button>
@@ -1724,7 +1732,7 @@ export default function FundingTrackerPage() {
                   <button
                     type="button"
                     onClick={() => setPaymentReference(suggestedPaymentReference)}
-                    className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer"
+                    className="text-[10px] font-semibold text-emerald-700 hover:text-emerald-800 transition-colors cursor-pointer"
                   >
                     Auto-fill suggestion
                   </button>

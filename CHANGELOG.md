@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Funding & Analyzer Pass 2: Unified Edit Modal, 4-Tone Palette & Verification Polish] - 2026-12-10 to 2026-12-11
+
+### Added
+- **Unified Add & Edit Funding Modal (`src/components/funding/AddFundingModal.tsx`, `src/app/funding/page.tsx`)**:
+  - Extended `AddFundingModal` with optional `editingFacility?: FundingSource | null` (preserving `/proposal` `initialValues`), controlled `emailPhone` and `securityOffered` inputs, 5-status edit selector (`Active`, `Standby`, `Accruing`, `Matured`, `Settled`), and `updateFunding(...)` persistence that leaves immutable audit/ledger fields intact; wired compact `Edit` triggers across Ledger and Cards views in `/funding`.
+- **Reusable Accessible Confirmation Modal (`src/components/common/ConfirmActionModal.tsx`)**:
+  - Created `ConfirmActionModal` (`role="dialog"`, `aria-modal="true"`, `Escape` and drag-safe `useModalBackdropDismiss` support, 4-tone `emerald`/`rose` styling) and replaced all remaining native `window.alert()` / `window.confirm()` calls across `/analyzer`, `PipelineDealCard.tsx`, and `/funding` (adding `role="status"` / `aria-live="polite"` to page toasts).
+
+### Changed
+- **Complete `/funding` 4-Tone Semantic Palette Normalization (`src/app/funding/page.tsx`, `src/components/funding/AddFundingModal.tsx`)**:
+  - Replaced all 16 remaining `indigo-*` classes with neutral `slate` (`slate-50/100/200/700` controls, `slate-900` active presets & `Confirm Maturity Extension` CTA), `amber` (`Sync Delay` modal `<Clock>` icon, BOQ `signed_ready` tranche badge), `emerald` (`Auto-fill suggestion` link), and `rose` (`Matured` status badge in `renderStatusBadge`).
+- **`flip-3` Off-Ledger Commitment Clarity (`src/components/flips/FlipFundingCampaignCard.tsx`)**:
+  - Clarified empty-ledger messaging when `capitalRaisedZAR > 0 && linkedFunding.length === 0` so manual off-ledger raises (such as `flip-3` Linden's R 550,000 Friends & Family commitment) are explicitly labeled without adding extra demo debt facilities.
+
+### Fixed
+- **Analyzer Buy-Box, Scoping, Ribbon & Edit-Deal Isolation (`src/lib/calculations/propertyMetrics.ts`, `dealIntelligence.ts`, `AnalyzerLayoutCustomizer.tsx`, `AnalyzerStickyRibbon.tsx`, `ZoningEnvelopeSubPanel.tsx`, `DealIntelligencePanel.tsx`, `AnalyzerResultsGrid.tsx`, `src/app/analyzer/page.tsx`)**:
+  - Excluded `minDevelopmentYoc` from `Build-to-Sell` Development Buy-Box hurdles and repair solvers; hid `vacancyAgent` and `longTermProjections` on inapplicable strategies; added itemized Development equity breakdown and `PIE Act Eviction Reserve` to `AnalyzerStickyRibbon`; isolated `analyzerDraft` during `editingDealId !== null` and wired `bondCancellationFeeZAR` / `earlyTerminationNoticeGiven` / `earlyTerminationPenaltyZAR` across edit/save/cancel; clamped `handleDepositChange` to `[0, purchasePrice]`; captured `numberOfUnits` + `floorAreaSqm` in `Undo Last Repair`; stopped `erfSizeSqm` from snapping to `1000` when cleared; updated Development `recommendationReason` fallback copy; and standardized `NET CASHFLOW (/MO)`.
+- **Funding Parity, UTC-Safe Delay, Dangling Reference Cleanup & Demo Metadata (`src/app/funding/page.tsx`, `fundingSlice.ts`, `developmentSlice.ts`, `flipSlice.ts`, `initialData.ts`)**:
+  - Surfaced `Facility` limit in default Ledger view, `Interest Paid` in Cards & mobile Ledger, and `Bullet Repayment` monthly exit-accrual subtitles; switched `syncFundingWithDealDelay` (and modal preview) to UTC-safe `Date.UTC` arithmetic with clearable days input; cleaned up dangling `linkedFundingSourceId` / `linkedFundingIds` / `linkedDealId` references on delete; and aligned `fund-1` / `fund-2` demo notes and `maturityDate`.
+
+### Verified
+- Static off-palette audit across `src/app/funding/` and `src/components/funding/`: `0` remaining `indigo`/`purple`/`violet`/`blue`/`sky`/`teal`/`cyan`/`orange`/`pink` classes.
+- `npx.cmd tsc --noEmit`: Exited with code `0`.
+- `npx.cmd vitest run --maxWorkers=4`: `138` test files passed (`1,602` tests passed, `0` failed, `0` skipped).
+- `npx.cmd next build --webpack`: Exited with code `0` (`18/18` static pages generated).
+- Playwright MCP visual check on `/funding`: `0px` horizontal overflow and `0` console errors at `1280×800` (Desktop Ledger, Edit modal, Cards) and `390×844` (Mobile Ledger & Cards).
+
 ## [Portfolio Math Reconciliation, Cross-Module Audits & Guardrails] - 2026-12-05 to 2026-12-08
 
 ### Added

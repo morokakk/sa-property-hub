@@ -233,11 +233,23 @@ export function FlipFundingCampaignCard({
 
           {linkedFunding.length === 0 ? (
             <div className="bg-slate-800/40 border border-slate-700/60 rounded-lg px-3 py-2.5 text-[11px] text-slate-400">
-              No facilities linked to this deal in the Funding Ledger yet. Link a facility on{' '}
-              <Link href="/funding" className="text-slate-200 underline hover:text-white">
-                Funding &amp; Capital
-              </Link>{' '}
-              to track tranche disbursements and interest coupons.
+              {capitalRaisedVal > 0 ? (
+                <>
+                  {formatZAR(capitalRaisedVal)} is tracked as an off-ledger / manual commitment (not yet registered in the Funding Ledger). Add a facility on{' '}
+                  <Link href="/funding" className="text-slate-200 underline hover:text-white">
+                    Funding &amp; Capital
+                  </Link>{' '}
+                  to track tranche disbursements, interest coupons, and maturity alerts.
+                </>
+              ) : (
+                <>
+                  No facilities linked to this deal in the Funding Ledger yet. Link a facility on{' '}
+                  <Link href="/funding" className="text-slate-200 underline hover:text-white">
+                    Funding &amp; Capital
+                  </Link>{' '}
+                  to track tranche disbursements and interest coupons.
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-2">

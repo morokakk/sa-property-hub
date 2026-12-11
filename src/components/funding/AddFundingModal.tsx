@@ -456,12 +456,12 @@ export default function AddFundingModal({
                 }}
                 className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-all text-left cursor-pointer ${
                   fundingType === 'Stokvel / Micro-Syndicate'
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
                 <div className="font-bold">Stokvel / Syndicate</div>
-                <div className={`text-[9px] ${fundingType === 'Stokvel / Micro-Syndicate' ? 'text-indigo-100' : 'text-slate-400'}`}>
+                <div className={`text-[9px] ${fundingType === 'Stokvel / Micro-Syndicate' ? 'text-slate-300' : 'text-slate-400'}`}>
                   Phased Draws • Pooled Return
                 </div>
               </button>
@@ -870,7 +870,7 @@ export default function AddFundingModal({
                   <button
                     type="button"
                     onClick={handleMatchFlipBoq}
-                    className="text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                    className="text-[11px] font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
                     title={`Match 4 tranches to ${selectedLinkedFlip.title}'s 4-phase BOQ (20/30/30/20)`}
                   >
                     Match 4-Phase BOQ (20/30/30/20)
