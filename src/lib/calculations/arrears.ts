@@ -192,11 +192,9 @@ export function getTenantUtilityFromStatement(
  */
 export function getBaseRentForRental(rental: RentalProperty): number {
   if (rental.leases && rental.leases.length > 0) {
-    const occupiedRent = rental.leases
-      .filter((l) => l.status === 'Occupied')
-      .reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
-    if (occupiedRent > 0) return occupiedRent;
-    return rental.leases.reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
+    const activePayingLeases = rental.leases.filter((l) => l.status !== 'Vacant');
+    if (activePayingLeases.length === 0) return 0;
+    return activePayingLeases.reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
   }
   return rental.monthlyGrossRentZAR || 0;
 }
@@ -409,31 +407,40 @@ export function calculateMonthlyLedger(
   const occupiedLeases = (rental.leases || []).filter((l) => l.status === 'Occupied');
   const occupiedCount = Math.max(1, occupiedLeases.length);
 
+  const currentMonth = getMonthKey(referenceDate);
+
   return months.map((month) => {
-    // 1. Base Rent Calculation
+    const isFutureMonth = month > currentMonth;
+
+    // 1. Base Rent Calculation (never bill unearned future-month rent into arrears)
     let baseRent = 0;
-    if (targetLease) {
-      if (isLeaseActiveInMonth(targetLease, month)) {
-        baseRent = targetLease.monthlyRentZAR || 0;
-      }
-    } else {
-      if (rental.leases && rental.leases.length > 0) {
-        const activeLeases = rental.leases.filter((l) => isLeaseActiveInMonth(l, month));
-        baseRent = activeLeases.reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
-        // Fallback for leases without dates in current/future window
-        if (baseRent === 0 && activeLeases.length === 0 && month === getMonthKey(referenceDate)) {
-          baseRent = getBaseRentForRental(rental);
+    if (!isFutureMonth) {
+      if (targetLease) {
+        if (isLeaseActiveInMonth(targetLease, month)) {
+          baseRent = targetLease.monthlyRentZAR || 0;
         }
       } else {
-        baseRent = rental.monthlyGrossRentZAR || 0;
+        if (rental.leases && rental.leases.length > 0) {
+          const activeLeases = rental.leases.filter((l) => isLeaseActiveInMonth(l, month));
+          baseRent = activeLeases.reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
+          // Fallback for non-vacant leases without dates in current window
+          const hasNonVacantLease = rental.leases.some((l) => l.status !== 'Vacant');
+          if (baseRent === 0 && activeLeases.length === 0 && hasNonVacantLease && month === currentMonth) {
+            baseRent = getBaseRentForRental(rental);
+          }
+        } else {
+          baseRent = rental.monthlyGrossRentZAR || 0;
+        }
       }
     }
 
     // 2. Utility Recoveries Calculation
-    const matchingStmts = statements.filter((s) => {
-      const stmtMonth = getMonthKey(s.statementDate);
-      return stmtMonth === month;
-    });
+    const matchingStmts = isFutureMonth
+      ? []
+      : statements.filter((s) => {
+          const stmtMonth = getMonthKey(s.statementDate);
+          return stmtMonth === month;
+        });
 
     const totalPropUtilities = matchingStmts.reduce(
       (sum, stmt) => sum + getTenantUtilityFromStatement(stmt, rental.utilityType),
@@ -876,9 +883,22 @@ export function calculateTenantStatementTiers(
 
   const targetLease = options?.leaseId
     ? (rental.leases || []).find((l) => l.id === options.leaseId)
-    : rental.leases?.[0];
+    : undefined;
 
-  const openingBalanceZAR = targetLease?.arrearsOpeningBalanceZAR ?? (rental.arrearsOpeningBalanceZAR || 0);
+  let openingBalanceZAR = 0;
+  if (targetLease) {
+    openingBalanceZAR = targetLease.arrearsOpeningBalanceZAR ?? 0;
+  } else {
+    const hasLeaseOpening = (rental.leases || []).some((l) => l.arrearsOpeningBalanceZAR !== undefined);
+    if (hasLeaseOpening) {
+      openingBalanceZAR = (rental.leases || []).reduce(
+        (sum, l) => sum + (l.arrearsOpeningBalanceZAR || 0),
+        0
+      );
+    } else if (rental.arrearsOpeningBalanceZAR !== undefined) {
+      openingBalanceZAR = rental.arrearsOpeningBalanceZAR;
+    }
+  }
 
   // Charges strictly before this period
   const priorCharges = ledger

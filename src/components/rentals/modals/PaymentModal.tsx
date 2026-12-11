@@ -132,7 +132,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const targetLease = property.leases?.find((l) => l.id === leaseId);
 
+  const [allocationError, setAllocationError] = useState<string | null>(null);
+
   const handleLeaseIdChange = (newLeaseId: string) => {
+    setAllocationError(null);
     if (propSetLeaseId) {
       propSetLeaseId(newLeaseId);
     } else {
@@ -143,12 +146,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       const newAmt = l ? l.monthlyRentZAR : (property.monthlyGrossRentZAR || 0);
       if (propSetAmount) propSetAmount(newAmt);
       else setLocalAmount(newAmt);
+      if (paymentAllocations.length <= 1) {
+        const updatedAllocs = [{ periodMonth, amountZAR: newAmt }];
+        if (propSetAllocations) propSetAllocations(updatedAllocs);
+        else setLocalAllocations(updatedAllocs);
+      }
     }
   };
 
   const handlePeriodMonthChange = (v: string) => {
+    setAllocationError(null);
     if (propSetPeriodMonth) propSetPeriodMonth(v);
     else setLocalPeriodMonth(v);
+    if (paymentAllocations.length <= 1) {
+      const updatedAllocs = [{ periodMonth: v, amountZAR: amount }];
+      if (propSetAllocations) propSetAllocations(updatedAllocs);
+      else setLocalAllocations(updatedAllocs);
+    }
   };
 
   const handleDateChange = (v: string) => {
@@ -199,8 +213,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     else setLocalShowAllocationsEditor(v);
   };
 
+  const isSameLeaseDepositEdit = Boolean(
+    targetLease &&
+      editingPayment &&
+      editingPayment.paymentMethod === 'Deposit Applied' &&
+      editingPayment.leaseId === targetLease.id
+  );
+  const effectiveAvailableDeposit = targetLease
+    ? (targetLease.depositHeldZAR || 0) +
+      (isSameLeaseDepositEdit ? editingPayment!.amountReceivedZAR : 0)
+    : 0;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setAllocationError(null);
     if (amount <= 0) return;
 
     if (paymentMethod === 'Deposit Applied') {
@@ -208,22 +234,31 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         alert('Please select a specific tenant / lease to apply the held deposit from.');
         return;
       }
-      const existingDepositRefund = editingPayment && editingPayment.paymentMethod === 'Deposit Applied'
-        ? editingPayment.amountReceivedZAR
-        : 0;
-      const availableDeposit = (targetLease.depositHeldZAR || 0) + existingDepositRefund;
-      if (amount > availableDeposit) {
+      if (amount > effectiveAvailableDeposit) {
         alert(
-          `Cannot apply ${formatZAR(amount)}: only ${formatZAR(availableDeposit)} deposit is held in trust for ${targetLease.tenantName}.`
+          `Cannot apply ${formatZAR(amount)}: only ${formatZAR(effectiveAvailableDeposit)} deposit is held in trust for ${targetLease.tenantName}.`
         );
         return;
       }
     }
 
     const validAllocations = paymentAllocations.filter((a) => a.periodMonth && a.amountZAR > 0);
-    const finalAllocations = validAllocations.length > 0
-      ? validAllocations
-      : [{ periodMonth, amountZAR: Number(amount) }];
+    let finalAllocations =
+      validAllocations.length > 0
+        ? validAllocations.map((a) => ({ ...a }))
+        : [{ periodMonth, amountZAR: Number(amount) }];
+
+    if (finalAllocations.length === 1) {
+      finalAllocations = [{ periodMonth: finalAllocations[0].periodMonth || periodMonth, amountZAR: Number(amount) }];
+    } else {
+      const allocSum = finalAllocations.reduce((sum, a) => sum + Number(a.amountZAR || 0), 0);
+      if (Math.abs(allocSum - Number(amount)) > 0.01) {
+        setAllocationError(
+          `Allocation breakdown (${formatZAR(allocSum)}) must match payment amount (${formatZAR(Number(amount))}).`
+        );
+        return;
+      }
+    }
 
     const paymentPayload: Omit<TenantPaymentRecord, 'id'> = {
       propertyId: property.id,
@@ -370,7 +405,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           {paymentMethod === 'Deposit Applied' && (
             <div
               className={`p-3 rounded-xl text-xs border ${
-                targetLease && (targetLease.depositHeldZAR || 0) >= amount
+                targetLease && effectiveAvailableDeposit >= amount
                   ? 'bg-amber-50 border-amber-200 text-amber-900'
                   : 'bg-rose-50 border-rose-200 text-rose-900'
               }`}
@@ -378,7 +413,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               <div className="font-semibold flex items-center justify-between">
                 <span>Held Security Deposit in Trust:</span>
                 <span className="font-mono text-sm font-bold">
-                  {targetLease ? formatZAR(targetLease.depositHeldZAR || 0) : 'R 0'}
+                  {targetLease ? formatZAR(effectiveAvailableDeposit) : 'R 0'}
                 </span>
               </div>
               <p className="text-[11px] mt-1 leading-relaxed opacity-90">
@@ -389,13 +424,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     <span>Please select a specific tenant / lease above to apply the deposit from.</span>
                   </span>
                 )}
-                {targetLease && (targetLease.depositHeldZAR || 0) < amount && (
+                {targetLease && effectiveAvailableDeposit < amount && (
                   <span className="flex items-start gap-1 text-rose-600 font-bold mt-1">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>Requested payment amount ({formatZAR(amount)}) exceeds available held deposit ({formatZAR(targetLease.depositHeldZAR || 0)}).</span>
+                    <span>Requested payment amount ({formatZAR(amount)}) exceeds available held deposit ({formatZAR(effectiveAvailableDeposit)}).</span>
                   </span>
                 )}
               </p>
+            </div>
+          )}
+
+          {allocationError && (
+            <div
+              role="alert"
+              className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-start gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>{allocationError}</span>
             </div>
           )}
 

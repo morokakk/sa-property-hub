@@ -632,7 +632,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
     const computedGrossRent = formLeases
       .filter((l) => l.status !== 'Vacant')
       .reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
-    const finalGrossRent = computedGrossRent > 0 ? computedGrossRent : monthlyGrossRent;
+    const finalGrossRent = formLeases.length > 0 ? computedGrossRent : monthlyGrossRent;
 
     const agentFee = managementType === 'Agency'
       ? calculateAgencyCommission(finalGrossRent, agencyCommissionPercent, agencyVatApplicable !== false, agencyName).monthlyAgentFeeZAR

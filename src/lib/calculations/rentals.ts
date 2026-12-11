@@ -679,10 +679,10 @@ export function calculatePortfolioActualsVsBudgetYtd(
   let budgetedBond = 0;
   let budgetedSec11a = 0;
 
-  let actualGrossRentTx = 0;
+  let effectiveRentTotal = 0;
   let effectiveOpexTotal = 0;
-  let actualBondInterestTx = 0;
-  let actualBondCapitalTx = 0;
+  let effectiveInterestTotal = 0;
+  let effectiveBondOutflowTotal = 0;
   let totalTransactions = 0;
   let hasRentTx = false;
   let hasExpenseTx = false;
@@ -690,7 +690,6 @@ export function calculatePortfolioActualsVsBudgetYtd(
   let hasBondTx = false;
 
   let resolvedMaintenanceYtdZAR = 0;
-  let actualPaymentRecordsGrossRent = 0;
   let loggedPaymentRecords = false;
 
   let taxYearArrears = 0;
@@ -708,26 +707,36 @@ export function calculatePortfolioActualsVsBudgetYtd(
         ? Math.round((r.outstandingBondBalanceZAR * (r.bondInterestRatePercent / 100)) / 12)
         : 0;
 
+    const propBudgetedRent = cf.totalGrossIncomeZAR * ownedMonths;
     const propBudgetedOpex = cf.monthlyOperatingExpensesZAR * ownedMonths;
     const propBudgetedMaintenanceReserve = (r.monthlyMaintenanceReserveZAR || 0) * ownedMonths;
     const propBudgetedFixedOpex = propBudgetedOpex - propBudgetedMaintenanceReserve;
+    const propBudgetedBond = (r.monthlyBondPaymentZAR || 0) * ownedMonths;
+    const propBudgetedSec11a = monthlyInterest * ownedMonths;
 
-    budgetedGrossRent += cf.totalGrossIncomeZAR * ownedMonths;
+    budgetedGrossRent += propBudgetedRent;
     budgetedOpex += propBudgetedOpex;
-    budgetedBond += (r.monthlyBondPaymentZAR || 0) * ownedMonths;
-    budgetedSec11a += monthlyInterest * ownedMonths;
+    budgetedBond += propBudgetedBond;
+    budgetedSec11a += propBudgetedSec11a;
 
-    // Audited ledger transactions inside SA tax year (tracked per property for accurate OpEx blending)
+    // Audited ledger transactions inside SA tax year (tracked per property for accurate blending)
+    let propActualGrossRentTx = 0;
+    let propHasRentTx = false;
     let propActualOpexTx = 0;
     let propHasExpenseTx = false;
     let propHasMaintenanceTx = false;
+    let propActualBondInterestTx = 0;
+    let propHasInterestTx = false;
+    let propActualBondCapitalTx = 0;
+    let propHasCapitalTx = false;
 
     (r.transactions || []).forEach((tx) => {
       if (tx.date >= taxInfo.startDateStr && tx.date <= taxInfo.endDateStr) {
         totalTransactions += 1;
         const amt = tx.amountZAR || 0;
         if (tx.category === 'gross_rent') {
-          actualGrossRentTx += amt;
+          propActualGrossRentTx += amt;
+          propHasRentTx = true;
           hasRentTx = true;
         } else if (
           tx.category === 'rates_taxes' ||
@@ -744,11 +753,13 @@ export function calculatePortfolioActualsVsBudgetYtd(
             propHasMaintenanceTx = true;
           }
         } else if (tx.category === 'bond_interest') {
-          actualBondInterestTx += amt;
+          propActualBondInterestTx += amt;
+          propHasInterestTx = true;
           hasInterestTx = true;
           hasBondTx = true;
         } else if (tx.category === 'bond_capital') {
-          actualBondCapitalTx += amt;
+          propActualBondCapitalTx += amt;
+          propHasCapitalTx = true;
           hasBondTx = true;
         }
       }
@@ -789,10 +800,11 @@ export function calculatePortfolioActualsVsBudgetYtd(
     const taxYearLedgerItems = (arrearsResult.ledger || []).filter(
       (item) => item.month >= taxYearStartMonth && item.month <= currentMonthKey
     );
-    taxYearArrears += taxYearLedgerItems.reduce(
+    const propTaxYearArrears = taxYearLedgerItems.reduce(
       (sum, item) => sum + Math.max(0, item.netVariance),
       0
     );
+    taxYearArrears += propTaxYearArrears;
 
     const consolidatedBaseRentByMonth = new Map<string, number>();
     (arrearsResult.ledger || []).forEach((item) => {
@@ -812,9 +824,12 @@ export function calculatePortfolioActualsVsBudgetYtd(
     // Group tenant payments in the SA tax year by (leaseId | 'all', periodMonth) and cap each
     // bucket at billed base rent so municipal utility recoveries never inflate Collected Rent.
     const periodRentBuckets = new Map<string, { leaseId?: string; periodMonth: string; sumZAR: number }>();
+    let propLoggedPaymentRecords = false;
+    let propActualPaymentRecordsGrossRent = 0;
 
     (r.paymentRecords || []).forEach((p) => {
       if (p.paymentDate >= taxInfo.startDateStr && p.paymentDate <= taxInfo.endDateStr) {
+        propLoggedPaymentRecords = true;
         loggedPaymentRecords = true;
         if (p.allocations && p.allocations.length > 0) {
           p.allocations.forEach((alloc) => {
@@ -863,28 +878,45 @@ export function calculatePortfolioActualsVsBudgetYtd(
         baseRentCap = cf.grossRentZAR > 0 ? cf.grossRentZAR : cf.totalGrossIncomeZAR;
       }
       const rentOnlyAmount = baseRentCap > 0 ? Math.min(sumZAR, baseRentCap) : sumZAR;
-      actualPaymentRecordsGrossRent += Math.round(rentOnlyAmount);
+      propActualPaymentRecordsGrossRent += Math.round(rentOnlyAmount);
     });
+
+    // Per-property YTD Rent, Sec 11(a) Interest & Bond Outflow blending
+    if (propHasRentTx) {
+      effectiveRentTotal += propActualGrossRentTx;
+    } else if (propLoggedPaymentRecords) {
+      effectiveRentTotal += propActualPaymentRecordsGrossRent;
+    } else {
+      effectiveRentTotal += Math.max(0, propBudgetedRent - propTaxYearArrears);
+    }
+
+    effectiveInterestTotal += propHasInterestTx ? propActualBondInterestTx : propBudgetedSec11a;
+
+    if (propHasInterestTx && propHasCapitalTx) {
+      effectiveBondOutflowTotal += propActualBondInterestTx + propActualBondCapitalTx;
+    } else if (propHasInterestTx) {
+      // Logging bond_interest alone preserves budgeted bond capital slice
+      effectiveBondOutflowTotal +=
+        propActualBondInterestTx + Math.max(0, propBudgetedBond - propBudgetedSec11a);
+    } else if (propHasCapitalTx) {
+      effectiveBondOutflowTotal += propBudgetedSec11a + propActualBondCapitalTx;
+    } else {
+      effectiveBondOutflowTotal += propBudgetedBond;
+    }
   });
 
   const budgetedNetCashflow = budgetedGrossRent - budgetedOpex - budgetedBond;
   const hasTx = totalTransactions > 0;
 
-  const effectiveRent = hasRentTx
-    ? actualGrossRentTx
-    : loggedPaymentRecords
-    ? actualPaymentRecordsGrossRent
-    : Math.max(0, budgetedGrossRent - taxYearArrears);
+  const effectiveRent = effectiveRentTotal;
 
   const isOpexEstimated = !hasExpenseTx && resolvedMaintenanceYtdZAR === 0;
   const effectiveOpex = effectiveOpexTotal;
 
   const isInterestEstimated = !hasInterestTx;
-  const effectiveInterest = hasInterestTx ? actualBondInterestTx : budgetedSec11a;
+  const effectiveInterest = effectiveInterestTotal;
 
-  const effectiveBondOutflow = hasBondTx
-    ? actualBondInterestTx + actualBondCapitalTx
-    : budgetedBond;
+  const effectiveBondOutflow = effectiveBondOutflowTotal;
   const effectiveNet = effectiveRent - effectiveOpex - effectiveBondOutflow;
 
   const rentVariance = effectiveRent - budgetedGrossRent;

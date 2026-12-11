@@ -18,13 +18,29 @@ import {
   cleanupSoldRentalAutoTasks,
 } from '../utils/taskSync';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
-import { reconcilePropertyStatus } from '@/lib/calculations/rentals';
+import { reconcilePropertyStatus, calculateAgencyCommission } from '@/lib/calculations/rentals';
 import { omitDealOverride } from '@/lib/proposalCopy';
 
 function computeActiveGrossRentZAR(leases: Lease[]): number {
   return leases
     .filter((l) => l.status !== 'Vacant')
     .reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
+}
+
+function reconcileMonthlyAgentFeeZAR(r: RentalProperty, activeGrossRentZAR: number): number {
+  if (activeGrossRentZAR <= 0) return 0;
+  if (
+    r.managementType === 'Agency' ||
+    ((r.agencyCommissionPercent ?? 0) > 0 && r.managementType !== 'Self-Managed')
+  ) {
+    return calculateAgencyCommission(
+      activeGrossRentZAR,
+      r.agencyCommissionPercent ?? 8,
+      r.agencyVatApplicable !== false,
+      r.agencyName
+    ).monthlyAgentFeeZAR;
+  }
+  return 0;
 }
 
 function settleUnitApplicantsAfterPlacement(
@@ -617,9 +633,7 @@ export const createRentalSlice: StateCreator<
             statementToken: mintStatementToken(),
           };
           updatedLeases = (r.leases || []).map((l) => (l.id === leaseId ? replacement : l));
-          if (replacement.monthlyRentZAR !== departingLease.monthlyRentZAR) {
-            updatedGrossRent = computeActiveGrossRentZAR(updatedLeases);
-          }
+          updatedGrossRent = computeActiveGrossRentZAR(updatedLeases);
           if (params.placedApplicantId) {
             updatedApplicants = settleUnitApplicantsAfterPlacement(
               r.applicants,
@@ -630,30 +644,47 @@ export const createRentalSlice: StateCreator<
             );
           }
         } else {
-          // Vacant unit
+          // Vacant unit: rotate id & statementToken and wipe departed tenant PII/ledger fields (POPIA)
           const vacantLease: Lease = {
-            ...departingLease,
+            id: `lease-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            unitName,
+            roomType: departingLease.roomType,
+            utilityType: departingLease.utilityType,
             tenantName: 'Vacant',
             tenantPhone: undefined,
             tenantEmail: undefined,
-            status: 'Vacant',
+            leaseStartDate: departingLease.leaseStartDate,
+            leaseEndDate: departingLease.leaseEndDate,
+            monthlyRentZAR: departingLease.monthlyRentZAR,
             depositHeldZAR: 0,
+            annualEscalationPercent: departingLease.annualEscalationPercent,
+            status: 'Vacant',
+            vettingScorecard: undefined,
+            guarantorName: undefined,
+            guarantorContact: undefined,
+            deedOfSuretyshipRef: undefined,
+            arrearsOpeningBalanceZAR: undefined,
+            unpaidUtilityArrearsZAR: undefined,
             noticeGivenDate: undefined,
             vacationDate: undefined,
             noticeReason: undefined,
             noticeNotes: undefined,
             inspectionRecord: undefined,
+            statementToken: mintStatementToken(),
           };
           updatedLeases = (r.leases || []).map((l) => (l.id === leaseId ? vacantLease : l));
+          updatedGrossRent = computeActiveGrossRentZAR(updatedLeases);
         }
 
         const reconciledStatus = reconcilePropertyStatus(updatedLeases);
         const existingArchived = r.archivedLeases || [];
+        const updatedAgentFee = reconcileMonthlyAgentFeeZAR(r, updatedGrossRent);
 
         return {
           ...r,
           leases: updatedLeases,
           monthlyGrossRentZAR: updatedGrossRent,
+          monthlyAgentFeeZAR: updatedAgentFee,
           archivedLeases: [archivedRecord, ...existingArchived],
           applicants: updatedApplicants,
           status: reconciledStatus,
@@ -765,10 +796,12 @@ export const createRentalSlice: StateCreator<
           nowIso
         );
 
+        const updatedGrossRent = computeActiveGrossRentZAR(updatedLeases);
         return {
           ...r,
           leases: updatedLeases,
-          monthlyGrossRentZAR: computeActiveGrossRentZAR(updatedLeases),
+          monthlyGrossRentZAR: updatedGrossRent,
+          monthlyAgentFeeZAR: reconcileMonthlyAgentFeeZAR(r, updatedGrossRent),
           status: reconcilePropertyStatus(updatedLeases),
           applicants: updatedApplicants,
         };

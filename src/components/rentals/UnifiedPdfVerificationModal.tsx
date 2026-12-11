@@ -465,15 +465,49 @@ export default function UnifiedPdfVerificationModal({
           if (data.provider === 'iGrow Rentals' || Boolean(data.agentUnit?.isCommissionInclusiveOfVat)) {
             updates.agencyVatApplicable = false;
           }
-          if (tenantName || depositHeldZAR > 0) {
-            const target = activeRentals.find(r => r.id === targetPropertyId);
-            if (target) {
-              const currentLease = target.leases?.[0] || { id: crypto.randomUUID(), unitName: 'Main Unit', tenantName: 'Tenant', leaseStartDate: '', leaseEndDate: '', monthlyRentZAR: 0, depositHeldZAR: 0, annualEscalationPercent: 0, status: 'Occupied' };
-              updates.leases = [{
-                ...currentLease,
-                tenantName: tenantName || currentLease.tenantName,
-                depositHeldZAR: depositHeldZAR > 0 ? depositHeldZAR : currentLease.depositHeldZAR,
-              }];
+          const target = activeRentals.find((r) => r.id === targetPropertyId);
+          if (target && (tenantName || depositHeldZAR > 0 || grossRentZAR > 0)) {
+            if (target.leases && target.leases.length > 0) {
+              const normalizedTenant = tenantName.trim().toLowerCase();
+              const matchedIdx = normalizedTenant
+                ? target.leases.findIndex(
+                    (l) => l.tenantName?.trim().toLowerCase() === normalizedTenant
+                  )
+                : -1;
+              const targetIdx = matchedIdx >= 0 ? matchedIdx : 0;
+              const nextLeases = target.leases.map((l, idx) =>
+                idx === targetIdx
+                  ? {
+                      ...l,
+                      tenantName: tenantName || l.tenantName,
+                      depositHeldZAR: depositHeldZAR > 0 ? depositHeldZAR : l.depositHeldZAR,
+                      monthlyRentZAR:
+                        grossRentZAR > 0 && (target.leases.length === 1 || matchedIdx >= 0)
+                          ? grossRentZAR
+                          : l.monthlyRentZAR,
+                    }
+                  : l
+              );
+              updates.leases = nextLeases;
+              if (nextLeases.length > 1) {
+                updates.monthlyGrossRentZAR = nextLeases
+                  .filter((l) => l.status !== 'Vacant')
+                  .reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
+              }
+            } else {
+              updates.leases = [
+                {
+                  id: crypto.randomUUID(),
+                  unitName: 'Main Unit',
+                  tenantName: tenantName || 'Tenant',
+                  leaseStartDate: '',
+                  leaseEndDate: '',
+                  monthlyRentZAR: grossRentZAR > 0 ? grossRentZAR : 0,
+                  depositHeldZAR: depositHeldZAR > 0 ? depositHeldZAR : 0,
+                  annualEscalationPercent: 0,
+                  status: 'Occupied',
+                },
+              ];
             }
           }
           if (data.provider) updates.agencyName = data.provider;

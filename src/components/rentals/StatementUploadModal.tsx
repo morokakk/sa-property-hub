@@ -307,15 +307,58 @@ export default function StatementUploadModal({
         if (parsedUtility.bodyCorporateLeviesZAR && parsedUtility.bodyCorporateLeviesZAR > 0) {
           updates.monthlyLeviesZAR = parsedUtility.bodyCorporateLeviesZAR;
         }
-        if (parsedUtility.tenantName || (parsedUtility.depositHeldZAR && parsedUtility.depositHeldZAR > 0)) {
-          const target = activeRentals.find(r => r.id === targetPropertyId);
-          if (target) {
-            const currentLease = target.leases?.[0] || { id: crypto.randomUUID(), unitName: 'Main Unit', tenantName: 'Tenant', leaseStartDate: '', leaseEndDate: '', monthlyRentZAR: 0, depositHeldZAR: 0, annualEscalationPercent: 0, status: 'Occupied' };
-            updates.leases = [{
-              ...currentLease,
-              tenantName: parsedUtility.tenantName || currentLease.tenantName,
-              depositHeldZAR: (parsedUtility.depositHeldZAR && parsedUtility.depositHeldZAR > 0) ? parsedUtility.depositHeldZAR : currentLease.depositHeldZAR,
-            }];
+        const target = activeRentals.find((r) => r.id === targetPropertyId);
+        const syncedRent = parsedUtility.tenantRentBilledZAR && parsedUtility.tenantRentBilledZAR > 0
+          ? parsedUtility.tenantRentBilledZAR
+          : 0;
+        if (target && (parsedUtility.tenantName || (parsedUtility.depositHeldZAR && parsedUtility.depositHeldZAR > 0) || syncedRent > 0)) {
+          if (target.leases && target.leases.length > 0) {
+            const normalizedTenant = (parsedUtility.tenantName || '').trim().toLowerCase();
+            const matchedIdx = normalizedTenant
+              ? target.leases.findIndex(
+                  (l) => l.tenantName?.trim().toLowerCase() === normalizedTenant
+                )
+              : -1;
+            const targetIdx = matchedIdx >= 0 ? matchedIdx : 0;
+            const nextLeases = target.leases.map((l, idx) =>
+              idx === targetIdx
+                ? {
+                    ...l,
+                    tenantName: parsedUtility.tenantName || l.tenantName,
+                    depositHeldZAR:
+                      parsedUtility.depositHeldZAR && parsedUtility.depositHeldZAR > 0
+                        ? parsedUtility.depositHeldZAR
+                        : l.depositHeldZAR,
+                    monthlyRentZAR:
+                      syncedRent > 0 && (target.leases.length === 1 || matchedIdx >= 0)
+                        ? syncedRent
+                        : l.monthlyRentZAR,
+                  }
+                : l
+            );
+            updates.leases = nextLeases;
+            if (nextLeases.length > 1) {
+              updates.monthlyGrossRentZAR = nextLeases
+                .filter((l) => l.status !== 'Vacant')
+                .reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
+            }
+          } else {
+            updates.leases = [
+              {
+                id: crypto.randomUUID(),
+                unitName: 'Main Unit',
+                tenantName: parsedUtility.tenantName || 'Tenant',
+                leaseStartDate: '',
+                leaseEndDate: '',
+                monthlyRentZAR: syncedRent,
+                depositHeldZAR:
+                  parsedUtility.depositHeldZAR && parsedUtility.depositHeldZAR > 0
+                    ? parsedUtility.depositHeldZAR
+                    : 0,
+                annualEscalationPercent: 0,
+                status: 'Occupied',
+              },
+            ];
           }
         }
         if (Object.keys(updates).length > 0) {
