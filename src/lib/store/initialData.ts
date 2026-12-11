@@ -3957,7 +3957,7 @@ export const INITIAL_INVESTOR_PROFILE: InvestorProfile = {
   registrationOrId: '2022/498211/07',
   contactNumber: '+27 82 890 4321',
   email: 'invest@lmtrading.co.za',
-  website: 'www.lmtrading.co.za',
+  website: 'https://www.lmtrading.co.za',
   physicalAddress: 'Suite 402, The Boulevard Office Park, Cape Town',
   logoBase64: '',
   bioSummary: 'Sole proprietor and syndication vehicle focusing on distressed residential asset acquisition, light-industrial repositioning, and high-yield sectional title developments across the Western Cape and Gauteng corridors.',

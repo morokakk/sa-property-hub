@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Settings Audit Close-Out — Pass 1 & Pass 2] - 2026-12-11
+
+### Fixed
+- **External Store Re-Sync, POPIA Sign-Out & Racing Sync Removal (`src/app/settings/page.tsx`)**:
+  - Added `hydrateFormFromStore(profile, ai)` + external store `useEffect` and explicit re-sync on `handleSignOut` (with `markSignedOut()`), `handleRefreshFromCloud`, and `handleDiscardChanges` so private entity/banking/API key fields never linger on screen after sign-out or overwrite freshly hydrated profiles.
+  - Removed the racing partial `supabase.from('profiles').update({...})` in `handleSave` in favor of `updateInvestorProfile` + `pushNow()` (`migrateToCloud` full `.upsert()`).
+- **Broken Dropdowns, `isDirty`, Deep-Links & `0%` Fallbacks (`src/app/settings/page.tsx`, `src/lib/ai/modelConfig.ts`)**:
+  - Fixed `"Other / Custom Bank"` (explicit `isCustomBank` state + clears stale `branchCode`) and `"Custom Model Identifier..."` (explicit `isCustomAiModel` state revealing the custom model `<input>`).
+  - Added `defaultPreSalesHurdle` to `isDirty` deps, synced `accountHolder` fallback on save, computed `baselineEmail` so auto-filled auth emails don't trigger false dirty banners, routed `#settings-node-benchmarks` in `syncTabFromHash`, passed `provider` into `normalizeAiModel`, switched `0%` defaults to `??`, removed duplicate `Transmission` option, and removed the orphaned `Baseline Investment Hurdle Yield` UI field.
+- **NodeBenchmarkEditor Hardening (`src/components/settings/NodeBenchmarkEditor.tsx`)**:
+  - Exported `sanitizeImportedNodeBenchmarksJson` (strict plain-object, known-node, finite-number, non-inverted range validation) and `buildNodeBenchmarksCsv` (UTF-8 BOM `\uFEFF` + `escapeCSV` formula-injection neutralization); replaced `window.confirm()` with `<ConfirmActionModal tone="danger" />`; added clearable numeric draft inputs with non-inverted range clamping.
+- **Copy Alignment, Safe `localStorage`, Validation & 4-Tone Palette (`src/app/settings/page.tsx`, `src/components/settings/NodeBenchmarkEditor.tsx`, `src/lib/ai/modelConfig.ts`, `src/lib/store/initialData.ts`)**:
+  - Aligned logo dropzone text to `Max 1MB`, replaced hardcoded `"0 tokens used"` with `"Usage billed directly via your provider console"`, made the BYOK Privacy Guarantee dynamic (`Google Gemini` vs `Anthropic`), stripped duplicate trailing `↗` from `modelConfig.ts` labels, wrapped all `localStorage` calls in `try/catch`, added client-side required/bounds validation + `https://` website auto-prefixing in `handleSave`, and normalized all `sky-*` / `indigo-*` classes to the 4-tone semantic palette (`0` off-palette classes remaining).
+
+### Verified
+- Added [settingsPass1.test.tsx](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/settings/__tests__/settingsPass1.test.tsx) (`7/7` passed) and updated [modelConfig.test.ts](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/ai/__tests__/modelConfig.test.ts) (`18/18` passed).
+- `npx.cmd tsc --noEmit`: Exited with code `0`.
+- `npx.cmd vitest run --maxWorkers=4`: `140/140` test files passed (`1,614/1,614` tests passed, `0` failed).
+- `npx.cmd next build --webpack`: Exited with code `0` (`18/18` static pages generated).
+- Playwright MCP visual check on `/settings` (`1280×800` Desktop & `390×844` Mobile): `0px` horizontal overflow, `0` console errors, working Custom Bank / Custom AI Model inputs, and working `/settings#settings-node-benchmarks` deep-link.
+
 ## [Production Readiness V2 — Tier-P2 Hardening Close-Out] - 2026-12-11
 
 ### Security & Token Hardening (`SEC-09`, `SEC-V2-05`)

@@ -44,9 +44,9 @@ describe('AI Model Configuration & Normalization Engine', () => {
       const config = getProviderConfig('anthropic');
       expect(config.id).toBe('anthropic');
       expect(config.docUrl).toBe('https://platform.claude.com/docs/en/get-api-key');
-      expect(config.docLabel).toBe('How to get an Anthropic API key ↗');
+      expect(config.docLabel).toBe('How to get an Anthropic API key');
       expect(config.consoleUrl).toBe('https://console.anthropic.com/settings/keys');
-      expect(config.consoleLabel).toBe('Console Keys ↗');
+      expect(config.consoleLabel).toBe('Console Keys');
       expect(config.keyPrefix).toBe('sk-ant-');
     });
 
@@ -54,7 +54,7 @@ describe('AI Model Configuration & Normalization Engine', () => {
       const config = getProviderConfig('google');
       expect(config.id).toBe('google');
       expect(config.docUrl).toBe('https://aistudio.google.com/app/apikey');
-      expect(config.docLabel).toBe('Get a Google Gemini API key ↗');
+      expect(config.docLabel).toBe('Get a Google Gemini API key');
       expect(config.keyPrefix).toBe('AIzaSy');
     });
 

@@ -136,4 +136,18 @@ describe('Settings Pass 1 — P0 & P1 Hardening', () => {
     expect(editorSource).not.toContain('window.confirm');
     expect(editorSource).toContain('ConfirmActionModal');
   });
+
+  it('Pass 2 (#14-#20): aligns Max 1MB copy, removes fake token counter, dynamic privacy copy, and 0 off-palette classes', () => {
+    const settingsSource = fs.readFileSync(path.resolve(__dirname, '../page.tsx'), 'utf-8');
+    const editorSource = fs.readFileSync(
+      path.resolve(__dirname, '../../../components/settings/NodeBenchmarkEditor.tsx'),
+      'utf-8'
+    );
+
+    expect(settingsSource).toContain('PNG, JPG, or SVG (Max 1MB)');
+    expect(settingsSource).not.toContain('0 tokens used in this browser session');
+    expect(settingsSource).toContain("aiProvider === 'google' ? 'Google Gemini' : 'Anthropic'");
+    expect(settingsSource).not.toMatch(/(purple|violet|blue|teal|cyan|orange|pink)-/);
+    expect(editorSource).not.toMatch(/(indigo|sky|purple|violet|blue|teal|cyan|orange|pink)-/);
+  });
 });

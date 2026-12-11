@@ -506,13 +506,13 @@ export default function NodeBenchmarkEditor({
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 bg-indigo-50 rounded-lg text-indigo-700 shrink-0">
+          <div className="p-2 bg-slate-100 rounded-lg text-slate-700 shrink-0">
             <Sliders className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-base font-bold text-slate-900">Regional Node Market Benchmarks (35 SA Corridors)</h2>
-              <span className="text-[11px] font-semibold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+              <span className="text-[11px] font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                 {customCount > 0 ? `${customCount} Custom Overrides Active` : 'All 35 Baseline Aligned'}
               </span>
             </div>
@@ -635,7 +635,7 @@ export default function NodeBenchmarkEditor({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search 35 corridors by name, ID, or keywords (e.g. 'Sandton', 'Durban North', 'student')..."
-            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 bg-white text-slate-900"
+            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 bg-white text-slate-900"
           />
         </div>
 
@@ -644,7 +644,7 @@ export default function NodeBenchmarkEditor({
           <select
             value={selectedProvince}
             onChange={(e) => setSelectedProvince(e.target.value as any)}
-            className="text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 bg-white font-medium text-slate-800 w-full sm:w-auto"
+            className="text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 bg-white font-medium text-slate-800 w-full sm:w-auto"
           >
             {SA_PROVINCES.map((p) => (
               <option key={p} value={p}>
@@ -799,7 +799,7 @@ export default function NodeBenchmarkEditor({
                               });
                             }}
                             onBlur={() => clearDraftValue(node.id, 'minYield')}
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500 bg-white font-mono"
                             placeholder="Min %"
                           />
                           <span className="text-slate-400 font-bold">–</span>
@@ -822,7 +822,7 @@ export default function NodeBenchmarkEditor({
                               });
                             }}
                             onBlur={() => clearDraftValue(node.id, 'maxYield')}
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500 bg-white font-mono"
                             placeholder="Max %"
                           />
                         </div>
@@ -852,7 +852,7 @@ export default function NodeBenchmarkEditor({
                             });
                           }}
                           onBlur={() => clearDraftValue(node.id, 'vacancy')}
-                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
+                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500 bg-white font-mono"
                         />
                         <span className="text-[10px] text-slate-400">Baseline: {node.benchmarks.typicalVacancyPercent}%</span>
                       </div>
@@ -876,7 +876,7 @@ export default function NodeBenchmarkEditor({
                             handleUpdateNode(node.id, { typicalCapitalGrowthPercent: parsed });
                           }}
                           onBlur={() => clearDraftValue(node.id, 'growth')}
-                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
+                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500 bg-white font-mono"
                         />
                         <span className="text-[10px] text-slate-400">Baseline: {node.benchmarks.typicalCapitalGrowthPercent}%</span>
                       </div>
@@ -887,7 +887,7 @@ export default function NodeBenchmarkEditor({
                           <label className="block text-[11px] font-semibold text-slate-700">
                             Rates Tariff (c in R)
                           </label>
-                          <span className="text-[10px] text-indigo-600 font-mono" title="Monthly rates as % of valuation">
+                          <span className="text-[10px] text-emerald-700 font-mono" title="Monthly rates as % of valuation">
                             ~{(effective.typicalMonthlyRatesPercentOfVal).toFixed(4)}%/mo
                           </span>
                         </div>
@@ -906,7 +906,7 @@ export default function NodeBenchmarkEditor({
                             handleUpdateNode(node.id, { centsInRandAnnual: Math.max(0, parsed) });
                           }}
                           onBlur={() => clearDraftValue(node.id, 'rates')}
-                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
+                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500 bg-white font-mono"
                           placeholder="e.g. 0.85"
                         />
                         <span className="text-[10px] text-slate-400">
@@ -939,7 +939,7 @@ export default function NodeBenchmarkEditor({
                               });
                             }}
                             onBlur={() => clearDraftValue(node.id, 'minSqm')}
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500 bg-white font-mono"
                             placeholder="Min R/m²"
                           />
                           <span className="text-slate-400 font-bold">–</span>
@@ -962,7 +962,7 @@ export default function NodeBenchmarkEditor({
                               });
                             }}
                             onBlur={() => clearDraftValue(node.id, 'maxSqm')}
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500 bg-white font-mono"
                             placeholder="Max R/m²"
                           />
                         </div>
@@ -983,7 +983,7 @@ export default function NodeBenchmarkEditor({
                             value={override?.source || ''}
                             onChange={(e) => handleUpdateNode(node.id, { source: e.target.value })}
                             placeholder="Source (e.g. TPN Q3 2026, Lightstone)"
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white"
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500 bg-white"
                           />
                           <input
                             type="text"
@@ -991,7 +991,7 @@ export default function NodeBenchmarkEditor({
                             value={override?.asOfDate || ''}
                             onChange={(e) => handleUpdateNode(node.id, { asOfDate: e.target.value })}
                             placeholder="As-Of Date (e.g. 2026-10)"
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white font-mono"
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500 bg-white font-mono"
                           />
                         </div>
                         <span className="text-[10px] text-slate-400">

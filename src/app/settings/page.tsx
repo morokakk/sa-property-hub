@@ -243,6 +243,7 @@ function SettingsContent() {
         !(getProviderConfig(nextProvider).supportedModels as readonly string[]).includes(nextModel)
       );
       setLogoError(null);
+      setValidationError(null);
     },
     []
   );
@@ -257,6 +258,7 @@ function SettingsContent() {
   }, [investorProfile, aiSettings, hydrateFormFromStore]);
 
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -388,8 +390,12 @@ function SettingsContent() {
     });
 
     if (typeof localStorage !== 'undefined') {
-      const ts = localStorage.getItem('cloud_sync_timestamp');
-      if (ts) setLastSyncTime(ts);
+      try {
+        const ts = localStorage.getItem('cloud_sync_timestamp');
+        if (ts) setLastSyncTime(ts);
+      } catch {
+        // Ignore storage access errors in restricted browsing contexts
+      }
     }
 
     return () => {
@@ -529,7 +535,11 @@ function SettingsContent() {
             requires_verification: !data.session,
           });
           if (typeof localStorage !== 'undefined' && data.user.id) {
-            localStorage.setItem(`ph_signup_tracked_${data.user.id}`, 'true');
+            try {
+              localStorage.setItem(`ph_signup_tracked_${data.user.id}`, 'true');
+            } catch {
+              // Ignore quota or restricted storage errors
+            }
           }
           if (data.user.id) {
             identifyAnalyticsUser(data.user.id);
@@ -655,8 +665,12 @@ function SettingsContent() {
           setHydrateFeedback('No cloud portfolio found for this account.');
         }
         if (typeof localStorage !== 'undefined') {
-          const ts = localStorage.getItem('cloud_sync_timestamp');
-          if (ts) setLastSyncTime(ts);
+          try {
+            const ts = localStorage.getItem('cloud_sync_timestamp');
+            if (ts) setLastSyncTime(ts);
+          } catch {
+            // Ignore storage access errors
+          }
         }
       } else {
         setHydrateError(result.error || 'Failed to refresh from cloud');
@@ -680,8 +694,12 @@ function SettingsContent() {
         setSyncResult(result);
         trackPrivacySafeEvent('cloud_sync_triggered', { status: 'synced' });
         if (typeof localStorage !== 'undefined') {
-          const ts = localStorage.getItem('cloud_sync_timestamp');
-          if (ts) setLastSyncTime(ts);
+          try {
+            const ts = localStorage.getItem('cloud_sync_timestamp');
+            if (ts) setLastSyncTime(ts);
+          } catch {
+            // Ignore storage access errors
+          }
         }
       } else {
         setSyncError(result.error || 'Failed to sync data to cloud');
@@ -756,25 +774,73 @@ function SettingsContent() {
     }
   };
 
-  // Universal Save handler: updates Zustand store, stamps settingsSavedAt, and flushes via auto-sync
+  // Universal Save handler: validates, updates Zustand store, stamps settingsSavedAt, and flushes via auto-sync
   const handleSave = (e?: React.FormEvent) => {
     if (e && e.preventDefault) {
       e.preventDefault();
     }
 
+    setValidationError(null);
+    const trimmedEntity = entityName.trim();
+    const trimmedReg = registrationOrId.trim();
+    const trimmedPhone = contactNumber.trim();
+    const trimmedEmail = email.trim();
+
+    if (!trimmedEntity) {
+      setValidationError('Please enter your Sole Proprietor / Legal Entity Name before saving.');
+      return;
+    }
+    if (!trimmedReg) {
+      setValidationError('Please enter your CIPC Company Registration or SA National ID before saving.');
+      return;
+    }
+    if (!trimmedPhone) {
+      setValidationError('Please enter your Contact Phone Number before saving.');
+      return;
+    }
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setValidationError('Please enter a valid Official Email Address before saving.');
+      return;
+    }
+    if (!Number.isFinite(defaultPrimeRate) || defaultPrimeRate < 0 || defaultPrimeRate > 40) {
+      setValidationError('Default SA Prime Lending Rate must be between 0% and 40%.');
+      return;
+    }
+    if (!Number.isFinite(defaultCommission) || defaultCommission < 0 || defaultCommission > 25) {
+      setValidationError('Default Exit Agent Sales Commission must be between 0% and 25%.');
+      return;
+    }
+    if (!Number.isFinite(marginalTaxRate) || marginalTaxRate < 0 || marginalTaxRate > 60) {
+      setValidationError('Marginal Tax Rate must be between 0% and 60%.');
+      return;
+    }
+    if (!Number.isFinite(minDscr) || minDscr < 0) {
+      setValidationError('Minimum DSCR must be 0 or greater.');
+      return;
+    }
+
+    const trimmedWebsite = website.trim();
+    const normalizedWebsite =
+      trimmedWebsite && !/^https?:\/\//i.test(trimmedWebsite)
+        ? `https://${trimmedWebsite}`
+        : trimmedWebsite;
+    if (normalizedWebsite !== website) {
+      setWebsite(normalizedWebsite);
+    }
+
     const nowIso = new Date().toISOString();
-    const resolvedAccountHolder = accountHolder || entityName;
+    const resolvedAccountHolder = accountHolder || trimmedEntity;
     if (resolvedAccountHolder !== accountHolder) {
       setAccountHolder(resolvedAccountHolder);
     }
 
     updateInvestorProfile({
-      entityName,
+      entityName: trimmedEntity,
       tradingAs,
-      registrationOrId,
-      contactNumber,
-      email,
-      website,
+      registrationOrId: trimmedReg,
+      contactNumber: trimmedPhone,
+      email: trimmedEmail,
+      website: normalizedWebsite,
       physicalAddress,
       logoBase64,
       bioSummary,
@@ -873,6 +939,28 @@ function SettingsContent() {
       />
 
       <main className="flex-1 p-4 sm:p-6 space-y-6 max-w-5xl w-full mx-auto">
+        {/* Validation Error Alert */}
+        {validationError && (
+          <div
+            role="alert"
+            data-testid="settings-validation-error"
+            className="bg-rose-50 border border-rose-200 text-rose-900 px-4 py-3 rounded-xl shadow-xs flex items-center justify-between gap-3 text-xs font-medium animate-in fade-in"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{validationError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setValidationError(null)}
+              className="text-rose-600 hover:text-rose-800 font-bold cursor-pointer"
+              aria-label="Dismiss validation error"
+            >
+              &times;
+            </button>
+          </div>
+        )}
+
         {/* Saved Toast Alert */}
         {savedSuccess && (
           <div className="bg-emerald-900 text-white px-4 py-3 rounded-xl shadow-md flex items-center justify-between text-xs font-medium animate-in fade-in">
@@ -903,7 +991,7 @@ function SettingsContent() {
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="p-2 bg-sky-50 rounded-lg text-sky-700 shrink-0">
+              <div className="p-2 bg-sky-50 rounded-lg text-sky-600 shrink-0">
                 <Cloud className="w-5 h-5" />
               </div>
               <div className="min-w-0">
@@ -984,7 +1072,7 @@ function SettingsContent() {
                     type="button"
                     data-testid="toggle-cloud-auth-btn"
                     onClick={() => setIsAuthExpanded(!isAuthExpanded)}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition-colors cursor-pointer"
                   >
                     <span>{isAuthExpanded ? 'Collapse Form' : 'Sign In / Enable Cloud Sync'}</span>
                     {isAuthExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -1039,12 +1127,12 @@ function SettingsContent() {
           {hydrateFeedback && (
             <div
               data-testid="hydrate-success-banner"
-              className="bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-4 text-xs flex items-start gap-2.5 animate-in fade-in"
+              className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl p-4 text-xs flex items-start gap-2.5 animate-in fade-in"
             >
-              <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold block">Cloud Refresh Complete</span>
-                <span className="text-sky-700">{hydrateFeedback}</span>
+                <span className="text-emerald-700">{hydrateFeedback}</span>
               </div>
             </div>
           )}
@@ -1079,12 +1167,12 @@ function SettingsContent() {
           {authInfo && (
             <div
               data-testid="auth-info-banner"
-              className="bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-4 text-xs flex items-start gap-2.5 animate-in fade-in"
+              className="bg-slate-50 border border-slate-200 text-slate-900 rounded-xl p-4 text-xs flex items-start gap-2.5 animate-in fade-in"
             >
-              <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+              <Info className="w-4 h-4 text-slate-600 shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold block">Authentication Notice</span>
-                <span className="text-sky-700">{authInfo}</span>
+                <span className="text-slate-700">{authInfo}</span>
               </div>
             </div>
           )}
@@ -1239,7 +1327,7 @@ function SettingsContent() {
                     data-testid="refresh-cloud-btn"
                     onClick={handleRefreshFromCloud}
                     disabled={isHydrating || isSyncing}
-                    className="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 disabled:bg-slate-300 text-white font-bold px-4 py-2 rounded-lg shadow-sm text-xs transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 disabled:bg-slate-300 text-white font-bold px-4 py-2 rounded-lg shadow-sm text-xs transition-colors cursor-pointer"
                   >
                     <Cloud className={`w-3.5 h-3.5 ${isHydrating ? 'animate-spin' : ''}`} />
                     {isHydrating ? 'Refreshing...' : 'Refresh from Cloud'}
@@ -1702,7 +1790,7 @@ function SettingsContent() {
               <div id="settings-branding" className="scroll-mt-20 bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-2 bg-indigo-50 rounded-lg text-indigo-700">
+                    <div className="p-2 bg-slate-100 rounded-lg text-slate-700">
                       <FileText className="w-5 h-5" />
                     </div>
                     <div>
@@ -1712,7 +1800,7 @@ function SettingsContent() {
                       </p>
                     </div>
                   </div>
-                  <span className="text-[11px] font-semibold text-indigo-800 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-200 self-start sm:self-auto">
+                  <span className="text-[11px] font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200 self-start sm:self-auto">
                     Powers ➔ Pitch Decks
                   </span>
                 </div>
@@ -1746,7 +1834,7 @@ function SettingsContent() {
                             <Building2 className="w-5 h-5 text-slate-400" />
                           </div>
                           <p className="text-slate-500 text-[11px]">
-                            PNG, JPG, or SVG (Max 2MB)
+                            PNG, JPG, or SVG (Max 1MB)
                           </p>
                         </div>
                       )}
@@ -2080,7 +2168,7 @@ function SettingsContent() {
                 <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                      <Shield className="w-4 h-4 text-indigo-600" />
+                      <Shield className="w-4 h-4 text-slate-700" />
                       SARS Income Tax Treatment &amp; Rate Entity
                     </span>
                     <span className="text-[10px] font-semibold text-slate-500">
@@ -2138,7 +2226,7 @@ function SettingsContent() {
                         type="checkbox"
                         checked={defaultVatRegisteredDeveloper}
                         onChange={(e) => setDefaultVatRegisteredDeveloper(e.target.checked)}
-                        className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
+                        className="rounded text-emerald-600 focus:ring-emerald-500 h-3.5 w-3.5"
                       />
                       <span className="font-semibold text-slate-800">
                         Default VAT-Registered Developer (15% Output / Input VAT)
@@ -2226,7 +2314,7 @@ function SettingsContent() {
                         step="any"
                         value={minNetRoi}
                         onChange={(e) => setMinNetRoi(Number(e.target.value))}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-indigo-700 bg-white"
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-emerald-700 bg-white"
                       />
                       <span className="ml-1.5 font-bold text-slate-600">%</span>
                     </div>
@@ -2349,7 +2437,7 @@ function SettingsContent() {
                           step="any"
                           value={defaultPreSalesHurdle}
                           onChange={(e) => setDefaultPreSalesHurdle(Number(e.target.value))}
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-sky-800 bg-white"
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-slate-900 bg-white"
                         />
                         <span className="ml-1.5 font-bold text-slate-600">%</span>
                       </div>
@@ -2401,7 +2489,7 @@ function SettingsContent() {
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <div className="flex items-center gap-2">
-                    <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700">
+                    <div className="p-1.5 rounded-lg bg-slate-100 text-slate-700">
                       <Sparkles className="w-4 h-4" />
                     </div>
                     <div>
@@ -2412,8 +2500,8 @@ function SettingsContent() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 self-start sm:self-auto">
-                    <span className="text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-full flex items-center gap-1">
-                      <ShieldCheck className="w-3 h-3 text-indigo-600" /> Client-Side Only
+                    <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-full flex items-center gap-1">
+                      <ShieldCheck className="w-3 h-3 text-emerald-600" /> Client-Side Only
                     </span>
                   </div>
                 </div>
@@ -2421,8 +2509,8 @@ function SettingsContent() {
                 {/* Telemetry and Key Status Ribbon */}
                 <div className="flex flex-wrap items-center gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
                   <span className="text-[11px] bg-white border border-slate-200 text-slate-700 px-2.5 py-1 rounded-md font-semibold flex items-center gap-1.5 shadow-2xs">
-                    <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                    0 tokens used in this browser session
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                    Usage billed directly via your provider console
                   </span>
 
                   {apiKeyValidationState === 'valid' && (
@@ -2451,7 +2539,7 @@ function SettingsContent() {
                     <select
                       value={aiProvider}
                       onChange={(e) => handleProviderChange(e.target.value as 'anthropic' | 'google')}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 font-medium focus:ring-1 focus:ring-indigo-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 font-medium focus:ring-1 focus:ring-emerald-500"
                     >
                       <option value="anthropic">Anthropic Claude (Messages API - Active)</option>
                       <option value="google">Google Gemini (Gemini Flash &amp; Pro - Active)</option>
@@ -2483,7 +2571,7 @@ function SettingsContent() {
                           setAiModel(e.target.value);
                         }
                       }}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 font-medium focus:ring-1 focus:ring-indigo-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 font-medium focus:ring-1 focus:ring-emerald-500"
                     >
                       {aiProvider === 'google' ? (
                         <>
@@ -2536,7 +2624,7 @@ function SettingsContent() {
                       value={aiApiKey}
                       onChange={(e) => setAiApiKey(e.target.value)}
                       placeholder={currentProviderConfig.keyPlaceholder}
-                      className="w-full pl-9 pr-10 py-2 border border-slate-300 rounded-lg font-mono text-xs text-slate-800 bg-white placeholder-slate-400 focus:ring-1 focus:ring-indigo-500"
+                      className="w-full pl-9 pr-10 py-2 border border-slate-300 rounded-lg font-mono text-xs text-slate-800 bg-white placeholder-slate-400 focus:ring-1 focus:ring-emerald-500"
                     />
                     <button
                       type="button"
@@ -2583,7 +2671,7 @@ function SettingsContent() {
                   <div className="space-y-0.5">
                     <span className="font-bold text-slate-800 block">Direct Browser Processing Privacy Guarantee</span>
                     <p className="text-slate-500 leading-relaxed text-[11px]">
-                      API keys and uploaded managing agent statements are processed entirely in your browser and communicated directly with Anthropic via browser CORS. Your credentials and financial documents are never stored or logged on an external application server.
+                      API keys and uploaded managing agent statements are processed entirely in your browser and communicated directly with {aiProvider === 'google' ? 'Google Gemini' : 'Anthropic'} via browser CORS. Your credentials and financial documents are never stored or logged on an external application server.
                     </p>
                   </div>
                 </div>
@@ -2596,7 +2684,7 @@ function SettingsContent() {
             <div className="flex items-center gap-3 flex-wrap">
               <Link
                 href="/proposal"
-                className="font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1.5"
+                className="font-semibold text-slate-700 hover:text-slate-900 flex items-center gap-1.5"
               >
                 ← Go to Proposal Generator
               </Link>
