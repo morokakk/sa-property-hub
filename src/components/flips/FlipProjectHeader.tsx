@@ -205,7 +205,7 @@ export function FlipProjectHeader({
       </div>
 
       {/* Project Action Toolbar */}
-      <div className="flex items-center gap-2 flex-wrap md:justify-end shrink-0">
+      <div className="flex items-center gap-2 flex-wrap md:justify-end min-w-0">
         <div className="text-xs text-slate-500 text-left md:text-right hidden xl:block mr-1">
           <span className="block text-[10px] text-slate-400">Target Completion</span>
           <span className="font-semibold text-slate-800">{formatDate(flip.targetCompletionDate)}</span>
@@ -215,10 +215,10 @@ export function FlipProjectHeader({
         <button
           type="button"
           onClick={onOpenEdit}
-          className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 shadow-2xs transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
           title="Edit project duration, holding costs, budget & exit targets"
         >
-          <Pencil className="w-3.5 h-3.5 text-slate-500" />
+          <Pencil className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           <span>Edit Flip</span>
         </button>
 
@@ -229,7 +229,7 @@ export function FlipProjectHeader({
             data-testid="flips-tasks-btn"
             onClick={onOpenTasks}
             title="View and manage project tasks & reminders"
-            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border shadow-2xs transition-colors cursor-pointer whitespace-nowrap tabular-nums ${tasksBtnToneClass}`}
+            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${tasksBtnToneClass}`}
           >
             <ListTodo className="w-3.5 h-3.5 shrink-0" />
             <span className="sm:hidden">{mobileTasksLabel}</span>
@@ -239,11 +239,11 @@ export function FlipProjectHeader({
 
         {/* 2. WhatsApp Summary */}
         {onCopyWhatsApp && (
-          <div className="inline-flex items-center rounded-lg border border-emerald-300 bg-emerald-50 shadow-2xs overflow-hidden">
+          <div className="inline-flex items-center rounded-lg border border-emerald-300 bg-emerald-50 shadow-2xs overflow-hidden shrink-0">
             <button
               type="button"
               onClick={onCopyWhatsApp}
-              className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
               title="Copy WhatsApp syndicate update to clipboard"
             >
               {copiedWhatsApp ? (
@@ -270,15 +270,15 @@ export function FlipProjectHeader({
         {/* 3. Pitch Deck Link */}
         <Link
           href={`/proposal?dealId=${flip.id}`}
-          className="inline-flex items-center gap-1 text-xs text-slate-700 hover:text-slate-900 font-semibold bg-white hover:bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors shadow-2xs"
+          className="inline-flex items-center gap-1 text-xs text-slate-700 hover:text-slate-900 font-semibold bg-white hover:bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors shadow-2xs whitespace-nowrap shrink-0"
           title="View syndicate presentation deck"
         >
           <span>Pitch Deck</span>
-          <ChevronRight className="w-3.5 h-3.5" />
+          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
         </Link>
 
         {/* 4. Exit Lifecycle Dropdown */}
-        <div className="relative" ref={exitMenuRef}>
+        <div className="relative shrink-0" ref={exitMenuRef}>
           <button
             type="button"
             id="flips-exit-lifecycle-btn"
@@ -289,7 +289,7 @@ export function FlipProjectHeader({
               }
               setIsExitMenuOpen((prev) => !prev);
             }}
-            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow-sm transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
             title="Project exit & conversion options"
           >
             <Coins className="w-3.5 h-3.5 text-emerald-200" />

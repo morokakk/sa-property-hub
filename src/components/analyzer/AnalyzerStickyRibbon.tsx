@@ -123,7 +123,7 @@ export function AnalyzerStickyRibbon({
     <div className="fixed bottom-20 md:bottom-5 left-3 right-3 md:left-[276px] md:right-8 z-30 bg-slate-900/95 backdrop-blur-md text-white border border-slate-700/80 shadow-2xl px-3.5 sm:px-4 py-2.5 rounded-2xl animate-in fade-in slide-in-from-bottom-3 duration-200">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
         {/* Metric Pills Strip */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 text-xs flex-1 scrollbar-thin">
+        <div className="flex items-center gap-2 overflow-x-auto text-xs flex-1 no-scrollbar">
           {/* Day-1 Cash / Developer Equity */}
           <div className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0">
             <span className="text-[10px] text-slate-400 block uppercase font-medium">

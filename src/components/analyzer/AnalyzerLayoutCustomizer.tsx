@@ -291,7 +291,7 @@ export default function AnalyzerLayoutCustomizer({
   const hasHiddenActiveOverride = hiddenSectionsWithOverrides.length > 0;
 
   return (
-    <div className="relative inline-block" ref={containerRef}>
+    <div className="relative inline-block shrink-0" ref={containerRef}>
       {/* Header Trigger Button */}
       <button
         type="button"
@@ -300,7 +300,7 @@ export default function AnalyzerLayoutCustomizer({
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         title="Customize Calculator Layout: Show, hide, or reorder sections"
-        className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs ${
+        className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap shrink-0 ${
           hasHiddenActiveOverride
             ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 ring-1 ring-amber-400'
             : isCustomized
@@ -308,7 +308,7 @@ export default function AnalyzerLayoutCustomizer({
             : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300'
         }`}
       >
-        <SlidersHorizontal className="w-3.5 h-3.5 text-slate-600" />
+        <SlidersHorizontal className="w-3.5 h-3.5 text-slate-600 shrink-0" />
         <span>Customize Layout</span>
         {isCustomized ? (
           <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-indigo-200/80 text-indigo-950">

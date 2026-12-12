@@ -501,7 +501,7 @@ export default function DevelopmentsPage() {
                 setIsEditing(false);
                 setIsProjectModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg shadow-2xs hover:shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg shadow-2xs hover:shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>New Development Project</span>
@@ -510,7 +510,7 @@ export default function DevelopmentsPage() {
               type="button"
               data-testid="developments-suppliers-btn"
               onClick={() => setIsSuppliersOpen(true)}
-              className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-300 transition-colors shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Store className="w-4 h-4 shrink-0" />
               <span>Suppliers</span>
@@ -607,20 +607,20 @@ export default function DevelopmentsPage() {
                   type="button"
                   data-testid="open-team-ledger-btn"
                   onClick={() => setIsLedgerOpen(true)}
-                  className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded border cursor-pointer whitespace-nowrap transition-colors ${
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded border cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                     openCommentsCount > 0
                       ? 'text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 border-amber-300'
                       : 'text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border-slate-200'
                   }`}
                 >
-                  <MessageSquare className="w-3.5 h-3.5" />
+                  <MessageSquare className="w-3.5 h-3.5 shrink-0" />
                   <span>{`Team Ledger (${openCommentsCount} Open)`}</span>
                 </button>
                 <button
                   type="button"
                   data-testid="developments-tasks-btn"
                   onClick={() => setIsTasksOpen(true)}
-                  className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded border cursor-pointer whitespace-nowrap tabular-nums transition-colors ${devTasksToneClass}`}
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded border cursor-pointer whitespace-nowrap shrink-0 tabular-nums transition-colors ${devTasksToneClass}`}
                 >
                   <ListTodo className="w-3.5 h-3.5 shrink-0" />
                   <span className="sm:hidden">{devTasksMobileLabel}</span>
@@ -630,14 +630,14 @@ export default function DevelopmentsPage() {
                   type="button"
                   data-testid="export-team-excel-btn"
                   onClick={handleExportTeamExcel}
-                  className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold px-2.5 py-1 rounded border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold px-2.5 py-1 rounded border border-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <Download className="w-3.5 h-3.5 shrink-0" />
                   <span>Export Team Excel (.xlsx)</span>
                 </button>
 
                 {/* Share Deal Room Split Control */}
-                <div ref={shareMenuRef} className="relative inline-flex rounded border border-slate-900 bg-slate-900 text-white shadow-2xs">
+                <div ref={shareMenuRef} className="relative inline-flex rounded border border-slate-900 bg-slate-900 text-white shadow-2xs shrink-0">
                   <button
                     type="button"
                     disabled={isPublishingDealRoom}
@@ -714,16 +714,16 @@ export default function DevelopmentsPage() {
                 <button
                   type="button"
                   onClick={handleCopyWhatsApp}
-                  className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 text-xs px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 text-xs px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  {copiedWhatsApp ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                  {copiedWhatsApp ? <Check className="w-3 h-3 text-emerald-600 shrink-0" /> : <Copy className="w-3 h-3 shrink-0" />}
                   <span>{copiedWhatsApp ? 'Copied' : 'Copy WhatsApp'}</span>
                 </button>
                 <Link
                   href={`/proposal?dealId=${activeDev.id}`}
-                  className="inline-flex items-center gap-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold px-2.5 py-1 rounded border border-slate-200 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold px-2.5 py-1 rounded border border-slate-200 transition-colors whitespace-nowrap shrink-0"
                 >
-                  <FileText className="w-3 h-3" />
+                  <FileText className="w-3 h-3 shrink-0" />
                   <span>Pitch Deck</span>
                 </Link>
                 <button
@@ -732,7 +732,7 @@ export default function DevelopmentsPage() {
                     setIsEditing(true);
                     setIsProjectModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded border border-slate-300 text-slate-600 hover:text-slate-900 hover:bg-slate-50 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded border border-slate-300 text-slate-600 hover:text-slate-900 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Pencil className="w-3 h-3" />
                   <span>Edit</span>
@@ -832,7 +832,7 @@ export default function DevelopmentsPage() {
               onToggleAfterTax={() => setShowAfterTax((prev) => !prev)}
             />
 
-            <div className="flex border-b border-slate-200 gap-1 overflow-x-auto">
+            <div className="flex border-b border-slate-200 gap-1 overflow-x-auto no-scrollbar">
               {[
                 { id: 'units', label: `Unit Inventory & Split-Exit (${activeDev.units?.length || 0})`, icon: Building2 },
                 { id: 'costs', label: 'Cost Stack & Hard Build BOQ', icon: FileSpreadsheet },
@@ -846,7 +846,7 @@ export default function DevelopmentsPage() {
                     setActiveTab(id as OperationalTab);
                     trackPrivacySafeEvent('development_tab_switched', { tab: id });
                   }}
-                  className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     activeTab === id
                       ? 'border-emerald-600 text-emerald-700 bg-emerald-50/40'
                       : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'

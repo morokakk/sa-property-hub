@@ -22,14 +22,14 @@ export function FlipProjectTabs({
   activeFlip,
 }: FlipProjectTabsProps) {
   return (
-    <div className="flex items-center justify-between overflow-x-auto pb-1 border-b border-slate-200 gap-2">
+    <div className="flex items-center justify-between overflow-x-auto no-scrollbar pb-1 border-b border-slate-200 gap-2">
       <div className="flex items-center gap-2">
         {activeFlips.map((flip) => (
           <button
             key={flip.id}
             type="button"
             onClick={() => onSelectFlip(flip.id)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
               (activeFlip?.id || selectedFlipId) === flip.id
                 ? 'bg-slate-900 text-white shadow-sm'
                 : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'

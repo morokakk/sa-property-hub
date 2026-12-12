@@ -104,7 +104,7 @@ export default function RentalExportDropdown({
         data-testid="rentals-export-csv-dropdown"
         onClick={handleToggle}
         title="Import or export rental portfolio spreadsheets, GL journals, and SARS schedules"
-        className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer shrink-0 transition-colors shadow-xs"
+        className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors shadow-xs"
       >
         <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
         <span>{label}</span>

@@ -177,7 +177,7 @@ export default function RentalPortfolioPage() {
               id="rentals-add-property-btn"
               data-testid="add-rental-btn"
               onClick={modals.openAddRental}
-              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer shrink-0 transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors shadow-xs"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>Add Rental Property</span>
@@ -188,7 +188,7 @@ export default function RentalPortfolioPage() {
               id="rentals-import"
               data-testid="smart-doc-import"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer shrink-0 transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors shadow-xs"
               title="Upload utility bills, municipal rates or lease agreements via OCR"
             >
               <Sparkles className="w-4 h-4 text-slate-500 shrink-0" />
@@ -211,7 +211,7 @@ export default function RentalPortfolioPage() {
               type="button"
               data-testid="rentals-suppliers-btn"
               onClick={() => setIsSuppliersOpen(true)}
-              className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-300 transition-colors shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Store className="w-3.5 h-3.5" />
               <span>Suppliers</span>

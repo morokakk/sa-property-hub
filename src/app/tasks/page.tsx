@@ -744,7 +744,7 @@ export default function TaskEnginePage() {
         actionButton={
           <button
             onClick={() => handleOpenAddModalWithDate()}
-            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg shadow-sm transition-colors"
+            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg shadow-sm transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>Create Task</span>
@@ -963,7 +963,7 @@ export default function TaskEnginePage() {
               disabled={filteredActiveTasks.length === 0}
               onClick={() => exportTasksToICS(filteredActiveTasks)}
               title="Export filtered active tasks to an RFC 5545 .ics calendar file (Outlook, Apple Calendar, Google Calendar)"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs whitespace-nowrap shrink-0"
             >
               <Download className="w-4 h-4 shrink-0 text-slate-500" aria-hidden="true" />
               <span>Export .ics ({filteredActiveTasks.length})</span>
@@ -973,7 +973,7 @@ export default function TaskEnginePage() {
             <div
               role="tablist"
               aria-label="Task View Switcher"
-              className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200"
+              className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 shrink-0"
             >
               <button
                 type="button"
@@ -981,7 +981,7 @@ export default function TaskEnginePage() {
                 aria-selected={activeView === 'ledger'}
                 data-testid="tab-task-ledger"
                 onClick={() => setActiveView('ledger')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                   activeView === 'ledger'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -996,7 +996,7 @@ export default function TaskEnginePage() {
                 aria-selected={activeView === 'calendar'}
                 data-testid="tab-calendar-view"
                 onClick={() => setActiveView('calendar')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                   activeView === 'calendar'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'

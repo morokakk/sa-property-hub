@@ -732,7 +732,7 @@ export default function FundingTrackerPage() {
         title="Funding & Capital Tracker"
         subtitle="Centralized ledger managing private debt, syndicate equity splits, and loan repayments"
         actionButton={
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {funding.length > 0 && (
               <button
                 onClick={() => exportFundingCSV(funding)}
@@ -766,7 +766,7 @@ export default function FundingTrackerPage() {
                 <Wallet className="w-5 h-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
                     Deployable War Chest
                   </span>

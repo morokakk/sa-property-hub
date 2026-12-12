@@ -1545,9 +1545,9 @@ function ProposalGeneratorContent() {
         title="Proposal Generator"
         subtitle="Professional one-page executive tear-sheet to pitch deals to private lenders and JV partners"
         actionButton={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <label
-              className="no-print inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+              className="no-print inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title="Show tenant names (NDA Signed)"
             >
               <input
@@ -1555,7 +1555,7 @@ function ProposalGeneratorContent() {
                 data-testid="toggle-tenant-names-header"
                 checked={showTenantNames}
                 onChange={(e) => setShowTenantNames(e.target.checked)}
-                className="rounded text-emerald-600 focus:ring-emerald-500 w-3.5 h-3.5 cursor-pointer"
+                className="rounded text-emerald-600 focus:ring-emerald-500 w-3.5 h-3.5 cursor-pointer shrink-0"
               />
               <span className="hidden sm:inline">Show tenant names (NDA Signed)</span>
               <span className="sm:hidden">NDA Names</span>
@@ -1566,7 +1566,7 @@ function ProposalGeneratorContent() {
               data-testid="toggle-edit-copy-mode"
               aria-pressed={isEditCopyMode}
               onClick={handleToggleEditCopyMode}
-              className={`no-print print:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+              className={`no-print print:hidden inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 !isEditCopyMode
                   ? 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
                   : hasEditedCopyInSession
@@ -1601,13 +1601,13 @@ function ProposalGeneratorContent() {
 
             <button
               onClick={handleCopyPitchWhatsApp}
-              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg shadow-sm transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title="Copy private lender pitch formatted for WhatsApp to clipboard"
             >
               {copiedPitchWhatsApp ? (
-                <Check className="w-4 h-4 text-white" />
+                <Check className="w-4 h-4 text-white shrink-0" />
               ) : (
-                <Copy className="w-4 h-4 text-emerald-100" />
+                <Copy className="w-4 h-4 text-emerald-100 shrink-0" />
               )}
               <span>{copiedPitchWhatsApp ? 'Copied Pitch!' : 'WhatsApp Pitch'}</span>
             </button>
@@ -1616,17 +1616,17 @@ function ProposalGeneratorContent() {
               href={`https://wa.me/?text=${encodeURIComponent(pitchWhatsAppText)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center p-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg shadow-sm transition-colors"
+              className="inline-flex items-center p-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg shadow-sm transition-colors whitespace-nowrap shrink-0"
               title="Share pitch directly via WhatsApp Web/App"
             >
-              <Share2 className="w-4 h-4 text-white" />
+              <Share2 className="w-4 h-4 text-white shrink-0" />
             </a>
 
             <button
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg shadow-sm transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Printer className="w-4 h-4 text-emerald-400" />
+              <Printer className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>Print / Export PDF</span>
             </button>
           </div>
