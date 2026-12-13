@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { RentalProperty } from '@/types';
 import { usePortfolioStore, usePortfolioSummary } from '@/lib/store/usePortfolioStore';
-import { calculateAggregateRentalKPIs } from '@/lib/calculations/rentals';
+import { calculateAggregateRentalKPIs, getSaTaxYearInfo } from '@/lib/calculations/rentals';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { exportRentalsCSV, exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import { formatZAR } from '@/lib/formatters';
@@ -83,13 +83,13 @@ export function useRentalPortfolio(): UseRentalPortfolioReturn {
   }, [rentals, showToast]);
 
   const handleExportItr12 = useCallback(
-    async (taxYear: number = 2026) => {
+    async (taxYear: number = getSaTaxYearInfo().endYear) => {
       trackPrivacySafeEvent('portfolio_exported', { format: 'itr12' });
       const { exportITR12TaxReport } = await import('@/lib/export/excelExport');
-      await exportITR12TaxReport(rentals, taxYear);
+      await exportITR12TaxReport(activeRentals, taxYear);
       showToast(`Exported SARS ITR12 tax schedule (${taxYear})`);
     },
-    [rentals, showToast]
+    [activeRentals, showToast]
   );
 
   const handleDeleteProperty = useCallback(

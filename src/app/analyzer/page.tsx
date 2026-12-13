@@ -6271,7 +6271,7 @@ export default function OpportunityAnalyzerPage() {
                         <span className="text-slate-500">Zero senior development debt eliminates S-Curve construction interest-rate risk.</span>
                       </div>
                     )
-                  ) : calculatedMetrics.bondAmount > 0 && rateShockScenarios.length > 0 ? (
+                  ) : (calculatedMetrics.bondAmount > 0 || (strategy === 'BRRRR' && (calculatedMetrics.brrrrRefinanceLoanZAR ?? 0) > 0)) && rateShockScenarios.length > 0 ? (
                     <RateShockStrip
                       scenarios={rateShockScenarios}
                       minDscr={investorProfile?.minDscr ?? 1.2}

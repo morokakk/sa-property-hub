@@ -208,9 +208,14 @@ export function isLeaseActiveInMonth(lease: Lease, monthKey: string): boolean {
     const startKey = getMonthKey(lease.leaseStartDate);
     if (monthKey < startKey) return false;
   }
-  if (lease.leaseEndDate) {
-    const endKey = getMonthKey(lease.leaseEndDate);
-    if (monthKey > endKey) return false;
+  // Rental Housing Act 50 of 1999 Sec 5(5): Occupied tenants remaining past leaseEndDate
+  // continue on a periodic month-to-month lease on the same terms until notice/move-out.
+  if (lease.status === 'Notice Given') {
+    const cutoffDate = lease.vacationDate || lease.leaseEndDate;
+    if (cutoffDate) {
+      const cutoffKey = getMonthKey(cutoffDate);
+      if (monthKey > cutoffKey) return false;
+    }
   }
   return true;
 }
@@ -404,13 +409,14 @@ export function calculateMonthlyLedger(
     ? (rental.leases || []).find((l) => l.id === options.leaseId)
     : undefined;
 
-  const occupiedLeases = (rental.leases || []).filter((l) => l.status === 'Occupied');
-  const occupiedCount = Math.max(1, occupiedLeases.length);
-
   const currentMonth = getMonthKey(referenceDate);
 
   return months.map((month) => {
     const isFutureMonth = month > currentMonth;
+    const activePayingLeasesInMonth = (rental.leases || []).filter((l) =>
+      isLeaseActiveInMonth(l, month)
+    );
+    const activePayingCount = Math.max(1, activePayingLeasesInMonth.length);
 
     // 1. Base Rent Calculation (never bill unearned future-month rent into arrears)
     let baseRent = 0;
@@ -421,7 +427,7 @@ export function calculateMonthlyLedger(
         }
       } else {
         if (rental.leases && rental.leases.length > 0) {
-          const activeLeases = rental.leases.filter((l) => isLeaseActiveInMonth(l, month));
+          const activeLeases = activePayingLeasesInMonth;
           baseRent = activeLeases.reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
           // Fallback for non-vacant leases without dates in current window
           const hasNonVacantLease = rental.leases.some((l) => l.status !== 'Vacant');
@@ -449,15 +455,19 @@ export function calculateMonthlyLedger(
 
     let utilitiesBilled = 0;
     if (targetLease) {
-      if (rental.utilityType === 'prepaid_submeter') {
+      if (!isLeaseActiveInMonth(targetLease, month)) {
+        utilitiesBilled = 0;
+      } else if (rental.utilityType === 'prepaid_submeter') {
         utilitiesBilled = 0;
       } else if (rental.utilityType === 'hybrid') {
         const isMain =
-          targetLease.unitName?.toLowerCase().includes('main') || occupiedCount <= 1;
+          targetLease.unitName?.toLowerCase().includes('main') || activePayingCount <= 1;
         utilitiesBilled = isMain ? totalPropUtilities : 0;
       } else {
-        utilitiesBilled = Math.round((totalPropUtilities / occupiedCount) * 100) / 100;
+        utilitiesBilled = Math.round((totalPropUtilities / activePayingCount) * 100) / 100;
       }
+    } else if ((rental.leases || []).length > 0 && activePayingLeasesInMonth.length === 0) {
+      utilitiesBilled = 0;
     } else {
       utilitiesBilled = totalPropUtilities;
     }

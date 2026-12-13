@@ -232,7 +232,10 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
   // Realized profit on completed/sold flips (excludes BRRRR converted rentals)
   const totalRealizedFlipProfits = completedFlips.reduce((sum, f) => {
     if (f.exitStrategy === 'BRRRR') return sum;
-    const arch = calculateArchivedFlipFinancials(f, defaultBondCancellationFeeZAR);
+    const linkedFlipFunding = funding.filter(
+      (fs) => fs && (fs.linkedDealId === f.id || (f.linkedFundingIds || []).includes(fs.id))
+    );
+    const arch = calculateArchivedFlipFinancials(f, defaultBondCancellationFeeZAR, linkedFlipFunding);
     return sum + arch.realizedNetProfitZAR;
   }, 0);
 

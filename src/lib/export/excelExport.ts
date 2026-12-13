@@ -10,6 +10,7 @@ import {
   LocalSupplier,
 } from '@/types';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
+import { getSaTaxYearInfo } from '@/lib/calculations/rentals';
 import { calculateFlipFinancials, calculateArchivedFlipFinancials } from '@/lib/calculations/flips';
 import {
   calculateDevelopmentFinancials,
@@ -565,8 +566,11 @@ export function buildPortfolioWorkbook(
 
   const flipsData = flips.map((f) => {
     const defaultBondFee = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
-    const fin = calculateFlipFinancials(f, defaultBondFee);
-    const arch = calculateArchivedFlipFinancials(f, defaultBondFee);
+    const linkedFlipFunding = (funding || []).filter(
+      (fs) => fs && (fs.linkedDealId === f.id || (f.linkedFundingIds || []).includes(fs.id))
+    );
+    const fin = calculateFlipFinancials(f, defaultBondFee, linkedFlipFunding);
+    const arch = calculateArchivedFlipFinancials(f, defaultBondFee, linkedFlipFunding);
     const renoCost = fin.effectiveRenoCostZAR;
     const durationMonths = fin.flipHoldingMonths;
     const monthlyHolding = fin.flipMonthlyHoldingCostZAR;
@@ -1115,7 +1119,10 @@ export async function exportPortfolioToExcel(data: ExportPortfolioData) {
  * - Section 13sex Allowance
  * - Net Taxable Rental Income / Loss (official rental source codes 4210 Profit / 4211 Loss)
  */
-export async function exportITR12TaxReport(rentals: RentalProperty[], taxYear: number | string = 2026) {
+export async function exportITR12TaxReport(
+  rentals: RentalProperty[],
+  taxYear: number | string = getSaTaxYearInfo().endYear
+) {
   const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
 
@@ -1163,7 +1170,8 @@ export async function exportITR12TaxReport(rentals: RentalProperty[], taxYear: n
   let totalDeductionsAll = 0;
   let totalNetTaxable = 0;
 
-  const dataRows = rentals.map((r) => {
+  const activeRentals = rentals.filter((r) => r.status !== 'Sold');
+  const dataRows = activeRentals.map((r) => {
     const isFreehold = r.propertyType === 'Freehold House';
 
     // Transactions actuals vs annual baseline fallback

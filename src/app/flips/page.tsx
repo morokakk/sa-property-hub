@@ -30,6 +30,10 @@ export default function FlipsManagerPage() {
   const { financials, fundingSummary, linkedFunding } = useFlipCalculations(selection.activeFlip);
   const active = selection.activeFlip;
   const tasks = usePortfolioStore((state) => state.tasks);
+  const funding = usePortfolioStore((state) => state.funding);
+  const defaultBondCancellationFeeZAR = usePortfolioStore(
+    (state) => state.investorProfile?.defaultBondCancellationFeeZAR ?? 5200
+  );
 
   const [convertedRentalId, setConvertedRentalId] = React.useState<string | null>(null);
   const [editingBoqItem, setEditingBoqItem] = React.useState<BOQItem | null>(null);
@@ -158,7 +162,19 @@ export default function FlipsManagerPage() {
             whatsAppShareUrl={selection.shareViaWhatsAppUrl}
           />
         ) : (
-          <FlipSoldArchiveView completedFlips={selection.completedFlips} onReopenFlip={(id) => { usePortfolioStore.getState().reopenFlip(id); selection.setSelectedFlipId(id); selection.setViewTab('active'); }} onSwitchToActive={() => selection.setViewTab('active')} convertedRentalId={convertedRentalId} onClearConvertedRentalBanner={() => setConvertedRentalId(null)} />
+          <FlipSoldArchiveView
+            completedFlips={selection.completedFlips}
+            funding={funding}
+            defaultBondCancellationFeeZAR={defaultBondCancellationFeeZAR}
+            onReopenFlip={(id) => {
+              usePortfolioStore.getState().reopenFlip(id);
+              selection.setSelectedFlipId(id);
+              selection.setViewTab('active');
+            }}
+            onSwitchToActive={() => selection.setViewTab('active')}
+            convertedRentalId={convertedRentalId}
+            onClearConvertedRentalBanner={() => setConvertedRentalId(null)}
+          />
         )}
       </main>
       <FlipProjectModal isOpen={modals.isOpen('addFlip') || modals.isOpen('editFlip')} editingFlip={modals.isOpen('editFlip') ? active : null} onClose={modals.closeModal} onSave={(p, isNew) => { if (isNew) { const id = p.id || `flip-${Date.now()}`; usePortfolioStore.getState().addFlip({ ...p, id } as any); selection.setSelectedFlipId(id); } else if (active) { usePortfolioStore.getState().updateFlip(active.id, p); } modals.closeModal(); }} />

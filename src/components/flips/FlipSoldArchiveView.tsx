@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { FlipProject } from '@/types';
+import { FlipProject, FundingSource } from '@/types';
 import { calculateArchivedFlipFinancials } from '@/lib/calculations/flips';
 import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
 import { PropertyTypeBadge } from '@/components/common/PropertyTypeBadge';
@@ -18,6 +18,8 @@ import {
 
 export interface FlipSoldArchiveViewProps {
   completedFlips: FlipProject[];
+  funding?: FundingSource[];
+  defaultBondCancellationFeeZAR?: number;
   onReopenFlip: (flipId: string, title: string) => void;
   onSwitchToActive: () => void;
   convertedRentalId?: string | null;
@@ -26,6 +28,8 @@ export interface FlipSoldArchiveViewProps {
 
 export function FlipSoldArchiveView({
   completedFlips,
+  funding = [],
+  defaultBondCancellationFeeZAR = 5200,
   onReopenFlip,
   onSwitchToActive,
   convertedRentalId,
@@ -104,6 +108,9 @@ export function FlipSoldArchiveView({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {completedFlips.map((flip) => {
             const isBrrrr = flip.exitStrategy === 'BRRRR';
+            const linkedFlipFunding = (funding || []).filter(
+              (fs) => fs && (fs.linkedDealId === flip.id || (flip.linkedFundingIds || []).includes(fs.id))
+            );
             const {
               fullCostBasisZAR: fullCostBasis,
               realizedSalePriceZAR: salePrice,
@@ -111,7 +118,7 @@ export function FlipSoldArchiveView({
               realizedRoiPercent: realizedROI,
               brrrrTargetValuationZAR: brrrrTargetValuation,
               brrrrEquityCreatedZAR: brrrrEquityCreated,
-            } = calculateArchivedFlipFinancials(flip);
+            } = calculateArchivedFlipFinancials(flip, defaultBondCancellationFeeZAR, linkedFlipFunding);
 
             return (
               <div

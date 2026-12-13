@@ -96,6 +96,7 @@ export interface ArchivedFlipFinancials {
   bondCancellationFeeZAR?: number;
   earlyTerminationPenaltyZAR?: number;
   exitLegalCostsZAR?: number;
+  totalSyndicateInterestZAR?: number;
 }
 
 /**
@@ -499,7 +500,8 @@ export function calculateFundingCampaignSummary(
  */
 export function calculateArchivedFlipFinancials(
   flip?: FlipProject | null,
-  defaultBondCancellationFeeZAR: number = 5200
+  defaultBondCancellationFeeZAR: number = 5200,
+  linkedFunding: FundingSource[] = []
 ): ArchivedFlipFinancials {
   if (!flip) {
     return {
@@ -512,6 +514,7 @@ export function calculateArchivedFlipFinancials(
       bondCancellationFeeZAR: 0,
       earlyTerminationPenaltyZAR: 0,
       exitLegalCostsZAR: 0,
+      totalSyndicateInterestZAR: 0,
     };
   }
 
@@ -528,6 +531,21 @@ export function calculateArchivedFlipFinancials(
     renoCost;
   const holdingMonths = flip.estimatedDurationMonths ?? 6;
   const totalHoldingCost = holdingMonths * (flip.monthlyHoldingCostZAR ?? 0);
+  const activeSyndicateInterestZAR =
+    calculateLinkedSyndicateDebtMetrics(linkedFunding).monthlySyndicateInterestZAR * holdingMonths;
+  const settledSyndicateInterestZAR = (linkedFunding || []).reduce((sum, f) => {
+    if (
+      !f ||
+      f.status !== 'Settled' ||
+      f.fundingType === 'Phased Own-Cash (Brick-by-Brick)' ||
+      f.returnTermsType === 'Equity Profit Split' ||
+      f.returnTermsType === 'Zero Interest'
+    ) {
+      return sum;
+    }
+    return sum + Math.max(0, f.totalInterestPaidZAR || 0);
+  }, 0);
+  const totalSyndicateInterestZAR = activeSyndicateInterestZAR + settledSyndicateInterestZAR;
   const sec118Cost =
     (flip.municipalClearance?.sec118ArrearsZAR || 0) +
     (flip.municipalClearance?.advanceCouncilDepositZAR || 0);
@@ -553,7 +571,8 @@ export function calculateArchivedFlipFinancials(
   }
 
   const exitLegalCostsZAR = bondCancellationFeeZAR + earlyTerminationPenaltyZAR;
-  const fullCostBasisZAR = costBasis + totalHoldingCost + sec118Cost + exitCommission + exitLegalCostsZAR;
+  const fullCostBasisZAR =
+    costBasis + totalHoldingCost + totalSyndicateInterestZAR + sec118Cost + exitCommission + exitLegalCostsZAR;
   const realizedNetProfitZAR = salePrice - fullCostBasisZAR;
   const realizedRoiPercent = fullCostBasisZAR > 0 ? (realizedNetProfitZAR / fullCostBasisZAR) * 100 : 0;
   const brrrrTargetValuationZAR = flip.targetExitPriceZAR || fullCostBasisZAR;
@@ -569,6 +588,7 @@ export function calculateArchivedFlipFinancials(
     bondCancellationFeeZAR,
     earlyTerminationPenaltyZAR,
     exitLegalCostsZAR,
+    totalSyndicateInterestZAR,
   };
 }
 

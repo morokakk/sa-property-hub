@@ -203,7 +203,7 @@ export default function RentalPortfolioPage() {
               onDownloadTemplate={handleDownloadTemplate}
               onExportCsv={handleExportCsv}
               onExportAccountantJournal={handleExportAccountantJournal}
-              onExportItr12={() => handleExportItr12(2026)}
+              onExportItr12={() => handleExportItr12()}
             />
 
             {/* 4. Trade & Contractor Directory */}
