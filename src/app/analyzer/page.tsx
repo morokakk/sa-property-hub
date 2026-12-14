@@ -1506,7 +1506,7 @@ export default function OpportunityAnalyzerPage() {
     } else if (lever.id === 'exitPrice' && lever.targetExitPriceZAR !== undefined) {
       setTargetExitPrice(lever.targetExitPriceZAR);
       updateAnalyzerDraft({ targetExitPrice: lever.targetExitPriceZAR });
-      setFeeResetToast(`Applied Target Exit Valuation: ${formatZAR(lever.targetExitPriceZAR)}`);
+      setFeeResetToast(`Applied Target Sale Price: ${formatZAR(lever.targetExitPriceZAR)}`);
     } else if (lever.id === 'bondTerm' && lever.targetBondTermYears !== undefined) {
       handleBondTermChange(lever.targetBondTermYears);
       setFeeResetToast(`Extended Bond Term to ${lever.targetBondTermYears} years (R 0 extra cash)`);
@@ -2331,8 +2331,11 @@ export default function OpportunityAnalyzerPage() {
                   <span className="font-bold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200 tabular-nums">
                     Soft &amp; Bulk: {formatZAR(calculatedMetrics.devSoftCostsZAR)}
                   </span>
-                  <span className="font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-300 tabular-nums">
-                    Total TDC: {formatZAR(calculatedMetrics.devTdcZAR)}
+                  <span
+                    className="font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-300 tabular-nums"
+                    title="Total Development Cost (TDC)"
+                  >
+                    Total Build Cost: {formatZAR(calculatedMetrics.devTdcZAR)}
                   </span>
                 </div>
               </div>
@@ -2717,7 +2720,7 @@ export default function OpportunityAnalyzerPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold text-slate-900 uppercase tracking-wider block">
-                      Development Exit Mode &amp; Debt Wipeout Matrix
+                      Exit Plan &amp; Debt Payoff
                     </span>
                     <span className="text-[10px] text-slate-500">
                       Pre-populates unit inventory statuses (`Available` vs `Retained for Rental`) when promoted to `/developments`
@@ -2805,14 +2808,14 @@ export default function OpportunityAnalyzerPage() {
                 )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-200">
-                    <span className="text-[10px] text-slate-500 block">Senior Debt Wipeout</span>
+                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-200" title="Senior Debt Wipeout Breakeven">
+                    <span className="text-[10px] text-slate-500 block">Debt Payoff Breakeven</span>
                     <span className="font-bold text-slate-900">
                       {calculatedMetrics.devUnitsRequiredForDebtWipeout} of {numberOfUnits} Units Sold
                     </span>
                   </div>
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-200">
-                    <span className="text-[10px] text-slate-500 block">TDC Cost / Unit</span>
+                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-200" title="Total Development Cost (TDC) per unit">
+                    <span className="text-[10px] text-slate-500 block">Build Cost / Unit</span>
                     <span className="font-bold text-slate-900 tabular-nums">
                       {formatZAR(calculatedMetrics.devTdcPerUnitZAR)}
                     </span>
@@ -3988,8 +3991,8 @@ export default function OpportunityAnalyzerPage() {
 
                   <div className="pt-2 border-t border-slate-200">
                     <div className="flex items-center justify-between text-xs mb-1">
-                      <label className="font-bold text-slate-800">
-                        Bank Pre-Sales Hurdle (% GDV)
+                      <label className="font-bold text-slate-800" title="Bank Pre-Sales Hurdle (% of GDV)">
+                        Bank Pre-Sales Target (% of Sale Value)
                       </label>
                       <span className="font-mono font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
                         {preSalesHurdlePercent}% Pre-Sold
@@ -5657,8 +5660,11 @@ export default function OpportunityAnalyzerPage() {
                   {/* 2. Completed Scheme GDV (Incl. VAT) */}
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="text-[11px] font-semibold text-slate-700">
-                        Completed Scheme GDV (ZAR, {isVatRegisteredDeveloper ? '15% VAT Incl.' : 'Exempt'}) *
+                      <label
+                        className="text-[11px] font-semibold text-slate-700"
+                        title="Completed Scheme Gross Development Value (GDV)"
+                      >
+                        Target Sale Value (ZAR, {isVatRegisteredDeveloper ? '15% VAT Incl.' : 'Exempt'}) *
                       </label>
                       <span className="text-[10px] text-amber-700 font-semibold">
                         Avg {formatZAR(calculatedMetrics.devAvgUnitPriceZAR)}/unit
@@ -5682,8 +5688,11 @@ export default function OpportunityAnalyzerPage() {
                         className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 font-semibold text-slate-900 bg-white"
                       />
                     </div>
-                    <span className="text-[10px] text-slate-500 mt-1 block">
-                      Net Realizable GDV (after VAT &amp; comm): <strong>{formatZAR(calculatedMetrics.devNetRealizableGdvZAR)}</strong>
+                    <span
+                      className="text-[10px] text-slate-500 mt-1 block"
+                      title="Net Realizable Gross Development Value (GDV)"
+                    >
+                      Net Sale Value (after VAT &amp; comm): <strong>{formatZAR(calculatedMetrics.devNetRealizableGdvZAR)}</strong>
                     </span>
                   </div>
 
@@ -5698,8 +5707,11 @@ export default function OpportunityAnalyzerPage() {
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider">
-                        Development Spread (GDV vs. TDC)
+                      <span
+                        className="text-[10px] font-extrabold uppercase tracking-wider"
+                        title="Development Spread (GDV vs. TDC)"
+                      >
+                        Project Margin (Sale Value vs. Build Cost)
                       </span>
                       <span
                         className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
@@ -5719,9 +5731,9 @@ export default function OpportunityAnalyzerPage() {
                       <span className="text-xs font-bold opacity-80">Pre-Tax Profit</span>
                     </div>
                     <div className="text-[10px] font-semibold opacity-90 flex flex-wrap items-center gap-1.5 mt-0.5">
-                      <span>TDC: {formatZAR(calculatedMetrics.devTdcZAR)}</span>
+                      <span title="Total Development Cost (TDC)">Build Cost: {formatZAR(calculatedMetrics.devTdcZAR)}</span>
                       <span>&bull;</span>
-                      <span>{formatZAR(calculatedMetrics.devTdcPerSqmZAR)}/m² TDC</span>
+                      <span title="Total Development Cost (TDC) per m²">{formatZAR(calculatedMetrics.devTdcPerSqmZAR)}/m² Build</span>
                       <span>&bull;</span>
                       <span>Margin: {formatPercent(calculatedMetrics.devMarginPercent)}</span>
                     </div>
@@ -6130,8 +6142,11 @@ export default function OpportunityAnalyzerPage() {
                 {strategy === 'Development' ? (
                   <div className="lg:col-span-7 flex flex-wrap items-center gap-2 text-[11px] text-slate-300 bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
                     <span className="font-semibold text-slate-400">Development Capital Stack:</span>
-                    <span className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 text-white tabular-nums">
-                      Total TDC: <strong className="text-white font-semibold">{formatZAR(calculatedMetrics.devTdcZAR)}</strong>
+                    <span
+                      className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 text-white tabular-nums"
+                      title="Total Development Cost (TDC)"
+                    >
+                      Total Build Cost: <strong className="text-white font-semibold">{formatZAR(calculatedMetrics.devTdcZAR)}</strong>
                     </span>
                     <span className="text-slate-500">-</span>
                     <span className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 text-white tabular-nums">

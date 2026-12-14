@@ -139,8 +139,11 @@ export function AnalyzerResultsGrid({
 
           {/* Dev Metric 2: Total Development Cost (TDC) */}
           <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700/80 flex flex-col justify-between min-h-[76px]">
-            <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
-              Total Dev Cost (TDC)
+            <span
+              className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide"
+              title="Total Development Cost (TDC)"
+            >
+              Total Build Cost
             </span>
             <div className="text-sm sm:text-base font-bold text-white font-mono">
               {formatZAR(devTdcZAR)}
@@ -152,8 +155,11 @@ export function AnalyzerResultsGrid({
 
           {/* Dev Metric 3: Completed Scheme GDV */}
           <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700/80 flex flex-col justify-between min-h-[76px]">
-            <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
-              Completed Scheme GDV
+            <span
+              className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide"
+              title="Completed Scheme Gross Development Value (GDV)"
+            >
+              Target Sale Value
             </span>
             <div className="text-sm sm:text-base font-bold text-emerald-400 font-mono">
               {formatZAR(devGdvInclVatZAR)}
@@ -176,8 +182,11 @@ export function AnalyzerResultsGrid({
             <div className={`text-sm sm:text-base font-bold font-mono ${meetsDevPocHurdle ? 'text-emerald-400' : devPocPercent >= 0 ? 'text-amber-300' : 'text-rose-400'}`}>
               {formatPercent(devPocPercent)}
             </div>
-            <span className="text-[10px] text-slate-400 block">
-              Net Profit &divide; Total TDC
+            <span
+              className="text-[10px] text-slate-400 block"
+              title="Net Profit divided by Total Development Cost (TDC)"
+            >
+              Net Profit &divide; Build Cost
             </span>
           </div>
 
@@ -209,8 +218,11 @@ export function AnalyzerResultsGrid({
 
           {/* Dev Metric 7: Senior Debt Wipeout Breakeven */}
           <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700/80 flex flex-col justify-between min-h-[76px]">
-            <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide">
-              Debt Wipeout Breakeven
+            <span
+              className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wide"
+              title="Senior Debt Wipeout Breakeven"
+            >
+              Debt Payoff Breakeven
             </span>
             <div className="text-sm sm:text-base font-bold text-white font-mono">
               {devUnitsRequiredForDebtWipeout} of {numberOfUnits} Units

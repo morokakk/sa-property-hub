@@ -43,7 +43,7 @@ export default function ConsolidatedTaxCard({ summary, rentals }: ConsolidatedTa
               >
                 Estimated Tax Reserve
               </span>
-              <h3 className="text-sm font-bold text-slate-900 mt-0.5">Total Provisional Tax Reserve</h3>
+              <h3 className="text-sm font-bold text-slate-900 mt-0.5">Estimated Annual Tax Reserve</h3>
             </div>
           </div>
           <Link

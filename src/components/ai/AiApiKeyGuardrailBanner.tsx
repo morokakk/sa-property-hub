@@ -108,7 +108,7 @@ export default function AiApiKeyGuardrailBanner({
             <span className="font-bold text-amber-950 flex items-center gap-1.5">
               No AI API Key Configured
               <span className="text-[10px] uppercase tracking-wider font-semibold bg-amber-200/70 text-amber-900 px-1.5 py-0.5 rounded">
-                BYOK
+                Optional
               </span>
             </span>
           </div>

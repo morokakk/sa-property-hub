@@ -794,7 +794,7 @@ export default function FundingTrackerPage() {
                   <span className="text-slate-300">Standby Facilities:</span>
                   <strong className="font-semibold text-white tabular-nums">{formatZAR(summary.unallocatedFundingReserve)}</strong>
                   <span className="text-slate-500 px-0.5">•</span>
-                  <span className="text-slate-400">Gross War Chest:</span>
+                  <span className="text-slate-400">Total Capital:</span>
                   <strong className="font-semibold text-slate-200 tabular-nums">{formatZAR(summary.deployableWarChest)}</strong>
                 </div>
               </div>

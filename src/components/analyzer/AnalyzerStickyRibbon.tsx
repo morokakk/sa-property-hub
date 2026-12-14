@@ -134,12 +134,18 @@ export function AnalyzerStickyRibbon({
 
           {strategy === 'Development' ? (
             <>
-              <div className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0">
-                <span className="text-[10px] text-slate-400 block uppercase font-medium">Total Dev Cost (TDC)</span>
+              <div
+                className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0"
+                title="Total Development Cost (TDC)"
+              >
+                <span className="text-[10px] text-slate-400 block uppercase font-medium">Total Build Cost</span>
                 <span className="font-bold text-white font-mono">{formatZAR(devTdcZAR)}</span>
               </div>
-              <div className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0">
-                <span className="text-[10px] text-slate-400 block uppercase font-medium">Completed GDV</span>
+              <div
+                className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0"
+                title="Completed Scheme Gross Development Value (GDV)"
+              >
+                <span className="text-[10px] text-slate-400 block uppercase font-medium">Target Sale Value</span>
                 <span className="font-bold text-emerald-400 font-mono">{formatZAR(devGdvInclVatZAR)}</span>
               </div>
               <div className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0">
@@ -156,8 +162,11 @@ export function AnalyzerStickyRibbon({
                   {formatZAR(devNetProfitBeforeTaxZAR)} ({formatPercent(devPocPercent)})
                 </span>
               </div>
-              <div className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0">
-                <span className="text-[10px] text-slate-400 block uppercase font-medium">Debt Wipeout / Tax</span>
+              <div
+                className="bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-lg shrink-0"
+                title="Senior Debt Wipeout Breakeven / Tax"
+              >
+                <span className="text-[10px] text-slate-400 block uppercase font-medium">Debt Payoff / Tax</span>
                 <span className="font-bold text-white font-mono">
                   {devUnitsRequiredForDebtWipeout}u Breakeven{devIsSection13SexEligible ? ' • Sec 13sex ✓' : ''}
                 </span>

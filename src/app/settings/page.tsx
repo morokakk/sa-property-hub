@@ -1006,7 +1006,7 @@ function SettingsContent() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 truncate">
-                  POC Zero-Gate Experience: Securely backup and replicate your local portfolio into PostgreSQL.{' '}
+                  Back up and sync your portfolio across desktop and mobile.{' '}
                   <Link
                     href="/privacy"
                     className="text-emerald-700 hover:text-emerald-800 underline font-semibold"
@@ -1353,7 +1353,7 @@ function SettingsContent() {
             <div className="space-y-4 pt-2 border-t border-slate-100">
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 space-y-1">
                 <p className="font-semibold text-slate-800">
-                  POC Zero-Gate Experience: Sign in is strictly optional.
+                  Optional Cloud Sync: Sign in is strictly optional.
                 </p>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
                   Your property portfolios, deals, and finances operate completely offline in your browser&apos;s Local Storage without requiring an account. To enable multi-tenant cloud storage, backup, or team sharing, sign in or register below.
@@ -2497,7 +2497,7 @@ function SettingsContent() {
                       <Sparkles className="w-4 h-4" />
                     </div>
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900">AI Integration &amp; Statement Extraction (BYOK)</h3>
+                      <h3 className="text-sm font-bold text-slate-900">Optional AI Statement Extraction</h3>
                       <p className="text-xs text-slate-500">
                         Bring Your Own Key to parse visual managing agent statements (iGrow, WeconnectU) directly from your browser.
                       </p>

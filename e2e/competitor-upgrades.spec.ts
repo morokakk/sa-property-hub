@@ -292,7 +292,7 @@ test.describe('Competitor-Inspired Upgrades Verification', () => {
 
       // Verify Consolidated Tax Reserve card
       await expect(page.locator('text=Estimated Tax Reserve')).toBeVisible();
-      await expect(page.locator('h3:has-text("Total Provisional Tax Reserve")')).toBeVisible();
+      await expect(page.locator('h3:has-text("Estimated Annual Tax Reserve")')).toBeVisible();
     });
 
     test('Rentals page renders Actuals vs Budget KPI Strip and SARS ITR12 Export button', async ({ page }) => {

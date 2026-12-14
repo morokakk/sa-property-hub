@@ -51,8 +51,8 @@ test.describe('Local-to-Cloud Database Migration Bridge', () => {
     await expect(localBadge).toBeVisible();
     await expect(localBadge).toContainText('Local Storage Only');
 
-    // Verify non-intrusive POC explanation
-    await expect(cloudSyncCard).toContainText('POC Zero-Gate Experience');
+    // Verify non-intrusive optional sync explanation
+    await expect(cloudSyncCard).toContainText('Back up and sync your portfolio across desktop and mobile.');
 
     // If collapsed, expand inline auth controls via toggle button
     const toggleBtn = page.locator('[data-testid="toggle-cloud-auth-btn"]');

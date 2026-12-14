@@ -294,7 +294,7 @@ export default function GlobalDashboardPage() {
                   </div>
                   <span className="text-xs font-bold text-slate-900 group-hover:text-emerald-800">3. Start Flip Project</span>
                 </div>
-                <p className="text-[11px] text-slate-500">Manage BOQ contractor lines, holding carrying burn, and target exit profit.</p>
+                <p className="text-[11px] text-slate-500">Manage renovation budgets, monthly holding costs, and target sale profit.</p>
               </Link>
 
               <button
@@ -801,7 +801,7 @@ export default function GlobalDashboardPage() {
                     <Wallet className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">Adjust Liquid Seed Capital</h3>
+                    <h3 className="text-base font-bold text-slate-900">Adjust Liquid Cash Reserve</h3>
                     <p className="text-xs text-slate-500">Unallocated cash reserve for future deals</p>
                   </div>
                 </div>

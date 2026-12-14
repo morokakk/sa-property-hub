@@ -1543,7 +1543,7 @@ function ProposalGeneratorContent() {
     <div className="flex-1 flex flex-col">
       <TopHeader
         title="Proposal Generator"
-        subtitle="Professional one-page executive tear-sheet to pitch deals to private lenders and JV partners"
+        subtitle="Professional 1-page investor PDF to pitch deals to private lenders and JV partners"
         actionButton={
           <div className="flex flex-wrap items-center gap-2">
             <label
@@ -1640,7 +1640,7 @@ function ProposalGeneratorContent() {
             <div>
               <h3 className="font-bold text-sm text-slate-900">Select Deal & Tailor Pitch Terms</h3>
               <p className="text-xs text-slate-500">
-                Choose an opportunity, flip project, development scheme, or portfolio rental to render the executive pitch tear-sheet.
+                Choose an opportunity, flip project, development scheme, or portfolio rental to render the investor pitch pack.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
