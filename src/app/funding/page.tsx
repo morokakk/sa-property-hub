@@ -768,7 +768,7 @@ export default function FundingTrackerPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
-                    Deployable War Chest
+                    Available Buying Power
                   </span>
                   <span className="text-xs text-slate-400">Cash + Pre-Approved Facility Capacity</span>
                 </div>
@@ -800,7 +800,11 @@ export default function FundingTrackerPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 border-t lg:border-t-0 lg:border-l border-slate-800 pt-3 lg:pt-0 lg:pl-6">
+            <div
+              className={`grid grid-cols-2 ${
+                summary.totalRealizedFlipProfits > 0 ? 'xl:grid-cols-4' : 'sm:grid-cols-3'
+              } gap-3 border-t lg:border-t-0 lg:border-l border-slate-800 pt-3 lg:pt-0 lg:pl-6`}
+            >
               <div className="bg-slate-800/60 rounded-lg p-3 border border-slate-700/60 flex flex-col justify-between">
                 <div>
                   <span className="text-[11px] uppercase tracking-wider text-slate-400 block font-semibold">Liquid Cash Reserve</span>
@@ -824,7 +828,7 @@ export default function FundingTrackerPage() {
 
               <div className="bg-slate-800/60 rounded-lg p-3 border border-slate-700/60 flex flex-col justify-between">
                 <div>
-                  <span className="text-[11px] uppercase tracking-wider text-slate-400 block font-semibold">Ring-Fenced Capital</span>
+                  <span className="text-[11px] uppercase tracking-wider text-slate-400 block font-semibold">Committed to Projects</span>
                   <span className="text-base font-bold text-amber-300 tabular-nums tracking-tight block mt-0.5">
                     {formatZAR(summary.ringFencedWorkingCapital)}
                   </span>
@@ -834,7 +838,7 @@ export default function FundingTrackerPage() {
 
               <div className="bg-slate-800/60 rounded-lg p-3 border border-slate-700/60 flex flex-col justify-between">
                 <div>
-                  <span className="text-[11px] uppercase tracking-wider text-slate-400 block font-semibold">Unallocated Facilities</span>
+                  <span className="text-[11px] uppercase tracking-wider text-slate-400 block font-semibold">Standby Credit</span>
                   <span className="text-base font-bold text-white tabular-nums tracking-tight block mt-0.5">
                     {formatZAR(summary.unallocatedFundingReserve)}
                   </span>
@@ -842,15 +846,17 @@ export default function FundingTrackerPage() {
                 <span className="text-[10px] text-slate-400 block mt-1">General liquidity lines</span>
               </div>
 
-              <div className="bg-slate-800/60 rounded-lg p-3 border border-slate-700/60 flex flex-col justify-between">
-                <div>
-                  <span className="text-[11px] uppercase tracking-wider text-slate-400 block font-semibold">Realized Flip Gains</span>
-                  <span className="text-base font-bold text-emerald-400 tabular-nums tracking-tight block mt-0.5">
-                    {formatZAR(summary.totalRealizedFlipProfits)}
-                  </span>
+              {summary.totalRealizedFlipProfits > 0 && (
+                <div className="bg-slate-800/60 rounded-lg p-3 border border-slate-700/60 flex flex-col justify-between">
+                  <div>
+                    <span className="text-[11px] uppercase tracking-wider text-slate-400 block font-semibold">Realized Flip Gains</span>
+                    <span className="text-base font-bold text-emerald-400 tabular-nums tracking-tight block mt-0.5">
+                      {formatZAR(summary.totalRealizedFlipProfits)}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-slate-400 block mt-1">From {summary.completedFlipsCount} exits</span>
                 </div>
-                <span className="text-[10px] text-slate-400 block mt-1">From {summary.completedFlipsCount} exits</span>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -875,7 +881,7 @@ export default function FundingTrackerPage() {
           </div>
 
           <div className="bg-white rounded-xl p-4 border border-slate-200/90 shadow-2xs">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Outstanding Liability</span>
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Outstanding Debt</span>
             <div className="text-xl font-bold text-slate-900 tabular-nums tracking-tight mt-1">{formatZAR(totalOutstanding)}</div>
             <p className="text-[11px] text-slate-500 mt-0.5">Excludes bonds &amp; own-cash builds</p>
           </div>
@@ -961,7 +967,7 @@ export default function FundingTrackerPage() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search lender, entity, facility type, or linked deal..."
+                  placeholder="Search lender, deal, or facility..."
                   aria-label="Search funding sources"
                   className="w-full pl-8 pr-8 py-1.5 text-xs border border-slate-300 rounded-lg bg-slate-50 focus:bg-white text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600"
                 />
@@ -986,7 +992,7 @@ export default function FundingTrackerPage() {
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold text-[10px] tracking-wider">
                     <th className="w-[42%] sm:w-auto py-3 pl-2.5 pr-1 sm:pl-5 sm:pr-3">Lender / Linked Deal</th>
                     <th className="w-[22%] sm:w-auto py-3 px-1 sm:px-3">Status</th>
-                    <th className="hidden sm:table-cell py-3 px-3">Return / Burn</th>
+                    <th className="hidden sm:table-cell py-3 px-3">Return / Monthly Cost</th>
                     <th className="hidden md:table-cell py-3 px-3">Maturity</th>
                     <th className="w-[36%] sm:w-auto py-3 pl-1 pr-2.5 sm:pl-3 sm:pr-5 text-right">Remaining Bal + Actions</th>
                   </tr>
@@ -1257,7 +1263,7 @@ export default function FundingTrackerPage() {
 
                             <div className="text-right shrink-0">
                               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 block">
-                                Return / Burn
+                                Return / Monthly Cost
                               </span>
                               <div className="text-lg font-extrabold text-emerald-700 tabular-nums leading-tight mt-0.5">
                                 {item.returnRatePercent}%
