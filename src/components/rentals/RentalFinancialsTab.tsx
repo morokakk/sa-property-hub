@@ -35,6 +35,7 @@ export interface RentalFinancialsTabProps {
   taxCalculation: RentalTaxCalculationResult;
   investorDefaultTaxType?: 'Company (27%)' | 'Individual (45%)' | 'Pre-Tax';
   defaultWaterfallExpanded?: boolean;
+  accessMode?: 'owner' | 'ops_manager' | 'full_agent';
   onUpdateProperty: (updates: Partial<RentalProperty>) => void;
   onOpenPmtCalculator: () => void;
   onOpenRefinance?: () => void;
@@ -48,10 +49,12 @@ export function RentalFinancialsTab({
   taxCalculation,
   investorDefaultTaxType = 'Company (27%)',
   defaultWaterfallExpanded = false,
+  accessMode = 'owner',
   onUpdateProperty,
   onOpenPmtCalculator,
   onOpenNoticeModal,
 }: RentalFinancialsTabProps) {
+  const isOwner = accessMode === 'owner';
   const [showPastTenants, setShowPastTenants] = React.useState(false);
   const [isWaterfallExpanded, setIsWaterfallExpanded] = React.useState(defaultWaterfallExpanded);
   const { agencyCommissionZAR, netMonthlyCashflowZAR: netCashflow, ancillaryIncomeZAR } = calculatedCashflow;
@@ -127,7 +130,7 @@ export function RentalFinancialsTab({
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-semibold text-slate-900 tabular-nums shrink-0">{formatZAR(l.monthlyRentZAR)}/mo</span>
-                      {onOpenNoticeModal && (
+                      {isOwner && onOpenNoticeModal && (
                         <button
                           type="button"
                           onClick={() => onOpenNoticeModal(l.id)}
@@ -234,7 +237,7 @@ export function RentalFinancialsTab({
               </span>
               <div className="flex items-center gap-2">
                 <span>{formatDate(property.leases?.[0]?.leaseEndDate || '')}</span>
-                {onOpenNoticeModal && (
+                {isOwner && onOpenNoticeModal && (
                   <button
                     type="button"
                     onClick={() => onOpenNoticeModal(property.leases?.[0]?.id)}
@@ -268,7 +271,7 @@ export function RentalFinancialsTab({
         )}
 
         {/* Ancillary Income Summary */}
-        {(property.ancillaryIncomes?.length || 0) > 0 && (
+        {accessMode !== 'ops_manager' && (property.ancillaryIncomes?.length || 0) > 0 && (
           <div className="flex items-center justify-between text-slate-600 pt-1 border-t border-slate-100">
             <span className="text-[10px] font-medium text-emerald-700">+ Ancillary Income:</span>
             <span className="text-[10px] font-bold text-emerald-800">
@@ -281,7 +284,8 @@ export function RentalFinancialsTab({
         )}
       </div>
 
-      {/* Collapsible Monthly Cashflow & Tax Breakdown Accordion */}
+      {/* Collapsible Monthly Cashflow & Tax Breakdown Accordion (Owner) / Rent & OpEx (Full Agent) */}
+      {accessMode !== 'ops_manager' && (
       <div className="border-b border-slate-100">
         <button
           type="button"
@@ -290,7 +294,9 @@ export function RentalFinancialsTab({
           className="w-full px-3.5 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-left bg-slate-50/40 hover:bg-slate-50 transition-colors cursor-pointer"
         >
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-            <span>Monthly Cashflow &amp; Tax Breakdown</span>
+            <span>
+              {isOwner ? 'Monthly Cashflow & Tax Breakdown' : 'Monthly Rent & Operating Costs'}
+            </span>
             {isWaterfallExpanded ? (
               <ChevronUp className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             ) : (
@@ -301,12 +307,58 @@ export function RentalFinancialsTab({
             data-sensitive="true"
             className="text-[11px] text-slate-500 font-medium tabular-nums whitespace-nowrap"
           >
-            Rent {formatZAR(grossIncomePreview)} • Costs -{formatZAR(totalOutgoingsPreview)}
+            Rent {formatZAR(grossIncomePreview)} •{' '}
+            {isOwner ? `Costs -${formatZAR(totalOutgoingsPreview)}` : `OpEx -${formatZAR(totalOpEx)}`}
           </span>
         </button>
 
         {isWaterfallExpanded && (
           <div className="p-3.5 sm:p-4 pt-3 text-xs space-y-2.5 text-slate-600 border-t border-slate-100">
+            {!isOwner ? (
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between items-center">
+                  <span className="font-medium text-slate-700">Gross Monthly Rent</span>
+                  <strong className="font-mono text-emerald-700">{formatZAR(grossIncomePreview)}/mo</strong>
+                </div>
+                <div className="border-t border-slate-100 pt-2 space-y-1.5 text-[11px]">
+                  <div className="flex justify-between">
+                    <span>{isFreehold ? 'Building Insurance (Monthly)' : 'Body Corporate Levies'}</span>
+                    <span className="font-mono text-slate-800">-{formatZAR(monthlyLeviesOrInsurance)}/mo</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Municipal Rates &amp; Taxes</span>
+                    <span className="font-mono text-slate-800">-{formatZAR(monthlyRates)}/mo</span>
+                  </div>
+                  {property.managementType === 'Agency' && (
+                    <div className="flex justify-between">
+                      <span>Agency Commission</span>
+                      <span className="font-mono text-slate-800">-{formatZAR(monthlyAgency)}/mo</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span>Maintenance Reserve</span>
+                    <span className="font-mono text-slate-800">-{formatZAR(monthlyMaint)}/mo</span>
+                  </div>
+                  {monthlyCommunal > 0 && (
+                    <div className="flex justify-between">
+                      <span>Communal Services</span>
+                      <span className="font-mono text-slate-800">-{formatZAR(monthlyCommunal)}/mo</span>
+                    </div>
+                  )}
+                  {monthlyVending > 0 && (
+                    <div className="flex justify-between">
+                      <span>Prepaid Vending Fees</span>
+                      <span className="font-mono text-slate-800">-{formatZAR(monthlyVending)}/mo</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-1.5 border-t border-slate-200 font-bold text-slate-900">
+                    <span>Total Operating Expenses</span>
+                    <span className="font-mono">-{formatZAR(totalOpEx)}/mo</span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+            <>
             {(() => {
               const isSingleUnitVacant =
                 (property.leases?.length || 0) === 1 && property.leases![0].status === 'Vacant';
@@ -592,9 +644,12 @@ export function RentalFinancialsTab({
                 {formatZAR(postTaxCashflow)}/mo
               </span>
             </div>
+            </>
+            )}
           </div>
         )}
       </div>
+      )}
 
       {/* Collapsible Past Tenants & Historical Leases History */}
       {(property.archivedLeases || []).length > 0 && (

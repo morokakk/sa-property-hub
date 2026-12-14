@@ -18,11 +18,22 @@ import {
   User,
 } from 'lucide-react';
 
+export type RentalAccessMode = 'owner' | 'ops_manager' | 'full_agent';
+
+export interface RentalMandateDisplayMeta {
+  expiresAt?: string;
+  ownerLabel?: string;
+  collectionModel?: string;
+  activeMandateCount?: number;
+}
+
 export interface RentalCardHeaderProps {
   property: RentalProperty;
   grossYieldPercent: number;
   netMonthlyCashflowZAR?: number;
   postTaxCashflowZAR?: number;
+  accessMode?: RentalAccessMode;
+  mandateMeta?: RentalMandateDisplayMeta;
   onOpenEdit: () => void;
   onOpenExit: () => void;
   onOpenAuditHistory: () => void;
@@ -79,26 +90,35 @@ export function RentalCardHeader({
   grossYieldPercent,
   netMonthlyCashflowZAR,
   postTaxCashflowZAR,
+  accessMode = 'owner',
+  mandateMeta,
   onOpenAuditHistory,
 }: RentalCardHeaderProps) {
+  const isOwner = accessMode === 'owner';
   const arrearsInfo = calculatePropertyArrears(property);
 
+  const cashflowCalc = calculateRentalCashflow(property);
   const netCashflow =
     netMonthlyCashflowZAR !== undefined
       ? netMonthlyCashflowZAR
-      : calculateRentalCashflow(property).netMonthlyCashflowZAR;
+      : cashflowCalc.netMonthlyCashflowZAR;
 
   const postTaxCashflow =
     postTaxCashflowZAR !== undefined
       ? postTaxCashflowZAR
-      : calculateRentalTaxProvision(property, netCashflow).postTaxCashflowZAR;
+      : isOwner
+      ? calculateRentalTaxProvision(property, netCashflow).postTaxCashflowZAR
+      : 0;
 
   const currentLtv =
-    property.marketValueZAR > 0 && property.outstandingBondBalanceZAR
+    isOwner && property.marketValueZAR > 0 && property.outstandingBondBalanceZAR
       ? (property.outstandingBondBalanceZAR / property.marketValueZAR) * 100
       : undefined;
   const isRefinanceReady =
-    currentLtv !== undefined && currentLtv < 70 && (property.outstandingBondBalanceZAR || 0) > 0;
+    isOwner &&
+    currentLtv !== undefined &&
+    currentLtv < 70 &&
+    (property.outstandingBondBalanceZAR || 0) > 0;
 
   const propertyTypeLabel = (() => {
     switch (property.propertyType) {
@@ -154,11 +174,15 @@ export function RentalCardHeader({
       <span
         key="sqm"
         className="tabular-nums"
-        title={`Total Floor Area: ${floorAreaSqm} m² • Purchase Rate: R ${purchasePerSqm.toLocaleString('en-ZA')}/m²${
-          valuationPerSqm > 0
-            ? ` • Current Valuation: R ${valuationPerSqm.toLocaleString('en-ZA')}/m²`
-            : ''
-        }`}
+        title={
+          isOwner
+            ? `Total Floor Area: ${floorAreaSqm} m² • Purchase Rate: R ${purchasePerSqm.toLocaleString('en-ZA')}/m²${
+                valuationPerSqm > 0
+                  ? ` • Current Valuation: R ${valuationPerSqm.toLocaleString('en-ZA')}/m²`
+                  : ''
+              }`
+            : `Total Floor Area: ${floorAreaSqm} m²`
+        }
       >
         {floorAreaSqm} m²
       </span>
@@ -194,7 +218,7 @@ export function RentalCardHeader({
     );
   }
 
-  if (property.isBrrrrProperty) {
+  if (isOwner && property.isBrrrrProperty) {
     metadataItems.push(
       <span key="brrrr" className="font-medium text-slate-600">
         BRRRR Asset
@@ -242,7 +266,7 @@ export function RentalCardHeader({
               {item}
             </React.Fragment>
           ))}
-          {isRefinanceReady && (
+          {isOwner && isRefinanceReady && (
             <span
               className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"
               title={`Current LTV is ${currentLtv.toFixed(0)}% (below 70% threshold). Ready for cash equity extraction!`}
@@ -250,7 +274,7 @@ export function RentalCardHeader({
               Refinance Ready ({currentLtv.toFixed(0)}% LTV)
             </span>
           )}
-          {(property.totalEquityExtractedZAR || 0) > 0 && (
+          {isOwner && (property.totalEquityExtractedZAR || 0) > 0 && (
             <button
               type="button"
               onClick={onOpenAuditHistory}
@@ -264,28 +288,53 @@ export function RentalCardHeader({
 
         {/* Management Status & 1-Click Contact */}
         <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
-          {property.managementType === 'Agency' ? (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 truncate">
-              <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
-              <span className="truncate">
-                Managed: {property.agencyName || 'Agency'} ({property.agencyCommissionPercent || 8}%
-                {property.agencyVatApplicable !== false
-                  ? ` + VAT = ${((property.agencyCommissionPercent || 8) * 1.15).toFixed(1)}%`
-                  : ''}
-                )
+          {!isOwner ? (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 min-w-0">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-semibold text-[10px]">
+                {accessMode === 'full_agent' ? 'Full Managing Agent' : 'Operations Manager'}
               </span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 shrink-0">
-              <User className="w-3 h-3 text-slate-400 shrink-0" />
-              <span>Self-Managed</span>
-            </span>
-          )}
-
-          {property.managementType === 'Agency' && property.agencyContact && (
-            <div className="flex items-center gap-1 shrink-0">
-              {renderAgencyContactLinks(property.agencyContact)}
+              {mandateMeta?.ownerLabel && (
+                <span className="truncate text-slate-500">Owner: {mandateMeta.ownerLabel}</span>
+              )}
+              {mandateMeta?.expiresAt && (
+                <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                  • Exp. {formatDate(mandateMeta.expiresAt)}
+                </span>
+              )}
             </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-1.5 min-w-0">
+                {property.managementType === 'Agency' ? (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 truncate">
+                    <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span className="truncate">
+                      Managed: {property.agencyName || 'Agency'} ({property.agencyCommissionPercent || 8}%
+                      {property.agencyVatApplicable !== false
+                        ? ` + VAT = ${((property.agencyCommissionPercent || 8) * 1.15).toFixed(1)}%`
+                        : ''}
+                      )
+                    </span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 shrink-0">
+                    <User className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span>Self-Managed</span>
+                  </span>
+                )}
+                {(mandateMeta?.activeMandateCount || 0) > 0 && (
+                  <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap shrink-0">
+                    Delegated
+                  </span>
+                )}
+              </div>
+
+              {property.managementType === 'Agency' && property.agencyContact && (
+                <div className="flex items-center gap-1 shrink-0">
+                  {renderAgencyContactLinks(property.agencyContact)}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -306,56 +355,132 @@ export function RentalCardHeader({
         </div>
       )}
 
-      {/* Property Financial Highlights */}
-      <div
-        data-sensitive="true"
-        className="p-3.5 sm:p-4 bg-slate-50/60 border-b border-slate-100"
-      >
-        {/* Hero Tier: #1 Decision Metric (Net Cashflow /mo) */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-              Net Cashflow
-            </span>
-            <span className="text-[10px] text-slate-500 block font-medium tabular-nums tracking-tight mt-0.5">
-              Post-tax: {formatZAR(postTaxCashflow)}/mo
-            </span>
+      {/* Property Financial Highlights (Owner) vs. Operational Highlights (Manager) */}
+      {isOwner ? (
+        <div
+          data-sensitive="true"
+          className="p-3.5 sm:p-4 bg-slate-50/60 border-b border-slate-100"
+        >
+          {/* Hero Tier: #1 Decision Metric (Net Cashflow /mo) */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                Net Cashflow
+              </span>
+              <span className="text-[10px] text-slate-500 block font-medium tabular-nums tracking-tight mt-0.5">
+                Post-tax: {formatZAR(postTaxCashflow)}/mo
+              </span>
+            </div>
+            <strong
+              className={`text-lg sm:text-xl font-extrabold tabular-nums tracking-tight shrink-0 ${
+                netCashflow >= 0 ? 'text-emerald-700' : 'text-rose-600'
+              }`}
+            >
+              <span>{formatZAR(netCashflow)}</span>
+              <span className="ml-0.5 text-xs font-normal text-slate-400">/mo</span>
+            </strong>
           </div>
-          <strong
-            className={`text-lg sm:text-xl font-extrabold tabular-nums tracking-tight shrink-0 ${
-              netCashflow >= 0 ? 'text-emerald-700' : 'text-rose-600'
-            }`}
-          >
-            <span>{formatZAR(netCashflow)}</span>
-            <span className="ml-0.5 text-xs font-normal text-slate-400">/mo</span>
-          </strong>
-        </div>
 
-        {/* Secondary Tier: Market Value & Gross Yield */}
-        <div className="border-t border-slate-200/70 pt-2.5 mt-2.5 grid grid-cols-2 gap-3 text-xs">
-          <div>
-            <span className="text-[10px] text-slate-400 block">Market Value</span>
-            <strong className="text-slate-900 font-bold tabular-nums tracking-tight">
-              {formatZAR(property.marketValueZAR, { compact: true })}
-            </strong>
-            {(() => {
-              const sqm = property.floorAreaSqm || (property.notes ? Number(property.notes.match(/(\d+)\s*m²/)?.[1]) : undefined);
-              if (!sqm || sqm <= 0 || property.marketValueZAR <= 0) return null;
-              return (
-                <span className="text-[9px] text-slate-400 block font-normal tabular-nums">
-                  R {Math.round(property.marketValueZAR / sqm).toLocaleString('en-ZA')}/m²
-                </span>
-              );
-            })()}
-          </div>
-          <div>
-            <span className="text-[10px] text-slate-400 block">Gross Yield</span>
-            <strong className="text-emerald-700 font-bold tabular-nums tracking-tight">
-              {formatPercent(grossYieldPercent)}
-            </strong>
+          {/* Secondary Tier: Market Value & Gross Yield */}
+          <div className="border-t border-slate-200/70 pt-2.5 mt-2.5 grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <span className="text-[10px] text-slate-400 block">Market Value</span>
+              <strong className="text-slate-900 font-bold tabular-nums tracking-tight">
+                {formatZAR(property.marketValueZAR, { compact: true })}
+              </strong>
+              {(() => {
+                const sqm = property.floorAreaSqm || (property.notes ? Number(property.notes.match(/(\d+)\s*m²/)?.[1]) : undefined);
+                if (!sqm || sqm <= 0 || property.marketValueZAR <= 0) return null;
+                return (
+                  <span className="text-[9px] text-slate-400 block font-normal tabular-nums">
+                    R {Math.round(property.marketValueZAR / sqm).toLocaleString('en-ZA')}/m²
+                  </span>
+                );
+              })()}
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-400 block">Gross Yield</span>
+              <strong className="text-emerald-700 font-bold tabular-nums tracking-tight">
+                {formatPercent(grossYieldPercent)}
+              </strong>
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div
+          data-sensitive="true"
+          data-testid={`managed-operational-strip-${property.id}`}
+          className="p-3.5 sm:p-4 bg-slate-50/60 border-b border-slate-100"
+        >
+          {(() => {
+            const leases = property.leases || [];
+            const totalUnits = Math.max(1, leases.length || property.numberOfUnits || 1);
+            const occupiedUnits =
+              leases.length > 0
+                ? leases.filter((l) => l.status !== 'Vacant').length
+                : property.status === 'Vacant'
+                ? 0
+                : totalUnits;
+            const openMaint = (property.maintenanceHistory || []).filter(
+              (m) => m.status !== 'Resolved'
+            ).length;
+            return (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                      Gross Rent Roll
+                    </span>
+                    <span className="text-[10px] text-slate-500 block font-medium tabular-nums mt-0.5">
+                      Occupancy: {occupiedUnits}/{totalUnits} {totalUnits === 1 ? 'unit' : 'units'}
+                    </span>
+                  </div>
+                  <strong className="text-lg sm:text-xl font-extrabold text-emerald-700 tabular-nums tracking-tight shrink-0">
+                    <span>{formatZAR(cashflowCalc.totalGrossIncomeZAR)}</span>
+                    <span className="ml-0.5 text-xs font-normal text-slate-400">/mo</span>
+                  </strong>
+                </div>
+
+                <div className="border-t border-slate-200/70 pt-2.5 mt-2.5 grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-[10px] text-slate-400 block">Arrears</span>
+                    <strong
+                      className={`font-bold tabular-nums tracking-tight ${
+                        arrearsInfo.totalArrearsZAR > 0 ? 'text-rose-700' : 'text-emerald-700'
+                      }`}
+                    >
+                      {arrearsInfo.totalArrearsZAR > 0
+                        ? `-${formatZAR(arrearsInfo.totalArrearsZAR)}`
+                        : 'R 0'}
+                    </strong>
+                  </div>
+                  <div>
+                    {accessMode === 'full_agent' ? (
+                      <>
+                        <span className="text-[10px] text-slate-400 block">Monthly OpEx</span>
+                        <strong className="text-slate-900 font-bold tabular-nums tracking-tight">
+                          {formatZAR(cashflowCalc.monthlyOperatingExpensesZAR)}/mo
+                        </strong>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-[10px] text-slate-400 block">Open Maintenance</span>
+                        <strong
+                          className={`font-bold tabular-nums tracking-tight ${
+                            openMaint > 0 ? 'text-amber-700' : 'text-slate-900'
+                          }`}
+                        >
+                          {openMaint} Open
+                        </strong>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
     </div>
   );
 }

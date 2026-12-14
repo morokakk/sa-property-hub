@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import TopHeader from '@/components/navigation/TopHeader';
 import { useRentalPortfolio, useRentalModalState, usePaymentModal, useWriteOffModal, useDirectPdfUpload } from '@/hooks/rentals';
 import { RentalSummaryKpis } from '@/components/rentals/RentalSummaryKpis';
+import { ManagedRentalSummaryKpis } from '@/components/rentals/ManagedRentalSummaryKpis';
 import ActualVsBudgetKpiStrip from '@/components/dashboard/ActualVsBudgetKpiStrip';
 import { RentalViewTabs } from '@/components/rentals/RentalViewTabs';
 import { RentalCard } from '@/components/rentals/RentalCard';
@@ -15,6 +16,11 @@ import type { RentalProperty } from '@/types';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { calculateGrossYield, calculateDisposalMetrics } from '@/lib/calculations/rentals';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
+import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
+import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
+import { toManagedDisplayProperty } from '@/lib/mandates/toManagedDisplayProperty';
+import { respondToMandateInvite } from '@/app/actions/propertyMandates';
+import { supabase } from '@/lib/supabaseClient';
 
 const ValidationErrorModal = dynamic(() => import('@/components/common/ValidationErrorModal'), { ssr: false });
 const TenantStatement = dynamic(() => import('@/components/rentals/TenantStatement'), { ssr: false });
@@ -32,7 +38,11 @@ const TenantNoticeModal = dynamic(() => import('@/components/rentals/modals/Tena
 const RentalApplicantsModal = dynamic(() => import('@/components/rentals/modals/RentalApplicantsModal').then((m) => m.RentalApplicantsModal), { ssr: false });
 const SupplierDirectoryModal = dynamic(() => import('@/components/common/SupplierDirectoryModal').then((m) => m.SupplierDirectoryModal), { ssr: false });
 const ProjectTasksModal = dynamic(() => import('@/components/common/ProjectTasksModal'), { ssr: false });
-import { Sparkles, Plus, CheckCircle2, Building2, Archive, Loader2, Check, X, Pencil, RotateCcw, Store } from 'lucide-react';
+const DelegatePropertyModal = dynamic(
+  () => import('@/components/rentals/modals/DelegatePropertyModal').then((m) => m.DelegatePropertyModal),
+  { ssr: false }
+);
+import { Sparkles, Plus, CheckCircle2, Building2, Archive, Loader2, Check, X, Pencil, RotateCcw, Store, Search, ShieldCheck } from 'lucide-react';
 import { usePortfolioStore, countMissingRentalReminders } from '@/lib/store/usePortfolioStore';
 import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
 import { formatDateParts } from '@/lib/calculations/recurrence';
@@ -67,8 +77,118 @@ export default function RentalPortfolioPage() {
   const [viewMode, setViewMode] = useState<'cards' | 'ledger'>('cards');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSuppliersOpen, setIsSuppliersOpen] = useState(false);
+  const [portfolioScope, setPortfolioScope] = useState<'owned' | 'managed'>('owned');
+  const [selectedOwnerFilter, setSelectedOwnerFilter] = useState<string>('all');
+  const [managedSearchQuery, setManagedSearchQuery] = useState('');
+  const [delegateProperty, setDelegateProperty] = useState<RentalProperty | null>(null);
+  const [respondingMandateId, setRespondingMandateId] = useState<string | null>(null);
   const bulkAddRentals = usePortfolioStore((s) => s.bulkAddRentals);
   const tasks = usePortfolioStore((s) => s.tasks);
+
+  const isAuthenticated = useCloudSyncStore((s) => s.isAuthenticated);
+  const managedRentals = useManagedRentalsStore((s) => s.managedRentals);
+  const incomingMandates = useManagedRentalsStore((s) => s.incomingMandates);
+  const ownerMandates = useManagedRentalsStore((s) => s.ownerMandates);
+  const fetchManagedPortfolio = useManagedRentalsStore((s) => s.fetchManagedPortfolio);
+  const fetchOwnerMandates = useManagedRentalsStore((s) => s.fetchOwnerMandates);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setPortfolioScope('owned');
+      setDelegateProperty(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        if (typeof supabase.auth.getSession !== 'function') return;
+        const { data } = await supabase.auth.getSession();
+        const token = data?.session?.access_token;
+        if (!token || cancelled) return;
+        await Promise.all([fetchManagedPortfolio(token), fetchOwnerMandates(token)]);
+      } catch {
+        // Non-blocking
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, fetchManagedPortfolio, fetchOwnerMandates]);
+
+  const pendingIncomingMandates = useMemo(
+    () => incomingMandates.filter((m) => m.status === 'pending'),
+    [incomingMandates]
+  );
+
+  const showPortfolioSwitcher =
+    isAuthenticated && (managedRentals.length > 0 || pendingIncomingMandates.length > 0);
+
+  const activeOwnerMandatesByPropId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const m of ownerMandates) {
+      if (m.status === 'active') {
+        map.set(m.propertyId, (map.get(m.propertyId) || 0) + 1);
+      }
+    }
+    return map;
+  }, [ownerMandates]);
+
+  const distinctManagedOwners = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const prop of managedRentals) {
+      const ownerId = prop.mandate.ownerUserId;
+      if (!map.has(ownerId)) {
+        map.set(ownerId, prop.statementIssuerProfile.entityName || 'Property Owner');
+      }
+    }
+    return Array.from(map.entries()).map(([ownerUserId, label]) => ({ ownerUserId, label }));
+  }, [managedRentals]);
+
+  const filteredManagedRentals = useMemo(() => {
+    const q = managedSearchQuery.trim().toLowerCase();
+    return managedRentals.filter((prop) => {
+      if (selectedOwnerFilter !== 'all' && prop.mandate.ownerUserId !== selectedOwnerFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const haystacks = [
+        prop.title,
+        prop.address,
+        prop.city,
+        prop.province,
+        prop.statementIssuerProfile.entityName,
+        ...(prop.leases || []).flatMap((l) => [l.tenantName, l.unitName]),
+      ];
+      return haystacks.some((val) => Boolean(val && val.toLowerCase().includes(q)));
+    });
+  }, [managedRentals, selectedOwnerFilter, managedSearchQuery]);
+
+  const handleRespondToInvite = async (mandateId: string, decision: 'accept' | 'decline') => {
+    setRespondingMandateId(mandateId);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) {
+        showToast('Please sign in again to respond to this invitation.');
+        return;
+      }
+      const res = await respondToMandateInvite(token, mandateId, decision);
+      if (!res.success) {
+        showToast(res.error || 'Failed to update mandate invitation.');
+        return;
+      }
+      await fetchManagedPortfolio(token);
+      showToast(
+        decision === 'accept'
+          ? 'Mandate accepted! Delegated property is now visible.'
+          : 'Mandate invitation declined.'
+      );
+    } finally {
+      setRespondingMandateId(null);
+    }
+  };
+
+  const noop = () => {};
 
   const rentalTasksMetaMap = useMemo(() => {
     const now = new Date();
@@ -151,6 +271,7 @@ export default function RentalPortfolioPage() {
         title="Rental Portfolio"
         subtitle="Manage active income properties, tenant leases, trust deposits, and maintenance histories"
         actionButton={
+          portfolioScope === 'managed' ? undefined : (
           <div className="flex flex-wrap items-center gap-2">
             <input
               ref={fileInputRef}
@@ -217,9 +338,207 @@ export default function RentalPortfolioPage() {
               <span>Suppliers</span>
             </button>
           </div>
+          )
         }
       />
       <main className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
+        {showPortfolioSwitcher && (
+          <div
+            data-testid="rentals-portfolio-scope-switcher"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">
+              <button
+                type="button"
+                data-testid="scope-owned-btn"
+                onClick={() => setPortfolioScope('owned')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  portfolioScope === 'owned'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                My Portfolio ({activeRentals.length})
+              </button>
+              <button
+                type="button"
+                data-testid="scope-managed-btn"
+                onClick={() => setPortfolioScope('managed')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  portfolioScope === 'managed'
+                    ? 'bg-white text-emerald-800 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>Managed for Clients ({managedRentals.length})</span>
+                {pendingIncomingMandates.length > 0 && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                    +{pendingIncomingMandates.length} invite{pendingIncomingMandates.length > 1 ? 's' : ''}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {portfolioScope === 'managed' && showPortfolioSwitcher ? (
+          <div data-testid="managed-portfolio-view" className="space-y-6">
+            {/* Pending Invites Banner */}
+            {pendingIncomingMandates.length > 0 && (
+              <div
+                data-testid="pending-mandates-banner"
+                className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 space-y-3"
+              >
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
+                  <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>
+                    Pending Management {pendingIncomingMandates.length === 1 ? 'Invitation' : 'Invitations'} (
+                    {pendingIncomingMandates.length})
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {pendingIncomingMandates.map((invite) => (
+                    <div
+                      key={invite.id}
+                      className="bg-white rounded-lg border border-amber-200/80 p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-slate-900">
+                          {invite.accessLevel === 'full_agent'
+                            ? 'Full Managing Agent'
+                            : 'Operations Manager'}{' '}
+                          Mandate
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          {invite.collectionModel === 'agency_trust'
+                            ? 'Agency Trust Collection'
+                            : 'Owner Direct Collection'}{' '}
+                          •{' '}
+                          {invite.commissionBasis === 'fixed_fee'
+                            ? `${formatZAR(invite.fixedMonthlyFeeZAR || 0)}/mo`
+                            : `${invite.commissionPercent}%${invite.vatApplicable ? ' + VAT' : ''}`}{' '}
+                          • Expires {formatDate(invite.expiresAt)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={respondingMandateId === invite.id}
+                          onClick={() => handleRespondToInvite(invite.id, 'accept')}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs cursor-pointer disabled:opacity-60"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          disabled={respondingMandateId === invite.id}
+                          onClick={() => handleRespondToInvite(invite.id, 'decline')}
+                          className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-xs cursor-pointer disabled:opacity-60"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Operational KPIs, Filter & Cards (only when ≥1 active managed property) */}
+            {managedRentals.length > 0 && (
+              <>
+                <ManagedRentalSummaryKpis properties={filteredManagedRentals} />
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {distinctManagedOwners.length >= 2 ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOwnerFilter('all')}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                          selectedOwnerFilter === 'all'
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        All Owners ({managedRentals.length})
+                      </button>
+                      {distinctManagedOwners.map((o) => (
+                        <button
+                          key={o.ownerUserId}
+                          type="button"
+                          onClick={() => setSelectedOwnerFilter(o.ownerUserId)}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                            selectedOwnerFilter === o.ownerUserId
+                              ? 'bg-emerald-700 text-white border-emerald-700'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div />
+                  )}
+
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={managedSearchQuery}
+                      onChange={(e) => setManagedSearchQuery(e.target.value)}
+                      placeholder="Search managed properties..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                {filteredManagedRentals.length === 0 ? (
+                  <div className="bg-white rounded-xl p-8 text-center border border-slate-200 text-xs text-slate-500">
+                    No managed properties match your filter.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                    {filteredManagedRentals.map((managedProp) => (
+                      <RentalCard
+                        key={`${managedProp.mandate.id}-${managedProp.id}`}
+                        property={toManagedDisplayProperty(managedProp)}
+                        accessMode={managedProp.mandate.accessLevel}
+                        mandateMeta={{
+                          expiresAt: managedProp.mandate.expiresAt,
+                          ownerLabel: managedProp.statementIssuerProfile.entityName,
+                          collectionModel: managedProp.mandate.collectionModel,
+                        }}
+                        forecastView="cashflow-only"
+                        onForecastViewChange={noop}
+                        onOpenEdit={noop}
+                        onOpenExit={noop}
+                        onOpenRefinance={noop}
+                        onOpenAuditHistory={noop}
+                        onOpenMaintenance={noop}
+                        onOpenMeterModal={noop}
+                        onOpenStatementModal={noop}
+                        onOpenPmtCalculator={noop}
+                        onOpenLogPayment={noop}
+                        onOpenEditPayment={noop}
+                        onOpenWriteOff={noop}
+                        onUpdateOpeningBalance={noop}
+                        onDeletePayment={noop}
+                        onDeleteWriteOff={noop}
+                        onMarkMonthPaid={noop}
+                        onShowToast={showToast}
+                        onDeleteProperty={noop}
+                        onUpdateProperty={noop}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        ) : (
+        <>
         <RentalSummaryKpis
           totalRentalValue={summary.totalRentalValue}
           totalGrossMonthlyRent={summary.totalGrossMonthlyRent}
@@ -313,6 +632,11 @@ export default function RentalPortfolioPage() {
                       onShowToast={showToast}
                       onDeleteProperty={handleDeleteProperty}
                       onUpdateProperty={(id, u) => usePortfolioStore.getState().updateRental(id, u)}
+                      canDelegate={isAuthenticated}
+                      onOpenDelegate={(prop) => setDelegateProperty(prop)}
+                      mandateMeta={{
+                        activeMandateCount: activeOwnerMandatesByPropId.get(property.id) || 0,
+                      }}
                     />
                   );
                 })}
@@ -530,7 +854,11 @@ export default function RentalPortfolioPage() {
             </table>
           </div>
         )}
+        </>
+        )}
       </main>
+      {portfolioScope === 'owned' && (
+      <>
       <ExitSaleModal isOpen={modals.isExitOpen} property={modals.exitProperty} onClose={modals.closeExit} onComplete={() => { modals.closeExit(); setViewTab('archive'); }} />
       <RefinanceModal isOpen={modals.isRefinanceOpen} property={modals.refinanceProperty} currentLiquidReserve={summary.liquidCapitalReserve} onClose={modals.closeRefinance} onSave={(p) => { usePortfolioStore.getState().refinanceRental(p); modals.setRefinanceSuccessBanner({ amount: p.cashEquityPulledOutZAR, propertyTitle: modals.refinanceProperty?.title || 'Rental Property' }); modals.closeRefinance(); }} />
       <RefinanceAuditModal isOpen={modals.isAuditHistoryOpen} property={modals.auditProperty} onClose={modals.closeAuditHistory} />
@@ -601,6 +929,16 @@ export default function RentalPortfolioPage() {
         templateType="rentals"
         errors={validationErrors}
       />
+      {isAuthenticated && delegateProperty && (
+        <DelegatePropertyModal
+          isOpen={Boolean(delegateProperty)}
+          property={delegateProperty}
+          onClose={() => setDelegateProperty(null)}
+          onShowToast={showToast}
+        />
+      )}
+      </>
+      )}
       {directPdf.isProcessing && (
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white text-xs px-4 py-3 rounded-xl shadow-2xl border border-purple-500/30 flex items-center gap-3 animate-in fade-in">
           <Loader2 className="w-4 h-4 text-purple-400 animate-spin shrink-0" />

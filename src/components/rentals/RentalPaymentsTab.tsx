@@ -42,6 +42,7 @@ export interface RentalPaymentsTabProps {
   onMarkMonthPaid: (month: string, amountDue: number, leaseId?: string) => void;
   onShowToast: (message: string) => void;
   investorProfile?: InvestorProfile;
+  accessMode?: 'owner' | 'ops_manager' | 'full_agent';
 }
 
 export function RentalPaymentsTab({
@@ -56,7 +57,9 @@ export function RentalPaymentsTab({
   onMarkMonthPaid,
   onShowToast,
   investorProfile,
+  accessMode = 'owner',
 }: RentalPaymentsTabProps) {
+  const isOwner = accessMode === 'owner';
   const [activeTenantTab, setActiveTenantTab] = useState<string>('all');
 
   const leases = property.leases || [];
@@ -190,6 +193,7 @@ export function RentalPaymentsTab({
             )}
           </div>
 
+          {isOwner && (
           <div className="flex items-center gap-1.5">
             {currentTabArrearsInfo.currentMonthDueZAR > 0 && (
               <button
@@ -226,6 +230,7 @@ export function RentalPaymentsTab({
               <span>Log Payment</span>
             </button>
           </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 text-center">
@@ -371,6 +376,7 @@ export function RentalPaymentsTab({
             <span className="text-[10px] text-slate-600 font-semibold" title="Historical debt from before system tracking. Edit directly (>= 0).">
               Opening Balance (debt from before tracking):
             </span>
+            {isOwner ? (
             <div className="relative flex-1 max-w-[120px]">
               <span className="absolute left-2.5 top-1 text-xs text-slate-400 font-bold">R</span>
               <input
@@ -399,8 +405,14 @@ export function RentalPaymentsTab({
                 title="Opening balance from before tracking. Direct edit (>= 0)."
               />
             </div>
+            ) : (
+              <span className="text-xs font-mono font-bold text-slate-800">
+                {formatZAR(currentTabArrearsInfo.openingBalanceZAR)}
+              </span>
+            )}
           </div>
 
+          {isOwner && (
           <div className="flex items-center gap-1.5 flex-wrap">
             {currentTabArrearsInfo.totalArrearsZAR > 0 && (
               <>
@@ -438,6 +450,7 @@ export function RentalPaymentsTab({
               </>
             )}
           </div>
+          )}
         </div>
       </div>
 
@@ -476,6 +489,7 @@ export function RentalPaymentsTab({
               <MessageCircle className="w-3 h-3 text-emerald-600 shrink-0" />
               <span>WhatsApp Statement</span>
             </button>
+            {isOwner && (
             <button
               type="button"
               onClick={onOpenStatementModal}
@@ -485,6 +499,7 @@ export function RentalPaymentsTab({
               <FileText className="w-3 h-3 text-slate-500 shrink-0" />
               <span>Statement Viewer</span>
             </button>
+            )}
           </div>
         </div>
 
@@ -605,33 +620,37 @@ export function RentalPaymentsTab({
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => onOpenEditPayment(p)}
-                              className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors cursor-pointer"
-                              title="Edit payment"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `Delete payment of ${formatZAR(
-                                      p.amountReceivedZAR
-                                    )} recorded on ${formatDate(p.paymentDate)}?`
-                                  )
-                                ) {
-                                  onDeletePayment(p.id, p.amountReceivedZAR, p.paymentDate);
-                                  onShowToast('Payment deleted');
-                                }
-                              }}
-                              className="p-1 text-rose-400 hover:text-rose-700 hover:bg-rose-50 rounded transition-colors cursor-pointer"
-                              title="Delete payment"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {isOwner && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenEditPayment(p)}
+                                  className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+                                  title="Edit payment"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        `Delete payment of ${formatZAR(
+                                          p.amountReceivedZAR
+                                        )} recorded on ${formatDate(p.paymentDate)}?`
+                                      )
+                                    ) {
+                                      onDeletePayment(p.id, p.amountReceivedZAR, p.paymentDate);
+                                      onShowToast('Payment deleted');
+                                    }
+                                  }}
+                                  className="p-1 text-rose-400 hover:text-rose-700 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                                  title="Delete payment"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -674,6 +693,7 @@ export function RentalPaymentsTab({
                         <span className="font-mono font-bold text-slate-600">
                           -{formatZAR(allocatedAmountZAR)}
                         </span>
+                        {isOwner && (
                         <button
                           type="button"
                           onClick={() => {
@@ -693,6 +713,7 @@ export function RentalPaymentsTab({
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -700,6 +721,7 @@ export function RentalPaymentsTab({
               )}
 
               {/* Per-month + Add Payment shortcut */}
+              {isOwner && (
               <div className="flex justify-end pt-0.5">
                 <button
                   type="button"
@@ -716,6 +738,7 @@ export function RentalPaymentsTab({
                   <span>Add Payment</span>
                 </button>
               </div>
+              )}
             </div>
           ))}
         </div>

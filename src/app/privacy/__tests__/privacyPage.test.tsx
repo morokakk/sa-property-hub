@@ -14,7 +14,7 @@ describe('Official POPIA Privacy Policy (/privacy) & Legal Footers', () => {
     expect(html).toContain('2026/838397/07');
     expect(html).toContain('https://www.moremelaproperties.co.za');
     expect(html).toContain('morokakk@outlook.com');
-    expect(html).toContain('October 26, 2026');
+    expect(html).toContain('December 2026');
 
     // Hero Header & Action Bar
     expect(html).toContain('POPIA &amp; Statutory Compliance Framework');
@@ -38,8 +38,8 @@ describe('Official POPIA Privacy Policy (/privacy) & Legal Footers', () => {
     expect(html).toContain('Local-First by Default');
     expect(html).toContain('sa_property_portfolio_hub_v1');
     expect(html).toContain('Zero Cloud Storage of AI Keys');
-    expect(html).toContain('POPIA Operator Safeguards');
-    expect(html).toContain('RLS Database Isolation');
+    expect(html).toContain('POPIA Operator &amp; Mandate Safeguards');
+    expect(html).toContain('Mandate-Scoped RLS Isolation');
     expect(html).toContain('auth.uid() = user_id');
   });
 
@@ -55,7 +55,7 @@ describe('Official POPIA Privacy Policy (/privacy) & Legal Footers', () => {
     expect(html).toContain('1D. No Platform Payment Processing or Card Storage');
     expect(html).not.toContain('paystack');
     expect(html).not.toContain('Paystack');
-    expect(html).toContain('1E. Data Processing Roles (POPIA Compliance');
+    expect(html).toContain('1E. Tri-Party Data Processing Roles (POPIA Compliance');
     expect(html).toContain('Responsible Party');
     expect(html).toContain('Operator');
     expect(html).toContain('1F. Product Analytics, Telemetry &amp; Masked Session Diagnostics (PostHog)');

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { formatDate, formatZAR } from '@/lib/formatters';
 import { Calendar, Clock, AlertTriangle, Building2, Coins, Hammer, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
@@ -14,6 +15,11 @@ export default function UpcomingDeadlines() {
   const storeFunding = usePortfolioStore((state) => state.funding);
   const storeRentals = usePortfolioStore((state) => state.rentals);
   const storeDevelopments = usePortfolioStore((state) => state.developments);
+  const storeOwnerMandates = useManagedRentalsStore((state) => state.ownerMandates);
+  const ownerMandates =
+    (typeof window === 'undefined'
+      ? useManagedRentalsStore.getState().ownerMandates
+      : storeOwnerMandates) ?? [];
   const flips =
     (typeof window === 'undefined' ? usePortfolioStore.getState().flips : storeFlips) ?? [];
   const funding =
@@ -30,7 +36,7 @@ export default function UpcomingDeadlines() {
     id: string;
     title: string;
     date: string;
-    type: 'conveyancing' | 'coupon' | 'flip' | 'lease' | 'development';
+    type: 'conveyancing' | 'coupon' | 'flip' | 'lease' | 'development' | 'mandate';
     badge: string;
     badgeColor: string;
     detail: string;
@@ -206,6 +212,39 @@ export default function UpcomingDeadlines() {
         }
       });
     });
+
+  // 8. Expiring Property Management Mandates (Within 30 days or expired within 14 days)
+  ownerMandates.forEach((m) => {
+    if (m.status !== 'active' && m.status !== 'expired') return;
+    if (!m.expiresAt) return;
+    const expiry = new Date(m.expiresAt);
+    if (isNaN(expiry.getTime())) return;
+    const diffDays = Math.ceil(
+      (expiry.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24)
+    );
+    if (diffDays <= 30 && diffDays >= -14) {
+      const rentalMatch = rentals.find((r) => r.id === m.propertyId);
+      const propTitle = rentalMatch?.title || 'Rental Property';
+      const isUrgent = diffDays <= 7;
+      deadlines.push({
+        id: `mandate-${m.id}`,
+        title:
+          diffDays < 0
+            ? `Mandate Expired: ${propTitle}`
+            : `Mandate Expiring: ${propTitle}`,
+        date: m.expiresAt,
+        type: 'mandate',
+        badge: diffDays < 0 ? 'Mandate Expired' : 'Mandate Expiring',
+        badgeColor: isUrgent
+          ? 'bg-rose-100 text-rose-800 border-rose-300 font-bold'
+          : 'bg-amber-100 text-amber-800 border-amber-300 font-semibold',
+        detail: `${m.managerEmail} • ${
+          m.accessLevel === 'full_agent' ? 'Full Managing Agent' : 'Operations Manager'
+        }`,
+        isUrgentDispute: isUrgent,
+      });
+    }
+  });
 
   // Sort: Active disputes first, then chronological by earliest date (capped to top 3)
   const sortedDeadlines = deadlines

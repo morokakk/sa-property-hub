@@ -32,7 +32,7 @@ const LEGAL_ENTITY = 'Moremela Properties (Pty) Ltd';
 const CIPC_REG_NUMBER = '2026/838397/07';
 const PLATFORM_DOMAIN = 'https://www.moremelaproperties.co.za';
 const CONTACT_EMAIL = 'morokakk@outlook.com';
-const LAST_UPDATED = 'October 26, 2026';
+const LAST_UPDATED = 'December 2026';
 
 const TOC_SECTIONS = [
   { id: 'section-1', number: '1', title: 'What Information Do We Collect?' },
@@ -211,11 +211,12 @@ export default function PrivacyNoticePage() {
               <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
                 <UserCheck className="w-4 h-4" />
               </div>
-              <h3 className="text-xs font-bold text-slate-900">3. POPIA Operator Safeguards</h3>
+              <h3 className="text-xs font-bold text-slate-900">3. POPIA Operator &amp; Mandate Safeguards</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Tenant vetting scorecards, net salary verifications, and guarantor contacts are strictly redacted from
-                public <code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">/statement/[token]</code> routes, and tenant names are masked by default on{' '}
-                <code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">/proposal</code>.
+                Tenant vetting scorecards and guarantor contacts are redacted on public{' '}
+                <code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">/statement/[token]</code> routes,
+                tenant names are masked on <code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">/proposal</code>,
+                and Owner wealth, bond, and tax fields are strictly redacted server-side from delegated Managing Agents.
               </p>
             </div>
 
@@ -224,10 +225,11 @@ export default function PrivacyNoticePage() {
               <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700">
                 <Lock className="w-4 h-4" />
               </div>
-              <h3 className="text-xs font-bold text-slate-900">4. RLS Database Isolation</h3>
+              <h3 className="text-xs font-bold text-slate-900">4. Mandate-Scoped RLS Isolation</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Cloud records in Supabase (<code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">eu-central-1</code>) are strictly isolated per account via PostgreSQL
-                Row-Level Security (<code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">auth.uid() = user_id</code>).
+                Cloud records in Supabase (<code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">eu-central-1</code>) enforce
+                per-account PostgreSQL Row-Level Security (<code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">auth.uid() = user_id</code>)
+                plus Owner-authorized, time-bound Managing Agent allow-list RPCs.
               </p>
             </div>
           </div>
@@ -328,8 +330,11 @@ export default function PrivacyNoticePage() {
                   account or sign in (via email/password or optional <strong>Google OAuth 2.0 Single Sign-On</strong>,
                   which shares only your basic OpenID Connect identity scopes: <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">openid</code>,{' '}
                   <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">email</code>, and{' '}
-                  <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">profile</code>) and click{' '}
-                  <strong>Sync Local Data to Cloud</strong> in the Settings workspace.
+                  <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">profile</code>). Once signed in,
+                  changes synchronize automatically via debounced Cloud Sync. Granting or accepting a{' '}
+                  <strong>Property Management Mandate</strong> requires Cloud Sync so Owner and Managing Agent share
+                  authoritative server-side records—delegated client data is <strong>never</strong> cached in browser{' '}
+                  <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">localStorage</code>.
                 </p>
               </div>
 
@@ -364,6 +369,12 @@ export default function PrivacyNoticePage() {
                       external files on our servers.
                     </strong>
                   </li>
+                  <li>
+                    <strong>Property Management Mandate Metadata:</strong> When an Owner delegates a rental property, we
+                    store the invited Managing Agent&apos;s email address, access scope (Operations Manager vs. Full
+                    Managing Agent), rent collection model, commission terms, mandate start/expiry dates, and delegated
+                    activity audit timestamps.
+                  </li>
                 </ul>
               </div>
 
@@ -394,23 +405,30 @@ export default function PrivacyNoticePage() {
 
               <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
                 <h3 className="font-bold text-emerald-950">
-                  1E. Data Processing Roles (POPIA Compliance — Tenant, Guarantor &amp; Supplier Data)
+                  1E. Tri-Party Data Processing Roles (POPIA Compliance — Owner, Managing Agent &amp; Platform)
                 </h3>
                 <p className="text-slate-700">
-                  In terms of the Protection of Personal Information Act (POPIA), when a landlord or property manager
-                  inputs tenant names, lease agreements, utility consumption records, guarantor details, or contractor
-                  contacts into the platform:
+                  In terms of the Protection of Personal Information Act (POPIA), when a Property Owner inputs tenant,
+                  lease, utility, guarantor, or contractor records—or delegates a property to a third-party Managing
+                  Agent under a digital mandate:
                 </p>
                 <ul className="list-disc pl-5 space-y-1 text-slate-700">
                   <li>
-                    The <strong>Landlord / Property Investor</strong> acts as the{' '}
+                    The <strong>Property Owner / Landlord</strong> acts as the{' '}
                     <strong>&quot;Responsible Party&quot;</strong> (Section 1 of POPIA) who determines the purpose of
-                    and means for processing tenant and contractor personal information.
+                    and lawful basis for processing tenant and contractor personal information, including authorizing
+                    access by an appointed Managing Agent.
                   </li>
                   <li>
-                    <strong>{LEGAL_ENTITY}</strong> acts strictly as an <strong>&quot;Operator&quot;</strong> (Sections
-                    20 and 21 of POPIA), processing such information only on the Responsible Party&apos;s behalf and
-                    under strict technical safeguards.
+                    An appointed <strong>Managing Agent / Property Practitioner</strong> acts as an{' '}
+                    <strong>Authorized Operator</strong> (Sections 20 and 21 of POPIA) under the Owner&apos;s
+                    time-bound digital mandate, granted scoped operational access strictly to designated properties while
+                    confidential Owner-only wealth, bond, tax, and private funding fields remain redacted server-side.
+                  </li>
+                  <li>
+                    <strong>{LEGAL_ENTITY}</strong> acts strictly as a <strong>Sub-Operator / Platform Operator</strong>{' '}
+                    (Sections 20 and 21 of POPIA), providing technical infrastructure, mandate-expiry enforcement, and
+                    audit trails solely on the Responsible Party&apos;s instructions.
                   </li>
                   <li>
                     <strong>Public Route Redaction:</strong> Publicly shareable tenant statement portals (
@@ -474,6 +492,11 @@ export default function PrivacyNoticePage() {
                 statement attachments contain authentic <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">%PDF-</code> magic bytes.
               </li>
               <li>
+                <strong>Mandate Lifecycle, Role-Scoped Operations &amp; Audit Logging:</strong> To verify active
+                time-bound Property Management Mandates, surface 30-day expiry reminders, and record immutable audit
+                entries for mandate creation, acceptance, renewal, and revocation.
+              </li>
+              <li>
                 <strong>Product Stability &amp; Masked UX Diagnostics:</strong> To diagnose UI bottlenecks, calculation
                 errors, and feature adoption using input-masked PostHog product telemetry without profiling individual
                 tenants or exposing private portfolio values.
@@ -488,8 +511,10 @@ export default function PrivacyNoticePage() {
             </h2>
             <p className="text-slate-700">
               We do not sell, rent, or trade your personal or portfolio data to third-party data brokers or marketing
-              agencies. We only share data with essential infrastructure sub-processors required to deliver the
-              platform:
+              agencies. Aside from <strong>Owner-initiated Property Management Mandates</strong> (where scoped
+              operational rental and tenant data is shared solely with the Managing Agent explicitly authorized by the
+              Property Owner for the mandate&apos;s duration), we only share data with essential infrastructure
+              sub-processors required to deliver the platform:
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -582,6 +607,12 @@ export default function PrivacyNoticePage() {
                 measure feature stability and masked UX diagnostics—never for cross-site advertising.
               </li>
               <li>
+                <strong>Ephemeral In-Memory Isolation for Delegated Portfolios:</strong> Third-party client properties
+                accessed by a Managing Agent are held strictly in ephemeral session memory (never written to{' '}
+                <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">sa_property_portfolio_hub_v1</code>)
+                and are cleared immediately on Sign Out.
+              </li>
+              <li>
                 <strong>Automatic Sign-Out Purge:</strong> When you click <strong>Sign Out</strong> in the Settings
                 workspace, the application automatically terminates your Supabase Auth session, resets telemetry
                 session state, purges cloud sync timestamps, and resets the local workspace to default South African
@@ -609,10 +640,11 @@ export default function PrivacyNoticePage() {
                 active account.
               </li>
               <li>
-                <strong>Statutory SARS Tax &amp; Accounting Retention:</strong> Where landlord-generated tenant
-                statements or statutory compliance records are stored in Cloud Sync, records may be retained for up to
-                five (5) years in accordance with the South African Tax Administration Act, No. 28 of 2011 and the
-                Companies Act, No. 71 of 2008.
+                <strong>Statutory SARS Tax, PPRA &amp; Mandate Audit Retention:</strong> Where landlord-generated tenant
+                statements, statutory compliance records, or Property Management Mandate grants, revocations, and
+                delegated activity audit trails are stored in Cloud Sync, records may be retained for up to five (5)
+                years in accordance with the South African Tax Administration Act, No. 28 of 2011, the Property
+                Practitioners Act (PPRA), and the Companies Act, No. 71 of 2008.
               </li>
             </ul>
           </section>
@@ -628,10 +660,15 @@ export default function PrivacyNoticePage() {
             </p>
             <ul className="list-disc pl-5 space-y-1.5 text-slate-700">
               <li>
-                <strong>PostgreSQL Row-Level Security (RLS):</strong> Every cloud table enforces{' '}
+                <strong>Mandate-Scoped PostgreSQL Row-Level Security (RLS) &amp; Server-Side Redaction:</strong> Every
+                cloud table enforces{' '}
                 <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">auth.uid() = user_id</code>{' '}
-                policies at the database engine layer, ensuring no user can query or mutate another investor&apos;s
-                records.
+                isolation at the database engine layer. Delegated Managing Agents never receive direct{' '}
+                <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">SELECT</code> access to{' '}
+                <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">public.properties</code>; instead,
+                active non-expired mandates are served exclusively through an allow-list{' '}
+                <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">SECURITY DEFINER</code> RPC that
+                strips all Owner wealth, bond, tax, and private funding fields server-side.
               </li>
               <li>
                 <strong>Unguessable 128-Bit Statement Tokens:</strong> Public tenant statements are protected by
@@ -695,6 +732,12 @@ export default function PrivacyNoticePage() {
                   {CONTACT_EMAIL}
                 </a>
                 .
+              </li>
+              <li>
+                <strong>Immediate Mandate Revocation &amp; Owner Record Preservation:</strong> When a Property Owner
+                revokes a Managing Agent&apos;s mandate—or when a mandate expires—the Managing Agent&apos;s access
+                terminates immediately at the database/API layer while all underlying property, lease, and tenant
+                records remain intact under the Property Owner&apos;s account as Responsible Party.
               </li>
               <li>
                 <strong>Compliance &amp; Fraud Prevention Retention:</strong> Upon receiving a verified termination

@@ -11,6 +11,7 @@ import {
   FundingSource,
   TaskRecurrence,
 } from '@/types';
+import type { PropertyMandate } from '@/types/mandates';
 import { parseDateParts } from '@/lib/calculations/arrears';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { calculateInspectionDepositSummary } from '@/lib/calculations/inspections';
@@ -48,6 +49,7 @@ const AUTO_SYNCED_TASK_PREFIXES = [
   'task-funding-maturity-',
   'task-funding-coupon-',
   'task-funding-delay-',
+  'task-mandate-expiry-',
 ] as const;
 
 export function isAutoSyncedTaskId(taskId: string): boolean {
@@ -1079,6 +1081,93 @@ export function countMissingFundingReminders(tasks: TaskItem[], funding: Funding
   const existingIds = new Set(tasks.map((t) => t.id));
   const synced = syncFundingTasks(tasks, funding);
   return synced.filter((t) => !existingIds.has(t.id)).length;
+}
+
+/**
+ * Syncs 30-day Expiring Mandate alerts into owner tasks using deterministic IDs
+ * (`task-mandate-expiry-${mandate.id}`), preserving user snoozes & completion history.
+ * Returns the original `tasks` array reference when nothing changed.
+ */
+export function syncMandateExpiryTasks(
+  tasks: TaskItem[],
+  ownerMandates: PropertyMandate[],
+  rentals: ReadonlyArray<Pick<RentalProperty, 'id' | 'title'>>,
+  todayIso: string = getTodayISO()
+): TaskItem[] {
+  const rentalTitleById = new Map<string, string>();
+  for (const r of rentals) {
+    rentalTitleById.set(r.id, r.title);
+  }
+
+  const todayParsed = parseDateParts(todayIso);
+  const todayMs = todayParsed ? todayParsed.timestamp : new Date(`${todayIso}T00:00:00Z`).getTime();
+
+  let nextTasks = tasks;
+  let mutated = false;
+  const activeAlertIds = new Set<string>();
+
+  for (const mandate of ownerMandates) {
+    const taskId = `task-mandate-expiry-${mandate.id}`;
+    const isTrackableStatus = mandate.status === 'active' || mandate.status === 'expired';
+    const expiryParsed = parseDateParts(mandate.expiresAt);
+    const expiryMs = expiryParsed
+      ? expiryParsed.timestamp
+      : new Date(`${mandate.expiresAt}T00:00:00Z`).getTime();
+    const daysLeft = Number.isFinite(expiryMs)
+      ? Math.ceil((expiryMs - todayMs) / MS_PER_DAY)
+      : 999;
+
+    const inAlertWindow = isTrackableStatus && daysLeft <= 30 && daysLeft >= -14;
+    if (inAlertWindow) {
+      activeAlertIds.add(taskId);
+      const propertyTitle = rentalTitleById.get(mandate.propertyId) || 'Rental Property';
+      const dueDate = clampToToday(shiftIsoDate(mandate.expiresAt, -30), todayIso);
+      const priority: TaskItem['priority'] = daysLeft <= 7 ? 'Urgent' : 'High';
+      const title =
+        daysLeft < 0
+          ? `Mandate Expired (${mandate.managerEmail}): ${propertyTitle}`
+          : `Renew Management Mandate (${mandate.managerEmail}): ${propertyTitle}`;
+      const description = `Management mandate for ${mandate.managerEmail} (${
+        mandate.accessLevel === 'full_agent' ? 'Full Managing Agent' : 'Operations Manager'
+      }) expires on ${mandate.expiresAt}. Review and renew or revoke access in Rentals.`;
+
+      const before = nextTasks;
+      nextTasks = upsertManagedTask(nextTasks, {
+        taskId,
+        active: true,
+        title,
+        description,
+        dueDate,
+        priority,
+        linkedEntity: {
+          type: 'rental',
+          id: mandate.propertyId,
+          name: propertyTitle,
+        },
+        today: todayIso,
+        sourceChanged: (existing) =>
+          !existing.description?.includes(mandate.expiresAt) ||
+          !existing.description?.includes(mandate.managerEmail),
+      });
+      if (nextTasks !== before) {
+        mutated = true;
+      }
+    }
+  }
+
+  // Clean up stale pending mandate expiry tasks for revoked, removed, or renewed (>30d) mandates
+  const cleaned = nextTasks.filter((t) => {
+    if (!t.id.startsWith('task-mandate-expiry-')) return true;
+    if (t.status === 'Completed') return true;
+    return activeAlertIds.has(t.id);
+  });
+
+  if (cleaned.length !== nextTasks.length) {
+    nextTasks = cleaned;
+    mutated = true;
+  }
+
+  return mutated ? nextTasks : tasks;
 }
 
 

@@ -7,6 +7,8 @@ import {
   listIncomingMandates,
   listOwnerMandates,
 } from '@/app/actions/propertyMandates';
+import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { syncMandateExpiryTasks } from '@/lib/store/utils/taskSync';
 
 export interface ManagedRentalsStoreState {
   managedRentals: ManagedRentalProperty[];
@@ -97,6 +99,18 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
         error: null,
         lastFetchedAt: new Date().toISOString(),
       });
+      // Sync 30-day Expiring Mandate alerts into owner tasks only when tasks actually change
+      if (!propertyId) {
+        const portfolioState = usePortfolioStore.getState();
+        const nextTasks = syncMandateExpiryTasks(
+          portfolioState.tasks,
+          res.mandates,
+          portfolioState.rentals
+        );
+        if (nextTasks !== portfolioState.tasks) {
+          usePortfolioStore.setState({ tasks: nextTasks });
+        }
+      }
     } catch (err: any) {
       set({
         isLoading: false,

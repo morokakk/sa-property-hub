@@ -8,7 +8,7 @@ import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { formatDate } from '@/lib/formatters';
 import ComplianceChecklist from '@/components/common/ComplianceChecklist';
 import CloudDriveLinkVault from '@/components/common/CloudDriveLinkVault';
-import { RentalCardHeader } from './RentalCardHeader';
+import { RentalCardHeader, type RentalAccessMode, type RentalMandateDisplayMeta } from './RentalCardHeader';
 import { RentalFinancialsTab } from './RentalFinancialsTab';
 import { RentalPaymentsTab } from './RentalPaymentsTab';
 import { RentalForecastSection } from './RentalForecastSection';
@@ -67,6 +67,10 @@ export interface RentalCardProps {
   onShowToast: (message: string) => void;
   onDeleteProperty: (propertyId: string, propertyTitle: string) => void;
   onUpdateProperty: (propertyId: string, updates: Partial<RentalProperty>) => void;
+  accessMode?: RentalAccessMode;
+  mandateMeta?: RentalMandateDisplayMeta;
+  canDelegate?: boolean;
+  onOpenDelegate?: (property: RentalProperty) => void;
 }
 
 function RentalCard({
@@ -98,7 +102,13 @@ function RentalCard({
   onShowToast,
   onDeleteProperty,
   onUpdateProperty,
+  accessMode = 'owner',
+  mandateMeta,
+  canDelegate = false,
+  onOpenDelegate,
 }: RentalCardProps) {
+  const isOwner = accessMode === 'owner';
+  const showVaultTab = isOwner || Boolean(property.driveVault?.ratesBillUrl);
   const [activeTab, setActiveTab] = useState<'financials' | 'payments' | 'coc' | 'vault'>('financials');
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
@@ -165,6 +175,8 @@ function RentalCard({
           grossYieldPercent={yieldGross}
           netMonthlyCashflowZAR={calculatedCashflow.netMonthlyCashflowZAR}
           postTaxCashflowZAR={taxCalculation.postTaxCashflowZAR}
+          accessMode={accessMode}
+          mandateMeta={mandateMeta}
           onOpenEdit={() => onOpenEdit(property)}
           onOpenExit={() => onOpenExit(property)}
           onOpenAuditHistory={() => onOpenAuditHistory(property)}
@@ -191,6 +203,7 @@ function RentalCard({
                     )} (${noticeLease.noticeReason || 'Moving Out'})`}
               </span>
             </span>
+            {isOwner && (
             <div className="flex items-center gap-1.5 shrink-0">
               {onOpenApplicantsModal && (
                 <button
@@ -217,6 +230,7 @@ function RentalCard({
                 </button>
               )}
             </div>
+            )}
           </div>
         ) : isVacantBanner ? (
           <div
@@ -239,7 +253,7 @@ function RentalCard({
                   : 'Vacant Unit'}
               </span>
             </span>
-            {onOpenApplicantsModal && (
+            {isOwner && onOpenApplicantsModal && (
               <button
                 type="button"
                 onClick={() =>
@@ -339,6 +353,7 @@ function RentalCard({
             <span>Compliance</span>
           </button>
 
+          {showVaultTab && (
           <button
             type="button"
             onClick={() => setActiveTab('vault')}
@@ -351,6 +366,7 @@ function RentalCard({
             <FolderArchive className="w-3.5 h-3.5 text-slate-500" />
             <span>Cloud Vault</span>
           </button>
+          )}
         </div>
 
         {/* Tab 1: Financials */}
@@ -360,6 +376,7 @@ function RentalCard({
             calculatedCashflow={calculatedCashflow}
             taxCalculation={taxCalculation}
             investorDefaultTaxType={investorDefaultTaxType}
+            accessMode={accessMode}
             onUpdateProperty={(updates) => onUpdateProperty(property.id, updates)}
             onOpenPmtCalculator={() => onOpenPmtCalculator(property)}
             onOpenNoticeModal={(leaseId) => onOpenNoticeModal?.(property, leaseId)}
@@ -371,6 +388,7 @@ function RentalCard({
           <RentalPaymentsTab
             property={property}
             investorProfile={investorProfile}
+            accessMode={accessMode}
             onOpenLogPayment={(targetMonth, suggestedAmount, leaseId, isArrears) =>
               onOpenLogPayment(property, targetMonth, suggestedAmount, leaseId, isArrears)
             }
@@ -401,6 +419,7 @@ function RentalCard({
             <ComplianceChecklist
               certificates={property.cocChecklist}
               city={property.city}
+              readOnly={!isOwner}
               onUpdate={(updated) => onUpdateProperty(property.id, { cocChecklist: updated })}
               compact
             />
@@ -408,10 +427,11 @@ function RentalCard({
         )}
 
         {/* Tab 4: Cloud Vault */}
-        {activeTab === 'vault' && (
+        {showVaultTab && activeTab === 'vault' && (
           <div className="p-3 bg-white">
             <CloudDriveLinkVault
               vault={property.driveVault}
+              readOnly={!isOwner}
               onUpdate={(updated) => onUpdateProperty(property.id, { driveVault: updated })}
               compact
             />
@@ -419,14 +439,32 @@ function RentalCard({
         )}
       </div>
 
-      {/* 20-Year Long-Term Forecast Accordion */}
+      {/* 20-Year Long-Term Forecast Accordion (Owner Only) */}
+      {isOwner && (
       <RentalForecastSection
         property={property}
         forecastView={forecastView}
         onForecastViewChange={onForecastViewChange}
       />
+      )}
 
-      {/* Footer: Maintenance & Actions */}
+      {/* Footer: Owner Actions vs. Read-Only Manager Summary Bar */}
+      {!isOwner ? (
+        <div
+          data-testid={`managed-card-footer-${property.id}`}
+          className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2 text-[11px] text-slate-600"
+        >
+          <span className="font-medium tabular-nums">
+            Maintenance ({property.maintenanceHistory?.length || 0}) • Meters (
+            {property.meterReadings?.length || 0}) • Statements (
+            {property.utilityStatements?.length || 0})
+          </span>
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200 whitespace-nowrap">
+            Operational View • Managed Mandate
+            {mandateMeta?.expiresAt ? ` • Exp. ${formatDate(mandateMeta.expiresAt)}` : ''}
+          </span>
+        </div>
+      ) : (
       <div className="px-3.5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
         <button
           type="button"
@@ -566,6 +604,20 @@ function RentalCard({
                   <Coins className="w-3.5 h-3.5 text-emerald-500" />
                   <span>Mark as Sold</span>
                 </button>
+                {canDelegate && onOpenDelegate && (
+                  <button
+                    type="button"
+                    data-testid={`rental-card-more-delegate-${property.id}`}
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      onOpenDelegate(property);
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-emerald-700 flex items-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Manage Access / Delegate</span>
+                  </button>
+                )}
                 <div className="my-1 border-t border-slate-100" />
                 <button
                   type="button"
@@ -585,6 +637,7 @@ function RentalCard({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

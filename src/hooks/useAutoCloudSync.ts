@@ -444,6 +444,15 @@ export function useAutoCloudSync() {
 
         if (isHydratingFromCloud.current) return;
         await hydrateNow();
+        // Non-blocking mandate hydration on session startup so Dashboard deadlines & /rentals switcher stay fresh
+        if (session.access_token) {
+          void Promise.all([
+            useManagedRentalsStore.getState().fetchOwnerMandates(session.access_token),
+            useManagedRentalsStore.getState().fetchManagedPortfolio(session.access_token),
+          ]).catch(() => {
+            // Non-blocking
+          });
+        }
         return;
       }
 
