@@ -147,11 +147,14 @@ describe('Portfolio Multi-Tab Excel Workbook Export', () => {
     const wsDevs = wb.Sheets['Developments'];
     const devRows = XLSX.utils.sheet_to_json<(string | number)[]>(wsDevs, { header: 1 });
     const devHeaders = devRows[0] as string[];
+    const exitStrategyColIdx = devHeaders.indexOf('Exit Strategy');
+    expect(exitStrategyColIdx).toBeGreaterThan(-1);
     const unsoldColIdx = devHeaders.indexOf('Unsold / Retained Asset Value (ZAR)');
     expect(unsoldColIdx).toBeGreaterThan(-1);
 
     const unlinkedRowIdx = devRows.findIndex((r) => r[0] === 'Tshwane Unlinked Test Estate');
     expect(unlinkedRowIdx).toBeGreaterThan(0);
+    expect(devRows[unlinkedRowIdx][exitStrategyColIdx]).toBe('Hybrid Split-Exit');
     // Excludes sold unit (1.1m) and graduated rental unit (1.1m), keeps only unsold (1.25m)
     expect(devRows[unlinkedRowIdx][unsoldColIdx]).toBe(1_250_000);
     const cellAddr = XLSX.utils.encode_cell({ r: unlinkedRowIdx, c: unsoldColIdx });

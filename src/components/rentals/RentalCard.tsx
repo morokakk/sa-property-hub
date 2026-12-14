@@ -336,7 +336,7 @@ function RentalCard({
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Mandatory CoC</span>
+            <span>Compliance</span>
           </button>
 
           <button

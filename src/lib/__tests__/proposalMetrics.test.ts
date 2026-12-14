@@ -96,8 +96,14 @@ describe('Proposal Metrics & Rental Holding Costs Alignment', () => {
 
   describe('12-Month Collection Metrics and Vacancy Shortfall Override', () => {
     it('detects Sandhurst Executive Suite historical under-collection (<90%) and sets credit loss override', () => {
-      // In October 2026, Sandhurst has payments in Feb-Sep and unpaid Oct (1 month overdue)
-      const metrics = calculate12MonthCollectionMetrics(sandhurstRental, '2026-10-01');
+      // Snapshot Sandhurst as of October 2026: payments in Feb-Sep and unpaid Oct (1 month overdue)
+      const sandhurstOct2026: RentalProperty = {
+        ...sandhurstRental,
+        paymentRecords: (sandhurstRental.paymentRecords || []).filter(
+          (p) => (p.periodMonth || '') <= '2026-09'
+        ),
+      };
+      const metrics = calculate12MonthCollectionMetrics(sandhurstOct2026, '2026-10-01');
 
       expect(metrics.collectionRate).toBeLessThan(90);
       expect(metrics.isCollectionRisk).toBe(true);

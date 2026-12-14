@@ -233,7 +233,7 @@ export default function RentalPortfolioPage() {
             0
           )}
         />
-        <ActualVsBudgetKpiStrip rentals={rentals} />
+        <ActualVsBudgetKpiStrip rentals={rentals} collapsible defaultCollapsed />
         <RentalViewTabs
           id="rentals-portfolio"
           viewTab={viewTab}

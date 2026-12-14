@@ -2,8 +2,8 @@
 
 import React from 'react';
 import { RentalProperty } from '@/types';
-import { formatZAR, formatPercent } from '@/lib/formatters';
-import { PropertyTypeBadge, AgmDateChip } from '@/components/common/PropertyTypeBadge';
+import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
+import { isAgmUpcoming } from '@/components/common/PropertyTypeBadge';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { calculateRentalTaxProvision } from '@/lib/calculations/rentals';
@@ -100,77 +100,121 @@ export function RentalCardHeader({
   const isRefinanceReady =
     currentLtv !== undefined && currentLtv < 70 && (property.outstandingBondBalanceZAR || 0) > 0;
 
+  const propertyTypeLabel = (() => {
+    switch (property.propertyType) {
+      case 'Freehold House':
+        return {
+          label: 'Freehold House',
+          title: 'Freehold Standalone Title (STSMA levies not applicable)',
+        };
+      case 'Townhouse / Cluster':
+        return {
+          label: 'Townhouse / Cluster',
+          title: 'Townhouse / Cluster Scheme (HOA / Body Corporate)',
+        };
+      case 'Multi-unit Commercial':
+        return {
+          label: 'Commercial',
+          title: 'Multi-unit Commercial Asset',
+        };
+      case 'Sectional Title Apartment':
+      default:
+        return {
+          label: 'Sectional Title',
+          title: 'Sectional Title Scheme (Body Corporate STSMA)',
+        };
+    }
+  })();
+
+  const floorAreaSqm =
+    property.floorAreaSqm ||
+    (property.notes ? Number(property.notes.match(/(\d+)\s*m²/)?.[1]) : undefined);
+  const purchasePerSqm =
+    floorAreaSqm && floorAreaSqm > 0 ? Math.round(property.purchasePriceZAR / floorAreaSqm) : 0;
+  const valuationPerSqm =
+    floorAreaSqm && floorAreaSqm > 0 && property.marketValueZAR > 0
+      ? Math.round(property.marketValueZAR / floorAreaSqm)
+      : 0;
+
+  const zoningMeta =
+    Boolean(property.zoningProfile) && property.propertyType !== 'Sectional Title Apartment'
+      ? formatCompactRentalZoningPill(property.zoningProfile!)
+      : null;
+
+  const agmUpcoming = isAgmUpcoming(property.agmDate);
+
+  const metadataItems: React.ReactNode[] = [
+    <span key="type" title={propertyTypeLabel.title}>
+      {propertyTypeLabel.label}
+    </span>,
+  ];
+
+  if (floorAreaSqm && floorAreaSqm > 0) {
+    metadataItems.push(
+      <span
+        key="sqm"
+        className="tabular-nums"
+        title={`Total Floor Area: ${floorAreaSqm} m² • Purchase Rate: R ${purchasePerSqm.toLocaleString('en-ZA')}/m²${
+          valuationPerSqm > 0
+            ? ` • Current Valuation: R ${valuationPerSqm.toLocaleString('en-ZA')}/m²`
+            : ''
+        }`}
+      >
+        {floorAreaSqm} m²
+      </span>
+    );
+  }
+
+  if (zoningMeta) {
+    metadataItems.push(
+      <span
+        key="zoning"
+        data-testid="rental-card-zoning-pill"
+        className="font-medium text-slate-600 truncate max-w-[160px]"
+        title={zoningMeta.tooltip}
+      >
+        {zoningMeta.label}
+      </span>
+    );
+  }
+
+  if (property.agmDate) {
+    metadataItems.push(
+      <span
+        key="agm"
+        className={agmUpcoming ? 'text-amber-700 font-semibold' : undefined}
+        title={
+          agmUpcoming
+            ? 'Body Corporate AGM scheduled within 30 days. Check quorum and budget proxy.'
+            : 'Scheduled Body Corporate Annual General Meeting (AGM)'
+        }
+      >
+        AGM: {formatDate(property.agmDate)}
+      </span>
+    );
+  }
+
+  if (property.isBrrrrProperty) {
+    metadataItems.push(
+      <span key="brrrr" className="font-medium text-slate-600">
+        BRRRR Asset
+      </span>
+    );
+  }
+
   return (
     <div>
       {/* Property Header */}
-      <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col gap-2">
+      <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col gap-1.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap mb-1">
-              <PropertyTypeBadge type={property.propertyType} />
-              {Boolean(property.zoningProfile) &&
-                property.propertyType !== 'Sectional Title Apartment' &&
-                (() => {
-                  const { label, tooltip } = formatCompactRentalZoningPill(property.zoningProfile!);
-                  return (
-                    <span
-                      data-testid="rental-card-zoning-pill"
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 max-w-[180px] sm:max-w-none"
-                      title={tooltip}
-                    >
-                      <span className="truncate">{label}</span>
-                    </span>
-                  );
-                })()}
-              {(() => {
-                const sqm = property.floorAreaSqm || (property.notes ? Number(property.notes.match(/(\d+)\s*m²/)?.[1]) : undefined);
-                if (!sqm || sqm <= 0) return null;
-                const purchasePerSqm = Math.round(property.purchasePriceZAR / sqm);
-                const valuationPerSqm = property.marketValueZAR > 0 ? Math.round(property.marketValueZAR / sqm) : 0;
-                return (
-                  <span
-                    className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
-                    title={`Total Floor Area: ${sqm} m² • Purchase Rate: R ${purchasePerSqm.toLocaleString('en-ZA')}/m²${valuationPerSqm > 0 ? ` • Current Valuation: R ${valuationPerSqm.toLocaleString('en-ZA')}/m²` : ''}`}
-                  >
-                    <span>{sqm} m²</span>
-                    {valuationPerSqm > 0 && (
-                      <span className="text-slate-400 font-normal text-[9px]">
-                        (R {valuationPerSqm.toLocaleString('en-ZA')}/m²)
-                      </span>
-                    )}
-                  </span>
-                );
-              })()}
-              <AgmDateChip agmDate={property.agmDate} />
-              {property.isBrrrrProperty && (
-                <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                  <span>BRRRR Asset</span>
-                </span>
-              )}
-              {isRefinanceReady && (
-                <span
-                  className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs"
-                  title={`Current LTV is ${currentLtv.toFixed(0)}% (below 70% threshold). Ready for cash equity extraction!`}
-                >
-                  <span>Refinance Ready ({currentLtv.toFixed(0)}% LTV)</span>
-                </span>
-              )}
-              {(property.totalEquityExtractedZAR || 0) > 0 && (
-                <button
-                  type="button"
-                  onClick={onOpenAuditHistory}
-                  className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
-                  title="View timestamped refinance and equity extraction history"
-                >
-                  <span>Equity Recycled: {formatZAR(property.totalEquityExtractedZAR || 0, { compact: true })}</span>
-                </button>
-              )}
-            </div>
             <h3 className="font-bold text-sm text-slate-900 truncate">{property.title}</h3>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">{property.address}, {property.city}</p>
+            <p className="text-xs text-slate-500 mt-0.5 truncate">
+              {property.address}, {property.city}
+            </p>
           </div>
           <span
-            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap ${
               property.status === 'Occupied'
                 ? 'bg-emerald-100 text-emerald-800'
                 : property.status === 'Notice Given'
@@ -186,16 +230,54 @@ export function RentalCardHeader({
           </span>
         </div>
 
+        {/* Consolidated Inline Metadata Row + Optional Refinance Chip */}
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-500 leading-tight">
+          {metadataItems.map((item, idx) => (
+            <React.Fragment key={idx}>
+              {idx > 0 && (
+                <span aria-hidden="true" className="text-slate-300 select-none">
+                  •
+                </span>
+              )}
+              {item}
+            </React.Fragment>
+          ))}
+          {isRefinanceReady && (
+            <span
+              className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"
+              title={`Current LTV is ${currentLtv.toFixed(0)}% (below 70% threshold). Ready for cash equity extraction!`}
+            >
+              Refinance Ready ({currentLtv.toFixed(0)}% LTV)
+            </span>
+          )}
+          {(property.totalEquityExtractedZAR || 0) > 0 && (
+            <button
+              type="button"
+              onClick={onOpenAuditHistory}
+              className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer whitespace-nowrap"
+              title="View timestamped refinance and equity extraction history"
+            >
+              Equity Recycled: {formatZAR(property.totalEquityExtractedZAR || 0, { compact: true })}
+            </button>
+          )}
+        </div>
+
         {/* Management Status & 1-Click Contact */}
-        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-50">
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
           {property.managementType === 'Agency' ? (
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 truncate">
-              <Building2 className="w-3 h-3 text-slate-600 shrink-0" />
-              <span className="truncate">Managed: {property.agencyName || 'Agency'} ({property.agencyCommissionPercent || 8}%{property.agencyVatApplicable !== false ? ` + VAT = ${((property.agencyCommissionPercent || 8) * 1.15).toFixed(1)}%` : ''})</span>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 truncate">
+              <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+              <span className="truncate">
+                Managed: {property.agencyName || 'Agency'} ({property.agencyCommissionPercent || 8}%
+                {property.agencyVatApplicable !== false
+                  ? ` + VAT = ${((property.agencyCommissionPercent || 8) * 1.15).toFixed(1)}%`
+                  : ''}
+                )
+              </span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-              <User className="w-3 h-3 text-slate-600 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 shrink-0">
+              <User className="w-3 h-3 text-slate-400 shrink-0" />
               <span>Self-Managed</span>
             </span>
           )}
@@ -208,17 +290,17 @@ export function RentalCardHeader({
         </div>
       </div>
 
-      {/* Tenant Default Risk Alert Banner */}
+      {/* Rent Overdue Alert Banner */}
       {arrearsInfo.totalArrearsZAR > 0 && (
         <div
           data-sensitive="true"
-          className="bg-rose-50 border-y border-rose-200 px-4 py-2 flex items-center justify-between text-xs"
+          className="bg-rose-50 border-y border-rose-200 px-4 py-2 flex items-center justify-between gap-2 text-xs"
         >
           <span className="flex items-center gap-1.5 font-bold text-rose-700">
             <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-            Tenant Default Risk: Arrears Accruing
+            Rent Overdue
           </span>
-          <span className="font-extrabold text-rose-700 font-mono tabular-nums tracking-tight">
+          <span className="font-extrabold text-rose-700 font-mono tabular-nums tracking-tight whitespace-nowrap">
             -{formatZAR(arrearsInfo.totalArrearsZAR)}
           </span>
         </div>

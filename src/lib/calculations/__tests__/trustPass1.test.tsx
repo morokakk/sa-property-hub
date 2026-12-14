@@ -98,6 +98,23 @@ describe('High-Value Trust Pass 1 — 6 Targeted Regression Tests', () => {
 
     const taxCalc = calculateRentalTaxProvision(vacantSingleRental, -21_000, 'Company (27%)');
 
+    const collapsedHtml = renderToStaticMarkup(
+      <RentalFinancialsTab
+        property={vacantSingleRental}
+        calculatedCashflow={{
+          agencyCommissionZAR: 0,
+          netMonthlyCashflowZAR: -21_000,
+          grossRentZAR: 0,
+          totalGrossIncomeZAR: 0,
+          ancillaryIncomeZAR: 0,
+        }}
+        taxCalculation={taxCalc}
+        onUpdateProperty={() => {}}
+        onOpenPmtCalculator={() => {}}
+      />
+    );
+    expect(collapsedHtml).toContain('Rent R 0');
+
     const html = renderToStaticMarkup(
       <RentalFinancialsTab
         property={vacantSingleRental}
@@ -109,6 +126,7 @@ describe('High-Value Trust Pass 1 — 6 Targeted Regression Tests', () => {
           ancillaryIncomeZAR: 0,
         }}
         taxCalculation={taxCalc}
+        defaultWaterfallExpanded={true}
         onUpdateProperty={() => {}}
         onOpenPmtCalculator={() => {}}
       />

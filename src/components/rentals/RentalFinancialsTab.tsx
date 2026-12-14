@@ -18,6 +18,8 @@ import {
   Phone,
   User,
   Check,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 export interface RentalFinancialsTabProps {
@@ -28,9 +30,11 @@ export interface RentalFinancialsTabProps {
     grossRentZAR?: number;
     totalGrossIncomeZAR: number;
     ancillaryIncomeZAR: number;
+    totalMonthlyExpensesZAR?: number;
   };
   taxCalculation: RentalTaxCalculationResult;
   investorDefaultTaxType?: 'Company (27%)' | 'Individual (45%)' | 'Pre-Tax';
+  defaultWaterfallExpanded?: boolean;
   onUpdateProperty: (updates: Partial<RentalProperty>) => void;
   onOpenPmtCalculator: () => void;
   onOpenRefinance?: () => void;
@@ -43,11 +47,13 @@ export function RentalFinancialsTab({
   calculatedCashflow,
   taxCalculation,
   investorDefaultTaxType = 'Company (27%)',
+  defaultWaterfallExpanded = false,
   onUpdateProperty,
   onOpenPmtCalculator,
   onOpenNoticeModal,
 }: RentalFinancialsTabProps) {
   const [showPastTenants, setShowPastTenants] = React.useState(false);
+  const [isWaterfallExpanded, setIsWaterfallExpanded] = React.useState(defaultWaterfallExpanded);
   const { agencyCommissionZAR, netMonthlyCashflowZAR: netCashflow, ancillaryIncomeZAR } = calculatedCashflow;
   const {
     taxRate,
@@ -84,6 +90,11 @@ export function RentalFinancialsTab({
   if (property.managementType === 'Agency') opexItemsCount += 1;
   if (monthlyVending > 0) opexItemsCount += 1;
   if (monthlyCommunal > 0) opexItemsCount += 1;
+
+  const grossIncomePreview = calculatedCashflow.totalGrossIncomeZAR;
+  const totalOutgoingsPreview =
+    calculatedCashflow.totalMonthlyExpensesZAR ??
+    totalOpEx + (property.monthlyBondPaymentZAR || 0);
 
   return (
     <>
@@ -270,283 +281,319 @@ export function RentalFinancialsTab({
         )}
       </div>
 
-      {/* Monthly P&L Breakdown */}
-      <div className="p-3.5 sm:p-4 text-xs space-y-2.5 text-slate-600">
-        {(() => {
-          const isSingleUnitVacant =
-            (property.leases?.length || 0) === 1 && property.leases![0].status === 'Vacant';
-          const singleUnitTargetRent = isSingleUnitVacant
-            ? (property.leases![0].monthlyRentZAR || 0)
-            : 0;
-          return (
-            <div className="flex justify-between items-center gap-2">
-              <div>
-                <span className="font-semibold text-slate-800 block">Gross Monthly Rent:</span>
-                {(property.leases?.length || 0) > 1 ? (
-                  <span className="text-[10px] text-slate-400 block">
-                    Edit individual unit leases
-                  </span>
-                ) : isSingleUnitVacant ? (
-                  <span className="text-[10px] text-slate-400 block">
-                    Vacant • Target {formatZAR(singleUnitTargetRent)}/mo
-                  </span>
-                ) : null}
+      {/* Collapsible Monthly Cashflow & Tax Breakdown Accordion */}
+      <div className="border-b border-slate-100">
+        <button
+          type="button"
+          aria-expanded={isWaterfallExpanded}
+          onClick={() => setIsWaterfallExpanded((prev) => !prev)}
+          className="w-full px-3.5 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-left bg-slate-50/40 hover:bg-slate-50 transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+            <span>Monthly Cashflow &amp; Tax Breakdown</span>
+            {isWaterfallExpanded ? (
+              <ChevronUp className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            )}
+          </span>
+          <span
+            data-sensitive="true"
+            className="text-[11px] text-slate-500 font-medium tabular-nums whitespace-nowrap"
+          >
+            Rent {formatZAR(grossIncomePreview)} • Costs -{formatZAR(totalOutgoingsPreview)}
+          </span>
+        </button>
+
+        {isWaterfallExpanded && (
+          <div className="p-3.5 sm:p-4 pt-3 text-xs space-y-2.5 text-slate-600 border-t border-slate-100">
+            {(() => {
+              const isSingleUnitVacant =
+                (property.leases?.length || 0) === 1 && property.leases![0].status === 'Vacant';
+              const singleUnitTargetRent = isSingleUnitVacant
+                ? (property.leases![0].monthlyRentZAR || 0)
+                : 0;
+              return (
+                <div className="flex justify-between items-center gap-2">
+                  <div>
+                    <span className="font-semibold text-slate-800 block">Gross Monthly Rent:</span>
+                    {(property.leases?.length || 0) > 1 ? (
+                      <span className="text-[10px] text-slate-400 block">
+                        Edit individual unit leases
+                      </span>
+                    ) : isSingleUnitVacant ? (
+                      <span className="text-[10px] text-slate-400 block">
+                        Vacant • Target {formatZAR(singleUnitTargetRent)}/mo
+                      </span>
+                    ) : null}
+                  </div>
+                  {(property.leases?.length || 0) > 1 ? (
+                    <span
+                      className="text-slate-900 font-bold font-mono tabular-nums whitespace-nowrap"
+                      title="Multi-unit rent is aggregated from active unit leases — edit individual unit leases to update"
+                    >
+                      {formatZAR(calculatedCashflow.grossRentZAR ?? property.monthlyGrossRentZAR ?? 0)}/mo
+                    </span>
+                  ) : isSingleUnitVacant ? (
+                    <span
+                      className="text-slate-900 font-bold font-mono tabular-nums whitespace-nowrap"
+                      title="Unit is currently vacant — edit target rent on the lease row"
+                    >
+                      {formatZAR(0)}/mo
+                    </span>
+                  ) : (
+                    <InlineEditableAmount
+                      value={
+                        (property.leases?.length || 0) === 1
+                          ? (property.leases![0].monthlyRentZAR ?? property.monthlyGrossRentZAR ?? 0)
+                          : (property.monthlyGrossRentZAR || 0)
+                      }
+                      onSave={(val) => {
+                        if ((property.leases?.length || 0) === 1) {
+                          onUpdateProperty({
+                            monthlyGrossRentZAR: val,
+                            leases: property.leases!.map((l, idx) =>
+                              idx === 0 ? { ...l, monthlyRentZAR: val } : l
+                            ),
+                          });
+                        } else {
+                          onUpdateProperty({ monthlyGrossRentZAR: val });
+                        }
+                      }}
+                      title="Click to edit gross monthly rent inline"
+                      prefix=""
+                      suffix="/mo"
+                      className="text-slate-900 font-bold"
+                    />
+                  )}
+                </div>
+              );
+            })()}
+
+            {ancillaryIncomeZAR > 0 && (
+              <div className="flex justify-between items-center text-emerald-700 bg-emerald-50/60 px-2 py-1 rounded border border-emerald-200 text-[11px]">
+                <span className="font-semibold">Commercial Ancillary Leases:</span>
+                <span className="font-bold font-mono whitespace-nowrap">+ {formatZAR(ancillaryIncomeZAR)}/mo</span>
               </div>
-              {(property.leases?.length || 0) > 1 ? (
-                <span
-                  className="text-slate-900 font-bold font-mono tabular-nums whitespace-nowrap"
-                  title="Multi-unit rent is aggregated from active unit leases — edit individual unit leases to update"
-                >
-                  {formatZAR(calculatedCashflow.grossRentZAR ?? property.monthlyGrossRentZAR ?? 0)}/mo
+            )}
+
+            {/* Collapsible OpEx Row & Accordion */}
+            <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50/40">
+              <div className="p-2 flex items-center justify-between gap-2 text-slate-700">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-semibold text-slate-800 text-[11px]">Total Operating Expenses:</span>
+                  <button
+                    type="button"
+                    aria-expanded={isOpExExpanded}
+                    onClick={() => setIsOpExExpanded(!isOpExExpanded)}
+                    className="text-[10px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 transition-colors cursor-pointer shadow-2xs inline-flex items-center gap-1"
+                    title="Toggle itemized monthly expenses"
+                  >
+                    <span>
+                      {isOpExExpanded
+                        ? 'Hide Expenses'
+                        : `Monthly Expenses (${opexItemsCount} items)`}
+                    </span>
+                    {isOpExExpanded ? (
+                      <ChevronUp className="w-3 h-3 text-slate-500" />
+                    ) : (
+                      <ChevronDown className="w-3 h-3 text-slate-500" />
+                    )}
+                  </button>
+                </div>
+                <span className="font-mono font-bold text-slate-800 text-xs shrink-0 whitespace-nowrap">
+                  - {formatZAR(totalOpEx)}/mo
                 </span>
-              ) : isSingleUnitVacant ? (
-                <span
-                  className="text-slate-900 font-bold font-mono tabular-nums whitespace-nowrap"
-                  title="Unit is currently vacant — edit target rent on the lease row"
-                >
-                  {formatZAR(0)}/mo
-                </span>
-              ) : (
-                <InlineEditableAmount
-                  value={
-                    (property.leases?.length || 0) === 1
-                      ? (property.leases![0].monthlyRentZAR ?? property.monthlyGrossRentZAR ?? 0)
-                      : (property.monthlyGrossRentZAR || 0)
-                  }
-                  onSave={(val) => {
-                    if ((property.leases?.length || 0) === 1) {
-                      onUpdateProperty({
-                        monthlyGrossRentZAR: val,
-                        leases: property.leases!.map((l, idx) =>
-                          idx === 0 ? { ...l, monthlyRentZAR: val } : l
-                        ),
-                      });
-                    } else {
-                      onUpdateProperty({ monthlyGrossRentZAR: val });
-                    }
-                  }}
-                  title="Click to edit gross monthly rent inline"
-                  prefix=""
-                  suffix="/mo"
-                  className="text-slate-900 font-bold"
-                />
+              </div>
+
+              {isOpExExpanded && (
+                <div className="p-2.5 pt-1.5 border-t border-slate-200/80 bg-white space-y-2 animate-in fade-in">
+                  {isFreehold ? (
+                    <div className="flex justify-between items-center text-slate-500">
+                      <span>Building Insurance (Homeowner):</span>
+                      <InlineEditableAmount
+                        value={Math.round((property.annualBuildingInsuranceZAR || 0) / 12)}
+                        onSave={(val) => onUpdateProperty({ annualBuildingInsuranceZAR: Math.round(val * 12) })}
+                        title="Click to edit monthly building insurance inline"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex justify-between items-center text-slate-500">
+                      <span>Body Corporate / HOA Levies:</span>
+                      <InlineEditableAmount
+                        value={property.monthlyLeviesZAR}
+                        onSave={(val) => onUpdateProperty({ monthlyLeviesZAR: val })}
+                        title="Click to edit monthly levies inline"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex justify-between items-center text-slate-500">
+                    <span>Municipal Rates & Taxes:</span>
+                    <InlineEditableAmount
+                      value={property.monthlyRatesTaxesZAR}
+                      onSave={(val) => onUpdateProperty({ monthlyRatesTaxesZAR: val })}
+                      title="Click to edit municipal rates & taxes inline"
+                    />
+                  </div>
+
+                  {property.managementType === 'Agency' ? (
+                    <div className="flex justify-between items-center text-slate-700 font-medium bg-slate-50 px-2 py-1 rounded border border-slate-200">
+                      <span className="flex items-center gap-1 text-[11px]">
+                        <Building2 className="w-3 h-3 text-slate-500" />
+                        Agency Fee ({property.agencyCommissionPercent || 8}%{property.agencyVatApplicable !== false ? ' + 15% VAT' : ''} - {property.agencyName || 'Agent'}):
+                      </span>
+                      <InlineEditableAmount
+                        value={agencyCommissionZAR}
+                        onSave={(val) => {
+                          const gross = property.monthlyGrossRentZAR || 0;
+                          const newPercent = gross > 0 ? Number(((val / gross) * 100).toFixed(1)) : (property.agencyCommissionPercent || 8);
+                          onUpdateProperty({
+                            monthlyAgentFeeZAR: val,
+                            agencyCommissionPercent: newPercent,
+                            ...(property.agencyName === 'iGrow Rentals' ? { agencyVatApplicable: false } : {}),
+                          });
+                        }}
+                        title="Click to edit agency fee inline"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex justify-between items-center text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100 text-[11px]">
+                      <span className="flex items-center gap-1.5">
+                        <User className="w-3 h-3 text-slate-500" /> Agency Fee (Self-Managed):
+                      </span>
+                      <span className="text-emerald-700 font-semibold">R 0 (0%)</span>
+                    </div>
+                  )}
+
+                  <div className="flex justify-between items-center text-slate-500">
+                    <span>Maintenance Reserve:</span>
+                    <span>- {formatZAR(property.monthlyMaintenanceReserveZAR)}</span>
+                  </div>
+
+                  {monthlyVending > 0 && (
+                    <div className="flex justify-between items-center text-slate-500">
+                      <span>Prepaid Sub-Meter Fee ({property.prepaidVendorName || 'Vendor'}):</span>
+                      <span>- {formatZAR(monthlyVending)}</span>
+                    </div>
+                  )}
+
+                  {monthlyCommunal > 0 && (
+                    <div className="flex justify-between items-center text-slate-500">
+                      <span>Communal / Serviced:</span>
+                      <span>- {formatZAR(monthlyCommunal)}</span>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
-          );
-        })()}
 
-        {ancillaryIncomeZAR > 0 && (
-          <div className="flex justify-between items-center text-emerald-700 bg-emerald-50/60 px-2 py-1 rounded border border-emerald-200 text-[11px]">
-            <span className="font-semibold">Commercial Ancillary Leases:</span>
-            <span className="font-bold font-mono whitespace-nowrap">+ {formatZAR(ancillaryIncomeZAR)}/mo</span>
+            {/* Bank Bond Repayment */}
+            <div className="flex justify-between items-center gap-2 text-slate-700 bg-slate-50/80 px-2 py-1.5 rounded-lg border border-slate-200">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span className="font-semibold text-slate-800 text-[11px]">Bank Bond Payment:</span>
+                {(property.outstandingBondBalanceZAR || 0) > 0 && (
+                  <span className="text-[10px] font-medium text-slate-500 tabular-nums whitespace-nowrap">
+                    {formatZAR(property.outstandingBondBalanceZAR, { compact: true })}
+                    {property.bondInterestRatePercent ? ` @ ${property.bondInterestRatePercent}%` : ''}
+                  </span>
+                )}
+                {property.bondPaymentEffectiveDate && (
+                  <span
+                    className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200"
+                    title={property.bondRevisionNote || 'Forward-only effective month'}
+                  >
+                    Effective: {property.bondPaymentEffectiveDate}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenPmtCalculator}
+                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 shadow-2xs transition-colors cursor-pointer"
+                  title="Auto-calculate bond repayment using SARB prime rate"
+                >
+                  <Calculator className="w-3 h-3 text-slate-500" />
+                  <span>Bond Calc</span>
+                </button>
+              </div>
+              <InlineEditableAmount
+                value={property.monthlyBondPaymentZAR}
+                onSave={(val) => onUpdateProperty({ monthlyBondPaymentZAR: val })}
+                suffix="/mo"
+                title="Click to edit bond repayment inline"
+              />
+            </div>
+
+            {/* Compact Single-Line SARS Income Tax Provision Row */}
+            <div className="flex items-center justify-between gap-2 p-2 bg-slate-50/80 rounded-lg border border-slate-200 text-[11px]">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span className="font-semibold text-slate-800">Est. SARS Tax:</span>
+                <span className="font-mono font-bold text-slate-900 whitespace-nowrap">
+                  {monthlyTaxZAR > 0 ? `- ${formatZAR(monthlyTaxZAR)}/mo` : 'R 0/mo'}
+                </span>
+                {sec13Shield > 0 && (
+                  <span
+                    className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1 shrink-0"
+                    title={`Section 13sex Tax Shield: ${formatZAR(sec13Shield)}/yr allowance saves ${formatZAR(taxSavingsZAR)}/yr in SARS income tax`}
+                  >
+                    <Check className="w-2.5 h-2.5 text-emerald-700" /> Sec 13sex Shield Active (-{formatZAR(taxSavingsZAR)}/yr)
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <select
+                  value={property.taxEntityTypeOverride || 'Default'}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    onUpdateProperty({
+                      taxEntityTypeOverride: val === 'Default' ? undefined : (val as any),
+                    });
+                  }}
+                  className="text-[10px] font-bold bg-white text-slate-800 border border-slate-300 rounded px-1.5 py-0.5 cursor-pointer hover:border-slate-400 focus:outline-hidden focus:ring-1 focus:ring-slate-400 shadow-2xs"
+                  title="Switch SARS income tax entity structure"
+                >
+                  <option value="Default">Default ({investorDefaultTaxType === 'Individual (45%)' ? '45%' : investorDefaultTaxType === 'Pre-Tax' ? '0%' : '27%'})</option>
+                  <option value="Company (27%)">Company (27%)</option>
+                  <option value="Individual (45%)">Individual (45%)</option>
+                  <option value="Pre-Tax">Pre-Tax (0%)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Net Post-Tax Cash Flow */}
+            <div
+              className={`flex justify-between items-center gap-2 text-slate-900 px-2.5 py-2 rounded-lg border ${
+                postTaxCashflow >= 0
+                  ? 'bg-emerald-50/70 border-emerald-200'
+                  : 'bg-rose-50/70 border-rose-200'
+              }`}
+            >
+              <div>
+                <span
+                  className={`font-bold text-xs block ${
+                    postTaxCashflow >= 0 ? 'text-emerald-950' : 'text-rose-950'
+                  }`}
+                >
+                  Net Post-Tax Cash Flow:
+                </span>
+                <span
+                  className={`text-[10px] ${
+                    postTaxCashflow >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                  }`}
+                >
+                  Post-tax yield: {formatPercent(yieldPostTax)}
+                </span>
+              </div>
+              <span
+                className={`font-mono font-black text-sm whitespace-nowrap ${
+                  postTaxCashflow >= 0 ? 'text-emerald-900' : 'text-rose-700'
+                }`}
+              >
+                {formatZAR(postTaxCashflow)}/mo
+              </span>
+            </div>
           </div>
         )}
-
-        {/* Collapsible OpEx Row & Accordion */}
-        <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50/40">
-          <div className="p-2 flex items-center justify-between gap-2 text-slate-700">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-semibold text-slate-800 text-[11px]">Total Operating Expenses:</span>
-              <button
-                type="button"
-                onClick={() => setIsOpExExpanded(!isOpExExpanded)}
-                className="text-[10px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 transition-colors cursor-pointer shadow-2xs inline-flex items-center gap-1"
-                title="Toggle itemized OpEx breakdown"
-              >
-                <span>{isOpExExpanded ? '▲ Hide Breakdown' : `View Itemized OpEx (${opexItemsCount}) ▾`}</span>
-              </button>
-            </div>
-            <span className="font-mono font-bold text-slate-800 text-xs shrink-0 whitespace-nowrap">
-              - {formatZAR(totalOpEx)}/mo
-            </span>
-          </div>
-
-          {isOpExExpanded && (
-            <div className="p-2.5 pt-1.5 border-t border-slate-200/80 bg-white space-y-2 animate-in fade-in">
-              {isFreehold ? (
-                <div className="flex justify-between items-center text-slate-500">
-                  <span>Building Insurance (Homeowner):</span>
-                  <InlineEditableAmount
-                    value={Math.round((property.annualBuildingInsuranceZAR || 0) / 12)}
-                    onSave={(val) => onUpdateProperty({ annualBuildingInsuranceZAR: Math.round(val * 12) })}
-                    title="Click to edit monthly building insurance inline"
-                  />
-                </div>
-              ) : (
-                <div className="flex justify-between items-center text-slate-500">
-                  <span>Body Corporate / HOA Levies:</span>
-                  <InlineEditableAmount
-                    value={property.monthlyLeviesZAR}
-                    onSave={(val) => onUpdateProperty({ monthlyLeviesZAR: val })}
-                    title="Click to edit monthly levies inline"
-                  />
-                </div>
-              )}
-
-              <div className="flex justify-between items-center text-slate-500">
-                <span>Municipal Rates & Taxes:</span>
-                <InlineEditableAmount
-                  value={property.monthlyRatesTaxesZAR}
-                  onSave={(val) => onUpdateProperty({ monthlyRatesTaxesZAR: val })}
-                  title="Click to edit municipal rates & taxes inline"
-                />
-              </div>
-
-              {property.managementType === 'Agency' ? (
-                <div className="flex justify-between items-center text-slate-700 font-medium bg-slate-50 px-2 py-1 rounded border border-slate-200">
-                  <span className="flex items-center gap-1 text-[11px]">
-                    <Building2 className="w-3 h-3 text-slate-500" />
-                    Agency Fee ({property.agencyCommissionPercent || 8}%{property.agencyVatApplicable !== false ? ' + 15% VAT' : ''} - {property.agencyName || 'Agent'}):
-                  </span>
-                  <InlineEditableAmount
-                    value={agencyCommissionZAR}
-                    onSave={(val) => {
-                      const gross = property.monthlyGrossRentZAR || 0;
-                      const newPercent = gross > 0 ? Number(((val / gross) * 100).toFixed(1)) : (property.agencyCommissionPercent || 8);
-                      onUpdateProperty({
-                        monthlyAgentFeeZAR: val,
-                        agencyCommissionPercent: newPercent,
-                        ...(property.agencyName === 'iGrow Rentals' ? { agencyVatApplicable: false } : {}),
-                      });
-                    }}
-                    title="Click to edit agency fee inline"
-                  />
-                </div>
-              ) : (
-                <div className="flex justify-between items-center text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100 text-[11px]">
-                  <span className="flex items-center gap-1.5">
-                    <User className="w-3 h-3 text-slate-500" /> Agency Fee (Self-Managed):
-                  </span>
-                  <span className="text-emerald-700 font-semibold">R 0 (0%)</span>
-                </div>
-              )}
-
-              <div className="flex justify-between items-center text-slate-500">
-                <span>Maintenance Reserve:</span>
-                <span>- {formatZAR(property.monthlyMaintenanceReserveZAR)}</span>
-              </div>
-
-              {monthlyVending > 0 && (
-                <div className="flex justify-between items-center text-slate-500">
-                  <span>Prepaid Sub-Meter Fee ({property.prepaidVendorName || 'Vendor'}):</span>
-                  <span>- {formatZAR(monthlyVending)}</span>
-                </div>
-              )}
-
-              {monthlyCommunal > 0 && (
-                <div className="flex justify-between items-center text-slate-500">
-                  <span>Communal / Serviced:</span>
-                  <span>- {formatZAR(monthlyCommunal)}</span>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Bank Bond Repayment */}
-        <div className="flex justify-between items-center gap-2 text-slate-700 bg-slate-50/80 px-2 py-1.5 rounded-lg border border-slate-200">
-          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-            <span className="font-semibold text-slate-800 text-[11px]">Bank Bond Payment:</span>
-            {(property.outstandingBondBalanceZAR || 0) > 0 && (
-              <span className="text-[10px] font-medium text-slate-500 tabular-nums whitespace-nowrap">
-                {formatZAR(property.outstandingBondBalanceZAR, { compact: true })}
-                {property.bondInterestRatePercent ? ` @ ${property.bondInterestRatePercent}%` : ''}
-              </span>
-            )}
-            {property.bondPaymentEffectiveDate && (
-              <span
-                className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200"
-                title={property.bondRevisionNote || 'Forward-only effective month'}
-              >
-                Effective: {property.bondPaymentEffectiveDate}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={onOpenPmtCalculator}
-              className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 shadow-2xs transition-colors cursor-pointer"
-              title="SARB Repo Rate PMT Calculator - forward-only bond adjustment"
-            >
-              <Calculator className="w-3 h-3 text-slate-500" />
-              <span>SARB PMT</span>
-            </button>
-          </div>
-          <InlineEditableAmount
-            value={property.monthlyBondPaymentZAR}
-            onSave={(val) => onUpdateProperty({ monthlyBondPaymentZAR: val })}
-            suffix="/mo"
-            title="Click to edit bond repayment inline"
-          />
-        </div>
-
-        {/* Compact Single-Line SARS Income Tax Provision Row */}
-        <div className="flex items-center justify-between gap-2 p-2 bg-slate-50/80 rounded-lg border border-slate-200 text-[11px]">
-          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-            <span className="font-semibold text-slate-800">Est. SARS Tax:</span>
-            <span className="font-mono font-bold text-slate-900 whitespace-nowrap">
-              {monthlyTaxZAR > 0 ? `- ${formatZAR(monthlyTaxZAR)}/mo` : 'R 0/mo'}
-            </span>
-            {sec13Shield > 0 && (
-              <span
-                className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1 shrink-0"
-                title={`Section 13sex Tax Shield: ${formatZAR(sec13Shield)}/yr allowance saves ${formatZAR(taxSavingsZAR)}/yr in SARS income tax`}
-              >
-                <Check className="w-2.5 h-2.5 text-emerald-700" /> Sec 13sex Shield Active (-{formatZAR(taxSavingsZAR)}/yr)
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <select
-              value={property.taxEntityTypeOverride || 'Default'}
-              onChange={(e) => {
-                const val = e.target.value;
-                onUpdateProperty({
-                  taxEntityTypeOverride: val === 'Default' ? undefined : (val as any),
-                });
-              }}
-              className="text-[10px] font-bold bg-white text-slate-800 border border-slate-300 rounded px-1.5 py-0.5 cursor-pointer hover:border-slate-400 focus:outline-hidden focus:ring-1 focus:ring-slate-400 shadow-2xs"
-              title="Switch SARS income tax entity structure"
-            >
-              <option value="Default">Default ({investorDefaultTaxType === 'Individual (45%)' ? '45%' : investorDefaultTaxType === 'Pre-Tax' ? '0%' : '27%'})</option>
-              <option value="Company (27%)">Company (27%)</option>
-              <option value="Individual (45%)">Individual (45%)</option>
-              <option value="Pre-Tax">Pre-Tax (0%)</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Net Post-Tax Cash Flow */}
-        <div
-          className={`flex justify-between items-center gap-2 text-slate-900 px-2.5 py-2 rounded-lg border ${
-            postTaxCashflow >= 0
-              ? 'bg-emerald-50/70 border-emerald-200'
-              : 'bg-rose-50/70 border-rose-200'
-          }`}
-        >
-          <div>
-            <span
-              className={`font-bold text-xs block ${
-                postTaxCashflow >= 0 ? 'text-emerald-950' : 'text-rose-950'
-              }`}
-            >
-              Net Post-Tax Cash Flow:
-            </span>
-            <span
-              className={`text-[10px] ${
-                postTaxCashflow >= 0 ? 'text-emerald-700' : 'text-rose-700'
-              }`}
-            >
-              Post-tax yield: {formatPercent(yieldPostTax)}
-            </span>
-          </div>
-          <span
-            className={`font-mono font-black text-sm whitespace-nowrap ${
-              postTaxCashflow >= 0 ? 'text-emerald-900' : 'text-rose-700'
-            }`}
-          >
-            {formatZAR(postTaxCashflow)}/mo
-          </span>
-        </div>
       </div>
 
       {/* Collapsible Past Tenants & Historical Leases History */}

@@ -823,6 +823,105 @@ describe('Excel Import Engine Unit Tests', () => {
       expect(parsed.data[1].monthlyPrepaidVendingFeeZAR).toBe(180);
       expect(parsed.data[1].leases).toHaveLength(4);
     });
+
+    it('preserves Limpopo, Mpumalanga, North West, and Northern Cape across Pipeline CSV round-trip and accepts both Purchase Price header aliases', () => {
+      const regionalDeals = (
+        ['Limpopo', 'Mpumalanga', 'North West', 'Northern Cape'] as const
+      ).map((province, idx) => ({
+        ...INITIAL_OPPORTUNITIES[0],
+        id: `opp-reg-${idx}`,
+        title: `${province} Regional Opportunity`,
+        province,
+        purchasePrice: 950_000 + idx * 50_000,
+      }));
+
+      const csv = buildOpportunitiesCSV(regionalDeals);
+      const wb = XLSX.read(csv, { type: 'string' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+        header: 1,
+        defval: '',
+        blankrows: false,
+      });
+
+      const parsed = parsePipelineRows(rawRows);
+      expect(parsed.success).toBe(true);
+      expect(parsed.errors).toHaveLength(0);
+      expect(parsed.data.map((d) => d.province)).toEqual([
+        'Limpopo',
+        'Mpumalanga',
+        'North West',
+        'Northern Cape',
+      ]);
+
+      // Also accept legacy 'Target Purchase Price (ZAR)' header alias
+      const legacyHeaderRows = rawRows.map((row, idx) =>
+        idx === 0
+          ? row.map((h) =>
+              String(h) === 'Purchase Price / Max Bid (ZAR)'
+                ? 'Target Purchase Price (ZAR)'
+                : h
+            )
+          : row
+      );
+      const parsedLegacy = parsePipelineRows(legacyHeaderRows);
+      expect(parsedLegacy.success).toBe(true);
+      expect(parsedLegacy.data[0].purchasePrice).toBe(950_000);
+    });
+
+    it('round-trips Vacant R 0 rentals, strips OWASP formula-guard apostrophe from +27 phones, and accepts Property Type / Lease End Date aliases', () => {
+      const vacantZeroRent = {
+        ...INITIAL_RENTALS[0],
+        id: 'rental-vacant-zero-rt',
+        title: 'Polokwane Newly Graduated Vacant',
+        province: 'Limpopo' as const,
+        status: 'Vacant' as const,
+        monthlyGrossRentZAR: 0,
+        leases: [
+          {
+            ...INITIAL_RENTALS[0].leases[0],
+            tenantPhone: '+27 82 555 1234',
+            monthlyRentZAR: 0,
+            status: 'Vacant' as const,
+          },
+        ],
+      };
+
+      const csv = buildRentalsCSV([vacantZeroRent]);
+      const wb = XLSX.read(csv, { type: 'string' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+        header: 1,
+        defval: '',
+        blankrows: false,
+      });
+
+      const parsed = parseRentalsRows(rawRows);
+      expect(parsed.success).toBe(true);
+      expect(parsed.errors).toHaveLength(0);
+      expect(parsed.data[0].status).toBe('Vacant');
+      expect(parsed.data[0].monthlyGrossRentZAR).toBe(0);
+      expect(parsed.data[0].leases[0].tenantPhone).toBe('+27 82 555 1234');
+
+      // Also accept 'Property Type' and 'Lease End Date' header aliases
+      const aliasHeaderRows = rawRows.map((row, idx) =>
+        idx === 0
+          ? row.map((h) =>
+              String(h) === 'Title Type'
+                ? 'Property Type'
+                : String(h) === 'Lease Expiry Date'
+                  ? 'Lease End Date'
+                  : h
+            )
+          : row
+      );
+      const parsedAliases = parseRentalsRows(aliasHeaderRows);
+      expect(parsedAliases.success).toBe(true);
+      expect(parsedAliases.data[0].propertyType).toBe(vacantZeroRent.propertyType);
+      expect(parsedAliases.data[0].leases[0].leaseEndDate).toBe(
+        vacantZeroRent.leases[0].leaseEndDate
+      );
+    });
   });
 });
 

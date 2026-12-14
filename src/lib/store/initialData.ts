@@ -19,6 +19,7 @@ import {
   DevelopmentType,
   DevelopmentExitMode,
   ZoningProfile,
+  TenantPaymentRecord,
 } from '@/types';
 import { computeAcquisitionCosts, calculateSection13sex } from '@/lib/calculations/sarsTax';
 import {
@@ -27,6 +28,159 @@ import {
   computeAmenityScore,
 } from '@/lib/calculations/propertyMetrics';
 import { calculateTenantVetting } from '@/lib/calculations/vettingEngine';
+import {
+  getMonthKey,
+  getNextMonthKey,
+  getPreviousMonthKey,
+  getTenantUtilityFromStatement,
+  isLeaseActiveInMonth,
+} from '@/lib/calculations/arrears';
+import { getSaTaxYearInfo } from '@/lib/calculations/rentals';
+
+const SHORT_MONTH_CODES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] as const;
+
+interface DemoPaymentSeedConfig {
+  startMonth: string;
+  overdueMonths: number;
+  idPrefix: string;
+  paymentDay: string;
+  paymentTimeUtc: string;
+  paymentMethod: TenantPaymentRecord['paymentMethod'];
+  utilityProviderLabel?: string;
+  defaultRefPrefix?: string;
+  leaseMeta?: Record<string, { idSlug?: string; refPrefix: string; unitLabel?: string }>;
+}
+
+const DEMO_PAYMENT_SEED_CONFIGS: Record<string, DemoPaymentSeedConfig> = {
+  'rental-1': {
+    startMonth: '2026-02',
+    overdueMonths: 1,
+    idPrefix: 'pay-sandhurst',
+    paymentDay: '01',
+    paymentTimeUtc: '08:30:00Z',
+    paymentMethod: 'EFT',
+    utilityProviderLabel: 'municipal recoveries',
+    defaultRefPrefix: 'EFT-MOKOENA',
+  },
+  'rental-2': {
+    startMonth: '2026-02',
+    overdueMonths: 0,
+    idPrefix: 'pay-umhlanga',
+    paymentDay: '02',
+    paymentTimeUtc: '09:00:00Z',
+    paymentMethod: 'Debit Order',
+    utilityProviderLabel: 'eThekwini recoveries',
+    defaultRefPrefix: 'DEBIT-PILLAY',
+  },
+  'rental-3': {
+    startMonth: '2026-02',
+    overdueMonths: 0,
+    idPrefix: 'pay-greenpoint',
+    paymentDay: '01',
+    paymentTimeUtc: '08:00:00Z',
+    paymentMethod: 'EFT',
+    utilityProviderLabel: 'City of Cape Town recoveries',
+    defaultRefPrefix: 'EFT-VDM',
+  },
+  'rental-4': {
+    startMonth: '2026-02',
+    overdueMonths: 0,
+    idPrefix: 'pay-kruger',
+    paymentDay: '01',
+    paymentTimeUtc: '08:00:00Z',
+    paymentMethod: 'EFT',
+    leaseMeta: {
+      'lease-4a': { idSlug: '4a', refPrefix: 'EFT-NDLOVU', unitLabel: 'Main House Rent' },
+      'lease-4b': { idSlug: '4b', refPrefix: 'EFT-MOKOENA', unitLabel: 'Cottage A Rent' },
+    },
+  },
+};
+
+export function generateDemoPaymentRecords(
+  rental: RentalProperty,
+  config: DemoPaymentSeedConfig,
+  referenceDate: Date = new Date()
+): TenantPaymentRecord[] {
+  const taxYearInfo = getSaTaxYearInfo(referenceDate);
+  const currentElapsedMonth =
+    taxYearInfo.elapsedMonthKeys[taxYearInfo.elapsedMonthKeys.length - 1] ??
+    getMonthKey(referenceDate);
+
+  let lastPaidMonth = currentElapsedMonth;
+  for (let i = 0; i < config.overdueMonths; i++) {
+    lastPaidMonth = getPreviousMonthKey(lastPaidMonth);
+  }
+
+  if (lastPaidMonth < config.startMonth) {
+    return [];
+  }
+
+  const records: TenantPaymentRecord[] = [];
+  let month = config.startMonth;
+  let guard = 0;
+
+  while (month <= lastPaidMonth && guard < 120) {
+    guard += 1;
+    const activeLeases = (rental.leases || []).filter((l) => isLeaseActiveInMonth(l, month));
+
+    if (activeLeases.length > 0) {
+      const matchingStmts = (rental.utilityStatements || []).filter(
+        (stmt) => stmt.statementDate && getMonthKey(stmt.statementDate) === month
+      );
+      const totalPropUtilities = matchingStmts.reduce(
+        (sum, stmt) => sum + getTenantUtilityFromStatement(stmt, rental.utilityType),
+        0
+      );
+
+      const monthIdx = Math.max(0, Math.min(11, parseInt(month.split('-')[1], 10) - 1));
+      const monCode = SHORT_MONTH_CODES[monthIdx] || 'MTH';
+
+      for (const lease of activeLeases) {
+        let leaseUtilities = 0;
+        if (rental.utilityType === 'prepaid_submeter') {
+          leaseUtilities = 0;
+        } else if (rental.utilityType === 'hybrid') {
+          const isMain =
+            lease.unitName?.toLowerCase().includes('main') || activeLeases.length <= 1;
+          leaseUtilities = isMain ? totalPropUtilities : 0;
+        } else {
+          leaseUtilities = Math.round((totalPropUtilities / activeLeases.length) * 100) / 100;
+        }
+
+        const baseRent = lease.monthlyRentZAR || 0;
+        const amountReceivedZAR = Math.round((baseRent + leaseUtilities) * 100) / 100;
+        if (amountReceivedZAR <= 0) continue;
+
+        const meta = config.leaseMeta?.[lease.id];
+        const idSegment = meta?.idSlug ? `-${meta.idSlug}` : '';
+        const refPrefix = meta?.refPrefix || config.defaultRefPrefix || 'EFT-RENT';
+        const rentLabel = meta?.unitLabel || 'Monthly rent';
+        const formattedRent = `R${baseRent.toLocaleString('en-US')}`;
+        const notes =
+          leaseUtilities > 0
+            ? `${rentLabel} (${formattedRent}) + ${config.utilityProviderLabel || 'utility recoveries'} (R${leaseUtilities.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`
+            : `${rentLabel} (${formattedRent})`;
+
+        records.push({
+          id: `${config.idPrefix}${idSegment}-${month}`,
+          propertyId: rental.id,
+          leaseId: lease.id,
+          periodMonth: month,
+          paymentDate: `${month}-${config.paymentDay}`,
+          amountReceivedZAR,
+          paymentMethod: config.paymentMethod,
+          reference: `${refPrefix}-${monCode}`,
+          notes,
+          createdAt: `${month}-${config.paymentDay}T${config.paymentTimeUtc}`,
+        });
+      }
+    }
+
+    month = getNextMonthKey(month);
+  }
+
+  return records;
+}
 
 function createSampleVettingScorecard(
   monthlyRentZAR: number,
@@ -46,7 +200,7 @@ function createSampleVettingScorecard(
   };
 }
 
-export const INITIAL_RENTALS: RentalProperty[] = [
+const RAW_INITIAL_RENTALS: RentalProperty[] = [
   {
     id: 'rental-1',
     title: 'Sandhurst Executive Suite',
@@ -114,104 +268,7 @@ export const INITIAL_RENTALS: RentalProperty[] = [
     monthlyMaintenanceReserveZAR: 800,
     unpaidUtilityArrearsZAR: 0,
     arrearsOpeningBalanceZAR: 0,
-    paymentRecords: [
-      {
-        id: 'pay-sandhurst-2026-02',
-        propertyId: 'rental-1',
-        leaseId: 'lease-1',
-        periodMonth: '2026-02',
-        paymentDate: '2026-02-01',
-        amountReceivedZAR: 19_943.05,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-FEB',
-        notes: 'Monthly rent (R18,500) + municipal recoveries (R1,443.05)',
-        createdAt: '2026-02-01T08:30:00Z',
-      },
-      {
-        id: 'pay-sandhurst-2026-03',
-        propertyId: 'rental-1',
-        leaseId: 'lease-1',
-        periodMonth: '2026-03',
-        paymentDate: '2026-03-01',
-        amountReceivedZAR: 19_993.05,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-MAR',
-        notes: 'Monthly rent (R18,500) + municipal recoveries (R1,493.05)',
-        createdAt: '2026-03-01T08:30:00Z',
-      },
-      {
-        id: 'pay-sandhurst-2026-04',
-        propertyId: 'rental-1',
-        leaseId: 'lease-1',
-        periodMonth: '2026-04',
-        paymentDate: '2026-04-01',
-        amountReceivedZAR: 20_043.05,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-APR',
-        notes: 'Monthly rent (R18,500) + municipal recoveries (R1,543.05)',
-        createdAt: '2026-04-01T08:30:00Z',
-      },
-      {
-        id: 'pay-sandhurst-2026-05',
-        propertyId: 'rental-1',
-        leaseId: 'lease-1',
-        periodMonth: '2026-05',
-        paymentDate: '2026-05-01',
-        amountReceivedZAR: 18_500,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-MAY',
-        notes: 'Monthly rent (R18,500)',
-        createdAt: '2026-05-01T08:30:00Z',
-      },
-      {
-        id: 'pay-sandhurst-2026-06',
-        propertyId: 'rental-1',
-        leaseId: 'lease-1',
-        periodMonth: '2026-06',
-        paymentDate: '2026-06-01',
-        amountReceivedZAR: 18_500,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-JUN',
-        notes: 'Monthly rent (R18,500)',
-        createdAt: '2026-06-01T08:30:00Z',
-      },
-      {
-        id: 'pay-sandhurst-2026-07',
-        propertyId: 'rental-1',
-        leaseId: 'lease-1',
-        periodMonth: '2026-07',
-        paymentDate: '2026-07-01',
-        amountReceivedZAR: 18_500,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-JUL',
-        notes: 'Monthly rent (R18,500)',
-        createdAt: '2026-07-01T08:30:00Z',
-      },
-      {
-        id: 'pay-sandhurst-2026-08',
-        propertyId: 'rental-1',
-        leaseId: 'lease-1',
-        periodMonth: '2026-08',
-        paymentDate: '2026-08-01',
-        amountReceivedZAR: 18_500,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-AUG',
-        notes: 'Monthly rent (R18,500)',
-        createdAt: '2026-08-01T08:30:00Z',
-      },
-      {
-        id: 'pay-sandhurst-2026-09',
-        propertyId: 'rental-1',
-        leaseId: 'lease-1',
-        periodMonth: '2026-09',
-        paymentDate: '2026-09-01',
-        amountReceivedZAR: 18_500,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-SEP',
-        notes: 'Monthly rent (R18,500)',
-        createdAt: '2026-09-01T08:30:00Z',
-      },
-    ],
+    paymentRecords: [],
     status: 'Occupied',
     maintenanceHistory: [
       {
@@ -524,116 +581,7 @@ export const INITIAL_RENTALS: RentalProperty[] = [
     monthlyMaintenanceReserveZAR: 600,
     unpaidUtilityArrearsZAR: 0,
     arrearsOpeningBalanceZAR: 0,
-    paymentRecords: [
-      {
-        id: 'pay-umhlanga-2026-02',
-        propertyId: 'rental-2',
-        leaseId: 'lease-2',
-        periodMonth: '2026-02',
-        paymentDate: '2026-02-02',
-        amountReceivedZAR: 16_860.00,
-        paymentMethod: 'Debit Order',
-        reference: 'DEBIT-PILLAY-FEB',
-        notes: 'Monthly rent (R15,200) + eThekwini recoveries (R1,660.00)',
-        createdAt: '2026-02-02T09:00:00Z',
-      },
-      {
-        id: 'pay-umhlanga-2026-03',
-        propertyId: 'rental-2',
-        leaseId: 'lease-2',
-        periodMonth: '2026-03',
-        paymentDate: '2026-03-02',
-        amountReceivedZAR: 16_940.00,
-        paymentMethod: 'Debit Order',
-        reference: 'DEBIT-PILLAY-MAR',
-        notes: 'Monthly rent (R15,200) + eThekwini recoveries (R1,740.00)',
-        createdAt: '2026-03-02T09:00:00Z',
-      },
-      {
-        id: 'pay-umhlanga-2026-04',
-        propertyId: 'rental-2',
-        leaseId: 'lease-2',
-        periodMonth: '2026-04',
-        paymentDate: '2026-04-02',
-        amountReceivedZAR: 17_000.00,
-        paymentMethod: 'Debit Order',
-        reference: 'DEBIT-PILLAY-APR',
-        notes: 'Monthly rent (R15,200) + eThekwini recoveries (R1,800.00)',
-        createdAt: '2026-04-02T09:00:00Z',
-      },
-      {
-        id: 'pay-umhlanga-2026-05',
-        propertyId: 'rental-2',
-        leaseId: 'lease-2',
-        periodMonth: '2026-05',
-        paymentDate: '2026-05-02',
-        amountReceivedZAR: 15_200.00,
-        paymentMethod: 'Debit Order',
-        reference: 'DEBIT-PILLAY-MAY',
-        notes: 'Monthly rent (R15,200)',
-        createdAt: '2026-05-02T09:00:00Z',
-      },
-      {
-        id: 'pay-umhlanga-2026-06',
-        propertyId: 'rental-2',
-        leaseId: 'lease-2',
-        periodMonth: '2026-06',
-        paymentDate: '2026-06-02',
-        amountReceivedZAR: 15_200.00,
-        paymentMethod: 'Debit Order',
-        reference: 'DEBIT-PILLAY-JUN',
-        notes: 'Monthly rent (R15,200)',
-        createdAt: '2026-06-02T09:00:00Z',
-      },
-      {
-        id: 'pay-umhlanga-2026-07',
-        propertyId: 'rental-2',
-        leaseId: 'lease-2',
-        periodMonth: '2026-07',
-        paymentDate: '2026-07-02',
-        amountReceivedZAR: 15_200.00,
-        paymentMethod: 'Debit Order',
-        reference: 'DEBIT-PILLAY-JUL',
-        notes: 'Monthly rent (R15,200)',
-        createdAt: '2026-07-02T09:00:00Z',
-      },
-      {
-        id: 'pay-umhlanga-2026-08',
-        propertyId: 'rental-2',
-        leaseId: 'lease-2',
-        periodMonth: '2026-08',
-        paymentDate: '2026-08-02',
-        amountReceivedZAR: 15_200.00,
-        paymentMethod: 'Debit Order',
-        reference: 'DEBIT-PILLAY-AUG',
-        notes: 'Monthly rent (R15,200)',
-        createdAt: '2026-08-02T09:00:00Z',
-      },
-      {
-        id: 'pay-umhlanga-2026-09',
-        propertyId: 'rental-2',
-        leaseId: 'lease-2',
-        periodMonth: '2026-09',
-        paymentDate: '2026-09-02',
-        amountReceivedZAR: 15_200.00,
-        paymentMethod: 'Debit Order',
-        reference: 'DEBIT-PILLAY-SEP',
-        notes: 'Monthly rent (R15,200)',
-        createdAt: '2026-09-02T09:00:00Z',
-      },
-      {
-        id: 'pay-umhlanga-2026-10',
-        propertyId: 'rental-2',
-        leaseId: 'lease-2',
-        periodMonth: '2026-10',
-        paymentDate: '2026-10-02',
-        amountReceivedZAR: 15_200.00,
-        paymentMethod: 'Debit Order',
-        reference: 'DEBIT-PILLAY-OCT',
-        notes: 'Monthly rent (R15,200)',
-        createdAt: '2026-10-02T09:00:00Z',
-      },
-    ],
+    paymentRecords: [],
     status: 'Notice Given',
     applicants: [
       {
@@ -957,116 +905,7 @@ export const INITIAL_RENTALS: RentalProperty[] = [
     monthlyMaintenanceReserveZAR: 1_000,
     unpaidUtilityArrearsZAR: 0,
     arrearsOpeningBalanceZAR: 0,
-    paymentRecords: [
-      {
-        id: 'pay-greenpoint-2026-02',
-        propertyId: 'rental-3',
-        leaseId: 'lease-3',
-        periodMonth: '2026-02',
-        paymentDate: '2026-02-01',
-        amountReceivedZAR: 26_510.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-VDM-FEB',
-        notes: 'Monthly rent (R24,500) + City of Cape Town recoveries (R2,010.00)',
-        createdAt: '2026-02-01T08:00:00Z',
-      },
-      {
-        id: 'pay-greenpoint-2026-03',
-        propertyId: 'rental-3',
-        leaseId: 'lease-3',
-        periodMonth: '2026-03',
-        paymentDate: '2026-03-01',
-        amountReceivedZAR: 26_600.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-VDM-MAR',
-        notes: 'Monthly rent (R24,500) + City of Cape Town recoveries (R2,100.00)',
-        createdAt: '2026-03-01T08:00:00Z',
-      },
-      {
-        id: 'pay-greenpoint-2026-04',
-        propertyId: 'rental-3',
-        leaseId: 'lease-3',
-        periodMonth: '2026-04',
-        paymentDate: '2026-04-01',
-        amountReceivedZAR: 26_680.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-VDM-APR',
-        notes: 'Monthly rent (R24,500) + City of Cape Town recoveries (R2,180.00)',
-        createdAt: '2026-04-01T08:00:00Z',
-      },
-      {
-        id: 'pay-greenpoint-2026-05',
-        propertyId: 'rental-3',
-        leaseId: 'lease-3',
-        periodMonth: '2026-05',
-        paymentDate: '2026-05-01',
-        amountReceivedZAR: 24_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-VDM-MAY',
-        notes: 'Monthly rent (R24,500)',
-        createdAt: '2026-05-01T08:00:00Z',
-      },
-      {
-        id: 'pay-greenpoint-2026-06',
-        propertyId: 'rental-3',
-        leaseId: 'lease-3',
-        periodMonth: '2026-06',
-        paymentDate: '2026-06-01',
-        amountReceivedZAR: 24_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-VDM-JUN',
-        notes: 'Monthly rent (R24,500)',
-        createdAt: '2026-06-01T08:00:00Z',
-      },
-      {
-        id: 'pay-greenpoint-2026-07',
-        propertyId: 'rental-3',
-        leaseId: 'lease-3',
-        periodMonth: '2026-07',
-        paymentDate: '2026-07-01',
-        amountReceivedZAR: 24_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-VDM-JUL',
-        notes: 'Monthly rent (R24,500)',
-        createdAt: '2026-07-01T08:00:00Z',
-      },
-      {
-        id: 'pay-greenpoint-2026-08',
-        propertyId: 'rental-3',
-        leaseId: 'lease-3',
-        periodMonth: '2026-08',
-        paymentDate: '2026-08-01',
-        amountReceivedZAR: 24_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-VDM-AUG',
-        notes: 'Monthly rent (R24,500)',
-        createdAt: '2026-08-01T08:00:00Z',
-      },
-      {
-        id: 'pay-greenpoint-2026-09',
-        propertyId: 'rental-3',
-        leaseId: 'lease-3',
-        periodMonth: '2026-09',
-        paymentDate: '2026-09-01',
-        amountReceivedZAR: 24_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-VDM-SEP',
-        notes: 'Monthly rent (R24,500)',
-        createdAt: '2026-09-01T08:00:00Z',
-      },
-      {
-        id: 'pay-greenpoint-2026-10',
-        propertyId: 'rental-3',
-        leaseId: 'lease-3',
-        periodMonth: '2026-10',
-        paymentDate: '2026-10-01',
-        amountReceivedZAR: 24_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-VDM-OCT',
-        notes: 'Monthly rent (R24,500)',
-        createdAt: '2026-10-01T08:00:00Z',
-      },
-    ],
+    paymentRecords: [],
     status: 'Occupied',
     maintenanceHistory: [],
     cocChecklist: {
@@ -1393,212 +1232,7 @@ export const INITIAL_RENTALS: RentalProperty[] = [
     annualBuildingInsuranceZAR: 4_800,
     unpaidUtilityArrearsZAR: 0,
     arrearsOpeningBalanceZAR: 0,
-    paymentRecords: [
-      {
-        id: 'pay-kruger-4a-2026-02',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4a',
-        periodMonth: '2026-02',
-        paymentDate: '2026-02-01',
-        amountReceivedZAR: 5_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-NDLOVU-FEB',
-        notes: 'Main House Rent (R5,500)',
-        createdAt: '2026-02-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4a-2026-03',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4a',
-        periodMonth: '2026-03',
-        paymentDate: '2026-03-01',
-        amountReceivedZAR: 5_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-NDLOVU-MAR',
-        notes: 'Main House Rent (R5,500)',
-        createdAt: '2026-03-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4b-2026-03',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4b',
-        periodMonth: '2026-03',
-        paymentDate: '2026-03-01',
-        amountReceivedZAR: 3_200.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-MAR',
-        notes: 'Cottage A Rent (R3,200)',
-        createdAt: '2026-03-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4a-2026-04',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4a',
-        periodMonth: '2026-04',
-        paymentDate: '2026-04-01',
-        amountReceivedZAR: 5_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-NDLOVU-APR',
-        notes: 'Main House Rent (R5,500)',
-        createdAt: '2026-04-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4b-2026-04',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4b',
-        periodMonth: '2026-04',
-        paymentDate: '2026-04-01',
-        amountReceivedZAR: 3_200.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-APR',
-        notes: 'Cottage A Rent (R3,200)',
-        createdAt: '2026-04-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4a-2026-05',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4a',
-        periodMonth: '2026-05',
-        paymentDate: '2026-05-01',
-        amountReceivedZAR: 5_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-NDLOVU-MAY',
-        notes: 'Main House Rent (R5,500)',
-        createdAt: '2026-05-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4b-2026-05',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4b',
-        periodMonth: '2026-05',
-        paymentDate: '2026-05-01',
-        amountReceivedZAR: 3_200.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-MAY',
-        notes: 'Cottage A Rent (R3,200)',
-        createdAt: '2026-05-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4a-2026-06',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4a',
-        periodMonth: '2026-06',
-        paymentDate: '2026-06-01',
-        amountReceivedZAR: 5_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-NDLOVU-JUN',
-        notes: 'Main House Rent (R5,500)',
-        createdAt: '2026-06-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4b-2026-06',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4b',
-        periodMonth: '2026-06',
-        paymentDate: '2026-06-01',
-        amountReceivedZAR: 3_200.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-JUN',
-        notes: 'Cottage A Rent (R3,200)',
-        createdAt: '2026-06-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4a-2026-07',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4a',
-        periodMonth: '2026-07',
-        paymentDate: '2026-07-01',
-        amountReceivedZAR: 5_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-NDLOVU-JUL',
-        notes: 'Main House Rent (R5,500)',
-        createdAt: '2026-07-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4b-2026-07',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4b',
-        periodMonth: '2026-07',
-        paymentDate: '2026-07-01',
-        amountReceivedZAR: 3_200.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-JUL',
-        notes: 'Cottage A Rent (R3,200)',
-        createdAt: '2026-07-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4a-2026-08',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4a',
-        periodMonth: '2026-08',
-        paymentDate: '2026-08-01',
-        amountReceivedZAR: 5_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-NDLOVU-AUG',
-        notes: 'Main House Rent (R5,500)',
-        createdAt: '2026-08-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4b-2026-08',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4b',
-        periodMonth: '2026-08',
-        paymentDate: '2026-08-01',
-        amountReceivedZAR: 3_200.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-AUG',
-        notes: 'Cottage A Rent (R3,200)',
-        createdAt: '2026-08-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4a-2026-09',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4a',
-        periodMonth: '2026-09',
-        paymentDate: '2026-09-01',
-        amountReceivedZAR: 5_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-NDLOVU-SEP',
-        notes: 'Main House Rent (R5,500)',
-        createdAt: '2026-09-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4b-2026-09',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4b',
-        periodMonth: '2026-09',
-        paymentDate: '2026-09-01',
-        amountReceivedZAR: 3_200.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-SEP',
-        notes: 'Cottage A Rent (R3,200)',
-        createdAt: '2026-09-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4a-2026-10',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4a',
-        periodMonth: '2026-10',
-        paymentDate: '2026-10-01',
-        amountReceivedZAR: 5_500.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-NDLOVU-OCT',
-        notes: 'Main House Rent (R5,500)',
-        createdAt: '2026-10-01T08:00:00Z',
-      },
-      {
-        id: 'pay-kruger-4b-2026-10',
-        propertyId: 'rental-4',
-        leaseId: 'lease-4b',
-        periodMonth: '2026-10',
-        paymentDate: '2026-10-01',
-        amountReceivedZAR: 3_200.00,
-        paymentMethod: 'EFT',
-        reference: 'EFT-MOKOENA-OCT',
-        notes: 'Cottage A Rent (R3,200)',
-        createdAt: '2026-10-01T08:00:00Z',
-      },
-    ],
+    paymentRecords: [],
     status: 'Occupied',
     utilityType: 'hybrid',
     prepaidVendorName: 'Citiq Prepaid',
@@ -1768,6 +1402,15 @@ export const INITIAL_RENTALS: RentalProperty[] = [
     ],
   },
 ];
+
+export const INITIAL_RENTALS: RentalProperty[] = RAW_INITIAL_RENTALS.map((rental) => {
+  const seedConfig = DEMO_PAYMENT_SEED_CONFIGS[rental.id];
+  if (!seedConfig) return rental;
+  return {
+    ...rental,
+    paymentRecords: generateDemoPaymentRecords(rental, seedConfig),
+  };
+});
 
 export const INITIAL_FLIPS: FlipProject[] = [
   {

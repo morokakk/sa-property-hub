@@ -73,8 +73,13 @@ test.describe('Communal OpEx, Room Classification & Third-Party Guarantors', () 
     await expect(page.locator('h3:has-text("Edit Rental Property")')).toBeHidden();
 
     // 6. Verify property card reflections
-    // Expand OpEx breakdown if collapsed
-    const expandFirstOpEx = firstCard.locator('button:has-text("View Itemized OpEx")');
+    // Expand Monthly Cashflow & Tax Breakdown waterfall if collapsed
+    const expandFirstWaterfall = firstCard.locator('button:has-text("Monthly Cashflow & Tax Breakdown")');
+    if (await expandFirstWaterfall.isVisible()) {
+      await expandFirstWaterfall.click();
+    }
+    // Expand Monthly Expenses breakdown if collapsed
+    const expandFirstOpEx = firstCard.locator('button:has-text("Monthly Expenses")');
     if (await expandFirstOpEx.isVisible()) {
       await expandFirstOpEx.click();
     }
@@ -119,8 +124,13 @@ test.describe('Communal OpEx, Room Classification & Third-Party Guarantors', () 
     // Look for rental-4 card (Kempton Park Student Commune or multi-unit)
     const communeCard = page.locator('[data-testid="rental-card-rental-4"]');
     if (await communeCard.isVisible()) {
-      // Expand OpEx breakdown if collapsed
-      const expandCommuneOpEx = communeCard.locator('button:has-text("View Itemized OpEx")');
+      // Expand Monthly Cashflow & Tax Breakdown waterfall if collapsed
+      const expandCommuneWaterfall = communeCard.locator('button:has-text("Monthly Cashflow & Tax Breakdown")');
+      if (await expandCommuneWaterfall.isVisible()) {
+        await expandCommuneWaterfall.click();
+      }
+      // Expand Monthly Expenses breakdown if collapsed
+      const expandCommuneOpEx = communeCard.locator('button:has-text("Monthly Expenses")');
       if (await expandCommuneOpEx.isVisible()) {
         await expandCommuneOpEx.click();
       }

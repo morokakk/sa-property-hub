@@ -54,18 +54,29 @@ describe('Dashboard Tax Components (Entity-Neutral Section 11(a) Labels)', () =>
     expect(html).not.toMatch(FORBIDDEN_LINE_ITEM_CODES_RE);
   });
 
-  it('renders entity-neutral Section 11(a) labels in collapsed and expanded ActualVsBudgetKpiStrip states', () => {
+  it('renders plain-language collapsed summary bar and entity-neutral Section 11(a) expanded labels on ActualVsBudgetKpiStrip', () => {
     const collapsedHtml = renderToString(
-      <ActualVsBudgetKpiStrip rentals={[INITIAL_RENTALS[0]]} collapsible defaultCollapsed />
-    );
-    expect(collapsedHtml).toContain('Sec 11(a) Rental Tax Shield:');
+      <ActualVsBudgetKpiStrip rentals={[INITIAL_RENTALS[0]]} />
+    ).replace(/<!-- -->/g, '');
+    expect(collapsedHtml).toContain('SA Tax Year');
+    expect(collapsedHtml).toContain('Rent Collected:');
+    expect(collapsedHtml).toContain('Occupancy:');
+    expect(collapsedHtml).toContain('View Tax-Year Budget vs. Actuals');
+    expect(collapsedHtml).not.toContain('Operating Costs (YTD)');
     expect(collapsedHtml).not.toMatch(FORBIDDEN_LINE_ITEM_CODES_RE);
 
     const expandedHtml = renderToString(
-      <ActualVsBudgetKpiStrip rentals={[INITIAL_RENTALS[0]]} />
-    );
-    expect(expandedHtml).toContain('Section 11(a) Interest');
-    expect(expandedHtml).toContain('SARS Shield Active');
+      <ActualVsBudgetKpiStrip rentals={[INITIAL_RENTALS[0]]} defaultCollapsed={false} />
+    ).replace(/<!-- -->/g, '');
+    expect(expandedHtml).toContain('Rent Collected (YTD)');
+    expect(expandedHtml).toContain('title="SARS Code 4210');
+    expect(expandedHtml).not.toContain('Collected Rent (Code 4210)');
+    expect(expandedHtml).toContain('Operating Costs (YTD)');
+    expect(expandedHtml).toContain('Net Cashflow (YTD)');
+    expect(expandedHtml).toContain('Tax-Deductible Bond Interest');
+    expect(expandedHtml).toContain('SARS Sec 11(a) Shield');
+    expect(expandedHtml).toContain('Portfolio Occupancy (YTD)');
+    expect(expandedHtml).toContain('Hide');
     expect(expandedHtml).not.toMatch(FORBIDDEN_LINE_ITEM_CODES_RE);
   });
 });

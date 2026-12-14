@@ -162,6 +162,10 @@ export function parseUtilityType(val: unknown): 'postpaid' | 'prepaid_submeter' 
   return undefined;
 }
 
+function stripCsvFormulaPrefix(val: string): string {
+  return /^'[=+\-@]/.test(val) ? val.slice(1) : val;
+}
+
 function getFirstColVal(headerMap: Map<string, number>, row: unknown[], keys: string[]): unknown {
   for (const key of keys) {
     const idx = headerMap.get(key);
@@ -849,9 +853,12 @@ export function parsePipelineRows(rawRows: unknown[][]): ParseResult<Opportunity
       continue;
     }
 
-    const title = getColVal(row, 'deal title')?.toString().trim();
-    const address = getColVal(row, 'address')?.toString().trim();
-    const city = getColVal(row, 'city')?.toString().trim() || 'Johannesburg';
+    const titleRaw = getColVal(row, 'deal title')?.toString().trim();
+    const title = titleRaw ? stripCsvFormulaPrefix(titleRaw) : undefined;
+    const addressRaw = getColVal(row, 'address')?.toString().trim();
+    const address = addressRaw ? stripCsvFormulaPrefix(addressRaw) : undefined;
+    const cityRaw = getColVal(row, 'city')?.toString().trim();
+    const city = cityRaw ? stripCsvFormulaPrefix(cityRaw) : 'Johannesburg';
     const provinceRaw = getColVal(row, 'province');
     const propertyTypeRaw = getFirstColVal(headerMap, row, ['property type', 'title type']);
     const sourceRaw = getFirstColVal(headerMap, row, ['source', 'source channel'])?.toString().trim() || 'Private Agent';
@@ -930,7 +937,8 @@ export function parsePipelineRows(rawRows: unknown[][]): ParseResult<Opportunity
 
     const statusRaw = getFirstColVal(headerMap, row, ['status', 'pipeline status'])?.toString().trim();
     const agmDateRaw = parseDateString(getColVal(row, 'agm date'));
-    const notes = getColVal(row, 'notes')?.toString().trim();
+    const notesRaw = getColVal(row, 'notes')?.toString().trim();
+    const notes = notesRaw ? stripCsvFormulaPrefix(notesRaw) : undefined;
 
     if (!title) {
       errors.push({ row: rowNum, column: 'Deal Title', message: 'Deal Title is mandatory and cannot be empty.' });
@@ -1165,7 +1173,8 @@ export function parseRentalsRows(rawRows: unknown[][]): ParseResult<RentalProper
   };
 
   const cleanPlaceholder = (val: unknown): string => {
-    const str = val?.toString().trim() ?? '';
+    const raw = val?.toString().trim() ?? '';
+    const str = stripCsvFormulaPrefix(raw);
     if (!str || str.toLowerCase() === 'n/a' || str.toLowerCase() === 'ongoing') {
       return '';
     }
@@ -1182,9 +1191,12 @@ export function parseRentalsRows(rawRows: unknown[][]): ParseResult<RentalProper
       continue;
     }
 
-    const title = getColVal(row, 'property title')?.toString().trim();
-    const address = getColVal(row, 'address')?.toString().trim();
-    const city = getColVal(row, 'city')?.toString().trim() || 'Johannesburg';
+    const titleRaw = getColVal(row, 'property title')?.toString().trim();
+    const title = titleRaw ? stripCsvFormulaPrefix(titleRaw) : undefined;
+    const addressRaw = getColVal(row, 'address')?.toString().trim();
+    const address = addressRaw ? stripCsvFormulaPrefix(addressRaw) : undefined;
+    const cityRaw = getColVal(row, 'city')?.toString().trim();
+    const city = cityRaw ? stripCsvFormulaPrefix(cityRaw) : 'Johannesburg';
     const province = parseProvince(getColVal(row, 'province'));
     const propertyTypeRaw = getFirstColVal(headerMap, row, ['property type', 'title type']);
     const rawUnits = getFirstColVal(headerMap, row, ['units', 'number of units']);
@@ -1297,8 +1309,14 @@ export function parseRentalsRows(rawRows: unknown[][]): ParseResult<RentalProper
       });
     }
 
+    const validStatuses = ['Occupied', 'Vacant', 'Notice Given', 'Partially Vacant', 'Sold'] as const;
+    const status =
+      validStatuses.find((s) => s.toLowerCase() === statusRaw?.toLowerCase()) ?? 'Occupied';
+
     const grossRent = parseNumber(rawGrossRent);
-    if (grossRent === null || grossRent <= 0) {
+    const isGrossRentValid =
+      grossRent !== null && (status === 'Vacant' ? grossRent >= 0 : grossRent > 0);
+    if (!isGrossRentValid) {
       errors.push({
         row: rowNum,
         column: 'Monthly Gross Rent (ZAR)',
@@ -1356,10 +1374,6 @@ export function parseRentalsRows(rawRows: unknown[][]): ParseResult<RentalProper
       getColVal(row, 'bond effective month') ?? getColVal(row, 'bond payment effective date');
     const bondPaymentEffectiveDate = parseMonthString(rawBondEffectiveMonth) || undefined;
 
-    const validStatuses = ['Occupied', 'Vacant', 'Notice Given', 'Partially Vacant', 'Sold'] as const;
-    const status =
-      validStatuses.find((s) => s.toLowerCase() === statusRaw?.toLowerCase()) ?? 'Occupied';
-
     const validSources: DealSource[] = [
       'iGrow Rentals',
       'Private Agent',
@@ -1408,7 +1422,7 @@ export function parseRentalsRows(rawRows: unknown[][]): ParseResult<RentalProper
       ];
     }
 
-    if (title && address && marketValue && purchasePrice && grossRent) {
+    if (title && address && marketValue && purchasePrice && isGrossRentValid && grossRent !== null) {
       let leases: Lease[];
       if (numberOfUnits <= 1) {
         const singleLeaseStatus: Lease['status'] =
@@ -1609,7 +1623,8 @@ export function parseFlipsRows(rawRows: unknown[][]): ParseResult<FlipProject> {
     const rawCompletionDate = parseDateString(getColVal(row, 'target completion date'));
     const currentPhaseRaw = getColVal(row, 'current phase')?.toString().trim();
     const agmDate = parseDateString(getColVal(row, 'agm date')) || undefined;
-    const notes = getColVal(row, 'notes')?.toString().trim();
+    const notesRaw = getColVal(row, 'notes')?.toString().trim();
+    const notes = notesRaw ? stripCsvFormulaPrefix(notesRaw) : undefined;
 
     if (!title) {
       errors.push({ row: rowNum, column: 'Project Title', message: 'Project Title is mandatory.' });

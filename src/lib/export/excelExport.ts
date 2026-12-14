@@ -727,6 +727,7 @@ export function buildPortfolioWorkbook(
     'City',
     'Province',
     'Development Typology',
+    'Exit Strategy',
     'Current Phase',
     'VAT Registered',
     'Tax Entity',
@@ -759,6 +760,12 @@ export function buildPortfolioWorkbook(
     const soldCount = units.filter((u) => u && u.status === 'Sold & Transferred').length;
     const retainedCount = units.filter((u) => u && u.status === 'Retained for Rental').length;
     const graduatedCount = units.filter((u) => u && Boolean(u.graduatedRentalId)).length;
+    const exitStrategy =
+      units.length > 0 && retainedCount === units.length
+        ? 'Build-to-Rent'
+        : retainedCount > 0
+          ? 'Hybrid Split-Exit'
+          : 'Build-to-Sell';
     const unsoldPortfolioValueZAR =
       dev.currentPhase === 'Completed'
         ? 0
@@ -772,6 +779,7 @@ export function buildPortfolioWorkbook(
       dev.city,
       dev.province || '',
       dev.developmentType,
+      exitStrategy,
       dev.currentPhase,
       dev.isVatRegisteredDeveloper ? 'Yes' : 'No',
       devSummary.taxEntityType,
@@ -806,6 +814,7 @@ export function buildPortfolioWorkbook(
     { wch: 16 }, // City
     { wch: 16 }, // Province
     { wch: 28 }, // Development Typology
+    { wch: 18 }, // Exit Strategy
     { wch: 24 }, // Current Phase
     { wch: 14 }, // VAT Registered
     { wch: 16 }, // Tax Entity

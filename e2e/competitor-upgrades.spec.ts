@@ -270,30 +270,25 @@ test.describe('Competitor-Inspired Upgrades Verification', () => {
       await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
       await page.locator('text=Initializing Moremela Property Hub...').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
 
-      // Verify Actuals vs Budget KPI Strip
-      const kpiStripTitle = page.locator('text=Actuals YTD vs. Budget (SA Tax Year)');
-      await expect(kpiStripTitle).toBeVisible({ timeout: 15_000 });
+      // Verify Actuals vs Budget KPI Strip (collapsed by default)
+      const expandAuditBtn = page.locator('button:has-text("View Tax-Year Budget vs. Actuals")');
+      await expect(expandAuditBtn).toBeVisible({ timeout: 15_000 });
 
-      // Verify SA Tax Year badge
-      const taxYearBadge = page.locator('span:has-text("SA Tax Year")');
-      await expect(taxYearBadge).toBeVisible();
+      // Verify SA Tax Year summary
+      await expect(page.locator('text=SA Tax Year').first()).toBeVisible();
 
-      // Expand 5-Card Tax Audit accordion if collapsed
-      const expandAuditBtn = page.locator('button:has-text("Expand 5-Card Tax Audit")');
-      if (await expandAuditBtn.isVisible()) {
-        await expandAuditBtn.click();
-      }
+      // Expand 5-Card Tax Audit accordion
+      await expandAuditBtn.click();
 
-      // Verify 4-Column / 5-Column KPI items
-      await expect(page.locator('text=Collected Rent (Code 4210)')).toBeVisible();
-      await expect(page.locator('text=Opex Burn (Levies, Rates, Fees)')).toBeVisible();
-      await expect(page.locator('text=Net Cash Flow YTD')).toBeVisible();
-      await expect(page.getByText('Sec 11(a) Deductible Interest', { exact: true })).toBeVisible();
+      // Verify 5-Column plain-language KPI items
+      await expect(page.locator('text=Rent Collected (YTD)')).toBeVisible();
+      await expect(page.locator('text=Operating Costs (YTD)')).toBeVisible();
+      await expect(page.locator('text=Net Cashflow (YTD)')).toBeVisible();
+      await expect(page.getByText('Tax-Deductible Bond Interest', { exact: true })).toBeVisible();
 
-      // Verify Section 11(a) bond interest badge (entity-neutral)
-      await expect(page.locator('text=Section 11(a) Interest').first()).toBeVisible();
+      // Verify Section 11(a) bond interest sub-label (entity-neutral)
+      await expect(page.locator('text=SARS Sec 11(a) Shield').first()).toBeVisible();
       await expect(page.locator('text=Rental Tax Shield').first()).toBeVisible();
-      await expect(page.locator('text=SARS Shield Active')).toBeVisible();
 
       // Verify Consolidated Tax Reserve card
       await expect(page.locator('text=SARS Provisional Tax & ITR12 Reserve')).toBeVisible();
@@ -304,7 +299,10 @@ test.describe('Competitor-Inspired Upgrades Verification', () => {
       await page.goto('/rentals', { waitUntil: 'domcontentloaded' });
       await page.locator('text=Initializing Moremela Property Hub...').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
 
-      // Verify Actuals vs Budget KPI Strip on Rentals
+      // Verify Actuals vs Budget KPI Strip on Rentals (collapsed by default)
+      const expandBtn = page.locator('button:has-text("View Tax-Year Budget vs. Actuals")');
+      await expect(expandBtn).toBeVisible({ timeout: 15_000 });
+      await expandBtn.click();
       const kpiStripTitle = page.locator('text=Actuals YTD vs. Budget (SA Tax Year)');
       await expect(kpiStripTitle).toBeVisible({ timeout: 15_000 });
 

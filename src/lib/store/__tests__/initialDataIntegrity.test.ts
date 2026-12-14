@@ -25,6 +25,7 @@ import {
   syncFlipTasks,
   countMissingFlipReminders,
 } from '@/lib/store/utils/taskSync';
+import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 
 const EMOJI_RE =
   /[\u{1F300}-\u{1F5FF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F900}-\u{1F9FF}\u{1F1E0}-\u{1F1FF}]/u;
@@ -141,6 +142,24 @@ describe('initialData.ts Integrity & Feature Coverage', () => {
     const synced = syncFlipTasks(INITIAL_TASKS, flip2);
     const rccTask = synced.find((t) => t.id === 'task-flip-rcc-flip-2');
     expect(rccTask?.dueDate).toBe('2026-12-01');
+  });
+
+  it('keeps 3 healthy demo properties at R 0 arrears and only Sandhurst 1 month overdue', () => {
+    const sandhurst = INITIAL_RENTALS.find((r) => r.id === 'rental-1')!;
+    const umhlanga = INITIAL_RENTALS.find((r) => r.id === 'rental-2')!;
+    const greenPoint = INITIAL_RENTALS.find((r) => r.id === 'rental-3')!;
+    const kruger = INITIAL_RENTALS.find((r) => r.id === 'rental-4')!;
+
+    expect(calculatePropertyArrears(sandhurst).totalArrearsZAR).toBe(18_500);
+    expect(calculatePropertyArrears(umhlanga).totalArrearsZAR).toBe(0);
+    expect(calculatePropertyArrears(greenPoint).totalArrearsZAR).toBe(0);
+    expect(calculatePropertyArrears(kruger).totalArrearsZAR).toBe(0);
+    expect(
+      calculatePropertyArrears(kruger, undefined, { leaseId: 'lease-4a' }).totalArrearsZAR
+    ).toBe(0);
+    expect(
+      calculatePropertyArrears(kruger, undefined, { leaseId: 'lease-4b' }).totalArrearsZAR
+    ).toBe(0);
   });
 
   it('contains zero Unicode emojis or dingbats across all seeded collections', () => {
