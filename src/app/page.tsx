@@ -28,7 +28,7 @@ const LIFE_GOALS: LifeGoalOption[] = [
     title: 'Build a Lump-Sum War Chest',
     humanGoal: 'Turn renovations and flips into cash to pay off debt or fund your next acquisition.',
     howClearsWay:
-      'Manage itemized BOQ budgets, milestone contractor draws, Section 118 clearance timelines, and monthly holding costs on-site.',
+      'Manage itemized renovation budgets, stage-based contractor payments, municipal clearance timelines, and monthly holding costs on-site.',
     ctaLabel: 'Open Buy-and-Flip Manager ➔',
     ctaHref: '/flips',
   },
@@ -37,16 +37,16 @@ const LIFE_GOALS: LifeGoalOption[] = [
     title: 'Vet a Deal Before You Sign',
     humanGoal: "Know your true Day-1 cash requirement and net return before committing your family's capital.",
     howClearsWay:
-      'Instantly calculate SARS transfer duty, LSSA conveyancing and bond fees, Section 118 arrears buffers, and your Maximum Allowable Offer (Max Bid).',
+      'Instantly calculate SARS transfer duty, attorney and bond registration fees, municipal arrears buffers, and your maximum offer price.',
     ctaLabel: 'Open Opportunity Analyzer ➔',
     ctaHref: '/analyzer',
   },
   {
     id: 'wealth',
     title: 'Compound Wealth & Pitch Partners',
-    humanGoal: 'Build debt-free equity over 20 years, recycle capital via BRRRR, and raise private funding.',
+    humanGoal: 'Build debt-free equity over 20 years, unlock equity to buy your next property, and raise private funding.',
     howClearsWay:
-      'Track 70% LTV refinance readiness and SARS provisional tax reserves, then generate 1-page PDF pitch decks or WhatsApp summaries ready to share.',
+      'Track when your equity is ready to refinance and estimate your SARS tax reserves, then generate a 1-page investor PDF or WhatsApp summary ready to share.',
     ctaLabel: 'Open Proposal Generator ➔',
     ctaHref: '/proposal',
   },
