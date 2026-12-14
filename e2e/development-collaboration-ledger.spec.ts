@@ -24,14 +24,12 @@ test.describe('Tier 1 Development Collaboration: Team Ledger, 5-Sheet Excel Expo
       .waitFor({ state: 'detached', timeout: 30_000 })
       .catch(() => {});
 
-    // 1. Header action bar buttons present & Share Deal Room replaces Read-Only View
+    // 1. Header action bar buttons present & Share Deal Room houses Export Team Excel + Copy WhatsApp
     const teamLedgerBtn = page.getByTestId('open-team-ledger-btn');
-    const exportExcelBtn = page.getByTestId('export-team-excel-btn');
     const shareDealRoomBtn = page.getByTestId('share-deal-room-btn');
     const shareMenuBtn = page.getByTestId('share-deal-room-menu-btn');
 
     await expect(teamLedgerBtn).toContainText('Team Ledger (2 Open)');
-    await expect(exportExcelBtn).toBeVisible();
     await expect(shareDealRoomBtn).toBeVisible();
     await expect(shareMenuBtn).toBeVisible();
     await expect(page.getByTestId('toggle-readonly-btn')).toHaveCount(0);
@@ -122,7 +120,10 @@ test.describe('Tier 1 Development Collaboration: Team Ledger, 5-Sheet Excel Expo
     await modal.click({ position: { x: 10, y: 10 } });
     await expect(modal).toBeHidden();
 
-    // 7. Real 5-Sheet Excel (.xlsx) browser download & SheetJS binary parse verification
+    // 7. Real 5-Sheet Excel (.xlsx) browser download & SheetJS binary parse verification (inside Share Deal Room dropdown)
+    await shareMenuBtn.click();
+    const exportExcelBtn = page.getByTestId('export-team-excel-btn');
+    await expect(exportExcelBtn).toBeVisible();
     const downloadPromise = page.waitForEvent('download');
     await exportExcelBtn.click();
     const download = await downloadPromise;

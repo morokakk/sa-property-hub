@@ -9,6 +9,7 @@ import { FileSpreadsheet, Plus, Pencil, Trash2, CheckCircle2, Search, X } from '
 export interface FlipBOQTableProps {
   flip: FlipProject;
   title?: string;
+  subtitle?: string;
   readOnly?: boolean;
   unallocatedLabel?: string;
   onOpenAddBOQ: () => void;
@@ -21,6 +22,7 @@ export interface FlipBOQTableProps {
 export function FlipBOQTable({
   flip,
   title = 'Renovation Budget (BOQ)',
+  subtitle = 'Baseline estimates vs. actual contractor & supplier invoices with phase milestones and sponsor barter tracking.',
   readOnly = false,
   unallocatedLabel = 'Reserve',
   onOpenAddBOQ,
@@ -77,7 +79,7 @@ export function FlipBOQTable({
             </span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Baseline estimates vs. actual contractor & supplier invoices with phase milestones and sponsor barter tracking.
+            {subtitle}
           </p>
         </div>
 

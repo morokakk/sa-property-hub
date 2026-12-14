@@ -88,7 +88,7 @@ test.describe('Golden Thread Development Lifecycle: Analyzer -> Developments -> 
     await expect(toolbar).toContainText('E2E Golden Thread Cluster Scheme (Development)');
 
     // Record a senior facility drawdown first (step="any" + noValidate allows clean round ZAR amounts like 1500000)
-    const financeTabBtn = page.locator('button:has-text("Finance & Pre-Sales Gate")');
+    const financeTabBtn = page.locator('button:has-text("Bank Finance & Pre-Sales")');
     await expect(financeTabBtn).toBeVisible();
     await financeTabBtn.click();
 
@@ -107,8 +107,8 @@ test.describe('Golden Thread Development Lifecycle: Analyzer -> Developments -> 
       .last();
     await expect(totalDrawnRow).toContainText(/1[\s\u00a0]500[\s\u00a0]000/);
 
-    // Mark first available unit as Sold & Transferred in Unit Inventory
-    const inventoryTabBtn = page.locator('button:has-text("Unit Inventory & Split-Exit")');
+    // Mark first available unit as Sold & Transferred in Units & Sales
+    const inventoryTabBtn = page.locator('button:has-text("Units & Sales")');
     await inventoryTabBtn.click();
 
     const markSoldBtn = page.locator('button:has-text("Mark Sold")').first();

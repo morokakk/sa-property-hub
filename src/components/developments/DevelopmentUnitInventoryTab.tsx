@@ -511,11 +511,11 @@ export function DevelopmentUnitInventoryTab({
                 type="button"
                 data-testid="sync-cost-basis-btn"
                 onClick={handleSyncCostBasis}
-                title={`Reallocate Total Development Cost (${formatZAR(financials.tdcZAR)}) pro-rata across units by floor m² (currently ${formatZAR(totalCostBasis)})`}
+                title={`Reallocate Total Development Cost (TDC: ${formatZAR(financials.tdcZAR)}) pro-rata across units by floor area (currently ${formatZAR(totalCostBasis)})`}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 shadow-2xs transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5 shrink-0 text-amber-700" />
-                <span>Sync Cost Basis from TDC</span>
+                <span>Sync Unit Costs</span>
               </button>
             )}
 

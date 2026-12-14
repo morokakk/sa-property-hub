@@ -342,12 +342,12 @@ export default function DealRoomViewer({ dealRoomData, token }: DealRoomViewerPr
             {[
               {
                 id: 'units',
-                label: `Unit Inventory & Split-Exit (${effectiveDevelopment.units?.length || 0})`,
+                label: `Units & Sales (${effectiveDevelopment.units?.length || 0})`,
                 icon: Building2,
               },
-              { id: 'costs', label: 'Cost Stack & Hard Build BOQ', icon: FileSpreadsheet },
-              { id: 'approvals', label: 'Paper Rights & Approvals (6)', icon: FileCheck },
-              { id: 'finance', label: 'Finance & Pre-Sales Gate', icon: Coins },
+              { id: 'costs', label: 'Budget & Construction (BOQ)', icon: FileSpreadsheet },
+              { id: 'approvals', label: 'Approvals & Zoning (6)', icon: FileCheck },
+              { id: 'finance', label: 'Bank Finance & Pre-Sales', icon: Coins },
             ].map(({ id, label, icon: Icon }) => (
               <button
                 key={id}

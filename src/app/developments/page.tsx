@@ -563,7 +563,7 @@ export default function DevelopmentsPage() {
         {developments.length > 0 ? (
           <div
             data-testid="developments-header-toolbar"
-            className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-slate-200"
+            className="flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-2.5 pb-3 border-b border-slate-200"
           >
             <div className="flex items-center gap-2 flex-wrap">
               {developments.map((dev) => {
@@ -625,15 +625,6 @@ export default function DevelopmentsPage() {
                   <ListTodo className="w-3.5 h-3.5 shrink-0" />
                   <span className="sm:hidden">{devTasksMobileLabel}</span>
                   <span className="hidden sm:inline">{devTasksDesktopLabel}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="export-team-excel-btn"
-                  onClick={handleExportTeamExcel}
-                  className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold px-2.5 py-1 rounded border border-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5 shrink-0" />
-                  <span>Export Team Excel (.xlsx)</span>
                 </button>
 
                 {/* Share Deal Room Split Control */}
@@ -707,18 +698,54 @@ export default function DevelopmentsPage() {
                           </div>
                         </div>
                       </button>
+                      <div className="my-1 border-t border-slate-100" role="separator" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="copy-whatsapp-menu-item"
+                        onClick={() => {
+                          handleCopyWhatsApp();
+                          setIsShareMenuOpen(false);
+                          setExportToast('WhatsApp deal summary copied to clipboard!');
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-start gap-2.5 cursor-pointer"
+                      >
+                        {copiedWhatsApp ? (
+                          <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <Copy className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                        )}
+                        <div>
+                          <div className="font-semibold text-slate-900">
+                            {copiedWhatsApp ? 'WhatsApp Copied' : 'Copy WhatsApp'}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            Plain-text feasibility summary for chat
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="export-team-excel-btn"
+                        onClick={() => {
+                          setIsShareMenuOpen(false);
+                          void handleExportTeamExcel();
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-start gap-2.5 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <div>
+                          <div className="font-semibold text-slate-900">Export Team Excel (.xlsx)</div>
+                          <div className="text-[11px] text-slate-500">
+                            5-sheet external workbook for QS &amp; bank
+                          </div>
+                        </div>
+                      </button>
                     </div>
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleCopyWhatsApp}
-                  className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 text-xs px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  {copiedWhatsApp ? <Check className="w-3 h-3 text-emerald-600 shrink-0" /> : <Copy className="w-3 h-3 shrink-0" />}
-                  <span>{copiedWhatsApp ? 'Copied' : 'Copy WhatsApp'}</span>
-                </button>
                 <Link
                   href={`/proposal?dealId=${activeDev.id}`}
                   className="inline-flex items-center gap-1 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold px-2.5 py-1 rounded border border-slate-200 transition-colors whitespace-nowrap shrink-0"
@@ -834,10 +861,10 @@ export default function DevelopmentsPage() {
 
             <div className="flex border-b border-slate-200 gap-1 overflow-x-auto no-scrollbar">
               {[
-                { id: 'units', label: `Unit Inventory & Split-Exit (${activeDev.units?.length || 0})`, icon: Building2 },
-                { id: 'costs', label: 'Cost Stack & Hard Build BOQ', icon: FileSpreadsheet },
-                { id: 'approvals', label: 'Paper Rights & Approvals (6)', icon: FileCheck },
-                { id: 'finance', label: 'Finance & Pre-Sales Gate', icon: Coins },
+                { id: 'units', label: `Units & Sales (${activeDev.units?.length || 0})`, icon: Building2 },
+                { id: 'costs', label: 'Budget & Construction (BOQ)', icon: FileSpreadsheet },
+                { id: 'approvals', label: 'Approvals & Zoning (6)', icon: FileCheck },
+                { id: 'finance', label: 'Bank Finance & Pre-Sales', icon: Coins },
               ].map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}

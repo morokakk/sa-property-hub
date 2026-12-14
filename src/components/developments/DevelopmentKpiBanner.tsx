@@ -53,12 +53,18 @@ export function DevelopmentKpiBanner({
   return (
     <div
       data-testid="development-kpi-banner"
+      data-sensitive="true"
       className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-4"
     >
       {/* 1. Total Development Cost (TDC) */}
       <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between min-w-0">
         <div className="flex items-center justify-between text-slate-500 mb-1 gap-1">
-          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider leading-tight">TDC (Total Cost)</span>
+          <span
+            className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider leading-tight"
+            title="Total Development Cost (TDC)"
+          >
+            Total Build Cost
+          </span>
           <Coins className="w-4 h-4 text-slate-400 shrink-0" />
         </div>
         <div>
@@ -79,7 +85,12 @@ export function DevelopmentKpiBanner({
       {/* 2. Gross Development Value (GDV) */}
       <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between min-w-0">
         <div className="flex items-center justify-between text-slate-500 mb-1 gap-1">
-          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider leading-tight">GDV (Gross Value)</span>
+          <span
+            className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider leading-tight"
+            title="Gross Development Value (GDV)"
+          >
+            Target Sale Value
+          </span>
           <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
         </div>
         <div>
@@ -104,7 +115,12 @@ export function DevelopmentKpiBanner({
       {/* 3. Profit on Cost (POC %) */}
       <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between min-w-0">
         <div className="flex items-center justify-between text-slate-500 mb-1 gap-1">
-          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider leading-tight">Profit on Cost</span>
+          <span
+            className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider leading-tight"
+            title="Profit on Cost (POC)"
+          >
+            Est. Margin (POC)
+          </span>
           <TrendingUp className="w-4 h-4 text-slate-400 shrink-0" />
         </div>
         <div>
@@ -214,7 +230,12 @@ export function DevelopmentKpiBanner({
       {/* 6. Hybrid Split-Exit Summary */}
       <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between min-w-0">
         <div className="flex items-center justify-between text-slate-500 mb-1 gap-1">
-          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider leading-tight">Hybrid Split-Exit</span>
+          <span
+            className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider leading-tight"
+            title="Hybrid Split-Exit: Sold vs. Retained for Rental"
+          >
+            Sales vs. Kept Units
+          </span>
           <Scale className="w-4 h-4 text-slate-400 shrink-0" />
         </div>
         <div>

@@ -229,17 +229,20 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
       );
 
       // 1. TDC Card
-      expect(html).toContain('TDC (Total Cost)');
+      expect(html).toContain('Total Build Cost');
+      expect(html).toContain('title="Total Development Cost (TDC)"');
       expect(html).toContain(financials.tdcPerSqmZAR.toLocaleString('en-ZA'));
       expect(html).toContain('/m²');
       expect(html).toContain('/unit');
 
       // 2. GDV Card
-      expect(html).toContain('GDV (Gross Value)');
+      expect(html).toContain('Target Sale Value');
+      expect(html).toContain('title="Gross Development Value (GDV)"');
       expect(html).toContain('15% VAT • R0 Buyer Duty');
 
       // 3. Profit on Cost Card
-      expect(html).toContain('Profit on Cost');
+      expect(html).toContain('Est. Margin (POC)');
+      expect(html).toContain('title="Profit on Cost (POC)"');
       expect(html).toContain(`${financials.pocPercent.toFixed(1)}%`);
       expect(html).toContain('Pre-Tax');
 
@@ -253,7 +256,8 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
       expect(html).toContain('Wipeout:');
 
       // 6. Hybrid Split-Exit Card
-      expect(html).toContain('Hybrid Split-Exit');
+      expect(html).toContain('Sales vs. Kept Units');
+      expect(html).toContain('title="Hybrid Split-Exit: Sold vs. Retained for Rental"');
       expect(html).toContain(`${financials.unitsSoldAndTransferredCount} Sold • ${financials.unitsRetainedCount} Retained`);
     });
 
@@ -595,7 +599,7 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
       const dev = createSampleDevelopment();
       const financials = calculateDevelopmentFinancials(dev);
 
-      const html = renderToString(
+      const collapsedHtml = renderToString(
         <DevelopmentCostStackTab
           development={dev}
           financials={financials}
@@ -606,7 +610,29 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
         />
       );
 
-      // Section A: Professional fees
+      // Collapsed by default: triggers + single BOQ header visible, inputs hidden
+      expect(collapsedHtml).toContain('Professional &amp; Council Fees');
+      expect(collapsedHtml).toContain('Edit 8 Fees');
+      expect(collapsedHtml).toContain('Timeline, Holding Costs &amp; Contingency');
+      expect(collapsedHtml).toContain('Edit Timeline');
+      expect(collapsedHtml).toContain('Construction Budget (BOQ)');
+      expect(collapsedHtml).not.toContain('Hard Construction Bill of Quantities (BOQ)');
+      expect(collapsedHtml).not.toContain('Town Planner (SPLUMA)');
+
+      const html = renderToString(
+        <DevelopmentCostStackTab
+          development={dev}
+          financials={financials}
+          defaultSoftCostsExpanded={true}
+          defaultTimelineExpanded={true}
+          onUpdateSoftCosts={vi.fn()}
+          onUpdateDevelopment={vi.fn()}
+          onUpdateBOQItem={vi.fn()}
+          onDeleteBOQItem={vi.fn()}
+        />
+      );
+
+      // Section A: Professional fees (expanded)
       expect(html).toContain('Town Planner (SPLUMA)');
       expect(html).toContain('Architect / Draftsperson');
       expect(html).toContain('Structural &amp; Civil Engineer');
@@ -617,12 +643,12 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
       expect(html).toContain('Marketing &amp; Show Unit');
 
       // Section B: BOQ Table integration
-      expect(html).toContain('Hard Construction Bill of Quantities (BOQ)');
+      expect(html).toContain('Construction Budget (BOQ)');
       expect(html).toContain('Site clearance &amp; bulk earthworks');
       expect(html).toContain('Diggers Civil Earthworks');
 
-      // Section C: Timeline & Holding
-      expect(html).toContain('Timeline, Holding Burn &amp; Contingency Reserves');
+      // Section C: Timeline & Holding (expanded)
+      expect(html).toContain('Timeline, Holding Costs &amp; Contingency');
       expect(html).toContain('Pre-Approval Months');
       expect(html).toContain('Construction Months');
       expect(html).toContain('Contingency Reserve (%)');
@@ -696,12 +722,12 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
       expect(html).toContain('Current Pre-Sold GDV:');
       expect(html).toContain('Hurdle Target:');
 
-      // Debt wipeout breakeven
-      expect(html).toContain('Debt Wipeout Breakeven');
+      // Debt payoff breakeven
+      expect(html).toContain('Debt Payoff Breakeven');
       expect(html).toContain('Units for 100% Debt Wipeout:');
-      expect(html).toContain('Unit-by-Unit Waterfall: Debt Extinguishment vs Unencumbered Equity');
-      expect(html).toContain('Senior Debt Repayment');
-      expect(html).toContain('Free-Carry Sponsor Equity');
+      expect(html).toContain('Sales Payoff Waterfall: Bank Debt vs. Your Profit');
+      expect(html).toContain('Pays Off Bank Debt');
+      expect(html).toContain('Debt-Free Profit');
     });
   });
 
@@ -777,10 +803,10 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
       expect(html).toContain('Developments Manager');
       expect(html).toContain('New Development Project');
       expect(html).toContain('Parkview Infill Clusters');
-      expect(html).toContain('Unit Inventory &amp; Split-Exit');
-      expect(html).toContain('Cost Stack &amp; Hard Build BOQ');
-      expect(html).toContain('Paper Rights &amp; Approvals (6)');
-      expect(html).toContain('Finance &amp; Pre-Sales Gate');
+      expect(html).toContain('Units &amp; Sales');
+      expect(html).toContain('Budget &amp; Construction (BOQ)');
+      expect(html).toContain('Approvals &amp; Zoning (6)');
+      expect(html).toContain('Bank Finance &amp; Pre-Sales');
     });
 
     it('renders empty state when no developments exist in the store', () => {
@@ -843,14 +869,14 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
 
       const html = renderToString(<DevelopmentsPage />);
       expect(html).toContain('Team Ledger (2 Open)');
-      expect(html).toContain('Export Team Excel (.xlsx)');
       expect(html).toContain('Share Deal Room');
       expect(html).toContain('data-testid="open-team-ledger-btn"');
-      expect(html).toContain('data-testid="export-team-excel-btn"');
       expect(html).toContain('data-testid="share-deal-room-btn"');
       expect(html).toContain('data-testid="share-deal-room-menu-btn"');
       expect(html).toContain('data-testid="developments-header-toolbar"');
       expect(html).not.toContain('data-testid="toggle-readonly-btn"');
+      // Export Team Excel & Copy WhatsApp live inside Share Deal Room dropdown (closed by default)
+      expect(html).not.toContain('data-testid="export-team-excel-btn"');
     });
 
     it('renders ProjectCommentsLedgerModal controls in editable mode and locks mutations in readOnly mode', () => {
@@ -1140,7 +1166,7 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
         />
       );
       expect(divergedHtml).toContain('data-testid="sync-cost-basis-btn"');
-      expect(divergedHtml).toContain('Sync Cost Basis from TDC');
+      expect(divergedHtml).toContain('Sync Unit Costs');
 
       const alignedTotal = divergedDev.units.length;
       const perUnit = Math.floor(finDiverged.tdcZAR / alignedTotal);

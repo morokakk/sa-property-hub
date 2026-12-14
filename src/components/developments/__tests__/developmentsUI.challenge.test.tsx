@@ -377,7 +377,7 @@ describe('Empirical Adversarial Stress Testing — /developments UI Components (
       expect(html).toContain('R 0');
       expect(html).toContain('Units for 100% Debt Wipeout:');
       expect(html).toContain('0 Units');
-      expect(html).toContain('Unencumbered Surplus:');
+      expect(html).toContain('Debt-Free Units Left:');
       expect(html).toContain('Settled');
     });
   });
@@ -806,8 +806,8 @@ describe('Empirical Adversarial Stress Testing — /developments UI Components (
 
       // Section 118 Arrears line should NOT appear when 0
       expect(html).not.toContain('Sec 118 Arrears:');
-      // Soft costs total should be R 0
-      expect(html).toContain('Total Soft Costs:');
+      // Soft costs accordion summary should show R 0
+      expect(html).toContain('Professional &amp; Council Fees');
       expect(html).not.toContain('NaN');
     });
 

@@ -343,7 +343,7 @@ describe('Empirical Financial Presentation & Calculation Fidelity Challenge', ()
       );
 
       expect(html).toContain('0 Units');
-      expect(html).toContain('Unencumbered Surplus:');
+      expect(html).toContain('Debt-Free Units Left:');
       expect(html).toContain(`${financials.unencumberedUnitsCount} Units`);
       // Since unitsRequiredForDebtWipeout is 0, no unit should have Debt # badge
       expect(html).not.toContain('Debt #1');
@@ -373,7 +373,7 @@ describe('Empirical Financial Presentation & Calculation Fidelity Challenge', ()
       );
 
       // Unencumbered surplus must not be negative
-      expect(html).toContain('Unencumbered Surplus:');
+      expect(html).toContain('Debt-Free Units Left:');
       expect(html).toContain('0 Units');
       // Only unsold for-sale units (3) are tagged as Debt #1..#3 (u-1 is Settled, u-5/u-6 are Retained)
       expect(html).toContain('Settled');

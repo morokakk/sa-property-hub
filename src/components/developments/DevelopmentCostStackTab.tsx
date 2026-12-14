@@ -14,12 +14,16 @@ import {
   HardHat,
   Clock,
   FileCheck,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 export interface DevelopmentCostStackTabProps {
   development: DevelopmentProject;
   financials: DevelopmentFinancialSummary;
   readOnly?: boolean;
+  defaultSoftCostsExpanded?: boolean;
+  defaultTimelineExpanded?: boolean;
   onUpdateSoftCosts: (softCosts: Partial<DevelopmentSoftCosts>) => void;
   onUpdateDevelopment: (updates: Partial<DevelopmentProject>) => void;
   onAddBOQItem?: (item: Omit<BOQItem, 'id'>) => void;
@@ -32,6 +36,8 @@ export function DevelopmentCostStackTab({
   development,
   financials,
   readOnly = false,
+  defaultSoftCostsExpanded = false,
+  defaultTimelineExpanded = false,
   onUpdateSoftCosts,
   onUpdateDevelopment,
   onAddBOQItem,
@@ -39,6 +45,9 @@ export function DevelopmentCostStackTab({
   onDeleteBOQItem,
   onExportBOQCSV,
 }: DevelopmentCostStackTabProps) {
+  const [isSoftCostsOpen, setIsSoftCostsOpen] = useState(defaultSoftCostsExpanded);
+  const [isTimelineOpen, setIsTimelineOpen] = useState(defaultTimelineExpanded);
+  const totalMonths = (development.preApprovalMonths || 0) + (development.constructionMonths || 0);
   const softCosts = development.softCosts || {
     townPlannerZAR: 0,
     architectZAR: 0,
@@ -152,30 +161,48 @@ export function DevelopmentCostStackTab({
         </div>
       </div>
 
-      {/* Section A: Professional Team Fees & Municipal Bulk Contributions */}
-      <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-          <div>
-            <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <FileCheck className="w-4 h-4 text-slate-500" />
-              <span>Professional Team Soft Costs & Municipal Bulk Contributions</span>
-            </h4>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Itemized town planning, architectural, engineering, statutory scrutiny, and SPLUMA Section 42 engineering contributions.
-            </p>
-            <p className="text-[11px] text-slate-500 mt-1">
+      {/* Section A: Professional Team Fees & Municipal Bulk Contributions (Collapsed by default) */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+        <button
+          type="button"
+          data-testid="toggle-soft-costs-btn"
+          aria-expanded={isSoftCostsOpen}
+          onClick={() => setIsSoftCostsOpen((prev) => !prev)}
+          className="w-full px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <FileCheck className="w-4 h-4 text-slate-500 shrink-0" />
+            <span
+              className="text-sm font-bold text-slate-900"
+              title="Town planner, architect, engineer, QS, SPLUMA bulk, NHBRC & marketing"
+            >
+              Professional &amp; Council Fees
+            </span>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-sm font-bold text-slate-900 tabular-nums">
+              {formatZAR(financials.totalSoftCostsZAR)}
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
+              <span>{isSoftCostsOpen ? 'Hide' : readOnly ? 'View 8 Fees' : 'Edit 8 Fees'}</span>
+              {isSoftCostsOpen ? (
+                <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+              )}
+            </span>
+          </div>
+        </button>
+
+        {isSoftCostsOpen && (
+          <div className="px-4 sm:px-5 pb-5 pt-3 border-t border-slate-100 space-y-4">
+            <p className="text-[11px] text-slate-500">
               {development.isVatRegisteredDeveloper
                 ? 'Enter ZAR amounts VAT-inclusive where applicable — 15/115 input VAT is reclaimed on VAT-bearing professional/build costs (municipal bulk, scrutiny & NHBRC carry 0% VAT credit).'
                 : 'Non-VAT registered developer: enter full ZAR contract amounts (no 15/115 VAT credit applied).'}
             </p>
-          </div>
-          <div className="text-right shrink-0">
-            <span className="text-xs text-slate-400">Total Soft Costs:</span>
-            <div className="text-base font-bold text-slate-900 tabular-nums">{formatZAR(financials.totalSoftCostsZAR)}</div>
-          </div>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
               Town Planner (SPLUMA)
@@ -327,57 +354,75 @@ export function DevelopmentCostStackTab({
             </div>
             <span className="text-[10px] text-slate-400 mt-0.5 block">CGI renders, hoarding & brochures (incl. VAT)</span>
           </div>
-        </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Section B: Hard Construction BOQ Table */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <HardHat className="w-4 h-4 text-slate-500" />
-            <span>Hard Construction Bill of Quantities (BOQ)</span>
-          </h4>
-          {development.isVatRegisteredDeveloper && (
-            <span className="text-[11px] text-slate-500">
-              BOQ &amp; hard-build budgets entered incl. 15% VAT (15/115 credit apportioned by for-sale GDV)
+      <FlipBOQTable
+        title="Construction Budget (BOQ)"
+        subtitle={
+          development.isVatRegisteredDeveloper
+            ? 'BOQ & hard-build budgets entered incl. 15% VAT (15/115 credit apportioned by for-sale GDV).'
+            : 'Baseline hard-build estimates vs. actual contractor & supplier invoices.'
+        }
+        flip={{
+          ...development,
+          boq: development.boqItems || [],
+          baselineRenovationBudgetZAR: financials.budgetedHardBuildCostZAR,
+          numberOfUnits: development.units?.length || 0,
+        } as any}
+        readOnly={readOnly}
+        unallocatedLabel="Unallocated Scope"
+        onOpenAddBOQ={() => {
+          if (readOnly) return;
+          setEditingBOQItem(null);
+          setIsBOQModalOpen(true);
+        }}
+        onEditBOQItem={(item) => {
+          if (readOnly) return;
+          setEditingBOQItem(item);
+          setIsBOQModalOpen(true);
+        }}
+        onUpdateBOQItem={onUpdateBOQItem}
+        onDeleteBOQItem={onDeleteBOQItem}
+        onExportCSV={handleExportCSV}
+      />
+
+      {/* Section C: Holding Burn & Contingency Parameters (Collapsed by default) */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+        <button
+          type="button"
+          data-testid="toggle-timeline-btn"
+          aria-expanded={isTimelineOpen}
+          onClick={() => setIsTimelineOpen((prev) => !prev)}
+          className="w-full px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Clock className="w-4 h-4 text-slate-500 shrink-0" />
+            <span className="text-sm font-bold text-slate-900">
+              Timeline, Holding Costs &amp; Contingency
             </span>
-          )}
-        </div>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-xs font-semibold text-slate-600 tabular-nums">
+              {totalMonths} mos &bull; {formatZAR(financials.totalHoldingAndContingencyZAR)}
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
+              <span>{isTimelineOpen ? 'Hide' : readOnly ? 'View Timeline' : 'Edit Timeline'}</span>
+              {isTimelineOpen ? (
+                <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+              )}
+            </span>
+          </div>
+        </button>
 
-        <FlipBOQTable
-          title="Construction Budget (BOQ)"
-          flip={{
-            ...development,
-            boq: development.boqItems || [],
-            baselineRenovationBudgetZAR: financials.budgetedHardBuildCostZAR,
-            numberOfUnits: development.units?.length || 0,
-          } as any}
-          readOnly={readOnly}
-          unallocatedLabel="Unallocated Scope"
-          onOpenAddBOQ={() => {
-            if (readOnly) return;
-            setEditingBOQItem(null);
-            setIsBOQModalOpen(true);
-          }}
-          onEditBOQItem={(item) => {
-            if (readOnly) return;
-            setEditingBOQItem(item);
-            setIsBOQModalOpen(true);
-          }}
-          onUpdateBOQItem={onUpdateBOQItem}
-          onDeleteBOQItem={onDeleteBOQItem}
-          onExportCSV={handleExportCSV}
-        />
-      </div>
-
-      {/* Section C: Holding Burn & Contingency Parameters */}
-      <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4">
-        <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3">
-          <Clock className="w-4 h-4 text-slate-500" />
-          <span>Timeline, Holding Burn & Contingency Reserves</span>
-        </h4>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
+        {isTimelineOpen && (
+          <div className="px-4 sm:px-5 pb-5 pt-3 border-t border-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Pre-Approval Months</label>
             <div className="relative">
@@ -471,7 +516,9 @@ export function DevelopmentCostStackTab({
               Reserve: {formatZAR(financials.contingencyReserveZAR)}
             </span>
           </div>
-        </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Add / Edit BOQ Item Modal */}

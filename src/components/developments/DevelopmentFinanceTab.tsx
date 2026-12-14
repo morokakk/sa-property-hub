@@ -281,11 +281,14 @@ export function DevelopmentFinanceTab({
           </div>
         </div>
 
-        {/* Card 3: Debt Wipeout Breakeven */}
+        {/* Card 3: Debt Payoff Breakeven */}
         <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold uppercase tracking-wider">
-              Debt Wipeout Breakeven
+            <span
+              className="text-xs font-semibold uppercase tracking-wider"
+              title="Units required for 100% senior debt wipeout"
+            >
+              Debt Payoff Breakeven
             </span>
             <TrendingUp className="w-4 h-4 text-slate-400" />
           </div>
@@ -309,7 +312,7 @@ export function DevelopmentFinanceTab({
               </span>
             </div>
             <div className="flex justify-between">
-              <span>Unencumbered Surplus:</span>
+              <span>Debt-Free Units Left:</span>
               <span className="font-semibold text-emerald-700 tabular-nums">
                 {financials.unencumberedUnitsCount} Units
               </span>
@@ -328,7 +331,7 @@ export function DevelopmentFinanceTab({
           <div>
             <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Layers className="w-4 h-4 text-slate-500" />
-              <span>Unit-by-Unit Waterfall: Debt Extinguishment vs Unencumbered Equity</span>
+              <span>Sales Payoff Waterfall: Bank Debt vs. Your Profit</span>
             </h4>
             <p className="text-xs text-slate-500 mt-0.5">
               Interactive waterfall showing which sales extinguish senior debt (Units 1..K) and which units represent pure equity/profit (Units K+1..N).
@@ -341,11 +344,11 @@ export function DevelopmentFinanceTab({
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-700">
               <span className="w-3 h-3 rounded-xs bg-slate-600 inline-block" />
-              Senior Debt Repayment
+              Pays Off Bank Debt
             </span>
             <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
               <span className="w-3 h-3 rounded-xs bg-emerald-500 inline-block" />
-              Free-Carry Sponsor Equity
+              Debt-Free Profit
             </span>
           </div>
         </div>
