@@ -67,7 +67,7 @@ const HOW_IT_WORKS_STEPS: HowItWorksStep[] = [
   {
     number: '02',
     title: 'Run the real South African math',
-    body: 'Enter a purchase price, rehab budget, or monthly rent. Transfer duty, conveyancing fees, and Section 118 arrears calculate automatically.',
+    body: 'Enter a purchase price, renovation budget, or monthly rent. Transfer duty, attorney fees, and municipal clearance arrears calculate automatically.',
   },
   {
     number: '03',
@@ -136,25 +136,30 @@ export default function WelcomePage() {
             </h1>
 
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed font-normal">
-              Vet deals, manage flips and rentals from your phone, and compound your equity without fragile
-              spreadsheets or corporate software.
+              Vet South African deals, manage rentals, flips, and builds on desktop or mobile, and grow your
+              equity without fragile spreadsheets or corporate software.
             </p>
 
             {/* Primary Hero CTAs */}
-            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl shadow-xs transition-colors"
-              >
-                <span>Open Portfolio Dashboard ➔</span>
-              </Link>
+            <div className="pt-2">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href="/dashboard"
+                  className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl shadow-xs transition-colors"
+                >
+                  <span>Open Portfolio Dashboard ➔</span>
+                </Link>
 
-              <Link
-                href="/get-started"
-                className="inline-flex items-center gap-2 bg-white border border-slate-300 text-slate-800 hover:bg-slate-100 text-sm font-semibold px-5 py-2.5 rounded-xl transition-colors"
-              >
-                <span>Follow Quick-Start Guide</span>
-              </Link>
+                <Link
+                  href="/get-started"
+                  className="inline-flex items-center gap-2 bg-white border border-slate-300 text-slate-800 hover:bg-slate-100 text-sm font-semibold px-5 py-2.5 rounded-xl transition-colors"
+                >
+                  <span>Follow Quick-Start Guide</span>
+                </Link>
+              </div>
+              <p className="text-xs text-slate-500 mt-3">
+                Built for South Africa (ZAR) • Desktop &amp; Mobile Web App • No Sign-Up Required
+              </p>
             </div>
           </div>
 
@@ -277,8 +282,8 @@ export default function WelcomePage() {
                 Guard Your Day-1 Cash
               </h3>
               <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
-                Know your real acquisition costs before you sign. Calculate SARS transfer duty, LSSA legal
-                fees, Section 118 municipal arrears, and tax reserves.
+                Know your real buying costs before you sign. Calculate SARS transfer duty, attorney &amp;
+                transfer fees, municipal arrears, and tax reserves automatically.
               </p>
             </div>
 
@@ -286,8 +291,8 @@ export default function WelcomePage() {
             <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
               <h3 className="text-base font-bold text-slate-900">Run Operations From Your Phone</h3>
               <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
-                Manage active flips and rentals from your pocket. Log BOQ contractor draws, holding costs, tenant
-                ledgers, and compliance deadlines in real time.
+                Manage active rentals, flips, and builds from desktop or mobile. Log contractor stage
+                payments, holding costs, tenant rent, and compliance deadlines in real time.
               </p>
             </div>
 
@@ -297,8 +302,8 @@ export default function WelcomePage() {
                 Pitch Lenders &amp; Partners Instantly
               </h3>
               <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
-                Turn any analyzed deal, active flip, or rental into a structured WhatsApp investment memo or a
-                printable 1-page PDF tear-sheet.
+                Turn any analyzed deal, active flip, or rental into a structured WhatsApp summary or a
+                printable 1-page investor PDF.
               </p>
             </div>
           </div>

@@ -33,10 +33,13 @@ describe('Root Welcome Landing Page (/) & /welcome Redirect', () => {
     expect(html).toContain('MOREMELA — “THE ONE WHO CLEARS THE WAY”');
     expect(html).toContain('Build Your Foundation. One Property at a Time.');
     expect(html).toContain(
-      'Vet deals, manage flips and rentals from your phone, and compound your equity without fragile spreadsheets or corporate software.'
+      'Vet South African deals, manage rentals, flips, and builds on desktop or mobile, and grow your equity without fragile spreadsheets or corporate software.'
     );
     expect(html).toContain('Open Portfolio Dashboard ➔');
     expect(html).toContain('Follow Quick-Start Guide');
+    expect(html).toContain(
+      'Built for South Africa (ZAR) • Desktop &amp; Mobile Web App • No Sign-Up Required'
+    );
 
     // All 3 dashboard entry CTAs must point to /dashboard
     expect(html).toMatch(/<a[^>]*href="\/dashboard"[^>]*>[\s\S]*?Open Dashboard ➔/);
@@ -83,10 +86,18 @@ describe('Root Welcome Landing Page (/) & /welcome Redirect', () => {
     expect(html).toContain('Guard the Kraal. Grow the Baobab.');
     expect(html).toContain('Guard Your Day-1 Cash');
     expect(html).not.toContain('Guard Your Day-1 Cash (The Kraal)');
-    expect(html).toContain('LSSA legal fees');
+    expect(html).toContain(
+      'Know your real buying costs before you sign. Calculate SARS transfer duty, attorney &amp; transfer fees, municipal arrears, and tax reserves automatically.'
+    );
     expect(html).not.toContain('LPC legal fees');
     expect(html).toContain('Run Operations From Your Phone');
+    expect(html).toContain(
+      'Manage active rentals, flips, and builds from desktop or mobile. Log contractor stage payments, holding costs, tenant rent, and compliance deadlines in real time.'
+    );
     expect(html).toContain('Pitch Lenders &amp; Partners Instantly');
+    expect(html).toContain(
+      'Turn any analyzed deal, active flip, or rental into a structured WhatsApp summary or a printable 1-page investor PDF.'
+    );
     expect(html).not.toContain('Pitch Lenders &amp; Partners Instantly (The Baobab)');
 
     // Footer
@@ -116,7 +127,7 @@ describe('Root Welcome Landing Page (/) & /welcome Redirect', () => {
     expect(html).toContain('02');
     expect(html).toContain('Run the real South African math');
     expect(html).toContain(
-      'Enter a purchase price, rehab budget, or monthly rent. Transfer duty, conveyancing fees, and Section 118 arrears calculate automatically.'
+      'Enter a purchase price, renovation budget, or monthly rent. Transfer duty, attorney fees, and municipal clearance arrears calculate automatically.'
     );
 
     expect(html).toContain('03');
@@ -128,7 +139,7 @@ describe('Root Welcome Landing Page (/) & /welcome Redirect', () => {
     // Ordering check
     const switcherIdx = html.indexOf('data-testid="life-goal-switcher"');
     const howIdx = html.indexOf('data-testid="how-it-works-plan"');
-    const builtForSaIdx = html.indexOf('Built for South Africa');
+    const builtForSaIdx = html.lastIndexOf('Built for South Africa');
     expect(switcherIdx).toBeGreaterThan(-1);
     expect(howIdx).toBeGreaterThan(switcherIdx);
     expect(builtForSaIdx).toBeGreaterThan(howIdx);
