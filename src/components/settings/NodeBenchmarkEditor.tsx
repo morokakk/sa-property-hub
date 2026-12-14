@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   ALL_INVESTMENT_NODES,
   INVESTMENT_REGION_GROUPS,
@@ -209,18 +209,35 @@ export function sanitizeImportedNodeBenchmarksJson(
 interface NodeBenchmarkEditorProps {
   customNodeBenchmarks: Record<string, CustomNodeBenchmarkOverride>;
   onChange: (updated: Record<string, CustomNodeBenchmarkOverride>) => void;
+  defaultExpanded?: boolean;
+  forceExpanded?: boolean;
 }
 
 export default function NodeBenchmarkEditor({
   customNodeBenchmarks,
   onChange,
+  defaultExpanded = false,
+  forceExpanded = false,
 }: NodeBenchmarkEditorProps) {
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProvince, setSelectedProvince] = useState<SouthAfricanProvince | 'All'>('All');
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [isResetAllModalOpen, setIsResetAllModalOpen] = useState(false);
   const [draftValues, setDraftValues] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (forceExpanded) {
+      setIsExpanded(true);
+    }
+  }, [forceExpanded]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hash.includes('settings-node-benchmarks')) {
+      setIsExpanded(true);
+    }
+  }, []);
 
   const getDraftValue = (nodeId: string, field: string, fallback: number): string | number => {
     const key = `${nodeId}:${field}`;
@@ -502,101 +519,128 @@ export default function NodeBenchmarkEditor({
   };
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
-      {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-        <div className="flex items-center gap-2.5">
+    <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+      {/* Collapsed 1-row Summary Header Bar */}
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${isExpanded ? 'pb-3 border-b border-slate-100' : ''}`}>
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="p-2 bg-slate-100 rounded-lg text-slate-700 shrink-0">
-            <Sliders className="w-5 h-5" />
+            <Sliders className="w-4 h-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base font-bold text-slate-900">Regional Node Market Benchmarks (35 SA Corridors)</h2>
-              <span className="text-[11px] font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                {customCount > 0 ? `${customCount} Custom Overrides Active` : 'All 35 Baseline Aligned'}
-              </span>
-            </div>
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              Regional Node Market Benchmarks (35 SA Corridors)
+            </h2>
+            <span
+              data-testid="node-benchmarks-status-pill"
+              className={`text-[11px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap ${
+                customCount > 0
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-slate-100 text-slate-700 border-slate-200'
+              }`}
+            >
+              {customCount > 0 ? `${customCount} Customized` : 'All 35 Baseline Aligned'}
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          data-testid="toggle-node-benchmarks-btn"
+          aria-expanded={isExpanded}
+          onClick={() => setIsExpanded((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+        >
+          <span>{isExpanded ? 'Hide' : 'Customize 35 Corridors'}</span>
+          {isExpanded ? (
+            <ChevronUp className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+          )}
+        </button>
+      </div>
+
+      {isExpanded && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-slate-500">
               Customize gross yields, vacancy rates, capital growth, m² ranges, and municipal tariffs for South Africa&apos;s key investment hubs. Overrides immediately power the Opportunity Analyzer and Deal Evaluators.
             </p>
+
+            {/* Action Buttons: Import / Export / Reset All */}
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+              <input
+                type="file"
+                ref={fileInputCsvRef}
+                onChange={handleImportCsv}
+                accept=".csv,text/csv"
+                className="hidden"
+              />
+              <input
+                type="file"
+                ref={fileInputJsonRef}
+                onChange={handleImportJson}
+                accept=".json,application/json"
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                data-testid="export-benchmarks-csv-btn"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-300 px-2.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                title="Download complete 35-corridor benchmarks table as CSV"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-500" />
+                <span>Export CSV</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="import-benchmarks-csv-btn"
+                onClick={() => fileInputCsvRef.current?.click()}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-300 px-2.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                title="Upload CSV to update regional benchmarks in bulk"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-500" />
+                <span>Import CSV</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="export-benchmarks-json-btn"
+                onClick={handleExportJson}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-300 px-2.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                title="Export JSON backup of customized benchmarks"
+              >
+                <FileCode className="w-3.5 h-3.5 text-slate-500" />
+                <span>JSON</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="import-benchmarks-json-btn"
+                onClick={() => fileInputJsonRef.current?.click()}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-300 px-2.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                title="Import JSON backup"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-500" />
+                <span>Restore JSON</span>
+              </button>
+
+              {customCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="reset-all-benchmarks-btn"
+                  onClick={handleResetAll}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                  title="Reset all corridors to default SA baselines"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
+                  <span>Reset All</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-
-        {/* Action Buttons: Import / Export / Reset All */}
-        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-          <input
-            type="file"
-            ref={fileInputCsvRef}
-            onChange={handleImportCsv}
-            accept=".csv,text/csv"
-            className="hidden"
-          />
-          <input
-            type="file"
-            ref={fileInputJsonRef}
-            onChange={handleImportJson}
-            accept=".json,application/json"
-            className="hidden"
-          />
-
-          <button
-            type="button"
-            data-testid="export-benchmarks-csv-btn"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-300 px-2.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
-            title="Download complete 35-corridor benchmarks table as CSV"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export CSV</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="import-benchmarks-csv-btn"
-            onClick={() => fileInputCsvRef.current?.click()}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-300 px-2.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
-            title="Upload CSV to update regional benchmarks in bulk"
-          >
-            <Upload className="w-3.5 h-3.5 text-slate-500" />
-            <span>Import CSV</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="export-benchmarks-json-btn"
-            onClick={handleExportJson}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-300 px-2.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
-            title="Export JSON backup of customized benchmarks"
-          >
-            <FileCode className="w-3.5 h-3.5 text-slate-500" />
-            <span>JSON</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="import-benchmarks-json-btn"
-            onClick={() => fileInputJsonRef.current?.click()}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-300 px-2.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
-            title="Import JSON backup"
-          >
-            <Upload className="w-3.5 h-3.5 text-slate-500" />
-            <span>Restore JSON</span>
-          </button>
-
-          {customCount > 0 && (
-            <button
-              type="button"
-              data-testid="reset-all-benchmarks-btn"
-              onClick={handleResetAll}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
-              title="Reset all corridors to default SA baselines"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
-              <span>Reset All</span>
-            </button>
-          )}
-        </div>
-      </div>
 
       {/* Notification Toast */}
       {notification && (
@@ -1006,6 +1050,8 @@ export default function NodeBenchmarkEditor({
           })
         )}
       </div>
+        </div>
+      )}
 
       <ConfirmActionModal
         isOpen={isResetAllModalOpen}

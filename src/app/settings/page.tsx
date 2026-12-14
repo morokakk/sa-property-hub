@@ -100,6 +100,7 @@ function SettingsContent() {
   const [activeTab, setActiveTab] = useState<SettingsTab>('entity');
   const [showAllSections, setShowAllSections] = useState<boolean>(false);
   const [isAuthExpanded, setIsAuthExpanded] = useState<boolean>(false);
+  const [expandNodeBenchmarks, setExpandNodeBenchmarks] = useState<boolean>(false);
 
   // Form state initialized from Zustand
   const [entityName, setEntityName] = useState(investorProfile.entityName || '');
@@ -311,6 +312,7 @@ function SettingsContent() {
     } else if (hash.includes('settings-node-benchmarks')) {
       targetTab = 'underwriting';
       targetElementId = 'settings-node-benchmarks';
+      setExpandNodeBenchmarks(true);
     } else if (hash.includes('settings-ai')) {
       targetTab = 'ai';
       targetElementId = 'settings-ai';
@@ -1627,7 +1629,7 @@ function SettingsContent() {
               }`}
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-              <span>AI Extraction &amp; BYOK</span>
+              <span>AI Extraction (Optional)</span>
             </button>
           </div>
 
@@ -2473,6 +2475,8 @@ function SettingsContent() {
                 <NodeBenchmarkEditor
                   customNodeBenchmarks={customNodeBenchmarks}
                   onChange={setCustomNodeBenchmarks}
+                  defaultExpanded={expandNodeBenchmarks}
+                  forceExpanded={expandNodeBenchmarks}
                 />
               </div>
             </div>

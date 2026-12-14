@@ -6,7 +6,7 @@ import path from 'path';
 import SettingsPage from '../page';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { normalizeAiModel } from '@/lib/ai/modelConfig';
-import {
+import NodeBenchmarkEditor, {
   sanitizeImportedNodeBenchmarksJson,
   buildNodeBenchmarksCsv,
 } from '@/components/settings/NodeBenchmarkEditor';
@@ -149,5 +149,38 @@ describe('Settings Pass 1 — P0 & P1 Hardening', () => {
     expect(settingsSource).toContain("aiProvider === 'google' ? 'Google Gemini' : 'Anthropic'");
     expect(settingsSource).not.toMatch(/(purple|violet|blue|teal|cyan|orange|pink)-/);
     expect(editorSource).not.toMatch(/(indigo|sky|purple|violet|blue|teal|cyan|orange|pink)-/);
+  });
+
+  it('Collapses 35-corridor benchmarks by default, supports #settings-node-benchmarks deep-link, and renames Tab 3 to AI Extraction (Optional)', () => {
+    const collapsedBaselineHtml = renderToString(
+      <NodeBenchmarkEditor customNodeBenchmarks={{}} onChange={vi.fn()} />
+    );
+    expect(collapsedBaselineHtml).toContain('Regional Node Market Benchmarks (35 SA Corridors)');
+    expect(collapsedBaselineHtml).toContain('All 35 Baseline Aligned');
+    expect(collapsedBaselineHtml).toContain('Customize 35 Corridors');
+    expect(collapsedBaselineHtml).toContain('aria-expanded="false"');
+    expect(collapsedBaselineHtml).not.toContain('data-testid="export-benchmarks-csv-btn"');
+
+    const validNodeId = ALL_INVESTMENT_NODES[0].id;
+    const collapsedCustomHtml = renderToString(
+      <NodeBenchmarkEditor
+        customNodeBenchmarks={{ [validNodeId]: { typicalVacancyPercent: 5.5 } }}
+        onChange={vi.fn()}
+      />
+    );
+    expect(collapsedCustomHtml).toContain('1 Customized');
+    expect(collapsedCustomHtml).toContain('bg-emerald-50');
+
+    const expandedHtml = renderToString(
+      <NodeBenchmarkEditor customNodeBenchmarks={{}} onChange={vi.fn()} defaultExpanded={true} />
+    );
+    expect(expandedHtml).toContain('Hide');
+    expect(expandedHtml).toContain('aria-expanded="true"');
+    expect(expandedHtml).toContain('data-testid="export-benchmarks-csv-btn"');
+    expect(expandedHtml).toContain('Restore JSON');
+
+    const settingsHtml = renderToString(<SettingsPage />);
+    expect(settingsHtml).toContain('AI Extraction (Optional)');
+    expect(settingsHtml).not.toContain('AI Extraction &amp; BYOK');
   });
 });
