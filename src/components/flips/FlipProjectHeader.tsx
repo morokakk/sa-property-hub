@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { FlipProject } from '@/types';
 import { formatDate } from '@/lib/formatters';
-import { PropertyTypeBadge, AgmDateChip } from '@/components/common/PropertyTypeBadge';
+import { isAgmUpcoming } from '@/components/common/PropertyTypeBadge';
 import {
   Pencil,
   CheckCircle2,
@@ -82,86 +82,135 @@ export function FlipProjectHeader({
   const mobileTasksLabel = `Tasks (${openTasksCount})`;
   const desktopTasksLabel = `Tasks (${openTasksCount} Open)`;
 
+  const propertyTypeLabel = (() => {
+    switch (flip.propertyType) {
+      case 'Freehold House':
+        return {
+          label: 'Freehold House',
+          title: 'Freehold Standalone Title (STSMA levies not applicable)',
+        };
+      case 'Townhouse / Cluster':
+        return {
+          label: 'Townhouse / Cluster',
+          title: 'Townhouse / Cluster Scheme (HOA / Body Corporate)',
+        };
+      case 'Multi-unit Commercial':
+        return {
+          label: 'Commercial',
+          title: 'Multi-unit Commercial Asset',
+        };
+      case 'Sectional Title Apartment':
+      default:
+        return {
+          label: 'Sectional Title',
+          title: 'Sectional Title Scheme (Body Corporate STSMA)',
+        };
+    }
+  })();
+
+  const floorAreaSqm =
+    flip.floorAreaSqm || (flip.notes ? Number(flip.notes.match(/(\d+)\s*m²/)?.[1]) : undefined);
+  const ratePerSqm =
+    floorAreaSqm && floorAreaSqm > 0 ? Math.round(flip.purchasePriceZAR / floorAreaSqm) : 0;
+
+  const showZoning =
+    Boolean(flip.zoningProfile) &&
+    (flip.projectStrategy === 'build_to_rent' ||
+      (flip.numberOfUnits ?? 1) > 1 ||
+      flip.propertyType !== 'Sectional Title Apartment');
+
+  const zoningTooltip = showZoning
+    ? `Municipal Zoning: ${flip.zoningProfile!.currentZoning} • FAR: ${flip.zoningProfile!.farRatio} • Coverage: ${flip.zoningProfile!.coveragePercent}% • Max Storeys: ${flip.zoningProfile!.maxHeightStoreys}${
+        [
+          flip.zoningProfile!.consentUses?.secondDwellingPermitted ? '2nd Dwelling' : null,
+          flip.zoningProfile!.consentUses?.backyardMicroUnitsPermitted ? 'Backyard Micro-Units' : null,
+          flip.zoningProfile!.consentUses?.studentCommuneConsent ? 'Student Commune' : null,
+        ].filter(Boolean).length > 0
+          ? ` • Consent: ${[
+              flip.zoningProfile!.consentUses?.secondDwellingPermitted ? '2nd Dwelling' : null,
+              flip.zoningProfile!.consentUses?.backyardMicroUnitsPermitted ? 'Backyard Micro-Units' : null,
+              flip.zoningProfile!.consentUses?.studentCommuneConsent ? 'Student Commune' : null,
+            ]
+              .filter(Boolean)
+              .join(', ')}`
+          : ''
+      }`
+    : '';
+
+  const agmUpcoming = isAgmUpcoming(flip.agmDate);
+
+  const metadataItems: React.ReactNode[] = [
+    <span key="type" title={propertyTypeLabel.title}>
+      {propertyTypeLabel.label}
+    </span>,
+  ];
+
+  if (flip.projectStrategy === 'build_to_rent') {
+    metadataItems.push(
+      <span
+        key="btr"
+        className="font-medium text-slate-600"
+        title="Build-to-Rent / Multi-Let Hold: R 0 sale commission & R 0 flip tax reserve during construction"
+      >
+        Build-to-Rent{flip.numberOfUnits && flip.numberOfUnits > 1 ? ` (${flip.numberOfUnits} Units)` : ''}
+      </span>
+    );
+  } else if (flip.numberOfUnits && flip.numberOfUnits > 1) {
+    metadataItems.push(
+      <span key="units" title={`Multi-Unit Project (${flip.numberOfUnits} Units)`}>
+        {flip.numberOfUnits} Units
+      </span>
+    );
+  }
+
+  if (floorAreaSqm && floorAreaSqm > 0) {
+    metadataItems.push(
+      <span
+        key="sqm"
+        className="tabular-nums"
+        title={`Total Floor Area: ${floorAreaSqm} m² • Purchase Rate: R ${ratePerSqm.toLocaleString('en-ZA')}/m²`}
+      >
+        {floorAreaSqm} m²
+      </span>
+    );
+  }
+
+  if (showZoning) {
+    metadataItems.push(
+      <span key="zoning" className="font-medium text-slate-600" title={zoningTooltip}>
+        {formatZoningTransitionLabel(flip.zoningProfile!)}
+      </span>
+    );
+  }
+
+  if (flip.agmDate) {
+    metadataItems.push(
+      <span
+        key="agm"
+        className={agmUpcoming ? 'text-amber-700 font-semibold' : undefined}
+        title={
+          agmUpcoming
+            ? 'Body Corporate AGM scheduled within 30 days. Check quorum and budget proxy.'
+            : 'Scheduled Body Corporate Annual General Meeting (AGM)'
+        }
+      >
+        AGM: {formatDate(flip.agmDate)}
+      </span>
+    );
+  }
+
   return (
-    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3.5">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 flex-wrap mb-1.5">
-          <PropertyTypeBadge type={flip.propertyType} />
-          {flip.projectStrategy === 'build_to_rent' && (
-            <span
-              className="inline-flex items-center gap-1 text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-full"
-              title="Build-to-Rent / Multi-Let Hold: R 0 sale commission & R 0 flip tax reserve during construction"
-            >
-              Build-to-Rent{flip.numberOfUnits && flip.numberOfUnits > 1 ? ` • ${flip.numberOfUnits} Units` : ''}
-            </span>
-          )}
-          {flip.projectStrategy !== 'build_to_rent' && flip.numberOfUnits && flip.numberOfUnits > 1 && (
-            <span
-              className="inline-flex items-center gap-1 text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-full"
-              title={`Multi-Unit Project (${flip.numberOfUnits} Units)`}
-            >
-              {flip.numberOfUnits} Units
-            </span>
-          )}
-          {hasPartialGraduation && (
-            <span
-              data-testid="phased-btr-progress-badge"
-              className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full"
-              title={`${graduatedUnits} of ${totalUnits} completed units already generating income in Rentals (${remainingUnits} remaining)`}
-            >
-              PHASED BTR: {graduatedUnits}/{totalUnits} UNITS LIVE IN RENTALS
-            </span>
-          )}
-          {(() => {
-            const sqm = flip.floorAreaSqm || (flip.notes ? Number(flip.notes.match(/(\d+)\s*m²/)?.[1]) : undefined);
-            if (!sqm || sqm <= 0) return null;
-            const ratePerSqm = Math.round(flip.purchasePriceZAR / sqm);
-            return (
-              <span
-                className="inline-flex items-center gap-1 text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-full"
-                title={`Total Floor Area: ${sqm} m² • Purchase Rate: R ${ratePerSqm.toLocaleString('en-ZA')}/m²`}
-              >
-                <span>{sqm} m²</span>
-                <span className="text-slate-400 font-normal text-[9px]">
-                  (R {ratePerSqm.toLocaleString('en-ZA')}/m²)
-                </span>
-              </span>
-            );
-          })()}
-          {Boolean(flip.zoningProfile) &&
-            (flip.projectStrategy === 'build_to_rent' ||
-              (flip.numberOfUnits ?? 1) > 1 ||
-              flip.propertyType !== 'Sectional Title Apartment') && (
-              <span
-                className="inline-flex items-center gap-1 text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-full"
-                title={`Municipal Zoning: ${flip.zoningProfile!.currentZoning} • FAR: ${flip.zoningProfile!.farRatio} • Coverage: ${flip.zoningProfile!.coveragePercent}% • Max Storeys: ${flip.zoningProfile!.maxHeightStoreys}${
-                  [
-                    flip.zoningProfile!.consentUses?.secondDwellingPermitted ? '2nd Dwelling' : null,
-                    flip.zoningProfile!.consentUses?.backyardMicroUnitsPermitted ? 'Backyard Micro-Units' : null,
-                    flip.zoningProfile!.consentUses?.studentCommuneConsent ? 'Student Commune' : null,
-                  ]
-                    .filter(Boolean)
-                    .length > 0
-                    ? ` • Consent: ${[
-                        flip.zoningProfile!.consentUses?.secondDwellingPermitted ? '2nd Dwelling' : null,
-                        flip.zoningProfile!.consentUses?.backyardMicroUnitsPermitted ? 'Backyard Micro-Units' : null,
-                        flip.zoningProfile!.consentUses?.studentCommuneConsent ? 'Student Commune' : null,
-                      ]
-                        .filter(Boolean)
-                        .join(', ')}`
-                    : ''
-                }`}
-              >
-                <span>{formatZoningTransitionLabel(flip.zoningProfile!)}</span>
-              </span>
-            )}
-          <AgmDateChip agmDate={flip.agmDate} />
+        {/* Title Row + Inline Phase Selector + High-Signal Alerts Only */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <h2 className="text-base font-bold text-slate-900 truncate">{flip.title}</h2>
 
           {/* Interactive Phase Selector */}
           <select
             value={flip.currentPhase}
             onChange={(e) => onUpdatePhase(e.target.value as FlipProject['currentPhase'])}
-            className="text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full cursor-pointer hover:bg-emerald-100 transition-colors"
+            className="text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded-full cursor-pointer hover:bg-emerald-100 transition-colors shrink-0"
             title="Change current project phase"
           >
             <option value="Acquisition & Conveyancing">Acquisition & Conveyancing</option>
@@ -173,10 +222,19 @@ export function FlipProjectHeader({
             <option value="Sold / Awaiting Transfer">Sold / Awaiting Transfer</option>
           </select>
 
-          {/* Eviction / Occupancy Status Badge */}
+          {hasPartialGraduation && (
+            <span
+              data-testid="phased-btr-progress-badge"
+              className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full whitespace-nowrap"
+              title={`${graduatedUnits} of ${totalUnits} completed units already generating income in Rentals (${remainingUnits} remaining)`}
+            >
+              PHASED BTR: {graduatedUnits}/{totalUnits} UNITS LIVE IN RENTALS
+            </span>
+          )}
+
           {flip.occupantRisk && isEvictionActive(flip.occupantRisk) && (
             <span
-              className="text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300 px-2 py-0.5 rounded-full flex items-center gap-1"
+              className="text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300 px-2 py-0.5 rounded-full inline-flex items-center gap-1"
               title={`Section 4(2) PIE Act Eviction Pending in ${
                 flip.occupantRisk.evictionJurisdiction === 'high_court' ? 'High Court' : "Magistrate's Court"
               }`}
@@ -192,7 +250,7 @@ export function FlipProjectHeader({
 
           {flip.occupantRisk?.occupancyStatus === 'vacant' && flip.occupantRisk.possessionObtainedDate && (
             <span
-              className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1"
+              className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap"
               title={`Vacant possession obtained on ${flip.occupantRisk.possessionObtainedDate}`}
             >
               <ShieldCheck className="w-3 h-3 text-emerald-600" />
@@ -200,8 +258,22 @@ export function FlipProjectHeader({
             </span>
           )}
         </div>
-        <h2 className="text-base font-bold text-slate-900 truncate">{flip.title}</h2>
-        <p className="text-xs text-slate-500 truncate">{flip.address}, {flip.city}</p>
+
+        <p className="text-xs text-slate-500 mt-0.5 truncate">{flip.address}, {flip.city}</p>
+
+        {/* Consolidated Muted Inline Metadata Row */}
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 mt-1 leading-tight">
+          {metadataItems.map((item, idx) => (
+            <React.Fragment key={idx}>
+              {idx > 0 && (
+                <span aria-hidden="true" className="text-slate-300 select-none">
+                  •
+                </span>
+              )}
+              {item}
+            </React.Fragment>
+          ))}
+        </div>
       </div>
 
       {/* Project Action Toolbar */}

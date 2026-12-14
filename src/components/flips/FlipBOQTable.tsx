@@ -8,6 +8,7 @@ import { FileSpreadsheet, Plus, Pencil, Trash2, CheckCircle2, Search, X } from '
 
 export interface FlipBOQTableProps {
   flip: FlipProject;
+  title?: string;
   readOnly?: boolean;
   unallocatedLabel?: string;
   onOpenAddBOQ: () => void;
@@ -19,6 +20,7 @@ export interface FlipBOQTableProps {
 
 export function FlipBOQTable({
   flip,
+  title = 'Renovation Budget (BOQ)',
   readOnly = false,
   unallocatedLabel = 'Reserve',
   onOpenAddBOQ,
@@ -69,7 +71,7 @@ export function FlipBOQTable({
       <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-            <span>Bill of Quantities (BOQ)</span>
+            <span>{title}</span>
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
               {boqItems.length} Line Items
             </span>
@@ -139,19 +141,19 @@ export function FlipBOQTable({
       </div>
 
       <div className="overflow-x-auto relative w-full">
-        <table className="w-full min-w-[850px] text-left text-xs border-collapse">
+        <table className="w-full min-w-[760px] text-left text-xs border-collapse">
           <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
             <tr className="border-b border-slate-200 text-slate-500 uppercase font-semibold text-[10px] tracking-wider">
-              <th className="py-2.5 px-3 pl-4">Trade Category</th>
-              <th className="py-2.5 px-3">Draw Phase</th>
-              <th className="py-2.5 px-3">Scope / Item Description</th>
-              <th className="py-2.5 px-3">Unit / Qty</th>
-              <th className="py-2.5 px-3">Baseline (ZAR)</th>
-              <th className="py-2.5 px-3">Actual (ZAR)</th>
-              <th className="py-2.5 px-3">Variance</th>
-              <th className="py-2.5 px-3">Supplier / Contractor</th>
-              <th className="py-2.5 px-3">Status</th>
-              <th className="py-2.5 px-3 pr-4 text-right whitespace-nowrap">Actions</th>
+              <th className="py-2.5 px-2 pl-3">Trade Category</th>
+              <th className="py-2.5 px-2">Draw Phase</th>
+              <th className="py-2.5 px-2">Scope / Item Description</th>
+              <th className="py-2.5 px-2 whitespace-nowrap">Unit / Qty</th>
+              <th className="py-2.5 px-2 whitespace-nowrap">Baseline</th>
+              <th className="py-2.5 px-2 whitespace-nowrap">Actual</th>
+              <th className="py-2.5 px-2 whitespace-nowrap">Variance</th>
+              <th className="py-2.5 px-2">Supplier / Contractor</th>
+              <th className="py-2.5 px-2">Status</th>
+              <th className="py-2.5 px-2 pr-3 w-[68px] text-right whitespace-nowrap">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -171,10 +173,13 @@ export function FlipBOQTable({
             ) : (
               filteredBoqItems.map((item) => (
               <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                <td className="py-2.5 px-3 pl-4 font-semibold text-slate-900 whitespace-nowrap">
+                <td
+                  className="py-2.5 px-2 pl-3 font-semibold text-slate-900 max-w-[118px] truncate"
+                  title={item.category}
+                >
                   {item.category}
                 </td>
-                <td className="py-2.5 px-3">
+                <td className="py-2.5 px-2">
                   <select
                     value={item.milestonePhase || 'First Fix / Wet Works'}
                     disabled={readOnly}
@@ -184,17 +189,17 @@ export function FlipBOQTable({
                         milestonePhase: e.target.value as NonNullable<BOQItem['milestonePhase']>,
                       })
                     }
-                    className={`text-[10px] font-semibold px-2 py-1 rounded-md border border-slate-200 shadow-2xs block ${
+                    className={`w-[116px] text-[10px] font-semibold px-1.5 py-1 rounded-md border border-slate-200 shadow-2xs block ${
                       readOnly
                         ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                         : 'cursor-pointer bg-slate-50 text-slate-700 hover:bg-white'
                     }`}
                     title={readOnly ? 'Locked in Read-Only View' : 'Change milestone draw phase'}
                   >
-                    <option value="Deposit">Phase 1: Deposit (20%)</option>
-                    <option value="First Fix / Wet Works">Phase 2: First Fix (30%)</option>
-                    <option value="Finishes">Phase 3: Finishes (30%)</option>
-                    <option value="Retention">Phase 4: Retention (20%)</option>
+                    <option value="Deposit">Phase 1: Deposit</option>
+                    <option value="First Fix / Wet Works">Phase 2: First Fix</option>
+                    <option value="Finishes">Phase 3: Finishes</option>
+                    <option value="Retention">Phase 4: Retention</option>
                   </select>
                   {item.retentionPercent && item.retentionPercent > 0 ? (
                     <span className="text-[9px] text-amber-800 font-bold bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded mt-1 inline-block">
@@ -202,7 +207,7 @@ export function FlipBOQTable({
                     </span>
                   ) : null}
                 </td>
-                <td className="py-2.5 px-3 max-w-xs">
+                <td className="py-2.5 px-2 min-w-[140px] max-w-[210px]">
                   <div className="font-medium text-slate-800 leading-snug">{item.itemDescription}</div>
                   <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                     {item.invoiceRef && (
@@ -217,13 +222,13 @@ export function FlipBOQTable({
                     )}
                   </div>
                 </td>
-                <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">
+                <td className="py-2.5 px-2 text-slate-500 whitespace-nowrap">
                   {item.quantity} {item.unit}
                 </td>
-                <td className="py-2.5 px-3 font-medium text-slate-700 whitespace-nowrap">
+                <td className="py-2.5 px-2 font-medium text-slate-700 whitespace-nowrap tabular-nums">
                   {formatZAR(item.baselineTotalZAR)}
                 </td>
-                <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
+                <td className="py-2.5 px-2 font-bold text-slate-900 whitespace-nowrap tabular-nums">
                   {(() => {
                     const effectiveCost = getEffectiveBoqItemCostZAR(item);
                     const isUninvoicedEstimate =
@@ -242,7 +247,7 @@ export function FlipBOQTable({
                     );
                   })()}
                 </td>
-                <td className="py-2.5 px-3 whitespace-nowrap">
+                <td className="py-2.5 px-2 whitespace-nowrap tabular-nums">
                   {(() => {
                     const effectiveVariance =
                       getEffectiveBoqItemCostZAR(item) - (item.baselineTotalZAR || 0);
@@ -259,10 +264,10 @@ export function FlipBOQTable({
                     );
                   })()}
                 </td>
-                <td className="py-2.5 px-3 text-slate-600 font-medium max-w-[180px] truncate" title={item.supplierOrContractor}>
+                <td className="py-2.5 px-2 text-slate-600 font-medium max-w-[120px] truncate" title={item.supplierOrContractor}>
                   {item.supplierOrContractor}
                 </td>
-                <td className="py-2.5 px-3">
+                <td className="py-2.5 px-2">
                   <select
                     value={item.status}
                     disabled={readOnly}
@@ -272,7 +277,7 @@ export function FlipBOQTable({
                         status: e.target.value as BOQItem['status'],
                       })
                     }
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
+                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md border ${
                       readOnly
                         ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
                         : item.status === 'Completed'
@@ -286,7 +291,7 @@ export function FlipBOQTable({
                     <option value="Completed">Completed</option>
                   </select>
                 </td>
-                <td className="py-2.5 px-3 pr-4 text-right whitespace-nowrap">
+                <td className="py-2.5 px-2 pr-3 w-[68px] text-right whitespace-nowrap">
                   {confirmDeleteId === item.id && !readOnly ? (
                     <div className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-md">
                       <span className="text-[10px] font-semibold text-rose-800">Delete?</span>
@@ -353,28 +358,28 @@ export function FlipBOQTable({
           {/* Sticky Totals Summary Footer */}
           <tfoot className="sticky bottom-0 z-10 bg-slate-100/95 backdrop-blur-xs border-t-2 border-slate-300 font-bold text-slate-900 text-xs shadow-xs">
             <tr>
-              <td className="py-2.5 px-3 pl-4 text-slate-900 whitespace-nowrap">
-                <div>Total BOQ ({boqItems.length} Items)</div>
+              <td className="py-2.5 px-2 pl-3 text-slate-900 whitespace-nowrap">
+                <div>Total ({boqItems.length} Items)</div>
                 {searchQuery.trim() && (
-                  <div className="text-[10px] font-medium text-slate-500">
-                    Showing {filteredBoqItems.length} of {boqItems.length} items (filtered — totals reflect full BOQ)
+                  <div className="text-[10px] font-medium text-slate-500 whitespace-normal">
+                    Showing {filteredBoqItems.length} of {boqItems.length}
                   </div>
                 )}
               </td>
-              <td className="py-2.5 px-3 text-[11px] text-slate-600 whitespace-nowrap">
-                4 Draw Phases
+              <td className="py-2.5 px-2 text-[11px] text-slate-600 whitespace-nowrap">
+                4 Phases
               </td>
-              <td className="py-2.5 px-3 text-[11px] text-slate-600 whitespace-nowrap" title={`Master Budget: ${formatZAR(flip.baselineRenovationBudgetZAR)}`}>
+              <td className="py-2.5 px-2 text-[11px] text-slate-600" title={`Master Budget: ${formatZAR(flip.baselineRenovationBudgetZAR)}`}>
                 Master: {formatZAR(flip.baselineRenovationBudgetZAR, { compact: true })}{' '}
                 <span className="text-emerald-700 font-semibold">({formatZAR(contingencyBufferZAR, { compact: true })} {unallocatedLabel})</span>
               </td>
-              <td className="py-2.5 px-3 text-slate-400 text-center">
+              <td className="py-2.5 px-2 text-slate-400 text-center">
                 —
               </td>
-              <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
+              <td className="py-2.5 px-2 font-bold text-slate-900 whitespace-nowrap tabular-nums">
                 {formatZAR(totalBaselineZAR)}
               </td>
-              <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
+              <td className="py-2.5 px-2 font-bold text-slate-900 whitespace-nowrap tabular-nums">
                 <div>{formatZAR(totalActualCostZAR)}</div>
                 {(flip.numberOfUnits || 1) > 1 && (
                   <div className="text-[10px] font-semibold text-slate-500">
@@ -382,23 +387,23 @@ export function FlipBOQTable({
                   </div>
                 )}
               </td>
-              <td className="py-2.5 px-3 whitespace-nowrap">
+              <td className="py-2.5 px-2 whitespace-nowrap tabular-nums">
                 <span className={`font-black ${totalVarianceZAR <= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
                   {totalVarianceZAR > 0 ? `+${formatZAR(totalVarianceZAR)}` : formatZAR(totalVarianceZAR)}
                 </span>
               </td>
-              <td className="py-2.5 px-3 text-[11px] whitespace-nowrap">
+              <td className="py-2.5 px-2 text-[11px]">
                 {totalSponsorSavingsZAR > 0 ? (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full whitespace-nowrap">
                     <span>Saved {formatZAR(totalSponsorSavingsZAR)}</span>
                   </span>
                 ) : (
                   <span className="text-slate-400">—</span>
                 )}
               </td>
-              <td className="py-2.5 px-3 text-[10px] text-slate-600 whitespace-nowrap">
+              <td className="py-2.5 px-2 text-[10px] text-slate-600">
                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">
-                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
                   <span>
                     {[
                       `${completedCount} Done`,
@@ -411,7 +416,7 @@ export function FlipBOQTable({
                   </span>
                 </span>
               </td>
-              <td className="py-2.5 px-3 pr-4 text-right text-slate-400">
+              <td className="py-2.5 px-2 pr-3 w-[68px] text-right text-slate-400">
                 —
               </td>
             </tr>

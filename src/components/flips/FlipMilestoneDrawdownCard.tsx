@@ -79,10 +79,10 @@ export function FlipMilestoneDrawdownCard({
         <div>
           <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <Hammer className="w-4 h-4 text-emerald-600" />
-            <span>Contractor Milestone Drawdown & Retention Schedule</span>
+            <span>Contractor Payment Milestones</span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Phase-gated progress payments structured to eliminate contractor abandonment risk (Flipping Johannesburg operator model).
+            Phase-gated progress payments and snag retention holdbacks.
           </p>
         </div>
 

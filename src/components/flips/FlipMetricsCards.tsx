@@ -45,7 +45,7 @@ export function FlipMetricsCards({
   const isUpsidePositive = displayedUpside >= 0;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
+    <div data-sensitive="true" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
       {/* 1. Purchase & Costs */}
       <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col justify-between min-h-[112px]">
         <div>
@@ -71,11 +71,14 @@ export function FlipMetricsCards({
         </div>
       </div>
 
-      {/* 2. BOQ Renovation Spend */}
+      {/* 2. Renovation Spend */}
       <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col justify-between min-h-[112px]">
         <div>
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            {hasBoqItems ? 'BOQ Renovation Spend' : 'Renovation Master Budget'}
+          <span
+            className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider"
+            title="Bill of Quantities (BOQ) renovation spend"
+          >
+            {hasBoqItems ? 'Renovation Spend' : 'Renovation Budget'}
           </span>
           <div className="text-xl font-bold text-slate-900 tabular-nums tracking-tight mt-0.5">
             {formatZAR(effectiveRenoCostZAR)}
@@ -201,10 +204,15 @@ export function FlipMetricsCards({
         </div>
       </div>
 
-      {/* 5. Target Exit Valuation */}
+      {/* 5. Target Sale Price */}
       <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col justify-between min-h-[112px]">
         <div>
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Target Exit Valuation</span>
+          <span
+            className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider"
+            title="Target Exit Valuation"
+          >
+            Target Sale Price
+          </span>
           <div className="text-xl font-bold text-slate-900 tabular-nums tracking-tight mt-0.5">
             {formatZAR(flip.targetExitPriceZAR)}
           </div>
@@ -215,11 +223,11 @@ export function FlipMetricsCards({
         </div>
       </div>
 
-      {/* 6. Projected Net Upside / Post-Build Equity Created */}
+      {/* 6. Projected Net Profit / Post-Build Equity Created */}
       <div className="bg-slate-900 text-white p-3.5 rounded-xl border border-slate-800 shadow-xs flex flex-col justify-between min-h-[112px]">
         <div>
           <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-            {isBuildToRent ? 'Post-Build Equity Created' : 'Projected Net Upside'}
+            {isBuildToRent ? 'Post-Build Equity Created' : 'Projected Net Profit'}
           </span>
           <div className={`text-xl font-bold tabular-nums tracking-tight mt-0.5 ${isUpsidePositive ? 'text-emerald-400' : 'text-rose-400'}`}>
             {formatZAR(displayedUpside)}

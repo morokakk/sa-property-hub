@@ -160,65 +160,9 @@ export function FlipActivePipeline({
         onOpenDelayMatrix={() => onOpenModal('delayMatrix')}
       />
 
-      {/* 4. Persistent 1-Line Cross-Tab Glance Strip */}
-      <div className="bg-slate-900 text-white rounded-xl p-2.5 px-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shadow-sm">
-        <button
-          type="button"
-          onClick={() => setActiveWorkspaceTab('funding')}
-          className="flex items-center gap-2 hover:text-emerald-300 transition-colors cursor-pointer text-left group"
-          title="Click to view Funding & Syndicate Campaign"
-        >
-          <span className="p-1 rounded bg-slate-800 text-emerald-400 group-hover:bg-slate-700">
-            <Briefcase className="w-3.5 h-3.5" />
-          </span>
-          <span className="text-slate-300">
-            Funding: <strong className="text-white">{fundingPercent}% Raised</strong>{' '}
-            ({formatZAR(fundingSecured, { compact: true })} / {formatZAR(fundingRequired, { compact: true })})
-            {fundingShortfall > 0 ? (
-              <span className="text-amber-400 font-semibold ml-1.5">
-                • {formatZAR(fundingShortfall, { compact: true })} Shortfall
-              </span>
-            ) : (
-              <span className="text-emerald-400 font-semibold ml-1.5">• 100% Fully Funded</span>
-            )}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveWorkspaceTab('compliance')}
-          className="flex items-center gap-2 hover:text-white transition-colors cursor-pointer text-left group"
-          title="Click to view Section 118 RCC & CoC Compliance Checklist"
-        >
-          <span className="p-1 rounded bg-slate-800 text-slate-300 group-hover:bg-slate-700">
-            <Landmark className="w-3.5 h-3.5 shrink-0" />
-          </span>
-          <span className="text-slate-300">
-            Transfer Readiness:{' '}
-            <strong
-              className={
-                rccStatus === 'Certificate Issued'
-                  ? 'text-emerald-400'
-                  : rccStatus === 'Disputed'
-                  ? 'text-rose-400'
-                  : 'text-amber-300'
-              }
-            >
-              {rccStatus === 'Certificate Issued'
-                ? 'RCC Issued ✓'
-                : rccStatus === 'Disputed'
-                ? 'RCC Disputed'
-                : 'RCC In Progress'}
-            </strong>{' '}
-            • {certifiedCoCs.length}/{applicableCoCs.length} CoCs Certified
-            {vaultLinksCount > 0 && <span className="text-slate-400 ml-1.5">• {vaultLinksCount} Docs in Vault</span>}
-          </span>
-        </button>
-      </div>
-
-      {/* 5. 3-Tab Execution Workspace Navigation */}
+      {/* 4. 3-Tab Execution Workspace Navigation */}
       <div className="flex flex-col sm:flex-row border-b border-slate-200 bg-white rounded-t-xl p-1 gap-1 text-xs font-semibold shadow-2xs overflow-x-auto">
-        {/* Tab 1: BOQ & Contractor Draws (Default Active Tab) */}
+        {/* Tab 1: Renovation Budget & Draws (Default Active Tab) */}
         <button
           type="button"
           data-testid="tab-flips-boq"
@@ -230,7 +174,7 @@ export function FlipActivePipeline({
           }`}
         >
           <Hammer className={`w-3.5 h-3.5 shrink-0 ${activeWorkspaceTab === 'boq' ? 'text-amber-400' : 'text-slate-500'}`} />
-          <span>BOQ &amp; Contractor Draws</span>
+          <span>Renovation Budget &amp; Draws</span>
           <span
             className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold whitespace-nowrap ${
               activeWorkspaceTab === 'boq' ? 'bg-slate-800 text-amber-300' : 'bg-slate-100 text-slate-600'
@@ -253,16 +197,28 @@ export function FlipActivePipeline({
         >
           <Landmark className={`w-3.5 h-3.5 shrink-0 ${activeWorkspaceTab === 'compliance' ? 'text-slate-300' : 'text-slate-500'}`} />
           <span>Transfer &amp; Compliance</span>
-          <span
-            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold whitespace-nowrap ${
-              activeWorkspaceTab === 'compliance' ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
-            }`}
-          >
-            Sec 118 • {certifiedCoCs.length}/{applicableCoCs.length} CoCs • {vaultLinksCount} Vault
-          </span>
+          {rccStatus === 'Disputed' ? (
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold whitespace-nowrap ${
+                activeWorkspaceTab === 'compliance'
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-rose-100 text-rose-800 border border-rose-300'
+              }`}
+            >
+              RCC Disputed • {certifiedCoCs.length}/{applicableCoCs.length} CoCs
+            </span>
+          ) : (
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold whitespace-nowrap ${
+                activeWorkspaceTab === 'compliance' ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {rccStatus === 'Certificate Issued' ? 'RCC Issued' : 'RCC Pending'} • {certifiedCoCs.length}/{applicableCoCs.length} CoCs • {vaultLinksCount} Vault
+            </span>
+          )}
         </button>
 
-        {/* Tab 3: Funding & Syndicate */}
+        {/* Tab 3: Funding & Investors */}
         <button
           type="button"
           data-testid="tab-flips-funding"
@@ -274,7 +230,7 @@ export function FlipActivePipeline({
           }`}
         >
           <Briefcase className={`w-3.5 h-3.5 shrink-0 ${activeWorkspaceTab === 'funding' ? 'text-emerald-400' : 'text-slate-500'}`} />
-          <span>Funding &amp; Syndicate</span>
+          <span>Funding &amp; Investors</span>
           <span
             className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold whitespace-nowrap ${
               activeWorkspaceTab === 'funding'

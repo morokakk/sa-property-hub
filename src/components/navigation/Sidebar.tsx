@@ -60,7 +60,9 @@ export default Sidebar;
 function SidebarContent({ pathname }: { pathname: string | null }) {
 
   const pendingOpportunitiesCount = usePortfolioStore((state) => state.opportunities.length);
-  const activeFlipsCount = usePortfolioStore((state) => state.flips.filter((f) => f.status === 'Active').length);
+  const activeFlipsCount = usePortfolioStore(
+    (state) => state.flips.filter((f) => f && (f.status === 'Active' || f.status === 'Delayed')).length
+  );
   const activeRentalsCount = usePortfolioStore((state) => state.rentals.length);
   const activeDevelopmentsCount = usePortfolioStore((state) => (state.developments || []).length);
   const tasks = usePortfolioStore((state) => state.tasks);

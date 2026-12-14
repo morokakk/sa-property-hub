@@ -345,6 +345,7 @@ export function DevelopmentCostStackTab({
         </div>
 
         <FlipBOQTable
+          title="Construction Budget (BOQ)"
           flip={{
             ...development,
             boq: development.boqItems || [],

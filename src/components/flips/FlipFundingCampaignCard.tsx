@@ -47,7 +47,10 @@ export function FlipFundingCampaignCard({
   const ownEquityOrBondGapZAR = Math.max(0, effectivePreExitBasis - fundingRequiredVal);
 
   return (
-    <div className="bg-slate-900 text-white rounded-xl shadow-xs border border-slate-800 overflow-hidden">
+    <div
+      data-sensitive="true"
+      className="bg-slate-900 text-white rounded-xl shadow-xs border border-slate-800 overflow-hidden"
+    >
       <div className="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-md bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-200 shrink-0">
@@ -132,7 +135,7 @@ export function FlipFundingCampaignCard({
             title="Pre-exit cash outlay: Purchase + Acquisition Legal + BOQ Spend + Sec 118 Clearance + Holding Costs (excludes exit commission & exit legal deducted from sale proceeds)"
           >
             <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 block">
-              Pre-Exit Cost Basis
+              Total Project Cost
             </span>
             <div className="text-base sm:text-lg font-bold text-white tabular-nums tracking-tight mt-0.5">
               {formatZAR(effectivePreExitBasis)}

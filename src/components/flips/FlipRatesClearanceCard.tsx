@@ -90,7 +90,7 @@ export function FlipRatesClearanceCard({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm font-bold text-slate-900">
-                Section 118 Municipal Rates Clearance (RCC) &amp; Arrears Tracker
+                Municipal Rates Clearance
               </h3>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
@@ -144,7 +144,7 @@ export function FlipRatesClearanceCard({
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              {municipalityName} • Municipal Systems Act Section 118(1) 2-year clearance, advance rates deposit &amp; Deeds Registry clearance
+              {municipalityName} • Municipal Systems Act Section 118(1) RCC, advance rates deposit &amp; Deeds Registry clearance
             </p>
           </div>
         </div>
@@ -313,7 +313,7 @@ export function FlipRatesClearanceCard({
         </div>
 
         <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Total RCC Cash Outlay</span>
+          <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Clearance Cost</span>
           <div className="text-base font-extrabold text-slate-900 mt-0.5">
             {formatZAR(totalMunicipalClearanceOutlay)}
           </div>
@@ -322,7 +322,7 @@ export function FlipRatesClearanceCard({
 
         <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
           <span className="text-[10px] uppercase font-bold text-slate-400 block">
-            {rccIssueDate ? 'RCC Issued / Lodged' : 'RCC Application Date'}
+            {rccIssueDate ? 'Clearance Issued / Lodged' : 'Clearance Application Date'}
           </span>
           <div className="text-base font-extrabold text-slate-800 mt-0.5 tabular-nums">
             {rccIssueDate || flip.municipalClearance?.rccApplicationDate || 'Not Lodged'}
