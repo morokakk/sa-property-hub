@@ -638,6 +638,13 @@ function SettingsContent() {
     resetAnalyticsSession();
     syncAnalyticsStorageMode('local_only');
     resetToDemoData();
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem('sa_prop_hub_feedback_log');
+      } catch {
+        // Ignore storage errors on sign-out cleanup
+      }
+    }
     const freshState = usePortfolioStore.getState();
     hydrateFormFromStore(freshState.investorProfile, freshState.aiSettings);
     setCurrentUser(null);

@@ -878,6 +878,12 @@ export async function deleteCloudRecord(
 export async function migrateToCloud(options?: {
   state?: PortfolioMigrationPayload;
   explicitDeletes?: Partial<Record<CloudCollectionTable, string[]>>;
+  /**
+   * Optional slice-level dirty set (e.g. from useAutoCloudSync).
+   * When provided and non-empty, only tables corresponding to dirty slices are
+   * upserted and deletion-reconciled. When omitted, performs a full portfolio sync.
+   */
+  dirtySlices?: Set<string>;
 }): Promise<MigrationResult> {
   const counts: MigrationCounts = {
     profile: 0,
@@ -966,37 +972,59 @@ export async function migrateToCloud(options?: {
   }
 
   try {
-    // 3. Map entities
-    const profileRow = mapProfile(
-      state.investorProfile,
-      {
-        liquidCapitalReserve: state.liquidCapitalReserve,
-        rentalForecastView: state.rentalForecastView,
-        aiSettings: state.aiSettings,
-        analyzerDraft: state.analyzerDraft,
-        proposalOverridesByDealId: state.proposalOverridesByDealId,
-      },
-      userId,
-      user.email
-    );
+    const dirty = options?.dirtySlices;
+    const isPartialSync = dirty instanceof Set && dirty.size > 0;
+    const shouldSyncProfile =
+      !isPartialSync ||
+      dirty.has('investorProfile') ||
+      dirty.has('liquidCapitalReserve') ||
+      dirty.has('rentalForecastView') ||
+      dirty.has('aiSettings') ||
+      dirty.has('analyzerDraft') ||
+      dirty.has('proposalOverridesByDealId');
+    const shouldSyncRentals = !isPartialSync || dirty.has('rentals');
+    const shouldSyncFunding = !isPartialSync || dirty.has('funding');
+    const shouldSyncFlips = !isPartialSync || dirty.has('flips');
+    const shouldSyncDevelopments = !isPartialSync || dirty.has('developments');
+    const shouldSyncOpportunities = !isPartialSync || dirty.has('opportunities');
+    const shouldSyncTasks = !isPartialSync || dirty.has('tasks');
+    const shouldSyncSuppliers = !isPartialSync || dirty.has('suppliers');
 
-    const propertyRows = mapRentals(state.rentals, userId);
-    const flipRows = mapFlips(state.flips, userId);
-    const developmentRows = mapDevelopments(state.developments, userId);
-    const boqRows = extractAndMapBOQItems(state.flips, userId);
-    const fundingRows = mapFundingSources(state.funding, userId);
-    const opportunityRows = mapOpportunities(state.opportunities, userId);
-    const taskRows = mapTasks(state.tasks, userId);
-    const supplierRows = mapSuppliers(state.suppliers, userId);
+    // 3. Map entities (only for slices included in this sync pass)
+    const profileRow = shouldSyncProfile
+      ? mapProfile(
+          state.investorProfile,
+          {
+            liquidCapitalReserve: state.liquidCapitalReserve,
+            rentalForecastView: state.rentalForecastView,
+            aiSettings: state.aiSettings,
+            analyzerDraft: state.analyzerDraft,
+            proposalOverridesByDealId: state.proposalOverridesByDealId,
+          },
+          userId,
+          user.email
+        )
+      : null;
+
+    const propertyRows = shouldSyncRentals ? mapRentals(state.rentals, userId) : [];
+    const flipRows = shouldSyncFlips ? mapFlips(state.flips, userId) : [];
+    const developmentRows = shouldSyncDevelopments ? mapDevelopments(state.developments, userId) : [];
+    const boqRows = shouldSyncFlips ? extractAndMapBOQItems(state.flips, userId) : [];
+    const fundingRows = shouldSyncFunding ? mapFundingSources(state.funding, userId) : [];
+    const opportunityRows = shouldSyncOpportunities ? mapOpportunities(state.opportunities, userId) : [];
+    const taskRows = shouldSyncTasks ? mapTasks(state.tasks, userId) : [];
+    const supplierRows = shouldSyncSuppliers ? mapSuppliers(state.suppliers, userId) : [];
 
     // 4. Batch upserts with strict dependency order
     // Step 4.1: Profile
-    const { error: profileError } = await supabase.from('profiles').upsert(profileRow);
-    if (profileError) throw new Error(`Profile sync failed: ${profileError.message}`);
-    counts.profile = 1;
+    if (shouldSyncProfile && profileRow) {
+      const { error: profileError } = await supabase.from('profiles').upsert(profileRow);
+      if (profileError) throw new Error(`Profile sync failed: ${profileError.message}`);
+      counts.profile = 1;
+    }
 
     // Step 4.2: Properties (Rentals)
-    if (propertyRows.length > 0) {
+    if (shouldSyncRentals && propertyRows.length > 0) {
       const { error: propError } = await supabase
         .from('properties')
         .upsert(propertyRows, { onConflict: 'user_id,id' });
@@ -1005,7 +1033,7 @@ export async function migrateToCloud(options?: {
     }
 
     // Step 4.3: Funding sources
-    if (fundingRows.length > 0) {
+    if (shouldSyncFunding && fundingRows.length > 0) {
       const { error: fundingError } = await supabase
         .from('funding_sources')
         .upsert(fundingRows, { onConflict: 'user_id,id' });
@@ -1014,7 +1042,7 @@ export async function migrateToCloud(options?: {
     }
 
     // Step 4.4: Flips (Must precede boq_items due to foreign key)
-    if (flipRows.length > 0) {
+    if (shouldSyncFlips && flipRows.length > 0) {
       const { error: flipError } = await supabase
         .from('flips')
         .upsert(flipRows, { onConflict: 'user_id,id' });
@@ -1023,7 +1051,7 @@ export async function migrateToCloud(options?: {
     }
 
     // Step 4.5: BOQ Items
-    if (boqRows.length > 0) {
+    if (shouldSyncFlips && boqRows.length > 0) {
       const { error: boqError } = await supabase
         .from('boq_items')
         .upsert(boqRows, { onConflict: 'user_id,id' });
@@ -1032,7 +1060,7 @@ export async function migrateToCloud(options?: {
     }
 
     // Step 4.5b: Developments
-    if (developmentRows.length > 0) {
+    if (shouldSyncDevelopments && developmentRows.length > 0) {
       const { error: devError } = await supabase
         .from('developments')
         .upsert(developmentRows, { onConflict: 'user_id,id' });
@@ -1041,7 +1069,7 @@ export async function migrateToCloud(options?: {
     }
 
     // Step 4.6: Opportunities
-    if (opportunityRows.length > 0) {
+    if (shouldSyncOpportunities && opportunityRows.length > 0) {
       const { error: oppError } = await supabase
         .from('opportunities')
         .upsert(opportunityRows, { onConflict: 'user_id,id' });
@@ -1050,7 +1078,7 @@ export async function migrateToCloud(options?: {
     }
 
     // Step 4.7: Tasks
-    if (taskRows.length > 0) {
+    if (shouldSyncTasks && taskRows.length > 0) {
       const { error: taskError } = await supabase
         .from('tasks')
         .upsert(taskRows, { onConflict: 'user_id,id' });
@@ -1059,7 +1087,7 @@ export async function migrateToCloud(options?: {
     }
 
     // Step 4.8: Suppliers
-    if (supplierRows.length > 0) {
+    if (shouldSyncSuppliers && supplierRows.length > 0) {
       const { error: supplierError } = await supabase
         .from('suppliers')
         .upsert(supplierRows, { onConflict: 'user_id,id' });
@@ -1131,7 +1159,7 @@ export async function migrateToCloud(options?: {
       }
     };
 
-    if (Array.isArray(state.flips)) {
+    if (shouldSyncFlips && Array.isArray(state.flips)) {
       // Reconcile BOQ items first (foreign key dependency on flips)
       const localBoqIds = boqRows.map((b) => b.id).filter(Boolean);
       await deleteRecordsNotInPayload('boq_items', localBoqIds as string[]);
@@ -1139,32 +1167,32 @@ export async function migrateToCloud(options?: {
       await deleteRecordsNotInPayload('flips', localFlipIds as string[]);
     }
 
-    if (Array.isArray(state.developments)) {
+    if (shouldSyncDevelopments && Array.isArray(state.developments)) {
       const localDevIds = developmentRows.map((d) => d.id).filter(Boolean);
       await deleteRecordsNotInPayload('developments', localDevIds as string[]);
     }
 
-    if (Array.isArray(state.rentals)) {
+    if (shouldSyncRentals && Array.isArray(state.rentals)) {
       const localPropIds = propertyRows.map((p) => p.id).filter(Boolean);
       await deleteRecordsNotInPayload('properties', localPropIds as string[]);
     }
 
-    if (Array.isArray(state.funding)) {
+    if (shouldSyncFunding && Array.isArray(state.funding)) {
       const localFundIds = fundingRows.map((f) => f.id).filter(Boolean);
       await deleteRecordsNotInPayload('funding_sources', localFundIds as string[]);
     }
 
-    if (Array.isArray(state.opportunities)) {
+    if (shouldSyncOpportunities && Array.isArray(state.opportunities)) {
       const localOppIds = opportunityRows.map((o) => o.id).filter(Boolean);
       await deleteRecordsNotInPayload('opportunities', localOppIds as string[]);
     }
 
-    if (Array.isArray(state.tasks)) {
+    if (shouldSyncTasks && Array.isArray(state.tasks)) {
       const localTaskIds = taskRows.map((t) => t.id).filter(Boolean);
       await deleteRecordsNotInPayload('tasks', localTaskIds as string[]);
     }
 
-    if (Array.isArray(state.suppliers)) {
+    if (shouldSyncSuppliers && Array.isArray(state.suppliers)) {
       const localSupIds = supplierRows.map((s) => s.id).filter(Boolean);
       await deleteRecordsNotInPayload('suppliers', localSupIds as string[]);
     }

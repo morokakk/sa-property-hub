@@ -781,7 +781,42 @@ export async function hydrateFromCloud(options?: {
         taskRows.length > 0 ||
         supplierRows.length > 0;
 
+      // Cross-User State Contamination Guard (DBSYNC-02):
+      // Evaluate BEFORE the `!hasRecords` early exit so an empty cloud account signing in
+      // after a prior user's expired session never inherits the previous user's local state.
+      let lastSyncUserId: string | null = null;
+      if (typeof localStorage !== 'undefined') {
+        try {
+          lastSyncUserId = localStorage.getItem('last_sync_user_id');
+        } catch (e) {
+          console.warn('Failed to read last_sync_user_id', e);
+        }
+      }
+
+      const isCrossUserContamination = Boolean(lastSyncUserId && lastSyncUserId !== user.id);
+
       if (!hasRecords) {
+        if (isCrossUserContamination) {
+          console.warn(
+            `hydrateFromCloud: Session switch detected (previous sync: ${lastSyncUserId}, current: ${user.id}) with empty cloud portfolio. Purging prior user's local state.`
+          );
+          isApplyingCloudSnapshot.current = true;
+          try {
+            usePortfolioStore.getState().resetToDemoData();
+          } finally {
+            isApplyingCloudSnapshot.current = false;
+          }
+          if (typeof localStorage !== 'undefined') {
+            try {
+              localStorage.setItem('last_sync_user_id', user.id);
+              localStorage.removeItem('cloud_sync_completed');
+              localStorage.removeItem('cloud_sync_timestamp');
+              localStorage.removeItem('sa_prop_hub_feedback_log');
+            } catch (e) {
+              console.warn('Failed to update localStorage sync keys during cross-user purge', e);
+            }
+          }
+        }
         return { success: true, hydrated: false };
       }
 
@@ -812,18 +847,8 @@ export async function hydrateFromCloud(options?: {
       };
 
       // 3. Cross-User State Contamination Guard (DBSYNC-02)
-      // Check if localStorage portfolio belongs to a different authenticated user
+      // Apply contamination decision computed above before merging local state
       const localState = usePortfolioStore.getState();
-      let lastSyncUserId: string | null = null;
-      if (typeof localStorage !== 'undefined') {
-        try {
-          lastSyncUserId = localStorage.getItem('last_sync_user_id');
-        } catch (e) {
-          console.warn('Failed to read last_sync_user_id', e);
-        }
-      }
-
-      const isCrossUserContamination = Boolean(lastSyncUserId && lastSyncUserId !== user.id);
 
       let mergedState: PortfolioStateSnapshot;
       let hasNewLocalItems = false;

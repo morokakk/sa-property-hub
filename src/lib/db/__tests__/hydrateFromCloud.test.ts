@@ -731,4 +731,62 @@ describe('hydrateFromCloud Execution Engine', () => {
     } as any);
     expect(nullMapped.proposalOverridesByDealId).toEqual({});
   });
+
+  it('purges prior user local state when last_sync_user_id differs even when incoming cloud account has 0 records (DBSYNC-02)', async () => {
+    // Arrange: prior user had a custom private rental and feedback log in localStorage
+    const storageMap = new Map<string, string>([
+      ['last_sync_user_id', 'user-prior-owner'],
+      ['cloud_sync_completed', 'true'],
+      ['cloud_sync_timestamp', '2026-12-01T10:00:00.000Z'],
+      ['sa_prop_hub_feedback_log', '[{"id":"fb-private-1"}]'],
+    ]);
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn((k: string) => storageMap.get(k) ?? null),
+      setItem: vi.fn((k: string, v: string) => {
+        storageMap.set(k, v);
+      }),
+      removeItem: vi.fn((k: string) => {
+        storageMap.delete(k);
+      }),
+    });
+
+    try {
+      usePortfolioStore.setState({
+        rentals: [
+          {
+            ...usePortfolioStore.getState().rentals[0],
+            id: 'prior-user-private-rental',
+            title: 'Prior User Private Sandton Penthouse',
+          },
+        ],
+      });
+
+      // Brand-new account with 0 cloud rows signs in without prior SIGNED_OUT
+      (supabase.auth.getUser as any).mockResolvedValue({
+        data: { user: { id: 'user-brand-new-empty', email: 'newuser@example.com' } },
+        error: null,
+      });
+
+      (supabase.from as any).mockImplementation(() => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+      }));
+
+      const res = await hydrateFromCloud();
+
+      expect(res.success).toBe(true);
+      expect(res.hydrated).toBe(false);
+      // Prior user's private rental must be purged from Zustand store
+      expect(
+        usePortfolioStore.getState().rentals.some((r) => r.id === 'prior-user-private-rental')
+      ).toBe(false);
+      // Feedback log cleared and last_sync_user_id updated to the new user
+      expect(storageMap.has('sa_prop_hub_feedback_log')).toBe(false);
+      expect(storageMap.has('cloud_sync_completed')).toBe(false);
+      expect(storageMap.get('last_sync_user_id')).toBe('user-brand-new-empty');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

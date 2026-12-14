@@ -320,4 +320,47 @@ describe('useAutoCloudSync & useCloudSyncStore', () => {
       unsub();
     }
   });
+
+  it('passes dirtySlices containing only mutated non-rental slices to migrateToCloud, and omits dirtySlices on manual full pushNow()', async () => {
+    vi.mocked(hydrateFromCloud).mockResolvedValueOnce({ success: true, hydrated: true });
+    await hydrateNow();
+
+    vi.mocked(migrateToCloud).mockResolvedValue({
+      success: true,
+      counts: {
+        profile: 0,
+        properties: 0,
+        flips: 1,
+        developments: 0,
+        boqItems: 0,
+        fundingSources: 0,
+        opportunities: 0,
+        tasks: 0,
+        suppliers: 0,
+      },
+    });
+
+    const unsub = startPortfolioMutationListener();
+    try {
+      // Mutate only flips slice (leaving rentals untouched)
+      const currentFlips = usePortfolioStore.getState().flips;
+      usePortfolioStore.setState({ flips: [...currentFlips] });
+
+      await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+      expect(migrateToCloud).toHaveBeenCalledTimes(1);
+      const firstCallArg = vi.mocked(migrateToCloud).mock.calls[0]?.[0];
+      expect(firstCallArg?.dirtySlices).toBeInstanceOf(Set);
+      expect(firstCallArg?.dirtySlices?.has('flips')).toBe(true);
+      expect(firstCallArg?.dirtySlices?.has('rentals')).toBe(false);
+
+      // Manual pushNow() with no pending dirty mutations omits dirtySlices (full sync)
+      vi.mocked(migrateToCloud).mockClear();
+      await pushNow();
+      expect(migrateToCloud).toHaveBeenCalledTimes(1);
+      const manualCallArg = vi.mocked(migrateToCloud).mock.calls[0]?.[0];
+      expect(manualCallArg?.dirtySlices).toBeUndefined();
+    } finally {
+      unsub();
+    }
+  });
 });

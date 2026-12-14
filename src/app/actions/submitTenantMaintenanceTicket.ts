@@ -213,7 +213,8 @@ export async function submitTenantMaintenanceTicket(
               maintenance_history: updatedHistory as any,
               updated_at: new Date().toISOString(),
             })
-            .eq('id', matchingProp.id);
+            .eq('id', matchingProp.id)
+            .eq('user_id', matchingProp.user_id);
 
           if (updateErr) {
             return {

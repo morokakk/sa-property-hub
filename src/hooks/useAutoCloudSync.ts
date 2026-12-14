@@ -81,6 +81,7 @@ export function cancelPendingPush() {
 /** Inbound: pull cloud portfolio into Zustand without triggering an outbound push. */
 let mutatedDuringHydration = false;
 const pendingExplicitDeletes: Partial<Record<CloudCollectionTable, Set<string>>> = {};
+const pendingDirtySlices = new Set<string>();
 
 const COLLECTION_SLICE_TO_TABLE: ReadonlyArray<{
   sliceKey: 'rentals' | 'flips' | 'developments' | 'funding' | 'opportunities' | 'tasks' | 'suppliers';
@@ -110,6 +111,7 @@ export async function hydrateNow(): Promise<void> {
       if (mutatedDuringHydration) {
         shouldResyncLocalEdits = true;
       } else {
+        pendingDirtySlices.clear();
         recordSyncedNow();
         syncAnalyticsStorageMode('cloud_synced');
         trackPrivacySafeEvent('cloud_sync_triggered', { status: 'synced' });
@@ -156,6 +158,11 @@ export async function pushNow(): Promise<void> {
       if (!useCloudSyncStore.getState().isAuthenticated || !hasHydratedThisSession) break;
 
       setSync({ status: 'syncing', error: null });
+      const dirtySlicesForPush =
+        pendingDirtySlices.size > 0 ? new Set(pendingDirtySlices) : undefined;
+      if (dirtySlicesForPush) {
+        pendingDirtySlices.clear();
+      }
       try {
         const explicitDeletesPayload: Partial<Record<CloudCollectionTable, string[]>> = {};
         for (const [tbl, idSet] of Object.entries(pendingExplicitDeletes) as Array<
@@ -169,6 +176,7 @@ export async function pushNow(): Promise<void> {
           state: usePortfolioStore.getState(),
           explicitDeletes:
             Object.keys(explicitDeletesPayload).length > 0 ? explicitDeletesPayload : undefined,
+          dirtySlices: dirtySlicesForPush,
         });
         if (res.success) {
           for (const [tbl, ids] of Object.entries(explicitDeletesPayload) as Array<
@@ -187,12 +195,18 @@ export async function pushNow(): Promise<void> {
           setSync({ isAuthenticated: false, status: 'local_only', error: null });
           syncAnalyticsStorageMode('local_only');
         } else {
+          if (dirtySlicesForPush) {
+            dirtySlicesForPush.forEach((s) => pendingDirtySlices.add(s));
+          }
           lastFailedOp = 'push';
           setSync({ status: 'error', error: res.error || 'Cloud sync failed' });
           trackPrivacySafeEvent('cloud_sync_triggered', { status: 'error' });
           captureSanitizedError('CLOUD_SYNC_FAILED', { operation: 'push' });
         }
       } catch (err: any) {
+        if (dirtySlicesForPush) {
+          dirtySlicesForPush.forEach((s) => pendingDirtySlices.add(s));
+        }
         lastFailedOp = 'push';
         setSync({ status: 'error', error: err?.message || 'Cloud sync failed' });
         trackPrivacySafeEvent('cloud_sync_triggered', { status: 'error' });
@@ -236,6 +250,7 @@ export function markSignedOut() {
   pendingRepush = false;
   hasHydratedThisSession = false;
   lastFailedOp = null;
+  pendingDirtySlices.clear();
   setSync({ isAuthenticated: false, status: 'local_only', error: null, lastSyncedAt: null });
 }
 
@@ -243,8 +258,12 @@ export function markSignedOut() {
 export function startPortfolioMutationListener(): () => void {
   return usePortfolioStore.subscribe((state, prev) => {
     if (isApplyingCloudSnapshot.current) return;
-    const changed = SYNCED_SLICE_KEYS.some((k) => state[k] !== prev[k]);
-    if (!changed) return;
+    const changedKeys = SYNCED_SLICE_KEYS.filter((k) => state[k] !== prev[k]);
+    if (changedKeys.length === 0) return;
+
+    for (const k of changedKeys) {
+      pendingDirtySlices.add(k);
+    }
 
     // Track explicit single-collection 1 -> 0 deletes (never bulk multi-collection clears)
     const emptiedCollections = COLLECTION_SLICE_TO_TABLE.filter(({ sliceKey }) => {
@@ -333,6 +352,10 @@ export function __resetAutoCloudSyncForTests() {
   pendingRepush = false;
   hasHydratedThisSession = false;
   lastFailedOp = null;
+  pendingDirtySlices.clear();
+  for (const key of Object.keys(pendingExplicitDeletes) as CloudCollectionTable[]) {
+    delete pendingExplicitDeletes[key];
+  }
   useCloudSyncStore.setState({ status: 'local_only', lastSyncedAt: null, error: null, isAuthenticated: false });
 }
 
@@ -372,6 +395,7 @@ export function useAutoCloudSync() {
             localStorage.removeItem('last_sync_user_id');
             localStorage.removeItem('cloud_sync_completed');
             localStorage.removeItem('cloud_sync_timestamp');
+            localStorage.removeItem('sa_prop_hub_feedback_log');
           }
         } catch (err) {
           console.error('useAutoCloudSync: Failed to reset state on sign out', err);

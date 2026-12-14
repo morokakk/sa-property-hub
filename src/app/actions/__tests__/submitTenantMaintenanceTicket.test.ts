@@ -69,9 +69,18 @@ const mockCloudProperties = [
   },
 ];
 
-const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
-const mockUpdate = vi.fn().mockReturnValue({
-  eq: mockUpdateEq,
+const mockUpdateEq = vi.fn();
+const mockUpdate = vi.fn().mockImplementation(() => {
+  const chain: any = {
+    eq(col: string, val: unknown) {
+      mockUpdateEq(col, val);
+      return chain;
+    },
+    then(resolve: (value: any) => void) {
+      return Promise.resolve({ error: null }).then(resolve);
+    },
+  };
+  return chain;
 });
 const mockGetUser = vi.fn();
 const mockContains = vi.fn();
@@ -238,6 +247,7 @@ describe('submitTenantMaintenanceTicket & getTenantReportedMaintenance Server Ac
     expect(mockContains).toHaveBeenCalledWith('tok-cloud-101');
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect(mockUpdateEq).toHaveBeenCalledWith('id', 'prop-cloud-1');
+    expect(mockUpdateEq).toHaveBeenCalledWith('user_id', 'user-landlord-1');
   });
 
   it('enforces rate limiting after 3 submissions for the same capability token', async () => {

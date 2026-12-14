@@ -1327,5 +1327,102 @@ describe('migrateToCloud Execution Engine', () => {
         })
       ).toBe(false);
     });
+
+    it('skips public.properties upsert and reconciliation when dirtySlices only includes non-rental slices, and syncs all tables when omitted', async () => {
+      (supabase.auth.getUser as any).mockResolvedValue({
+        data: { user: { id: TEST_USER_ID, email: 'investor@test.co.za' } },
+        error: null,
+      });
+
+      const upsertedTables: string[] = [];
+      const reconciledTables: string[] = [];
+
+      (supabase.from as any).mockImplementation((table: string) => ({
+        upsert: vi.fn().mockImplementation(async () => {
+          upsertedTables.push(table);
+          return { error: null };
+        }),
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockImplementation(async () => {
+            reconciledTables.push(table);
+            return { data: [], error: null };
+          }),
+        }),
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            in: vi.fn().mockResolvedValue({ error: null }),
+          }),
+        }),
+      }));
+
+      const nonDemoPayload: PortfolioMigrationPayload = {
+        investorProfile: { ...INITIAL_INVESTOR_PROFILE, entityName: 'Custom Holdings (Pty) Ltd' },
+        rentals: [
+          {
+            ...INITIAL_RENTALS[0],
+            id: 'custom-rental-1',
+            title: 'Custom Rental Unit',
+          },
+        ],
+        flips: [
+          {
+            ...INITIAL_FLIPS[0],
+            id: 'custom-flip-1',
+            title: 'Custom Flip Project',
+          },
+        ],
+        opportunities: [
+          {
+            id: 'custom-opp-1',
+            title: 'Custom Deal',
+            address: '10 Main Rd',
+            city: 'Johannesburg',
+            propertyType: 'Freehold House',
+            strategy: 'Flip',
+            source: 'Private Treaty',
+            openMarketValueZAR: 1_500_000,
+            purchasePriceZAR: 1_100_000,
+            rehabCostZAR: 150_000,
+            monthlyRentZAR: 12_000,
+            monthlyLeviesZAR: 0,
+            monthlyRatesZAR: 1_200,
+            targetExitPriceZAR: 1_700_000,
+            status: 'Analyzing',
+          } as any,
+        ],
+      };
+
+      // 1. Partial sync: only flips & opportunities are dirty
+      const partialRes = await migrateToCloud({
+        state: nonDemoPayload,
+        dirtySlices: new Set(['flips', 'opportunities']),
+      });
+
+      expect(partialRes.success).toBe(true);
+      expect(upsertedTables).toContain('flips');
+      expect(upsertedTables).toContain('opportunities');
+      expect(upsertedTables).not.toContain('properties');
+      expect(upsertedTables).not.toContain('profiles');
+      expect(reconciledTables).not.toContain('properties');
+      expect(partialRes.counts.properties).toBe(0);
+      expect(partialRes.counts.flips).toBe(1);
+      expect(partialRes.counts.opportunities).toBe(1);
+
+      // 2. Full sync: dirtySlices omitted -> all tables including properties & profiles sync
+      upsertedTables.length = 0;
+      reconciledTables.length = 0;
+
+      const fullRes = await migrateToCloud({
+        state: nonDemoPayload,
+      });
+
+      expect(fullRes.success).toBe(true);
+      expect(upsertedTables).toContain('profiles');
+      expect(upsertedTables).toContain('properties');
+      expect(upsertedTables).toContain('flips');
+      expect(upsertedTables).toContain('opportunities');
+      expect(reconciledTables).toContain('properties');
+      expect(fullRes.counts.properties).toBe(1);
+    });
   });
 });
