@@ -150,7 +150,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             summary: 'Gross yield ranges, vacancy, capital growth, m² prices and municipal rates tariffs across 35 South African corridors.',
             powers: 'Opportunity Analyzer corridor audits, the 1-click "Use Node Defaults" button, and Proposal Section 1B fundamentals.',
             howTo: [
-              'Scroll to Regional Node Market Benchmarks (35 SA Corridors) and search or filter by province.',
+              'Scroll to Regional Node Market Benchmarks (35 SA Corridors), click Customize 35 Corridors, and search or filter by province.',
               'Click any corridor to customize gross yield range, typical vacancy, capital growth, m² prices or municipal rates (cents in the Rand).',
               'Use Export CSV to edit in bulk or Import CSV/JSON to restore verified market research across all 35 corridors.',
             ],
@@ -262,7 +262,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             title: 'Liquid Reserve & Purchasing Power',
             summary: 'Gross war chest minus ring-fenced capital equals net purchasing power.',
             howTo: [
-              'Set your cash reserve with the pencil icon on the Dashboard\'s "Free Unallocated Cash" card.',
+              'Set your cash reserve with the pencil icon on the Dashboard\'s Free Cash tile inside the Available Buying Power banner.',
               'Open Funding & Capital and read the banner: Gross War Chest − Ring-Fenced = Net Purchasing Power.',
               'Check this figure before every offer, because ring-fenced contractor draws and council deposits are already committed.',
             ],
@@ -339,7 +339,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             title: 'BOQ & Contractor Draws',
             summary: 'Bill of Quantities line items, milestone drawdowns, retention and PIE Act contractor gates.',
             howTo: [
-              'Select a flip, open the BOQ & Execution Drawings tab, and add line items with contractor, cost and retention %.',
+              'Select a flip, open the Renovation Budget & Draws tab, and add line items with contractor, cost and retention %.',
               'Track the Contractor Milestone Drawdown gates: deposit, first fix, finishes and practical completion.',
               'Ensure unlawful occupant eviction orders are executed before disbursing draws, and release retention only after snags are signed off.',
             ],
@@ -389,7 +389,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             title: 'Statutory Approvals & Paper Rights',
             summary: 'Track municipal planning, zoning envelopes, SPLUMA rezoning, SG diagrams, building plans, NHBRC enrolment, and Team Ledger review notes.',
             howTo: [
-              'Open the Paper Rights & Approvals tab to inspect the statutory zoning envelope (FAR bulk, coverage, height, and density cap) alongside the 6 pre-construction milestones.',
+              'Open the Approvals & Zoning tab to inspect the statutory zoning envelope (FAR bulk, coverage, height, and density cap) alongside the 6 pre-construction milestones.',
               'Update each approval stage status from Not Started to Submitted, Objection or Query, or Approved with council reference numbers.',
               'Use Simulate Objection Delay to stress-test municipal carrying burn and log Town Planner, QS, or Architect action notes in Team Ledger (triage Pending -> In Progress -> Resolved).',
             ],
@@ -403,7 +403,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             title: 'Pre-Sales Hurdle & Debt Wipeout',
             summary: 'Monitor commercial bank pre-sales thresholds and calculate the exact unit sales required to extinguish development debt.',
             howTo: [
-              'Open the Finance & Pre-Sales Gate tab to view the development facility limit, drawn capital, and pre-sales hurdle.',
+              'Open the Bank Finance & Pre-Sales tab to view the development facility limit, drawn capital, and pre-sales hurdle.',
               'Check the debt wipeout calculation to see how many unit sales at average list price reduce outstanding debt to zero.',
               'Record sales milestones as OTPs are signed, bank guarantees issued, and conveyancers confirm transfer registrations.',
             ],
@@ -418,7 +418,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             summary: 'Graduate debt-free retained units to rentals, export the 5-sheet Team Excel (.xlsx) workbook, and share a POPIA-masked Deal Room link (/deal-room/[token]).',
             howTo: [
               'In Unit Inventory, assign units as Sold or Retained for Rental, use Mark Sold to pay down senior debt, and click Graduate Retained Units to Rentals (unlocking Section 13sex 55% write-offs on 5+ new units).',
-              'Click Export Team Excel (.xlsx) in the project bar to download a 5-sheet workbook with raw numeric ZAR cells for your QS, Town Planner, Architect, and Bank Credit Team.',
+              'Open Share Deal Room ▾ in the project bar and click Export Team Excel (.xlsx) to download a 5-sheet workbook with raw numeric ZAR cells for your QS, Town Planner, Architect, and Bank Credit Team.',
               'Click Share Deal Room to copy the POPIA-masked public link (/deal-room/[token]) or open an external preview where consultants can review feasibility and post Pending notes that auto-sync back to your Team Ledger.',
             ],
             proTip:
@@ -455,7 +455,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             summary: 'Extract figures from agent payout statements and municipal or Eskom bills (PDF).',
             howTo: [
               'Click Smart Document Import and select up to three municipal or iGrow PDFs (no AI key needed for standard statements).',
-              'For complex or non-standard layouts, optionally add a BYOK AI key under Settings → AI Integration.',
+              'For complex or non-standard layouts, optionally add a BYOK AI key under Settings → AI Extraction (Optional).',
               'Check the extracted figures in the verification screen, then confirm to update the property.',
             ],
             proTip:
