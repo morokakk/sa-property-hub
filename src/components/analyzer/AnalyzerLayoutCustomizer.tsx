@@ -45,7 +45,7 @@ export interface SectionMeta {
 export const ANALYZER_SECTION_METADATA: Record<AnalyzerSectionId, SectionMeta> = {
   capexRehabStack: {
     id: 'capexRehabStack',
-    label: 'Rehabilitation Capex & Exit Target',
+    label: 'Renovation Budget & Target Sale Price',
     description: 'Renovation capex allowance, unit capex breakdown & flip/stabilized exit target',
     icon: Hammer,
   },
@@ -69,7 +69,7 @@ export const ANALYZER_SECTION_METADATA: Record<AnalyzerSectionId, SectionMeta> =
   },
   opexReserves: {
     id: 'opexReserves',
-    label: 'Fine-Tune OpEx Reserves',
+    label: 'Extra Monthly Costs & Reserves',
     description: 'Maintenance, prepaid vending, communal services & SPV audit',
     icon: Sliders,
   },
@@ -81,13 +81,13 @@ export const ANALYZER_SECTION_METADATA: Record<AnalyzerSectionId, SectionMeta> =
   },
   pieActRisk: {
     id: 'pieActRisk',
-    label: 'Occupancy & Site Possession (PIE Act)',
+    label: 'Occupancy & Eviction Risk (PIE Act)',
     description: 'Eviction legal budget, court tier & carrying burn',
     icon: ShieldAlert,
   },
   mortgageEngine: {
     id: 'mortgageEngine',
-    label: 'Mortgage Financing & Cash Deposit',
+    label: 'Bond Financing & Cash Deposit',
     description: 'Bidirectional LTV & deposit sync, prime spread & bond repayment',
     icon: Scale,
   },
@@ -99,7 +99,7 @@ export const ANALYZER_SECTION_METADATA: Record<AnalyzerSectionId, SectionMeta> =
   },
   stressTaxOverrides: {
     id: 'stressTaxOverrides',
-    label: 'Stress-Test & SARS Tax Overrides',
+    label: 'Tax & Legal Fee Overrides',
     description: 'Custom transfer duty, conveyancing & Section 13sex shield',
     icon: Scale,
   },
@@ -113,7 +113,7 @@ export const getSectionMeta = (
     if (strategy === 'Development') {
       return {
         id: 'capexRehabStack',
-        label: 'Development Cost Stack, 2-Stage Burn & Exit Mode',
+        label: 'Build Budget, Timeline & Exit Plan',
         description: 'Hard build rate/m², SPLUMA Sec 42 bulk, 2-stage timeline burn & unit exit allocation',
         icon: HardHat,
       };
@@ -124,7 +124,7 @@ export const getSectionMeta = (
     if (strategy === 'Development') {
       return {
         id: 'mortgageEngine',
-        label: 'Senior Development Facility & S-Curve Engine',
+        label: 'Development Loan & Drawdown',
         description: 'LTC % senior facility, progressive S-Curve drawdown & pre-sales bank hurdle',
         icon: HardHat,
       };

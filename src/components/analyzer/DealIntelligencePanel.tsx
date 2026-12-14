@@ -89,7 +89,7 @@ export function DealIntelligencePanel({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-xs font-bold uppercase tracking-wider text-white">
-                Deterministic Strategy Verdict &amp; Deal-Repair Engine
+                Best Strategy &amp; Deal Fixer
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">
                 Recommended: {strategyMatrix.strategies[strategyMatrix.recommendedStrategy]?.label ?? strategyMatrix.recommendedStrategy}

@@ -3,12 +3,12 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { OpportunityDeal, PassReason, AmenityScorecard } from '@/types';
-import { PropertyTypeBadge, AgmDateChip } from '@/components/common/PropertyTypeBadge';
+import { isAgmUpcoming } from '@/components/common/PropertyTypeBadge';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import { findInvestmentNode, getNodeComplianceProfile } from '@/lib/constants/investmentNodes';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { formatOpportunityForWhatsApp } from '@/lib/whatsappFormatter';
-import { formatZAR, formatPercent } from '@/lib/formatters';
+import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
 import {
   calculateDealDscr,
   computeOpportunityDealLiveMetrics,
@@ -39,6 +39,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   ChevronDown,
+  ChevronUp,
   X,
 } from 'lucide-react';
 
@@ -91,6 +92,7 @@ function PipelineDealCard({
     tone: 'danger' | 'primary';
     onConfirm: () => void;
   } | null>(null);
+  const [isClosingCostsOpen, setIsClosingCostsOpen] = useState(false);
   const passSheetDrag = useBottomSheetDragToDismiss({
     onClose: () => setIsPassModalOpen(false),
   });
@@ -175,8 +177,6 @@ function PipelineDealCard({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-2.5 border-b border-slate-100">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <PropertyTypeBadge type={deal.propertyType} />
-            <AgmDateChip agmDate={deal.agmDate} />
             <h4 className="font-bold text-sm sm:text-base text-slate-900 tracking-tight">{deal.title}</h4>
             <span className="text-[10px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
               {deal.source}
@@ -221,28 +221,41 @@ function PipelineDealCard({
             {deal.address}, {deal.city} ({deal.province})
           </p>
 
-          {/* Regional Compliance & Node Badges */}
+          {/* Consolidated Muted Inline Metadata Row */}
           {(() => {
             const node = findInvestmentNode(deal.city);
             const compliance = getNodeComplianceProfile(deal.city, deal.province);
+            const propTypeLabel =
+              deal.propertyType === 'Freehold House' ? 'Freehold House' : 'Sectional Title';
+            const agmSoon = Boolean(deal.agmDate && isAgmUpcoming(deal.agmDate));
+            const regionLabel = node
+              ? node.regionGroup.split('—')[1]?.trim() || node.regionGroup
+              : null;
+            const complianceLabel =
+              compliance.zone === 'western_cape'
+                ? 'WC: Plumbing & Beetle'
+                : compliance.zone === 'coastal'
+                ? 'Coastal Beetle'
+                : 'Inland CoC';
             return (
-              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                {node && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                    <MapPin className="w-2.5 h-2.5 text-slate-500" />
-                    {node.regionGroup.split('—')[1]?.trim() || node.regionGroup}
-                  </span>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 mt-1 leading-tight">
+                <span>{propTypeLabel}</span>
+                {deal.agmDate && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300 select-none">•</span>
+                    <span className={agmSoon ? 'text-amber-700 font-semibold' : undefined}>
+                      AGM: {formatDate(deal.agmDate)}
+                    </span>
+                  </>
                 )}
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border bg-slate-100 text-slate-700 border-slate-200"
-                >
-                  <ShieldCheck className="w-2.5 h-2.5" />
-                  {compliance.zone === 'western_cape'
-                    ? 'WC: Plumbing & Beetle'
-                    : compliance.zone === 'coastal'
-                    ? 'Coastal Beetle'
-                    : 'Inland CoC'}
-                </span>
+                {regionLabel && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300 select-none">•</span>
+                    <span>{regionLabel}</span>
+                  </>
+                )}
+                <span aria-hidden="true" className="text-slate-300 select-none">•</span>
+                <span>{complianceLabel}</span>
               </div>
             );
           })()}
@@ -653,29 +666,83 @@ function PipelineDealCard({
         </div>
       </div>
 
-      {/* 4. Tax Breakdown Sub-Bar */}
-      <div className="pt-0.5 text-[11px] text-slate-500 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        <span>SARS Transfer Duty: <strong className="text-slate-700">{formatZAR(deal.costs.transferDuty)}</strong></span>
-        <span>Conveyancing: <strong className="text-slate-700">{formatZAR(deal.costs.conveyancingFee)}</strong></span>
-        <span>Bond Reg: <strong className="text-slate-700">{formatZAR(deal.costs.bondRegistrationFee)}</strong></span>
-        <span>Deeds Office: <strong className="text-slate-700">{formatZAR(deal.costs.deedsOfficeFee)}</strong></span>
-        {deal.auctioneerCommissionZAR !== undefined && deal.auctioneerCommissionZAR > 0 && (
-          <span className="text-amber-800 bg-amber-50 px-2 py-0.5 rounded font-semibold border border-amber-200">
-            Auction Fee (10%+VAT): <strong>{formatZAR(deal.auctioneerCommissionZAR)}</strong>
-          </span>
-        )}
-        {deal.municipalArrearsZAR !== undefined && deal.municipalArrearsZAR > 0 && (
-          <span className="text-rose-800 bg-rose-50 px-2 py-0.5 rounded font-semibold border border-rose-200">
-            Sec 118 Arrears: <strong>{formatZAR(deal.municipalArrearsZAR)}</strong>
-          </span>
-        )}
-        <span>Net Monthly Cashflow: <strong className={deal.monthlyCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-600'}>{formatZAR(deal.monthlyCashFlow)}</strong></span>
-        {deal.section13sex?.isEligible && (
-          <span className="text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded font-semibold inline-flex items-center border border-emerald-200">
-            SARS Sec 13sex: +{formatZAR(deal.section13sex.annualTaxSavingsZAR)}/yr Shield
-          </span>
-        )}
-      </div>
+      {/* 4. Collapsible Statutory Closing-Cost Strip */}
+      {(() => {
+        const totalClosingCosts =
+          (deal.costs.transferDuty || 0) +
+          (deal.costs.conveyancingFee || 0) +
+          (deal.costs.bondRegistrationFee || 0) +
+          (deal.costs.deedsOfficeFee || 0) +
+          (deal.auctioneerCommissionZAR || 0) +
+          (deal.municipalArrearsZAR || 0);
+        return (
+          <div className="space-y-2 pt-0.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span>
+                  Est. Closing Costs:{' '}
+                  <strong className="text-slate-700 tabular-nums">{formatZAR(totalClosingCosts)}</strong>
+                </span>
+                {deal.auctioneerCommissionZAR !== undefined && deal.auctioneerCommissionZAR > 0 && (
+                  <span className="text-amber-800 bg-amber-50 px-2 py-0.5 rounded font-semibold border border-amber-200">
+                    Auction Fee: <strong>{formatZAR(deal.auctioneerCommissionZAR)}</strong>
+                  </span>
+                )}
+                {deal.municipalArrearsZAR !== undefined && deal.municipalArrearsZAR > 0 && (
+                  <span className="text-rose-800 bg-rose-50 px-2 py-0.5 rounded font-semibold border border-rose-200">
+                    Sec 118 Arrears: <strong>{formatZAR(deal.municipalArrearsZAR)}</strong>
+                  </span>
+                )}
+                {deal.section13sex?.isEligible && (
+                  <span className="text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded font-semibold inline-flex items-center border border-emerald-200">
+                    SARS Sec 13sex: +{formatZAR(deal.section13sex.annualTaxSavingsZAR)}/yr
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                data-testid="pipeline-closing-costs-toggle"
+                aria-expanded={isClosingCostsOpen}
+                onClick={() => setIsClosingCostsOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer shrink-0"
+              >
+                <span>{isClosingCostsOpen ? 'Hide' : 'Breakdown'}</span>
+                {isClosingCostsOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                )}
+              </button>
+            </div>
+
+            {isClosingCostsOpen && (
+              <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <span>SARS Transfer Duty: <strong className="text-slate-700">{formatZAR(deal.costs.transferDuty)}</strong></span>
+                <span>Conveyancing: <strong className="text-slate-700">{formatZAR(deal.costs.conveyancingFee)}</strong></span>
+                <span>Bond Reg: <strong className="text-slate-700">{formatZAR(deal.costs.bondRegistrationFee)}</strong></span>
+                <span>Deeds Office: <strong className="text-slate-700">{formatZAR(deal.costs.deedsOfficeFee)}</strong></span>
+                {deal.auctioneerCommissionZAR !== undefined && deal.auctioneerCommissionZAR > 0 && (
+                  <span className="text-amber-800 bg-amber-50 px-2 py-0.5 rounded font-semibold border border-amber-200">
+                    Auction Fee (10%+VAT): <strong>{formatZAR(deal.auctioneerCommissionZAR)}</strong>
+                  </span>
+                )}
+                {deal.municipalArrearsZAR !== undefined && deal.municipalArrearsZAR > 0 && (
+                  <span className="text-rose-800 bg-rose-50 px-2 py-0.5 rounded font-semibold border border-rose-200">
+                    Sec 118 Arrears: <strong>{formatZAR(deal.municipalArrearsZAR)}</strong>
+                  </span>
+                )}
+                <span>Net Monthly Cashflow: <strong className={deal.monthlyCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-600'}>{formatZAR(deal.monthlyCashFlow)}</strong></span>
+                {deal.section13sex?.isEligible && (
+                  <span className="text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded font-semibold inline-flex items-center border border-emerald-200">
+                    SARS Sec 13sex: +{formatZAR(deal.section13sex.annualTaxSavingsZAR)}/yr Shield
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* 5. Bottom Action Bar: Stage-Gated Workflow */}
       <div className="pt-2.5 border-t border-slate-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">

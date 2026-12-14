@@ -70,21 +70,21 @@ describe('AnalyzerLayoutCustomizer Component', () => {
   describe('Strategy-Aware Section Metadata (getSectionMeta)', () => {
     it('returns development-tailored labels for Development strategy', () => {
       const devCostMeta = getSectionMeta('capexRehabStack', 'Development');
-      expect(devCostMeta.label).toBe('Development Cost Stack, 2-Stage Burn & Exit Mode');
+      expect(devCostMeta.label).toBe('Build Budget, Timeline & Exit Plan');
       expect(devCostMeta.description).toContain('Hard build rate/m²');
 
       const devMortgageMeta = getSectionMeta('mortgageEngine', 'Development');
-      expect(devMortgageMeta.label).toBe('Senior Development Facility & S-Curve Engine');
+      expect(devMortgageMeta.label).toBe('Development Loan & Drawdown');
       expect(devMortgageMeta.description).toContain('LTC % senior facility');
     });
 
     it('returns rental/flip labels for non-development strategies', () => {
       const rentalCostMeta = getSectionMeta('capexRehabStack', 'Rental');
-      expect(rentalCostMeta.label).toBe('Rehabilitation Capex & Exit Target');
+      expect(rentalCostMeta.label).toBe('Renovation Budget & Target Sale Price');
       expect(rentalCostMeta.description).toContain('Renovation capex allowance');
 
       const flipMortgageMeta = getSectionMeta('mortgageEngine', 'Flip');
-      expect(flipMortgageMeta.label).toBe('Mortgage Financing & Cash Deposit');
+      expect(flipMortgageMeta.label).toBe('Bond Financing & Cash Deposit');
     });
   });
 

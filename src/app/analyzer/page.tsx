@@ -25,6 +25,10 @@ import {
   buildDefaultSoftCostsFromAllowance,
 } from '@/lib/calculations/propertyMetrics';
 import { calculateFlipMao, calculateRentalMao } from '@/lib/calculations/maoSolver';
+import {
+  resolveStrategySwitchValues,
+  StrategySwitchValues,
+} from '@/lib/analyzer/strategySwitchState';
 import { formatOpportunityForWhatsApp } from '@/lib/whatsappFormatter';
 import { formatZAR, formatPercent } from '@/lib/formatters';
 import {
@@ -668,7 +672,15 @@ export default function OpportunityAnalyzerPage() {
     }
   };
 
+  const nonDevSnapshotRef = useRef<StrategySwitchValues | null>(null);
+  const devSnapshotRef = useRef<StrategySwitchValues | null>(null);
+  const clearStrategySnapshots = useCallback(() => {
+    nonDevSnapshotRef.current = null;
+    devSnapshotRef.current = null;
+  }, []);
+
   const handleStrategyChange = (newStrategy: DealStrategy) => {
+    if (newStrategy === strategy) return;
     setStrategy(newStrategy);
     if (isNapkinMode) {
       applyAnalyzerLayoutPreset('napkin', newStrategy);
@@ -678,25 +690,37 @@ export default function OpportunityAnalyzerPage() {
     } else {
       setIsHoldingOpen(false);
     }
-    if (newStrategy === 'Development') {
-      const nextUnits = numberOfUnits < 2 ? 6 : numberOfUnits;
-      const nextArea = floorAreaSqm / nextUnits < 24 ? nextUnits * 65 : floorAreaSqm;
-      const nextExit =
-        targetExitPrice <= purchasePrice * 1.4
-          ? Math.max(targetExitPrice, nextUnits * 1_395_000)
-          : targetExitPrice;
-      const nextRent =
-        monthlyRent < nextUnits * 6_500 ? nextUnits * 9_500 : monthlyRent;
-      setNumberOfUnits(nextUnits);
-      setFloorAreaSqm(nextArea);
-      setTargetExitPrice(nextExit);
-      setMonthlyRent(nextRent);
+
+    const resolution = resolveStrategySwitchValues(
+      strategy,
+      newStrategy,
+      {
+        numberOfUnits,
+        floorAreaSqm,
+        monthlyRent,
+        targetExitPrice,
+      },
+      purchasePrice,
+      {
+        nonDevSnapshot: nonDevSnapshotRef.current,
+        devSnapshot: devSnapshotRef.current,
+      }
+    );
+
+    nonDevSnapshotRef.current = resolution.nextSnapshots.nonDevSnapshot;
+    devSnapshotRef.current = resolution.nextSnapshots.devSnapshot;
+
+    if (resolution.changed) {
+      setNumberOfUnits(resolution.nextValues.numberOfUnits);
+      setFloorAreaSqm(resolution.nextValues.floorAreaSqm);
+      setTargetExitPrice(resolution.nextValues.targetExitPrice);
+      setMonthlyRent(resolution.nextValues.monthlyRent);
       updateAnalyzerDraft({
         strategy: newStrategy,
-        numberOfUnits: nextUnits,
-        floorAreaSqm: nextArea,
-        targetExitPrice: nextExit,
-        monthlyRent: nextRent,
+        numberOfUnits: resolution.nextValues.numberOfUnits,
+        floorAreaSqm: resolution.nextValues.floorAreaSqm,
+        targetExitPrice: resolution.nextValues.targetExitPrice,
+        monthlyRent: resolution.nextValues.monthlyRent,
       });
       return;
     }
@@ -1741,6 +1765,7 @@ export default function OpportunityAnalyzerPage() {
   isEditingDealRef.current = editingDealId !== null;
 
   const restoreFormFromDraft = () => {
+    clearStrategySnapshots();
     const draft = usePortfolioStore.getState().analyzerDraft ?? analyzerDraft;
     const nextPropType = draft?.propertyType ?? 'Sectional Title Apartment';
     const nextMargin = draft?.interestRateMargin ?? 0.0;
@@ -1838,6 +1863,7 @@ export default function OpportunityAnalyzerPage() {
   };
 
   const handleEditDeal = (deal: OpportunityDeal) => {
+    clearStrategySnapshots();
     if (draftDebounceTimerRef.current) {
       clearTimeout(draftDebounceTimerRef.current);
       draftDebounceTimerRef.current = null;
@@ -2230,6 +2256,7 @@ export default function OpportunityAnalyzerPage() {
     setManagementFee(analyzerDraft?.managementFeePercent ?? 8.0);
     setAgencyVatApplicable(analyzerDraft?.agencyVatApplicable ?? true);
     setOccupantRisk(getOccupantRiskDefaults('vacant'));
+    clearStrategySnapshots();
     setFeeResetToast(`Deal "${title}" added to Deal Pipeline!`);
   };
 
@@ -2290,7 +2317,7 @@ export default function OpportunityAnalyzerPage() {
                   </div>
                   <div>
                     <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                      Development Cost Stack, 2-Stage Burn &amp; Exit Mode
+                      Build Budget, Timeline &amp; Exit Plan
                     </h4>
                     <span className="text-[10px] text-slate-500">
                       Hard build rate/m², SPLUMA Sec 42 bulk &amp; pro fees, 2-stage timeline burn, and unit exit allocation
@@ -2818,7 +2845,7 @@ export default function OpportunityAnalyzerPage() {
                 </div>
                 <div>
                   <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Rehabilitation Capex &amp; Target Exit Price
+                    Renovation Budget &amp; Target Sale Price
                   </h4>
                   <span className="text-[10px] text-slate-500">
                     Renovation capex budget, multi-unit allocation &amp; flip or post-rehab ARV exit price
@@ -3529,7 +3556,7 @@ export default function OpportunityAnalyzerPage() {
                 <Sliders className="w-4 h-4 text-emerald-600 shrink-0" />
                 <div>
                   <span className="text-xs font-bold text-slate-900 uppercase tracking-wider block">
-                    Fine-Tune OpEx Reserves
+                    Extra Monthly Costs &amp; Reserves
                   </span>
                   <span className="text-[10px] text-slate-500">
                     Maintenance, Prepaid Vending, Communal Services, Placement &amp; SPV Audit Fees
@@ -3846,7 +3873,7 @@ export default function OpportunityAnalyzerPage() {
                   </div>
                   <div>
                     <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                      Senior Development Facility &amp; S-Curve Drawdown Engine
+                      Development Loan &amp; Drawdown
                     </h4>
                     <p className="text-[11px] text-slate-500">
                       Loan-to-Cost (LTC %) senior construction facility, S-Curve progressive interest &amp; pre-sales bank hurdle
@@ -4035,7 +4062,7 @@ export default function OpportunityAnalyzerPage() {
                 </div>
                 <div>
                   <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Mortgage Financing & Cash Deposit Engine
+                    Bond Financing &amp; Cash Deposit
                   </h4>
                   <p className="text-[11px] text-slate-500">
                     Bidirectional LTV & down-payment sync with live principal calculation
@@ -4585,7 +4612,7 @@ export default function OpportunityAnalyzerPage() {
                 <Scale className="w-4 h-4 text-emerald-600 shrink-0" />
                 <div>
                   <span className="text-xs font-bold text-slate-900 uppercase tracking-wider block">
-                    Stress-Test & Tax Overrides
+                    Tax &amp; Legal Fee Overrides
                   </span>
                   <span className="text-[10px] text-slate-500">
                     Conveyancing, SARS Transfer Duty Overrides & Section 13sex Tax Shield
@@ -5569,8 +5596,8 @@ export default function OpportunityAnalyzerPage() {
                   <TrendingUp className="w-4 h-4 text-emerald-600" />
                   <span className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                     {strategy === 'Development'
-                      ? 'Land / Site Acquisition vs. Completed Scheme GDV'
-                      : 'Valuation vs. Acquisition Bid'}
+                      ? 'Land Price vs. Target Sale Value'
+                      : 'Market Value vs. Offer Price'}
                   </span>
                 </div>
                 <span className="text-[10px] text-slate-500">
@@ -5828,7 +5855,7 @@ export default function OpportunityAnalyzerPage() {
                   <div className="flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-emerald-600" />
                     <span className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                      Baseline Operational Cash Flow (Rent, Levies &amp; Municipal Rates)
+                      Monthly Rent &amp; Running Costs
                     </span>
                   </div>
                   <span className="text-[10px] text-slate-500 font-medium">
@@ -6052,7 +6079,7 @@ export default function OpportunityAnalyzerPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1 border-b border-slate-800">
                 <div className="text-xs uppercase font-semibold text-emerald-400 tracking-wider flex items-center gap-1.5">
                   <Calculator className="w-4 h-4 text-emerald-400" />
-                  Calculated Acquisition &amp; Returns Breakdown
+                  Deal Summary &amp; Returns
                 </div>
                 <div className="flex items-center gap-2">
                   {isSection13Eligible && (

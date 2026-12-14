@@ -34,7 +34,7 @@ export function AnalyzerModeSwitcher({
           }`}
         >
           <Calculator className={`w-3.5 h-3.5 ${activeTab === 'calculator' && !isStacked ? 'text-emerald-400' : 'text-slate-500'}`} />
-          <span className="hidden sm:inline">Deal Calculator &amp; Underwriting</span>
+          <span className="hidden sm:inline">Deal Calculator</span>
           <span className="sm:hidden">Calculator</span>
         </button>
 

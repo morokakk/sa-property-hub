@@ -74,7 +74,7 @@ export const RateShockStrip: React.FC<RateShockStripProps> = ({
   developmentScenarios,
   seniorDebtZAR = 0,
   minDscr = 1.2,
-  title = 'Interest Rate Stress Test (SARB Shock Exposure)',
+  title = 'Interest Rate Stress Test (+1% / +2%)',
   subtitle,
   className = '',
 }) => {

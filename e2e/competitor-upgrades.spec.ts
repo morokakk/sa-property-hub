@@ -97,10 +97,10 @@ test.describe('Competitor-Inspired Upgrades Verification', () => {
 
       // Verify strategy-adapted labels and inactive section badges
       await expect(customizerPanel.locator('[data-customizer-section="capexRehabStack"]')).toContainText(
-        'Development Cost Stack, 2-Stage Burn & Exit Mode'
+        'Build Budget, Timeline & Exit Plan'
       );
       await expect(customizerPanel.locator('[data-customizer-section="mortgageEngine"]')).toContainText(
-        'Senior Development Facility & S-Curve Engine'
+        'Development Loan & Drawdown'
       );
       await expect(customizerPanel.locator('[data-customizer-section="holdingExit"]')).toContainText(
         'Inactive in Development (2-Stage Burn applies)'

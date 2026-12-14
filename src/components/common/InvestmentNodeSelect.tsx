@@ -13,7 +13,7 @@ import {
 } from '@/lib/constants/investmentNodes';
 import { Province, SouthAfricanProvince, DealStrategy, CustomNodeBenchmarkOverride } from '@/types';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
-import { ShieldCheck, MapPin, Target, Building2, AlertTriangle, CheckCircle2, Sliders } from 'lucide-react';
+import { ShieldCheck, MapPin, Target, Building2, AlertTriangle, CheckCircle2, Sliders, ChevronDown, ChevronUp } from 'lucide-react';
 
 const SA_PROVINCES: SouthAfricanProvince[] = [
   'Gauteng',
@@ -193,6 +193,7 @@ export interface InvestmentNodeBannerProps {
   };
   onApplyNodeBenchmarks?: (benchmarks: NodeMarketBenchmarks) => void;
   customOverrides?: Record<string, CustomNodeBenchmarkOverride>;
+  defaultExpanded?: boolean;
 }
 
 export function InvestmentNodeBanner({
@@ -202,7 +203,9 @@ export function InvestmentNodeBanner({
   liveInputs,
   onApplyNodeBenchmarks,
   customOverrides,
+  defaultExpanded = false,
 }: InvestmentNodeBannerProps) {
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const storeOverrides = usePortfolioStore((state) => state.investorProfile?.customNodeBenchmarks);
   const overrides = customOverrides ?? storeOverrides;
 
@@ -222,155 +225,205 @@ export function InvestmentNodeBanner({
     return evaluateNodeBenchmarks(matchedNode, liveInputs, overrides);
   }, [matchedNode, liveInputs, overrides]);
 
+  const flaggedCount = benchmarkAudit
+    ? benchmarkAudit.items.filter((item) => item.status === 'optimistic').length
+    : 0;
+  const subRegion = matchedNode
+    ? matchedNode.regionGroup.split('—')[1]?.trim() || matchedNode.regionGroup
+    : null;
+  const summaryTitle = matchedNode
+    ? `${matchedNode.province} • ${subRegion}`
+    : `${province || 'South Africa'} Region`;
+
   return (
     <div className={`rounded-xl border border-slate-200 bg-slate-50/90 p-3 space-y-2 text-xs text-slate-700 ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1.5 font-semibold text-xs text-slate-800">
-          <MapPin className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-          <span>{matchedNode ? matchedNode.regionGroup : `${province || 'South Africa'} Region`}</span>
-          {matchedNode && (
-            <span className="text-[10px] font-normal text-slate-500">
-              • {matchedNode.province}
-            </span>
-          )}
-          {effectiveBenchmarks && (
-            effectiveBenchmarks.isOverridden ? (
+      {/* Collapsed 1-row summary bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          <span className="font-semibold text-xs text-slate-800 break-words">
+            {summaryTitle}
+          </span>
+          {benchmarkAudit && benchmarkAudit.items.length > 0 && (
+            flaggedCount > 0 ? (
               <span
-                data-testid="node-provenance-badge"
-                className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-full border border-emerald-300 ml-1"
+                data-testid="node-norms-status-pill"
+                className="inline-flex items-center gap-1 text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full whitespace-nowrap"
               >
-                <ShieldCheck className="w-3 h-3 text-emerald-700" />
-                <span>
-                  Custom / Verified
-                  {effectiveBenchmarks.source ? ` · ${effectiveBenchmarks.source}` : ''}
-                  {effectiveBenchmarks.asOfDate ? ` · ${effectiveBenchmarks.asOfDate}` : ''}
-                </span>
+                <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                <span>{flaggedCount} flagged vs. node norms</span>
               </span>
             ) : (
               <span
-                data-testid="node-provenance-badge"
-                className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200 ml-1"
+                data-testid="node-norms-status-pill"
+                className="inline-flex items-center gap-1 text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full whitespace-nowrap"
               >
-                <span>Indicative estimate — unverified</span>
+                <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                <span>Aligned with node norms</span>
               </span>
             )
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Compliance Badge */}
-          <span
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-slate-100 text-slate-700 border-slate-200"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
-            {compliance.zone === 'western_cape'
-              ? 'Western Cape: Plumbing By-Law & Beetle Required'
-              : compliance.zone === 'coastal'
-              ? 'Coastal: Beetle Clearance Customary'
-              : 'Inland: Standard OHS & SG Plans'}
-          </span>
-
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {/* 1-Click Apply Node Benchmarks CTA */}
           {effectiveBenchmarks && onApplyNodeBenchmarks && (
             <button
               type="button"
               data-testid="apply-node-benchmarks-btn"
               onClick={() => onApplyNodeBenchmarks(effectiveBenchmarks)}
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-colors cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-colors cursor-pointer shadow-2xs whitespace-nowrap"
               title={`Apply ${matchedNode?.name} norms: ${effectiveBenchmarks.typicalVacancyPercent}% Vacancy, ${effectiveBenchmarks.typicalCapitalGrowthPercent}% Capital Growth, and ~${effectiveBenchmarks.typicalMonthlyRatesPercentOfVal}% Municipal Rates`}
             >
-              <Sliders className="w-3 h-3 text-slate-500" />
+              <Sliders className="w-3 h-3 text-slate-500 shrink-0" />
               <span>Use Node Defaults</span>
             </button>
           )}
+
+          <button
+            type="button"
+            data-testid="toggle-node-norms-btn"
+            aria-expanded={isExpanded}
+            onClick={() => setIsExpanded((prev) => !prev)}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span>{isExpanded ? 'Hide Norms' : 'View Norms'}</span>
+            {isExpanded ? (
+              <ChevronUp className="w-3 h-3 text-slate-500 shrink-0" />
+            ) : (
+              <ChevronDown className="w-3 h-3 text-slate-500 shrink-0" />
+            )}
+          </button>
         </div>
       </div>
 
-      {/* Primary Profile description */}
-      {matchedNode?.primaryInvestmentProfile && (
-        <div className="text-xs text-slate-600 leading-relaxed flex items-start gap-1.5">
-          <Building2 className="w-3.5 h-3.5 text-slate-400 mt-0.5 flex-shrink-0" />
-          <span>
-            <strong className="text-slate-800">Primary Investment Profile:</strong> {matchedNode.primaryInvestmentProfile}
-          </span>
-        </div>
-      )}
-
-      {/* Recommended Strategies & Node Market Benchmarks Strip */}
-      {matchedNode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          {matchedNode.recommendedStrategies.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              <Target className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
-              <span className="text-[11px] text-slate-500 font-medium">Target Strategy:</span>
-              <div className="flex flex-wrap gap-1">
-                {matchedNode.recommendedStrategies.map((st) => (
-                  <span
-                    key={st}
-                    className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200"
-                  >
-                    {st === 'Flip' ? 'Buy & Flip' : st === 'Rental' ? 'Buy & Hold' : 'BRRRR'}
+      {/* Expanded Node Profile, Benchmarks & Guardrail Badges */}
+      {isExpanded && (
+        <div className="pt-2 border-t border-slate-200/80 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            {effectiveBenchmarks && (
+              effectiveBenchmarks.isOverridden ? (
+                <span
+                  data-testid="node-provenance-badge"
+                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-full border border-emerald-300"
+                >
+                  <ShieldCheck className="w-3 h-3 text-emerald-700" />
+                  <span>
+                    Custom / Verified
+                    {effectiveBenchmarks.source ? ` · ${effectiveBenchmarks.source}` : ''}
+                    {effectiveBenchmarks.asOfDate ? ` · ${effectiveBenchmarks.asOfDate}` : ''}
                   </span>
-                ))}
-              </div>
-            </div>
-          )}
+                </span>
+              ) : (
+                <span
+                  data-testid="node-provenance-badge"
+                  className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200"
+                >
+                  <span>Indicative estimate — unverified</span>
+                </span>
+              )
+            )}
 
-          {effectiveBenchmarks && (
-            <div
-              data-testid="node-benchmark-reference-strip"
-              className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-600 font-mono bg-white/80 px-2.5 py-1 rounded-lg border border-slate-200"
+            {/* Compliance Badge */}
+            <span
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-slate-100 text-slate-700 border-slate-200"
             >
-              <span className="font-sans font-bold text-slate-700">Node Norms:</span>
-              <span>Yield {effectiveBenchmarks.grossYieldRangePercent[0]}–{effectiveBenchmarks.grossYieldRangePercent[1]}%</span>
-              <span>•</span>
-              <span>Vacancy {effectiveBenchmarks.typicalVacancyPercent}%</span>
-              <span>•</span>
-              <span>Growth {effectiveBenchmarks.typicalCapitalGrowthPercent}%</span>
-              <span>•</span>
+              <ShieldCheck className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+              {compliance.zone === 'western_cape'
+                ? 'Western Cape: Plumbing By-Law & Beetle Required'
+                : compliance.zone === 'coastal'
+                ? 'Coastal: Beetle Clearance Customary'
+                : 'Inland: Standard OHS & SG Plans'}
+            </span>
+          </div>
+
+          {/* Primary Profile description */}
+          {matchedNode?.primaryInvestmentProfile && (
+            <div className="text-xs text-slate-600 leading-relaxed flex items-start gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-slate-400 mt-0.5 flex-shrink-0" />
               <span>
-                R{effectiveBenchmarks.pricePerSqmRangeZAR[0].toLocaleString('en-ZA')}–R{effectiveBenchmarks.pricePerSqmRangeZAR[1].toLocaleString('en-ZA')}/m²
+                <strong className="text-slate-800">Primary Investment Profile:</strong> {matchedNode.primaryInvestmentProfile}
               </span>
             </div>
           )}
+
+          {/* Recommended Strategies & Node Market Benchmarks Strip */}
+          {matchedNode && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              {matchedNode.recommendedStrategies.length > 0 && (
+                <div className="flex items-center gap-1.5">
+                  <Target className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                  <span className="text-[11px] text-slate-500 font-medium">Target Strategy:</span>
+                  <div className="flex flex-wrap gap-1">
+                    {matchedNode.recommendedStrategies.map((st) => (
+                      <span
+                        key={st}
+                        className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200"
+                      >
+                        {st === 'Flip' ? 'Buy & Flip' : st === 'Rental' ? 'Buy & Hold' : 'BRRRR'}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {effectiveBenchmarks && (
+                <div
+                  data-testid="node-benchmark-reference-strip"
+                  className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-600 font-mono bg-white/80 px-2.5 py-1 rounded-lg border border-slate-200"
+                >
+                  <span className="font-sans font-bold text-slate-700">Node Norms:</span>
+                  <span>Yield {effectiveBenchmarks.grossYieldRangePercent[0]}–{effectiveBenchmarks.grossYieldRangePercent[1]}%</span>
+                  <span>•</span>
+                  <span>Vacancy {effectiveBenchmarks.typicalVacancyPercent}%</span>
+                  <span>•</span>
+                  <span>Growth {effectiveBenchmarks.typicalCapitalGrowthPercent}%</span>
+                  <span>•</span>
+                  <span>
+                    R{effectiveBenchmarks.pricePerSqmRangeZAR[0].toLocaleString('en-ZA')}–R{effectiveBenchmarks.pricePerSqmRangeZAR[1].toLocaleString('en-ZA')}/m²
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Non-Destructive Guardrail Badges */}
+          {benchmarkAudit && benchmarkAudit.items.length > 0 && (
+            <div data-testid="node-benchmark-audit-badges" className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/80">
+              {benchmarkAudit.items.map((item) => {
+                const isOptimistic = item.status === 'optimistic';
+                const isConservative = item.status === 'conservative';
+                return (
+                  <span
+                    key={item.metric}
+                    data-testid={`benchmark-badge-${item.metric}`}
+                    title={item.message}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                      isOptimistic
+                        ? 'bg-amber-50 text-amber-900 border-amber-300'
+                        : isConservative
+                        ? 'bg-slate-100 text-slate-700 border-slate-200'
+                        : 'bg-emerald-50/70 text-emerald-800 border-emerald-200'
+                    }`}
+                  >
+                    {isOptimistic ? (
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    ) : isConservative ? null : (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    )}
+                    <span>{item.message}</span>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Compliance Notes */}
+          <div className="text-[11px] text-slate-500 italic pt-0.5">
+            {compliance.notes}
+          </div>
         </div>
       )}
-
-      {/* Non-Destructive Guardrail Badges */}
-      {benchmarkAudit && benchmarkAudit.items.length > 0 && (
-        <div data-testid="node-benchmark-audit-badges" className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/80">
-          {benchmarkAudit.items.map((item) => {
-            const isOptimistic = item.status === 'optimistic';
-            const isConservative = item.status === 'conservative';
-            return (
-              <span
-                key={item.metric}
-                data-testid={`benchmark-badge-${item.metric}`}
-                title={item.message}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                  isOptimistic
-                    ? 'bg-amber-50 text-amber-900 border-amber-300'
-                    : isConservative
-                    ? 'bg-sky-50 text-sky-900 border-sky-200'
-                    : 'bg-emerald-50/70 text-emerald-800 border-emerald-200'
-                }`}
-              >
-                {isOptimistic ? (
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                ) : isConservative ? null : (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                )}
-                <span>{item.message}</span>
-              </span>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Compliance Notes */}
-      <div className="text-[11px] text-slate-500 italic pt-0.5">
-        {compliance.notes}
-      </div>
     </div>
   );
 }

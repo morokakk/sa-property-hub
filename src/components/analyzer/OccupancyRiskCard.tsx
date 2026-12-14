@@ -91,7 +91,7 @@ export const OccupancyRiskCard: React.FC<OccupancyRiskCardProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Occupancy & Site Possession (PIE Act Risk)
+                Occupancy &amp; Eviction Risk (PIE Act)
               </h3>
               {isUnlawful && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
