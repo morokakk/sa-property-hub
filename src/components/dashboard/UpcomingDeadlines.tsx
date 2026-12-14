@@ -34,6 +34,7 @@ export default function UpcomingDeadlines() {
     badge: string;
     badgeColor: string;
     detail: string;
+    titleTooltip?: string;
     isUrgentDispute?: boolean;
   }
 
@@ -52,7 +53,8 @@ export default function UpcomingDeadlines() {
       if (mc.rccStatus === 'Disputed') {
         deadlines.push({
           id: `rcc-dispute-${f.id}`,
-          title: `Sec 118 Dispute: ${f.title}`,
+          title: `Municipal Clearance Dispute: ${f.title}`,
+          titleTooltip: `Sec 118 RCC — Municipal Rates Clearance Certificate dispute (${f.title})`,
           date: mc.rccApplicationDate || new Date().toISOString().split('T')[0],
           type: 'conveyancing',
           badge: 'Municipal Dispute',
@@ -67,7 +69,8 @@ export default function UpcomingDeadlines() {
       ) {
         deadlines.push({
           id: `rcc-milestone-${f.id}`,
-          title: `Sec 118 RCC: ${f.title}`,
+          title: `Municipal Clearance: ${f.title}`,
+          titleTooltip: `Sec 118 RCC — Municipal Rates Clearance Certificate (${f.title})`,
           date: mc.rccApplicationDate || f.targetCompletionDate,
           type: 'conveyancing',
           badge: mc.rccStatus === 'Figures Issued' ? 'Figures Ready' : mc.rccStatus,
@@ -204,14 +207,14 @@ export default function UpcomingDeadlines() {
       });
     });
 
-  // Sort: Active disputes first, then chronological by earliest date
+  // Sort: Active disputes first, then chronological by earliest date (capped to top 3)
   const sortedDeadlines = deadlines
     .sort((a, b) => {
       if (a.isUrgentDispute && !b.isUrgentDispute) return -1;
       if (!a.isUrgentDispute && b.isUrgentDispute) return 1;
       return new Date(a.date).getTime() - new Date(b.date).getTime();
     })
-    .slice(0, 4);
+    .slice(0, 3);
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
@@ -250,7 +253,10 @@ export default function UpcomingDeadlines() {
                       {formatDate(item.date)}
                     </span>
                   </div>
-                  <p className="text-xs font-semibold text-slate-900 truncate flex items-center gap-1.5">
+                  <p
+                    className="text-xs font-semibold text-slate-900 truncate flex items-center gap-1.5"
+                    title={item.titleTooltip || item.title}
+                  >
                     {item.isUrgentDispute && (
                       <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
                     )}

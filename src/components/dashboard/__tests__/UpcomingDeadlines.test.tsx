@@ -3,7 +3,7 @@ import React from 'react';
 import { renderToString } from 'react-dom/server';
 import UpcomingDeadlines from '../UpcomingDeadlines';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
-import { INITIAL_DEVELOPMENTS } from '@/lib/store/initialData';
+import { INITIAL_DEVELOPMENTS, INITIAL_FLIPS } from '@/lib/store/initialData';
 
 describe('UpcomingDeadlines Dashboard Widget', () => {
   beforeEach(() => {
@@ -86,5 +86,65 @@ describe('UpcomingDeadlines Dashboard Widget', () => {
     const html = renderToString(<UpcomingDeadlines />);
     expect(html).toContain('No upcoming statutory deadlines registered.');
     expect(html).not.toContain('Finished Cluster');
+  });
+
+  it('caps visible deadlines to top 3 and uses plain-language Municipal Clearance with Sec 118 RCC tooltip', () => {
+    const soon = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const baseFlip = JSON.parse(JSON.stringify(INITIAL_FLIPS[0]));
+
+    usePortfolioStore.setState({
+      flips: [
+        {
+          ...baseFlip,
+          id: 'flip-rcc-1',
+          title: 'Observatory Cottage',
+          status: 'Active',
+          targetCompletionDate: soon,
+          municipalClearance: {
+            ...baseFlip.municipalClearance,
+            rccStatus: 'Figures Issued',
+            rccApplicationDate: soon,
+          },
+        },
+        {
+          ...baseFlip,
+          id: 'flip-rcc-2',
+          title: 'Parkhurst Villa',
+          status: 'Active',
+          targetCompletionDate: soon,
+          municipalClearance: {
+            ...baseFlip.municipalClearance,
+            rccStatus: 'Disputed',
+            rccApplicationDate: soon,
+          },
+        },
+        {
+          ...baseFlip,
+          id: 'flip-rcc-3',
+          title: 'Sea Point Studio',
+          status: 'Active',
+          targetCompletionDate: soon,
+          municipalClearance: {
+            ...baseFlip.municipalClearance,
+            rccStatus: 'Pending Application',
+            rccApplicationDate: soon,
+          },
+        },
+      ],
+      funding: [],
+      rentals: [],
+      developments: [],
+    });
+
+    const html = renderToString(<UpcomingDeadlines />).replace(/<!-- -->/g, '');
+    expect(html).toContain('Municipal Clearance Dispute: Parkhurst Villa');
+    expect(html).toContain('Municipal Clearance: Observatory Cottage');
+    expect(html).toContain('title="Sec 118 RCC — Municipal Rates Clearance Certificate');
+    expect(html).not.toContain('>Sec 118 RCC:');
+    expect(html).not.toContain('>Sec 118 Dispute:');
+    // 6 total dates (3 RCC + 3 Flip Handover), capped to 3 visible cards
+    expect(html).toContain('6 tracked dates');
+    const cardMatches = html.match(/hover:bg-slate-100\/70 transition-colors/g) || [];
+    expect(cardMatches.length).toBe(3);
   });
 });

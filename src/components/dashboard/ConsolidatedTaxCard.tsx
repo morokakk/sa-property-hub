@@ -25,7 +25,10 @@ export default function ConsolidatedTaxCard({ summary, rentals }: ConsolidatedTa
   }, [rentals]);
 
   return (
-    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
+    <div
+      data-sensitive="true"
+      className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between"
+    >
       <div>
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
@@ -34,8 +37,11 @@ export default function ConsolidatedTaxCard({ summary, rentals }: ConsolidatedTa
               <Coins className="w-4 h-4 text-slate-500" />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                SARS Provisional Tax & ITR12 Reserve
+              <span
+                className="text-[10px] font-bold uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200"
+                title="SARS Provisional & ITR12 Reserve"
+              >
+                Estimated Tax Reserve
               </span>
               <h3 className="text-sm font-bold text-slate-900 mt-0.5">Total Provisional Tax Reserve</h3>
             </div>

@@ -16,7 +16,7 @@ export default function PriorityTasksWidget() {
       const pOrder = { Urgent: 0, High: 1, Medium: 2, Low: 3 };
       return pOrder[a.priority] - pOrder[b.priority];
     })
-    .slice(0, 4);
+    .slice(0, 3);
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
@@ -28,9 +28,9 @@ export default function PriorityTasksWidget() {
           </div>
           <Link
             href="/tasks"
-            className="text-xs text-emerald-700 hover:text-emerald-800 font-medium flex items-center gap-0.5"
+            className="text-xs text-emerald-700 hover:text-emerald-800 font-medium flex items-center gap-0.5 shrink-0 whitespace-nowrap"
           >
-            Manage <ArrowUpRight className="w-3 h-3" />
+            Manage ({pendingTasks.length}) <ArrowUpRight className="w-3 h-3" />
           </Link>
         </div>
 

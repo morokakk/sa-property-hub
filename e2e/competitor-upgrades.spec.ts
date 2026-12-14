@@ -291,7 +291,7 @@ test.describe('Competitor-Inspired Upgrades Verification', () => {
       await expect(page.locator('text=Rental Tax Shield').first()).toBeVisible();
 
       // Verify Consolidated Tax Reserve card
-      await expect(page.locator('text=SARS Provisional Tax & ITR12 Reserve')).toBeVisible();
+      await expect(page.locator('text=Estimated Tax Reserve')).toBeVisible();
       await expect(page.locator('h3:has-text("Total Provisional Tax Reserve")')).toBeVisible();
     });
 

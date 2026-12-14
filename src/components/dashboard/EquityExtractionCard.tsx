@@ -44,7 +44,10 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
   }, [sortedAlerts, rentals]);
 
   return (
-    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
+    <div
+      data-sensitive="true"
+      className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between"
+    >
       <div>
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
@@ -53,8 +56,11 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
               <Landmark className="w-4 h-4 text-slate-500" />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                BRRRR Refinance Opportunities
+              <span
+                className="text-[10px] font-bold uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200"
+                title="BRRRR Refinance Opportunities • < 70% LTV"
+              >
+                Equity Ready to Refinance
               </span>
               <h3 className="text-sm font-bold text-slate-900 mt-0.5">Equity Extraction (Refinance)</h3>
             </div>
@@ -79,7 +85,7 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
                 : 'text-slate-600 bg-slate-100 border-slate-200'
             }`}
           >
-            {sortedAlerts.length} {sortedAlerts.length === 1 ? 'Property Ripe' : 'Properties Ripe'}
+            {sortedAlerts.length} {sortedAlerts.length === 1 ? 'Property Ready' : 'Properties Ready'}
           </span>
         </div>
 
@@ -111,7 +117,7 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
                       {alert.propertyTitle}
                     </span>
                     <span className="text-[9px] font-extrabold bg-emerald-600 text-white px-1.5 py-0.2 rounded-full uppercase shrink-0">
-                      Ripe
+                      Ready
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-500 mt-0.5">
@@ -141,11 +147,11 @@ export default function EquityExtractionCard({ summary, rentals }: EquityExtract
       <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
         <span className="flex items-center gap-1 text-[11px]">
           <CheckCircle2 className="w-3.5 h-3.5 text-slate-400" />
-          Refinance threshold: &lt; 70% LTV &amp; 6m+ holding
+          BRRRR threshold: &lt; 70% LTV &amp; 6m+ holding
         </span>
         {sortedAlerts.length > 2 && (
           <span className="text-[10px] font-medium text-emerald-700">
-            +{sortedAlerts.length - 2} more ripe
+            +{sortedAlerts.length - 2} more ready
           </span>
         )}
       </div>

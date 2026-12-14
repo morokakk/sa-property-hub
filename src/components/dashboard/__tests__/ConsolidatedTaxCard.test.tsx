@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import ConsolidatedTaxCard from '../ConsolidatedTaxCard';
+import EquityExtractionCard from '../EquityExtractionCard';
 import ActualVsBudgetKpiStrip from '../ActualVsBudgetKpiStrip';
 import { INITIAL_RENTALS } from '@/lib/store/initialData';
 import type { PortfolioSummary } from '@/types';
@@ -46,12 +47,43 @@ describe('Dashboard Tax Components (Entity-Neutral Section 11(a) Labels)', () =>
       <ConsolidatedTaxCard summary={mockSummary} rentals={[INITIAL_RENTALS[0]]} />
     );
 
+    expect(html).toContain('Estimated Tax Reserve');
+    expect(html).toContain('title="SARS Provisional &amp; ITR12 Reserve"');
+    expect(html).not.toContain('SARS Provisional Tax &amp; ITR12 Reserve');
     expect(html).toContain('Sec 11(a) Deductible Bond Interest:');
     expect(html).toContain('Rental Tax Shield');
     expect(html).toContain(
       'Reflects interest-only bond deduction under SARS Section 11(a); capital repayments are excluded.'
     );
     expect(html).not.toMatch(FORBIDDEN_LINE_ITEM_CODES_RE);
+  });
+
+  it('renders plain-language Equity Ready to Refinance copy and Ready badges on EquityExtractionCard', () => {
+    const html = renderToString(
+      <EquityExtractionCard
+        summary={{
+          ...mockSummary,
+          equityAlerts: [
+            {
+              propertyId: 'rental-1',
+              propertyTitle: 'Sandhurst Executive Suite',
+              currentLTV: 0.52,
+              extractableEquityZAR: 435_000,
+              monthsStabilized: 24,
+              isRipe: true,
+            },
+          ],
+        }}
+        rentals={[INITIAL_RENTALS[0]]}
+      />
+    ).replace(/<!-- -->/g, '');
+
+    expect(html).toContain('Equity Ready to Refinance');
+    expect(html).toContain('title="BRRRR Refinance Opportunities • &lt; 70% LTV"');
+    expect(html).toContain('1 Property Ready');
+    expect(html).toContain('Ready');
+    expect(html).not.toContain('Property Ripe');
+    expect(html).not.toContain('Properties Ripe');
   });
 
   it('renders plain-language collapsed summary bar and entity-neutral Section 11(a) expanded labels on ActualVsBudgetKpiStrip', () => {
