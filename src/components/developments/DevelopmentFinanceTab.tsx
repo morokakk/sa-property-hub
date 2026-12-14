@@ -234,7 +234,7 @@ export function DevelopmentFinanceTab({
           </div>
 
           <div>
-            <div className="text-xs text-slate-400">Current Pre-Sold GDV:</div>
+            <div className="text-xs text-slate-400">Current Pre-Sold Value:</div>
             <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
               {formatPercent(financials.preSoldGdvPercent)}
             </div>
@@ -271,7 +271,7 @@ export function DevelopmentFinanceTab({
             ) : (
               <div className="flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>HURDLE PENDING: Bank construction draws ring-fenced.</span>
+                <span>HURDLE PENDING: Bank construction draws on hold.</span>
               </div>
             )}
           </div>
@@ -294,7 +294,7 @@ export function DevelopmentFinanceTab({
           </div>
 
           <div>
-            <div className="text-xs text-slate-400">Units for 100% Debt Wipeout:</div>
+            <div className="text-xs text-slate-400">Units to Pay Off Debt:</div>
             <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
               {wipeoutUnitsCount} Units
             </div>
@@ -320,7 +320,7 @@ export function DevelopmentFinanceTab({
           </div>
 
           <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700">
-            Once {wipeoutUnitsCount} units are transferred, senior facility is fully settled (R 0 debt balance). All remaining units become unencumbered sponsor profit or free-carry rental equity.
+            Once {wipeoutUnitsCount} units are transferred, senior facility is fully settled (R 0 debt balance). All remaining units become debt-free profit or free-carry rental equity.
           </div>
         </div>
       </div>

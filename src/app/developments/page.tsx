@@ -297,7 +297,7 @@ export default function DevelopmentsPage() {
       allocatedCostBasisZAR: allocatedMap.get(u.id) ?? u.allocatedCostBasisZAR,
     }));
     usePortfolioStore.getState().updateDevelopment(activeDev.id, { units: updatedUnits });
-    setExportToast(`Unit Cost Basis synced to TDC (${formatZAR(financials.tdcZAR)})`);
+    setExportToast(`Unit costs synced to Total Build Cost (${formatZAR(financials.tdcZAR)})`);
   };
 
   const handleUpdateUnit = (unitId: string, updates: Partial<DevelopmentUnit>) => {

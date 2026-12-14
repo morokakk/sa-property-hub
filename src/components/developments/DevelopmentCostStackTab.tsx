@@ -123,7 +123,7 @@ export function DevelopmentCostStackTab({
             {formatZAR(financials.totalSoftCostsZAR)}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            <span>{formatPercent(financials.softCostsPercentOfTdc)} of Total TDC</span>
+            <span>{formatPercent(financials.softCostsPercentOfTdc)} of Total Build Cost</span>
             <div className="text-[10px] text-slate-400 mt-0.5">Council bulk + Professional fees</div>
           </div>
         </div>
@@ -436,7 +436,7 @@ export function DevelopmentCostStackTab({
               />
               <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-slate-400">mos</span>
             </div>
-            <span className="text-[10px] text-slate-400 mt-0.5 block">Paper rights & zoning timeline</span>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Approvals & zoning timeline</span>
           </div>
 
           <div>

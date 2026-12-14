@@ -1205,7 +1205,7 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
             <div className="flex items-center justify-between">
               <label className="font-bold text-[11px] text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                 <Scale className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Tax Entity & Provisional Tax Structure</span>
+                <span>Tax Entity & Tax Rate</span>
               </label>
               <span className="text-[10px] text-slate-500">Corporate vs Individual</span>
             </div>
@@ -1237,7 +1237,7 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
             <div className="flex items-center justify-between">
               <span className="font-bold text-[11px] text-amber-950 uppercase tracking-wider flex items-center gap-1.5">
                 <Landmark className="w-3.5 h-3.5 text-amber-700" />
-                <span>Section 118 Municipal Arrears & Clearance (RCC)</span>
+                <span title="Municipal Systems Act Section 118(1) Rates Clearance Certificate (RCC)">Municipal Rates Clearance & Arrears</span>
               </span>
               <span className="text-[10px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
                 Municipal Systems Act
@@ -1245,7 +1245,7 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1 text-[11px]">Sec 118(1) Arrears (ZAR)</label>
+                <label className="block font-semibold text-slate-700 mb-1 text-[11px]" title="Municipal Systems Act Sec 118(1) 2-year historic arrears">Municipal Arrears (ZAR)</label>
                 <input
                   type="number"
                   min="0"

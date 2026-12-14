@@ -424,7 +424,7 @@ export default function TenantStatement({
       } else {
         addUtilityStatement(rental.id, result.statement);
         setStatusMessage({
-          text: `Successfully parsed ${result.statement.provider} statement (${result.statement.billingPeriod || result.statement.statementDate}) via ${result.parsedVia === 'byok-llm' ? 'BYOK AI' : 'Regex Fallback'}!`,
+          text: `Successfully parsed ${result.statement.provider} statement (${result.statement.billingPeriod || result.statement.statementDate}) via ${result.parsedVia === 'byok-llm' ? 'AI extraction' : 'Regex Fallback'}!`,
         });
       }
     } catch (err: any) {
@@ -2456,7 +2456,7 @@ export default function TenantStatement({
                         Click to browse or drop municipal/Eskom statement PDF
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        Auto-selects BYOK AI pipeline if configured; otherwise uses instant client-side Regex fallback.
+                        Uses your optional AI key if configured; otherwise parses locally.
                       </p>
                     </div>
                   )}

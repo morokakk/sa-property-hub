@@ -301,7 +301,7 @@ export const FlipToRentalModal: React.FC<FlipToRentalModalProps> = ({
                 placeholder="e.g. 3200000"
               />
               <span className="text-[10px] text-slate-400 mt-0.5 block">
-                Target exit valuation from flip analysis
+                Target sale price from flip analysis
               </span>
             </div>
 
@@ -576,7 +576,7 @@ export const FlipToRentalModal: React.FC<FlipToRentalModalProps> = ({
             <div>
               <span className="font-bold">Next BRRRR Step: Refinance &amp; Repeat</span>
               <p className="text-amber-800 mt-0.5">
-                Once the tenant is placed and rental income is seasoned, go to the <strong>Rentals</strong> module and click <strong>&quot;Refinance / Pull Out Equity&quot;</strong> to recycle your capital into your Seed Capital reserve for the next property.
+                Once the tenant is placed and rental income is seasoned, go to the <strong>Rentals</strong> module and click <strong>&quot;Refinance / Pull Out Equity&quot;</strong> to recycle your capital into your Liquid Cash Reserve for the next property.
               </p>
             </div>
           </div>

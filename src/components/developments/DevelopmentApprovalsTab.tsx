@@ -262,12 +262,12 @@ export function DevelopmentApprovalsTab({
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 inline" />
                   </span>
                 ) : (
-                  'Stage 1 Ring-Fenced: Wet Works Draws Locked'
+                  'Stage 1 On Hold: Construction Draws Locked'
                 )}
               </span>
             </div>
             <h3 className="text-base font-bold text-slate-900">
-              6-Card Statutory &quot;Paper Rights&quot; Compliance Tracker
+              6-Stage Statutory Approvals &amp; Zoning Tracker
             </h3>
             <p className="text-xs text-slate-600 max-w-3xl leading-relaxed">
               Institutional South African risk gate: Senior construction debt cannot be drawn down

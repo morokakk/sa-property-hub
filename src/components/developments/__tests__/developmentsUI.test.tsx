@@ -670,7 +670,7 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
         />
       );
 
-      expect(html).toContain('6-Card Statutory &quot;Paper Rights&quot; Compliance Tracker');
+      expect(html).toContain('6-Stage Statutory Approvals &amp; Zoning Tracker');
       expect(html).toContain('SPLUMA Section 42 Rezoning &amp; Subdivision');
       expect(html).toContain('Surveyor-General (SG) Diagram Approval');
       expect(html).toContain('Municipal Building Plans (NBR Sec 7(1))');
@@ -719,12 +719,12 @@ describe('Development Module UI Components & Navigation (Milestone 3)', () => {
 
       // Pre-sales Hurdle
       expect(html).toContain('Pre-Sales Bank Gate');
-      expect(html).toContain('Current Pre-Sold GDV:');
+      expect(html).toContain('Current Pre-Sold Value:');
       expect(html).toContain('Hurdle Target:');
 
       // Debt payoff breakeven
       expect(html).toContain('Debt Payoff Breakeven');
-      expect(html).toContain('Units for 100% Debt Wipeout:');
+      expect(html).toContain('Units to Pay Off Debt:');
       expect(html).toContain('Sales Payoff Waterfall: Bank Debt vs. Your Profit');
       expect(html).toContain('Pays Off Bank Debt');
       expect(html).toContain('Debt-Free Profit');

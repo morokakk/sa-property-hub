@@ -178,12 +178,12 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
         id: 'analyzer',
         moduleName: 'Opportunity Analyzer',
         route: '/analyzer',
-        purpose: 'Screen a deal in minutes: LSSA legal fees, SARS transfer duty, bond rate-shock, Day-1 cash, yield and maximum offer, measured against your Buy Box.',
+        purpose: 'Screen a deal in minutes: attorney fees, SARS transfer duty, bond rate-shock, Day-1 cash, yield and maximum offer, measured against your Buy Box.',
         features: [
           {
             id: 'analyzer-deal-screening',
             title: 'Deal Screening & Node Defaults',
-            summary: 'Model purchase price, deposit, regional node benchmarks, municipal zoning envelope, LSSA conveyancing and Day-1 capital with 1-click market defaults.',
+            summary: 'Model purchase price, deposit, regional node benchmarks, municipal zoning envelope, attorney transfer fees and Day-1 capital with 1-click market defaults.',
             howTo: [
               'Click Edit on a demo deal (or start fresh) to load it into the South African Acquisition & Yield Calculator.',
               'Select a city or regional corridor, click "Use Node Defaults" to auto-populate market vacancy, capital growth and municipal rates, and choose your bond preset.',
@@ -260,11 +260,11 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
           {
             id: 'funding-liquid-reserve',
             title: 'Liquid Reserve & Purchasing Power',
-            summary: 'Gross war chest minus ring-fenced capital equals net purchasing power.',
+            summary: 'Cash and standby credit minus committed project funds equals Available Buying Power.',
             howTo: [
               'Set your cash reserve with the pencil icon on the Dashboard\'s Free Cash tile inside the Available Buying Power banner.',
-              'Open Funding & Capital and read the banner: Gross War Chest − Ring-Fenced = Net Purchasing Power.',
-              'Check this figure before every offer, because ring-fenced contractor draws and council deposits are already committed.',
+              'Open Funding & Capital and read the Available Buying Power banner: Free Cash + Standby Credit.',
+              'Check this figure before every offer, because committed contractor draws and council deposits are already spoken for.',
             ],
             proTip:
               'Keep 3–6 months of bond, levies and rates per property as an untouchable buffer. Municipal billing errors and tenant arrears are common in SA, and a cash buffer stops them turning into a missed bond payment.',
@@ -386,7 +386,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
           },
           {
             id: 'developments-approvals-tracker',
-            title: 'Statutory Approvals & Paper Rights',
+            title: 'Statutory Approvals & Zoning',
             summary: 'Track municipal planning, zoning envelopes, SPLUMA rezoning, SG diagrams, building plans, NHBRC enrolment, and Team Ledger review notes.',
             howTo: [
               'Open the Approvals & Zoning tab to inspect the statutory zoning envelope (FAR bulk, coverage, height, and density cap) alongside the 6 pre-construction milestones.',
@@ -400,17 +400,17 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
           },
           {
             id: 'developments-presales-debt-wipeout',
-            title: 'Pre-Sales Hurdle & Debt Wipeout',
+            title: 'Pre-Sales Target & Debt Payoff',
             summary: 'Monitor commercial bank pre-sales thresholds and calculate the exact unit sales required to extinguish development debt.',
             howTo: [
               'Open the Bank Finance & Pre-Sales tab to view the development facility limit, drawn capital, and pre-sales hurdle.',
-              'Check the debt wipeout calculation to see how many unit sales at average list price reduce outstanding debt to zero.',
+              'Check the debt payoff calculation to see how many unit sales at average list price reduce outstanding debt to zero.',
               'Record sales milestones as OTPs are signed, bank guarantees issued, and conveyancers confirm transfer registrations.',
             ],
             proTip:
               'South African commercial lenders typically require 50% to 70% pre-sales cover before releasing senior construction finance tranches to derisk capital exposure.',
             href: '/developments#developments-finance',
-            ctaLabel: 'View finance and debt wipeout',
+            ctaLabel: 'View finance and debt payoff',
           },
           {
             id: 'developments-hybrid-split-exit',
@@ -455,7 +455,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             summary: 'Extract figures from agent payout statements and municipal or Eskom bills (PDF).',
             howTo: [
               'Click Smart Document Import and select up to three municipal or iGrow PDFs (no AI key needed for standard statements).',
-              'For complex or non-standard layouts, optionally add a BYOK AI key under Settings → AI Extraction (Optional).',
+              'For complex or non-standard layouts, add an optional AI key under Settings → AI Extraction (Optional).',
               'Check the extracted figures in the verification screen, then confirm to update the property.',
             ],
             proTip:
@@ -519,10 +519,10 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             howTo: [
               'Open Proposal Generator, or click Pitch Deck on any Analyzer, Flip, Rental, or Development card.',
               'Choose your candidate from pipeline opportunities, flips, rentals, or ground-up developments in Select Deal & Tailor Pitch Terms.',
-              'Verify the tear-sheet populates project economics, featuring Section 2 development feasibility and statutory paper rights for ground-up schemes.',
+              'Verify the 1-page investor PDF populates project economics, featuring Section 2 development feasibility and statutory approvals & zoning for ground-up schemes.',
             ],
             proTip:
-              'Pitch deals that already satisfy your Buy Box. For ground-up developments, the pitch deck automatically synthesizes statutory paper rights and As-of-Right town planning status, giving private lenders institutional confidence.',
+              'Pitch deals that already satisfy your Buy Box. For ground-up developments, the pitch deck automatically synthesizes statutory approvals & zoning and As-of-Right town planning status, giving private lenders institutional confidence.',
             href: '/proposal#proposal-deal-selector',
             ctaLabel: 'Choose a deal',
           },
@@ -542,10 +542,10 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
           },
           {
             id: 'proposal-export-pdf',
-            title: 'Tear-Sheet Matrix & PDF Export',
-            summary: 'Print or export branded tear-sheet featuring Section 1B Strengths/Mitigants and Section 5 Sensitivity Matrix.',
+            title: '1-Page Investor PDF & Sensitivity Export',
+            summary: 'Print or export a branded 1-page investor PDF featuring Section 1B Strengths/Mitigants and Section 5 Sensitivity Matrix.',
             howTo: [
-              'Confirm your logo and bio from Settings appear on the Executive Tear-Sheet.',
+              'Confirm your logo and bio from Settings appear on the 1-page investor PDF.',
               'Review Section 1B (Underwriting Strengths vs. Risk Mitigants Matrix) and Section 5 (Break-Even Callout Strip & Sensitivity Table).',
               'Copy the WhatsApp pitch summary, or click Print / Export PDF and choose "Save as PDF" for a print-safe pitch deck with zero orphan headers.',
             ],
@@ -582,7 +582,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             howTo: [
               'Open the Dashboard and read the top KPI cards.',
               'Update property market values periodically so net equity stays realistic.',
-              'Use the Seed Capital banner to track purchasing power for the next deal.',
+              'Use the Available Buying Power banner to track buying power for the next deal.',
             ],
             proTip:
               'Use the latest municipal valuation roll or a recent bank valuation as your market value. Agent asking prices overstate equity.',
@@ -608,7 +608,7 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             title: 'Section 11(a) Tax Reserve',
             summary: 'Estimated rental and flip tax to set aside, using your Settings tax rate.',
             howTo: [
-              'Read the Rental Tax Reserve and Total SARS Provisional Tax Reserve cards.',
+              'Read the Rental Tax Reserve and Estimated Tax Reserve cards.',
               'Move the monthly reserve amount into a separate savings account.',
               'Re-check after changing your marginal tax rate or entity in Settings.',
             ],

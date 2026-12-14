@@ -3019,7 +3019,7 @@ export const INITIAL_TASKS: TaskItem[] = [
   },
   {
     id: 'task-flip-rcc-flip-2',
-    title: 'Section 118 Rates Clearance (Paid & Awaiting Certificate): Waterkloof Diplomatic Fixer',
+    title: 'Municipal Rates Clearance (Paid & Awaiting Certificate): Waterkloof Diplomatic Fixer',
     description: 'Status: Paid & Awaiting Certificate. Application date: 2026-05-20. Advance deposit: R 24 000, arrears: R 58 500.',
     dueDate: '2026-12-01',
     priority: 'High',

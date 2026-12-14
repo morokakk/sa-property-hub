@@ -258,7 +258,7 @@ describe('Empirical Adversarial Stress Testing — /developments UI Components (
       expect(html).toContain('0 Units');
       expect(html).toContain('0 of 0 units contracted');
       // Debt wipeout card explains 0 units
-      expect(html).toContain('Units for 100% Debt Wipeout:');
+      expect(html).toContain('Units to Pay Off Debt:');
     });
 
     it('DevelopmentsPage renders active project with 0 units without throwing', () => {
@@ -375,7 +375,7 @@ describe('Empirical Adversarial Stress Testing — /developments UI Components (
       // Senior debt balance is R 0
       expect(html).toContain('Outstanding Facility Debt:');
       expect(html).toContain('R 0');
-      expect(html).toContain('Units for 100% Debt Wipeout:');
+      expect(html).toContain('Units to Pay Off Debt:');
       expect(html).toContain('0 Units');
       expect(html).toContain('Debt-Free Units Left:');
       expect(html).toContain('Settled');
@@ -499,7 +499,7 @@ describe('Empirical Adversarial Stress Testing — /developments UI Components (
         />
       );
       const financeHtml = normalizeHtml(rawFinanceHtml);
-      expect(financeHtml).toContain('HURDLE PENDING: Bank construction draws ring-fenced.');
+      expect(financeHtml).toContain('HURDLE PENDING: Bank construction draws on hold.');
       expect(financeHtml).toContain('Hurdle Target: 100.0%');
     });
 
@@ -722,7 +722,7 @@ describe('Empirical Adversarial Stress Testing — /developments UI Components (
       // Does not throw and displays 0 of 6 milestones
       expect(html).toContain('0 of 6 Milestones');
       // Stage 1 is locked
-      expect(html).toContain('Stage 1 Ring-Fenced: Wet Works Draws Locked');
+      expect(html).toContain('Stage 1 On Hold: Construction Draws Locked');
       expect(html).not.toContain('Stage 1 Unlocked: Construction Draws Approved');
 
       // Reference inputs have empty value fallbacks (no "undefined")

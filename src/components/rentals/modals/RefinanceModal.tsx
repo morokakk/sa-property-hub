@@ -196,7 +196,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
         </div>
 
         <p className="text-xs text-slate-500 mb-4">
-          Refinance <strong>{property.title}</strong> based on its updated bank valuation. The cash equity pulled out is immediately credited into your <strong>Liquid Capital Reserve (Seed Capital pool)</strong> to acquire your next property.
+          Refinance <strong>{property.title}</strong> based on its updated bank valuation. The cash equity pulled out is immediately credited into your <strong>Liquid Cash Reserve</strong> to acquire your next property.
         </p>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">
@@ -267,7 +267,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
                 3. Cash Equity Pulled Out (ZAR) *
               </label>
               <span className="text-[10px] font-bold text-emerald-600">
-                + Deposited directly to Seed Capital
+                + Deposited to Liquid Cash Reserve
               </span>
             </div>
             <input
@@ -347,7 +347,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
                 Capital Available for Next Deal:
               </span>
               <span className="text-[11px] text-purple-700">
-                Seed Capital pool: {formatZAR(currentLiquidReserve)} → {formatZAR(currentLiquidReserve + (Number(cashOut) || 0))}
+                Liquid Cash Reserve: {formatZAR(currentLiquidReserve)} → {formatZAR(currentLiquidReserve + (Number(cashOut) || 0))}
               </span>
             </div>
             <strong className="text-sm font-black text-purple-900">

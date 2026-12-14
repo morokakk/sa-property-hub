@@ -75,7 +75,7 @@ export function RentalSoldCard({ property, onReopenProperty }: RentalSoldCardPro
         <div className="p-3 bg-emerald-50/70 rounded-lg border border-emerald-200 flex items-center justify-between text-xs">
           <div>
             <span className="text-[10px] font-bold text-emerald-800 uppercase block">
-              Liquid Cash Released to Seed Capital
+              Cash Returned to Liquid Reserve
             </span>
             <span className="text-[11px] text-emerald-700">
               Credited to Reserve for next purchase

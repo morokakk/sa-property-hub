@@ -468,7 +468,7 @@ export function DevelopmentUnitInventoryTab({
               </span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Manage sectional title units, pre-sales contracts, OTP debt wipeout, and graduate retained units to the rental portfolio.
+              Manage units, pre-sales contracts, debt payoff progress, and move retained units to the rental portfolio.
             </p>
           </div>
 

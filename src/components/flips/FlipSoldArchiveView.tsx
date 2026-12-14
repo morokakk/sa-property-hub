@@ -45,7 +45,7 @@ export function FlipSoldArchiveView({
             <span>Sold & Completed Flips Archive</span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Historical performance record of realized exit prices, capital recycling, and net profits returned to seed capital.
+            Historical performance record of realized exit prices, capital recycling, and net profits returned to your cash reserve.
           </p>
         </div>
         <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-lg">
@@ -209,7 +209,7 @@ export function FlipSoldArchiveView({
                     <div className="p-3 bg-emerald-50/70 rounded-lg border border-emerald-200 flex items-center justify-between text-xs">
                       <div>
                         <span className="text-[10px] font-bold text-emerald-800 uppercase block">
-                          Liquid Cash Released to Seed Capital
+                          Cash Returned to Liquid Reserve
                         </span>
                         <span className="text-[11px] text-emerald-700">
                           Credited to Reserve for next acquisition

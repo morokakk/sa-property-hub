@@ -887,7 +887,7 @@ describe('Empirical Financial Presentation & Calculation Fidelity Challenge', ()
           />
         )
       );
-      expect(htmlLocked).toContain('Stage 1 Ring-Fenced: Wet Works Draws Locked');
+      expect(htmlLocked).toContain('Stage 1 On Hold: Construction Draws Locked');
     });
   });
 

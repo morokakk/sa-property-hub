@@ -146,7 +146,7 @@ export const SarbPmtModal: React.FC<SarbPmtModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                SARB Repo Rate Bond Recalculator
+                Bond Repayment Calculator (SARB Prime)
               </h3>
               <p className="text-xs text-slate-500">
                 Forward-only adjustment for &ldquo;{property.title}&rdquo;

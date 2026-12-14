@@ -886,7 +886,7 @@ export function DevelopmentProjectModal({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Sec 118 Arrears (ZAR)</label>
+                <label className="block font-semibold text-slate-700 mb-1" title="Municipal Systems Act Section 118 arrears">Municipal Arrears (ZAR)</label>
                 <input
                   type="number"
                   min={0}
@@ -1050,8 +1050,8 @@ export function DevelopmentProjectModal({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Pre-Sales Hurdle (% of GDV)
+                <label className="block font-semibold text-slate-700 mb-1" title="Pre-Sales Hurdle (% of GDV)">
+                  Pre-Sales Target (% of Sale Value)
                 </label>
                 <input
                   type="number"

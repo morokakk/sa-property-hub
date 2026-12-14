@@ -240,7 +240,7 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
         </div>
 
         <p className="text-xs text-slate-500 mb-4">
-          Disposal of <strong>{property.title}</strong>. This records your realized exit price, removes the unit and its bond from active portfolio liabilities, and automatically deposits the net cash proceeds directly into your <strong>Liquid Cash Reserve / Seed Capital</strong>.
+          Disposal of <strong>{property.title}</strong>. This records your realized exit price, removes the unit and its bond from active portfolio liabilities, and automatically deposits the net cash proceeds directly into your <strong>Liquid Cash Reserve</strong>.
         </p>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">

@@ -254,7 +254,7 @@ export default function RentalPortfolioPage() {
                     <Check className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-purple-950">Equity Pulled Out & Deposited into Seed Capital!</h4>
+                    <h4 className="text-xs font-bold text-purple-950">Equity Pulled Out & Added to Liquid Cash Reserve!</h4>
                     <p className="text-[11px] text-purple-700"><strong>{formatZAR(modals.refinanceSuccessBanner.amount)}</strong> cash equity from {modals.refinanceSuccessBanner.propertyTitle} is now available in your Reserve.</p>
                   </div>
                 </div>

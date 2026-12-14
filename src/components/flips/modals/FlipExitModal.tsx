@@ -234,7 +234,7 @@ export const FlipExitModal: React.FC<FlipExitModalProps> = ({
         </div>
 
         <p className="text-xs text-slate-500 mb-4">
-          Finalize <strong>{flip.title}</strong>. This records your realized sale price, archives the flip into historical records, and automatically deposits the net cash proceeds directly into your <strong>Liquid Cash Reserve / Seed Capital</strong> for your next deal.
+          Finalize <strong>{flip.title}</strong>. This records your realized sale price, archives the flip into historical records, and automatically deposits the net cash proceeds directly into your <strong>Liquid Cash Reserve</strong> for your next deal.
         </p>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">

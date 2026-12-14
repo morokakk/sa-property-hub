@@ -149,7 +149,7 @@ describe('Get Started content integrity', () => {
 
     const smartImport = byId.get('rentals-smart-import')!;
     expect(smartImport.howTo[0]).toContain('no AI key needed for standard statements');
-    expect(smartImport.howTo[1]).toContain('optionally add a BYOK AI key');
+    expect(smartImport.howTo[1]).toContain('optional AI key');
 
     const proposalPdf = byId.get('proposal-export-pdf')!;
     expect(proposalPdf.howTo[2]).toContain('Copy the WhatsApp pitch summary');
