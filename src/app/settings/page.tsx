@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import TopHeader from '@/components/navigation/TopHeader';
 import PublishLinkGuidanceBanner from '@/components/rentals/PublishLinkGuidanceBanner';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { downscaleImage } from '@/lib/utils/imageDownscale';
 import {
   Settings,
@@ -634,6 +635,7 @@ function SettingsContent() {
 
   const handleSignOut = async () => {
     markSignedOut();
+    useManagedRentalsStore.getState().resetManagedPortfolio();
     await supabase.auth.signOut();
     resetAnalyticsSession();
     syncAnalyticsStorageMode('local_only');

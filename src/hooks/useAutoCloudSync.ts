@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { hydrateFromCloud, isApplyingCloudSnapshot } from '@/lib/db/hydrateFromCloud';
 import { migrateToCloud, type CloudCollectionTable } from '@/lib/db/migrateToCloud';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { PORTFOLIO_STORAGE_KEY } from '@/lib/store/persistence/portfolioMigrations';
 import type { RootStoreState } from '@/lib/store/types';
 import {
@@ -251,6 +252,7 @@ export function markSignedOut() {
   hasHydratedThisSession = false;
   lastFailedOp = null;
   pendingDirtySlices.clear();
+  useManagedRentalsStore.getState().resetManagedPortfolio();
   setSync({ isAuthenticated: false, status: 'local_only', error: null, lastSyncedAt: null });
 }
 

@@ -1,0 +1,566 @@
+'use server';
+
+import crypto from 'crypto';
+import { createClient } from '@supabase/supabase-js';
+import type {
+  CreatePropertyMandateInput,
+  ManagedRentalProperty,
+  MandateAccessLevel,
+  MandateCollectionModel,
+  MandateCommissionBasis,
+  PropertyMandate,
+  StatementIssuerProfile,
+  UpdatePropertyMandateInput,
+} from '@/types/mandates';
+import {
+  getTodayIsoDate,
+  mapMandateRow,
+  projectManagedRentalProperty,
+} from '@/lib/mandates/projectManagedRentalProperty';
+
+const VALID_ACCESS_LEVELS = new Set<MandateAccessLevel>(['ops_manager', 'full_agent']);
+const VALID_COLLECTION_MODELS = new Set<MandateCollectionModel>(['owner_direct', 'agency_trust']);
+const VALID_COMMISSION_BASES = new Set<MandateCommissionBasis>([
+  'collected_rent',
+  'contractual_rent',
+  'fixed_fee',
+]);
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function getServiceSupabaseClient() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !serviceKey) {
+    return null;
+  }
+
+  return createClient(supabaseUrl, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
+
+function getUserScopedSupabaseClient(accessToken: string) {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !anonKey) {
+    return null;
+  }
+
+  return createClient(supabaseUrl, anonKey, {
+    global: {
+      headers: {
+        Authorization: `Bearer ${accessToken.trim()}`,
+      },
+    },
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
+
+async function verifyAuthenticatedUser(accessToken: string) {
+  if (!accessToken || typeof accessToken !== 'string' || accessToken.trim().length === 0) {
+    return { user: null, error: 'Authentication required.' };
+  }
+
+  const supabase = getServiceSupabaseClient();
+  if (!supabase) {
+    return { user: null, error: 'Cloud service is not configured.' };
+  }
+
+  const { data, error } = await supabase.auth.getUser(accessToken.trim());
+  if (error || !data?.user) {
+    return { user: null, error: 'Invalid or expired session.' };
+  }
+
+  return { user: data.user, supabase, error: null };
+}
+
+async function logMandateAudit(
+  supabase: ReturnType<typeof createClient<any>>,
+  entry: {
+    mandateId: string;
+    ownerUserId: string;
+    propertyId: string;
+    actorUserId: string;
+    category: string;
+    title: string;
+    body?: string;
+    payload?: Record<string, unknown>;
+  }
+) {
+  try {
+    await supabase.from('mandate_activity_and_notifications').insert({
+      mandate_id: entry.mandateId,
+      owner_user_id: entry.ownerUserId,
+      property_id: entry.propertyId,
+      actor_user_id: entry.actorUserId,
+      kind: 'audit',
+      category: entry.category,
+      title: entry.title,
+      body: entry.body ?? null,
+      payload: entry.payload ?? {},
+      status: 'resolved',
+    });
+  } catch (err) {
+    console.warn('logMandateAudit failed:', err);
+  }
+}
+
+export async function createPropertyMandate(
+  accessToken: string,
+  input: CreatePropertyMandateInput
+): Promise<{ success: boolean; mandate?: PropertyMandate; error?: string }> {
+  const auth = await verifyAuthenticatedUser(accessToken);
+  if (!auth.user || !auth.supabase) {
+    return { success: false, error: auth.error || 'Authentication required.' };
+  }
+  const { user, supabase } = auth;
+
+  const propertyId = typeof input?.propertyId === 'string' ? input.propertyId.trim() : '';
+  if (!propertyId) {
+    return { success: false, error: 'Property ID is required.' };
+  }
+
+  const normalizedEmail =
+    typeof input?.managerEmail === 'string' ? input.managerEmail.trim().toLowerCase() : '';
+  if (!normalizedEmail || !EMAIL_RE.test(normalizedEmail)) {
+    return { success: false, error: 'A valid manager email address is required.' };
+  }
+
+  const ownerEmail = (user.email || '').trim().toLowerCase();
+  if (ownerEmail && normalizedEmail === ownerEmail) {
+    return { success: false, error: 'You cannot delegate a property to your own account.' };
+  }
+
+  if (!VALID_ACCESS_LEVELS.has(input.accessLevel)) {
+    return { success: false, error: 'Invalid access level.' };
+  }
+
+  const collectionModel: MandateCollectionModel = input.collectionModel ?? 'owner_direct';
+  if (!VALID_COLLECTION_MODELS.has(collectionModel)) {
+    return { success: false, error: 'Invalid collection model.' };
+  }
+
+  const commissionBasis: MandateCommissionBasis = input.commissionBasis ?? 'collected_rent';
+  if (!VALID_COMMISSION_BASES.has(commissionBasis)) {
+    return { success: false, error: 'Invalid commission basis.' };
+  }
+
+  const commissionPercent = input.commissionPercent ?? 8;
+  if (typeof commissionPercent !== 'number' || Number.isNaN(commissionPercent) || commissionPercent < 0 || commissionPercent > 50) {
+    return { success: false, error: 'Commission percentage must be between 0% and 50%.' };
+  }
+
+  const fixedMonthlyFeeZAR =
+    input.fixedMonthlyFeeZAR === undefined || input.fixedMonthlyFeeZAR === null
+      ? null
+      : Number(input.fixedMonthlyFeeZAR);
+  if (fixedMonthlyFeeZAR !== null && (Number.isNaN(fixedMonthlyFeeZAR) || fixedMonthlyFeeZAR < 0)) {
+    return { success: false, error: 'Fixed monthly fee must be zero or positive.' };
+  }
+
+  const today = getTodayIsoDate();
+  const expiresAt = typeof input.expiresAt === 'string' ? input.expiresAt.trim() : '';
+  if (!ISO_DATE_RE.test(expiresAt) || expiresAt < today) {
+    return { success: false, error: 'Mandate expiry date must be today or in the future (YYYY-MM-DD).' };
+  }
+
+  const startsAt =
+    typeof input.startsAt === 'string' && ISO_DATE_RE.test(input.startsAt.trim())
+      ? input.startsAt.trim()
+      : today;
+
+  // Verify caller owns (user.id, propertyId) in public.properties
+  const { data: ownedProp, error: propErr } = await supabase
+    .from('properties')
+    .select('id, title')
+    .eq('user_id', user.id)
+    .eq('id', propertyId)
+    .maybeSingle();
+
+  if (propErr || !ownedProp) {
+    return { success: false, error: 'Property not found in your cloud portfolio. Sync first before delegating.' };
+  }
+
+  const inviteToken = crypto.randomBytes(24).toString('hex');
+
+  const { data: inserted, error: insertErr } = await supabase
+    .from('property_mandates')
+    .insert({
+      owner_user_id: user.id,
+      property_id: propertyId,
+      manager_email: normalizedEmail,
+      access_level: input.accessLevel,
+      status: 'pending',
+      collection_model: collectionModel,
+      commission_basis: commissionBasis,
+      commission_percent: commissionPercent,
+      fixed_monthly_fee_zar: fixedMonthlyFeeZAR,
+      vat_applicable: input.vatApplicable ?? true,
+      starts_at: startsAt,
+      expires_at: expiresAt,
+      invite_token: inviteToken,
+    })
+    .select('*')
+    .single();
+
+  if (insertErr || !inserted) {
+    return {
+      success: false,
+      error: insertErr?.message || 'Failed to create property mandate.',
+    };
+  }
+
+  const mandate = mapMandateRow(inserted);
+  await logMandateAudit(supabase, {
+    mandateId: mandate.id,
+    ownerUserId: user.id,
+    propertyId,
+    actorUserId: user.id,
+    category: 'mandate_created',
+    title: `Mandate invite created for ${normalizedEmail}`,
+    payload: {
+      accessLevel: mandate.accessLevel,
+      collectionModel: mandate.collectionModel,
+      expiresAt: mandate.expiresAt,
+    },
+  });
+
+  return { success: true, mandate };
+}
+
+export async function listOwnerMandates(
+  accessToken: string,
+  propertyId?: string
+): Promise<{ success: boolean; mandates: PropertyMandate[]; error?: string }> {
+  const auth = await verifyAuthenticatedUser(accessToken);
+  if (!auth.user || !auth.supabase) {
+    return { success: false, mandates: [], error: auth.error || 'Authentication required.' };
+  }
+  const { user, supabase } = auth;
+
+  let query = supabase
+    .from('property_mandates')
+    .select('*')
+    .eq('owner_user_id', user.id)
+    .order('created_at', { ascending: false });
+
+  if (propertyId && propertyId.trim().length > 0) {
+    query = query.eq('property_id', propertyId.trim());
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    return { success: false, mandates: [], error: error.message || 'Failed to load owner mandates.' };
+  }
+
+  const today = getTodayIsoDate();
+  const mandates = (data || []).map((row) => mapMandateRow(row, today));
+  return { success: true, mandates };
+}
+
+export async function listIncomingMandates(
+  accessToken: string
+): Promise<{ success: boolean; mandates: PropertyMandate[]; error?: string }> {
+  const auth = await verifyAuthenticatedUser(accessToken);
+  if (!auth.user || !auth.supabase) {
+    return { success: false, mandates: [], error: auth.error || 'Authentication required.' };
+  }
+  const { user, supabase } = auth;
+  const userEmail = (user.email || '').trim().toLowerCase();
+
+  const [byUserRes, byEmailRes] = await Promise.all([
+    supabase
+      .from('property_mandates')
+      .select('*')
+      .eq('manager_user_id', user.id)
+      .order('created_at', { ascending: false }),
+    userEmail
+      ? supabase
+          .from('property_mandates')
+          .select('*')
+          .eq('status', 'pending')
+          .eq('manager_email', userEmail)
+          .order('created_at', { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (byUserRes.error) {
+    return { success: false, mandates: [], error: byUserRes.error.message };
+  }
+  if (byEmailRes.error) {
+    return { success: false, mandates: [], error: byEmailRes.error.message };
+  }
+
+  const today = getTodayIsoDate();
+  const dedup = new Map<string, PropertyMandate>();
+  for (const row of [...(byUserRes.data || []), ...(byEmailRes.data || [])]) {
+    const mapped = mapMandateRow(row, today);
+    if (!dedup.has(mapped.id)) {
+      dedup.set(mapped.id, mapped);
+    }
+  }
+
+  return { success: true, mandates: Array.from(dedup.values()) };
+}
+
+export async function respondToMandateInvite(
+  accessToken: string,
+  mandateId: string,
+  decision: 'accept' | 'decline',
+  inviteToken?: string
+): Promise<{ success: boolean; mandate?: PropertyMandate; error?: string }> {
+  const auth = await verifyAuthenticatedUser(accessToken);
+  if (!auth.user || !auth.supabase) {
+    return { success: false, error: auth.error || 'Authentication required.' };
+  }
+  const { user, supabase } = auth;
+
+  const userEmail = (user.email || '').trim().toLowerCase();
+  if (!userEmail) {
+    return { success: false, error: 'Your account must have a verified email to respond to a mandate.' };
+  }
+
+  if (decision !== 'accept' && decision !== 'decline') {
+    return { success: false, error: 'Invalid decision.' };
+  }
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from('property_mandates')
+    .select('*')
+    .eq('id', mandateId)
+    .maybeSingle();
+
+  if (fetchErr || !existing) {
+    return { success: false, error: 'Mandate invitation not found.' };
+  }
+
+  if (existing.status !== 'pending') {
+    return { success: false, error: 'This mandate invitation is no longer pending.' };
+  }
+
+  if (String(existing.manager_email || '').trim().toLowerCase() !== userEmail) {
+    return { success: false, error: 'This invitation was issued to a different email address.' };
+  }
+
+  if (inviteToken !== undefined && inviteToken !== null && inviteToken !== '' && existing.invite_token !== inviteToken) {
+    return { success: false, error: 'Invalid invitation token.' };
+  }
+
+  const today = getTodayIsoDate();
+  if (decision === 'accept' && String(existing.expires_at || '') < today) {
+    return { success: false, error: 'This mandate invitation has already expired.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  const patch =
+    decision === 'accept'
+      ? {
+          manager_user_id: user.id,
+          status: 'active',
+          updated_at: nowIso,
+        }
+      : {
+          status: 'revoked',
+          revoked_at: nowIso,
+          updated_at: nowIso,
+        };
+
+  const { data: updated, error: updateErr } = await supabase
+    .from('property_mandates')
+    .update(patch)
+    .eq('id', mandateId)
+    .eq('status', 'pending')
+    .select('*')
+    .single();
+
+  if (updateErr || !updated) {
+    return { success: false, error: updateErr?.message || 'Failed to update mandate invitation.' };
+  }
+
+  const mandate = mapMandateRow(updated, today);
+  await logMandateAudit(supabase, {
+    mandateId: mandate.id,
+    ownerUserId: mandate.ownerUserId,
+    propertyId: mandate.propertyId,
+    actorUserId: user.id,
+    category: decision === 'accept' ? 'mandate_accepted' : 'mandate_declined',
+    title:
+      decision === 'accept'
+        ? `Mandate accepted by ${userEmail}`
+        : `Mandate declined by ${userEmail}`,
+  });
+
+  return { success: true, mandate };
+}
+
+export async function updateOrRevokeMandate(
+  accessToken: string,
+  mandateId: string,
+  updates: UpdatePropertyMandateInput
+): Promise<{ success: boolean; mandate?: PropertyMandate; error?: string }> {
+  const auth = await verifyAuthenticatedUser(accessToken);
+  if (!auth.user || !auth.supabase) {
+    return { success: false, error: auth.error || 'Authentication required.' };
+  }
+  const { user, supabase } = auth;
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from('property_mandates')
+    .select('*')
+    .eq('id', mandateId)
+    .eq('owner_user_id', user.id)
+    .maybeSingle();
+
+  if (fetchErr || !existing) {
+    return { success: false, error: 'Mandate not found or you do not own this property.' };
+  }
+
+  if (existing.status === 'revoked') {
+    return {
+      success: false,
+      error: 'Revoked mandates cannot be modified or renewed. Create a new mandate invite instead.',
+    };
+  }
+
+  const today = getTodayIsoDate();
+  const nowIso = new Date().toISOString();
+  const patch: Record<string, unknown> = { updated_at: nowIso };
+  let auditCategory = 'mandate_updated';
+  let auditTitle = 'Mandate terms updated';
+
+  if (updates.revoke === true || updates.status === 'revoked') {
+    patch.status = 'revoked';
+    patch.revoked_at = nowIso;
+    auditCategory = 'mandate_revoked';
+    auditTitle = `Mandate revoked for ${existing.manager_email}`;
+  } else {
+    if (updates.expiresAt !== undefined) {
+      const nextExpiry = updates.expiresAt.trim();
+      if (!ISO_DATE_RE.test(nextExpiry) || nextExpiry < today) {
+        return { success: false, error: 'New expiry date must be today or in the future (YYYY-MM-DD).' };
+      }
+      patch.expires_at = nextExpiry;
+      // Renewing an active or expired mandate restores active status; pending stays pending
+      if (existing.status === 'active' || existing.status === 'expired') {
+        patch.status = 'active';
+      }
+      auditCategory = 'mandate_renewed';
+      auditTitle = `Mandate renewed through ${nextExpiry}`;
+    }
+
+    if (updates.accessLevel !== undefined) {
+      if (!VALID_ACCESS_LEVELS.has(updates.accessLevel)) {
+        return { success: false, error: 'Invalid access level.' };
+      }
+      patch.access_level = updates.accessLevel;
+    }
+
+    if (updates.collectionModel !== undefined) {
+      if (!VALID_COLLECTION_MODELS.has(updates.collectionModel)) {
+        return { success: false, error: 'Invalid collection model.' };
+      }
+      patch.collection_model = updates.collectionModel;
+    }
+
+    if (updates.commissionBasis !== undefined) {
+      if (!VALID_COMMISSION_BASES.has(updates.commissionBasis)) {
+        return { success: false, error: 'Invalid commission basis.' };
+      }
+      patch.commission_basis = updates.commissionBasis;
+    }
+
+    if (updates.commissionPercent !== undefined) {
+      if (
+        typeof updates.commissionPercent !== 'number' ||
+        Number.isNaN(updates.commissionPercent) ||
+        updates.commissionPercent < 0 ||
+        updates.commissionPercent > 50
+      ) {
+        return { success: false, error: 'Commission percentage must be between 0% and 50%.' };
+      }
+      patch.commission_percent = updates.commissionPercent;
+    }
+
+    if (updates.fixedMonthlyFeeZAR !== undefined) {
+      if (
+        updates.fixedMonthlyFeeZAR !== null &&
+        (Number.isNaN(Number(updates.fixedMonthlyFeeZAR)) || Number(updates.fixedMonthlyFeeZAR) < 0)
+      ) {
+        return { success: false, error: 'Fixed monthly fee must be zero or positive.' };
+      }
+      patch.fixed_monthly_fee_zar = updates.fixedMonthlyFeeZAR;
+    }
+
+    if (updates.vatApplicable !== undefined) {
+      patch.vat_applicable = Boolean(updates.vatApplicable);
+    }
+  }
+
+  const { data: updated, error: updateErr } = await supabase
+    .from('property_mandates')
+    .update(patch)
+    .eq('id', mandateId)
+    .eq('owner_user_id', user.id)
+    .select('*')
+    .single();
+
+  if (updateErr || !updated) {
+    return { success: false, error: updateErr?.message || 'Failed to update mandate.' };
+  }
+
+  const mandate = mapMandateRow(updated, today);
+  await logMandateAudit(supabase, {
+    mandateId: mandate.id,
+    ownerUserId: user.id,
+    propertyId: mandate.propertyId,
+    actorUserId: user.id,
+    category: auditCategory,
+    title: auditTitle,
+    payload: patch,
+  });
+
+  return { success: true, mandate };
+}
+
+export async function fetchManagedProperties(
+  accessToken: string
+): Promise<{ success: boolean; properties: ManagedRentalProperty[]; error?: string }> {
+  const auth = await verifyAuthenticatedUser(accessToken);
+  if (!auth.user) {
+    return { success: false, properties: [], error: auth.error || 'Authentication required.' };
+  }
+
+  const userSupabase = getUserScopedSupabaseClient(accessToken);
+  if (!userSupabase) {
+    return { success: false, properties: [], error: 'Cloud service is not configured.' };
+  }
+
+  const { data, error } = await userSupabase.rpc('get_managed_properties');
+  if (error) {
+    return {
+      success: false,
+      properties: [],
+      error: error.message || 'Failed to load managed properties.',
+    };
+  }
+
+  const rows = Array.isArray(data) ? data : [];
+  const today = getTodayIsoDate();
+  const properties: ManagedRentalProperty[] = rows.map((row: Record<string, any>) => {
+    const mandate = mapMandateRow(row.mandate || {}, today);
+    const issuer = (row.statementIssuerProfile || {}) as StatementIssuerProfile;
+    return projectManagedRentalProperty(row, mandate, issuer);
+  });
+
+  return { success: true, properties };
+}

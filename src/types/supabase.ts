@@ -1252,6 +1252,130 @@ export type Database = {
         }
         Relationships: []
       }
+      mandate_activity_and_notifications: {
+        Row: {
+          actor_user_id: string
+          body: string | null
+          category: string
+          created_at: string
+          id: string
+          kind: string
+          mandate_id: string
+          owner_user_id: string
+          payload: Json
+          property_id: string
+          status: string
+          title: string
+        }
+        Insert: {
+          actor_user_id: string
+          body?: string | null
+          category: string
+          created_at?: string
+          id?: string
+          kind: string
+          mandate_id: string
+          owner_user_id: string
+          payload?: Json
+          property_id: string
+          status?: string
+          title: string
+        }
+        Update: {
+          actor_user_id?: string
+          body?: string | null
+          category?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          mandate_id?: string
+          owner_user_id?: string
+          payload?: Json
+          property_id?: string
+          status?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mandate_activity_and_notifications_mandate_id_fkey"
+            columns: ["mandate_id"]
+            isOneToOne: false
+            referencedRelation: "property_mandates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      property_mandates: {
+        Row: {
+          access_level: string
+          collection_model: string
+          commission_basis: string
+          commission_percent: number
+          created_at: string
+          expires_at: string
+          fixed_monthly_fee_zar: number | null
+          id: string
+          invite_token: string | null
+          manager_email: string
+          manager_user_id: string | null
+          owner_user_id: string
+          property_id: string
+          revoked_at: string | null
+          starts_at: string
+          status: string
+          updated_at: string
+          vat_applicable: boolean
+        }
+        Insert: {
+          access_level: string
+          collection_model?: string
+          commission_basis?: string
+          commission_percent?: number
+          created_at?: string
+          expires_at: string
+          fixed_monthly_fee_zar?: number | null
+          id?: string
+          invite_token?: string | null
+          manager_email: string
+          manager_user_id?: string | null
+          owner_user_id: string
+          property_id: string
+          revoked_at?: string | null
+          starts_at?: string
+          status?: string
+          updated_at?: string
+          vat_applicable?: boolean
+        }
+        Update: {
+          access_level?: string
+          collection_model?: string
+          commission_basis?: string
+          commission_percent?: number
+          created_at?: string
+          expires_at?: string
+          fixed_monthly_fee_zar?: number | null
+          id?: string
+          invite_token?: string | null
+          manager_email?: string
+          manager_user_id?: string | null
+          owner_user_id?: string
+          property_id?: string
+          revoked_at?: string | null
+          starts_at?: string
+          status?: string
+          updated_at?: string
+          vat_applicable?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_property_mandates_property"
+            columns: ["owner_user_id", "property_id"]
+            isOneToOne: false
+            referencedRelation: "properties"
+            referencedColumns: ["user_id", "id"]
+          },
+        ]
+      }
     }
     Views: {
       investor_profiles: {
@@ -1403,6 +1527,10 @@ export type Database = {
       }
     }
     Functions: {
+      get_managed_properties: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_public_development_deal_room: {
         Args: { p_token: string }
         Returns: Json

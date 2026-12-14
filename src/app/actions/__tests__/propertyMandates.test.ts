@@ -1,0 +1,557 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  createPropertyMandate,
+  listOwnerMandates,
+  listIncomingMandates,
+  respondToMandateInvite,
+  updateOrRevokeMandate,
+  fetchManagedProperties,
+} from '../propertyMandates';
+import {
+  projectManagedRentalProperty,
+  resolveEffectiveMandateStatus,
+} from '@/lib/mandates/projectManagedRentalProperty';
+import type { PropertyMandate, StatementIssuerProfile } from '@/types/mandates';
+
+const mockGetUser = vi.fn();
+const mockRpc = vi.fn();
+const mockCreateClientCalls: Array<{ url: string; key: string; options: any }> = [];
+
+let mockPropertiesTable: Array<{ id: string; user_id: string; title: string }> = [];
+let mockMandatesTable: Array<Record<string, any>> = [];
+let mockAuditInserts: Array<Record<string, any>> = [];
+
+function createMockQueryBuilder(table: string) {
+  const filters: Array<{ col: string; val: unknown }> = [];
+  let pendingInsert: Record<string, any> | null = null;
+  let pendingUpdate: Record<string, any> | null = null;
+  let singleMode: 'single' | 'maybeSingle' | null = null;
+
+  const execute = () => {
+    if (table === 'mandate_activity_and_notifications' && pendingInsert) {
+      mockAuditInserts.push(pendingInsert);
+      return Promise.resolve({ data: pendingInsert, error: null });
+    }
+
+    if (table === 'properties') {
+      const rows = mockPropertiesTable.filter((row) =>
+        filters.every((f) => (row as any)[f.col] === f.val)
+      );
+      if (singleMode === 'maybeSingle') {
+        return Promise.resolve({ data: rows[0] ?? null, error: null });
+      }
+      return Promise.resolve({ data: rows, error: null });
+    }
+
+    if (table === 'property_mandates') {
+      if (pendingInsert) {
+        const created = {
+          id: `mandate-${mockMandatesTable.length + 1}`,
+          created_at: '2026-12-15T08:00:00Z',
+          updated_at: '2026-12-15T08:00:00Z',
+          revoked_at: null,
+          manager_user_id: null,
+          ...pendingInsert,
+        };
+        mockMandatesTable.push(created);
+        return Promise.resolve({ data: created, error: null });
+      }
+
+      if (pendingUpdate) {
+        const matchIdx = mockMandatesTable.findIndex((row) =>
+          filters.every((f) => row[f.col] === f.val)
+        );
+        if (matchIdx === -1) {
+          return Promise.resolve({ data: null, error: { message: 'Not found' } });
+        }
+        mockMandatesTable[matchIdx] = {
+          ...mockMandatesTable[matchIdx],
+          ...pendingUpdate,
+        };
+        return Promise.resolve({ data: mockMandatesTable[matchIdx], error: null });
+      }
+
+      const rows = mockMandatesTable.filter((row) =>
+        filters.every((f) => row[f.col] === f.val)
+      );
+      if (singleMode === 'maybeSingle') {
+        return Promise.resolve({ data: rows[0] ?? null, error: null });
+      }
+      if (singleMode === 'single') {
+        return Promise.resolve({
+          data: rows[0] ?? null,
+          error: rows[0] ? null : { message: 'Not found' },
+        });
+      }
+      return Promise.resolve({ data: rows, error: null });
+    }
+
+    return Promise.resolve({ data: [], error: null });
+  };
+
+  const builder: any = {
+    select() {
+      return builder;
+    },
+    insert(payload: Record<string, any>) {
+      pendingInsert = payload;
+      return builder;
+    },
+    update(payload: Record<string, any>) {
+      pendingUpdate = payload;
+      return builder;
+    },
+    eq(col: string, val: unknown) {
+      filters.push({ col, val });
+      return builder;
+    },
+    order() {
+      return builder;
+    },
+    single() {
+      singleMode = 'single';
+      return execute();
+    },
+    maybeSingle() {
+      singleMode = 'maybeSingle';
+      return execute();
+    },
+    then(resolve: (value: any) => void) {
+      return execute().then(resolve);
+    },
+  };
+
+  return builder;
+}
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: vi.fn((url: string, key: string, options: any) => {
+    mockCreateClientCalls.push({ url, key, options });
+    return {
+      auth: { getUser: mockGetUser },
+      from: vi.fn((table: string) => createMockQueryBuilder(table)),
+      rpc: mockRpc,
+    };
+  }),
+}));
+
+describe('propertyMandates Server Actions & Redaction', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCreateClientCalls.length = 0;
+    mockAuditInserts = [];
+    mockPropertiesTable = [
+      { id: 'prop-1', user_id: 'owner-1', title: 'Sandhurst Executive Suite' },
+    ];
+    mockMandatesTable = [];
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-test-key';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-test-key';
+  });
+
+  it('rejects unauthenticated callers, non-owners, and self-delegation on createPropertyMandate', async () => {
+    // 1. Missing token
+    const noAuth = await createPropertyMandate('', {
+      propertyId: 'prop-1',
+      managerEmail: 'agent@agency.co.za',
+      accessLevel: 'ops_manager',
+      expiresAt: '2027-12-31',
+    });
+    expect(noAuth.success).toBe(false);
+    expect(noAuth.error).toContain('Authentication required');
+
+    // 2. Self-delegation
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'owner-1', email: 'owner@example.co.za' } },
+      error: null,
+    });
+    const selfDelegate = await createPropertyMandate('tok-owner-1', {
+      propertyId: 'prop-1',
+      managerEmail: '  OWNER@Example.co.za ',
+      accessLevel: 'ops_manager',
+      expiresAt: '2027-12-31',
+    });
+    expect(selfDelegate.success).toBe(false);
+    expect(selfDelegate.error).toContain('cannot delegate a property to your own account');
+
+    // 3. Non-owner attempting to delegate owner-1's property
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'intruder-99', email: 'intruder@example.co.za' } },
+      error: null,
+    });
+    const nonOwner = await createPropertyMandate('tok-intruder', {
+      propertyId: 'prop-1',
+      managerEmail: 'agent@agency.co.za',
+      accessLevel: 'full_agent',
+      expiresAt: '2027-12-31',
+    });
+    expect(nonOwner.success).toBe(false);
+    expect(nonOwner.error).toContain('Property not found in your cloud portfolio');
+  });
+
+  it('creates a pending mandate with normalized email, random invite_token, and audit log', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'owner-1', email: 'owner@example.co.za' } },
+      error: null,
+    });
+
+    const res = await createPropertyMandate('tok-owner-1', {
+      propertyId: 'prop-1',
+      managerEmail: '  Agent.One@Agency.CO.ZA  ',
+      accessLevel: 'full_agent',
+      collectionModel: 'agency_trust',
+      commissionPercent: 8.5,
+      expiresAt: '2027-12-31',
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.mandate?.managerEmail).toBe('agent.one@agency.co.za');
+    expect(res.mandate?.status).toBe('pending');
+    expect(res.mandate?.inviteToken).toBeTruthy();
+    expect(mockAuditInserts).toHaveLength(1);
+    expect(mockAuditInserts[0].category).toBe('mandate_created');
+  });
+
+  it('enforces email match on respondToMandateInvite and binds manager_user_id on accept', async () => {
+    mockMandatesTable.push({
+      id: 'mandate-invite-1',
+      owner_user_id: 'owner-1',
+      property_id: 'prop-1',
+      manager_user_id: null,
+      manager_email: 'agent@agency.co.za',
+      access_level: 'ops_manager',
+      status: 'pending',
+      collection_model: 'owner_direct',
+      commission_basis: 'collected_rent',
+      commission_percent: 8,
+      fixed_monthly_fee_zar: null,
+      vat_applicable: true,
+      starts_at: '2026-12-15',
+      expires_at: '2027-12-31',
+      revoked_at: null,
+      invite_token: 'secret-tok-123',
+      created_at: '2026-12-15T08:00:00Z',
+      updated_at: '2026-12-15T08:00:00Z',
+    });
+
+    // Wrong email rejected
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'wrong-user', email: 'someone-else@agency.co.za' } },
+      error: null,
+    });
+    const wrongEmail = await respondToMandateInvite('tok-wrong', 'mandate-invite-1', 'accept');
+    expect(wrongEmail.success).toBe(false);
+    expect(wrongEmail.error).toContain('different email address');
+
+    // Wrong inviteToken rejected when supplied
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'manager-1', email: 'Agent@Agency.co.za' } },
+      error: null,
+    });
+    const wrongToken = await respondToMandateInvite(
+      'tok-mgr',
+      'mandate-invite-1',
+      'accept',
+      'bad-token'
+    );
+    expect(wrongToken.success).toBe(false);
+    expect(wrongToken.error).toContain('Invalid invitation token');
+
+    // Matching email + valid token binds manager_user_id and activates mandate
+    const accepted = await respondToMandateInvite(
+      'tok-mgr',
+      'mandate-invite-1',
+      'accept',
+      'secret-tok-123'
+    );
+    expect(accepted.success).toBe(true);
+    expect(accepted.mandate?.status).toBe('active');
+    expect(accepted.mandate?.managerUserId).toBe('manager-1');
+    expect(mockAuditInserts.some((a) => a.category === 'mandate_accepted')).toBe(true);
+  });
+
+  it('enforces owner-only updateOrRevokeMandate, renews expired mandates, and treats revoked as terminal', async () => {
+    mockMandatesTable.push({
+      id: 'mandate-exp-1',
+      owner_user_id: 'owner-1',
+      property_id: 'prop-1',
+      manager_user_id: 'manager-1',
+      manager_email: 'agent@agency.co.za',
+      access_level: 'ops_manager',
+      status: 'active',
+      collection_model: 'owner_direct',
+      commission_basis: 'collected_rent',
+      commission_percent: 8,
+      fixed_monthly_fee_zar: null,
+      vat_applicable: true,
+      starts_at: '2025-01-01',
+      expires_at: '2025-12-31', // Past due -> dynamically 'expired'
+      revoked_at: null,
+      invite_token: 'tok-exp',
+      created_at: '2025-01-01T00:00:00Z',
+      updated_at: '2025-01-01T00:00:00Z',
+    });
+
+    // Dynamic expired projection on listOwnerMandates & listIncomingMandates
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'owner-1', email: 'owner@example.co.za' } },
+      error: null,
+    });
+    const listedOwner = await listOwnerMandates('tok-owner-1', 'prop-1');
+    expect(listedOwner.success).toBe(true);
+    expect(listedOwner.mandates[0].status).toBe('expired');
+    expect(resolveEffectiveMandateStatus('active', '2025-12-31', '2026-12-15')).toBe('expired');
+
+    // Non-owner cannot revoke/update
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'manager-1', email: 'agent@agency.co.za' } },
+      error: null,
+    });
+    const managerList = await listIncomingMandates('tok-mgr');
+    expect(managerList.mandates[0].status).toBe('expired');
+
+    const nonOwnerRevoke = await updateOrRevokeMandate('tok-mgr', 'mandate-exp-1', {
+      revoke: true,
+    });
+    expect(nonOwnerRevoke.success).toBe(false);
+
+    // Owner renews expired mandate in-place
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'owner-1', email: 'owner@example.co.za' } },
+      error: null,
+    });
+    const renewed = await updateOrRevokeMandate('tok-owner-1', 'mandate-exp-1', {
+      expiresAt: '2028-06-30',
+    });
+    expect(renewed.success).toBe(true);
+    expect(renewed.mandate?.status).toBe('active');
+    expect(renewed.mandate?.expiresAt).toBe('2028-06-30');
+
+    // Owner revokes mandate -> terminal
+    const revoked = await updateOrRevokeMandate('tok-owner-1', 'mandate-exp-1', {
+      revoke: true,
+    });
+    expect(revoked.success).toBe(true);
+    expect(revoked.mandate?.status).toBe('revoked');
+
+    const renewAfterRevoke = await updateOrRevokeMandate('tok-owner-1', 'mandate-exp-1', {
+      expiresAt: '2029-01-01',
+    });
+    expect(renewAfterRevoke.success).toBe(false);
+    expect(renewAfterRevoke.error).toContain('Revoked mandates cannot be modified or renewed');
+  });
+
+  it('fetchManagedProperties calls get_managed_properties RPC with user-JWT Authorization header', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'manager-1', email: 'agent@agency.co.za' } },
+      error: null,
+    });
+    mockRpc.mockResolvedValueOnce({
+      data: [
+        {
+          id: 'prop-1',
+          title: 'Sandhurst Executive Suite',
+          address: '10 Rivonia Rd',
+          city: 'Johannesburg',
+          propertyType: 'Sectional Title Apartment',
+          monthlyGrossRentZAR: 18500,
+          // Simulate an accidental leak from DB to verify defense-in-depth sanitizer
+          marketValueZAR: 3500000,
+          purchasePriceZAR: 2900000,
+          mandate: {
+            id: 'm-1',
+            ownerUserId: 'owner-1',
+            propertyId: 'prop-1',
+            managerUserId: 'manager-1',
+            managerEmail: 'agent@agency.co.za',
+            accessLevel: 'ops_manager',
+            status: 'active',
+            collectionModel: 'owner_direct',
+            commissionBasis: 'collected_rent',
+            commissionPercent: 8,
+            fixedMonthlyFeeZAR: null,
+            vatApplicable: true,
+            startsAt: '2026-12-01',
+            expiresAt: '2027-12-31',
+          },
+          statementIssuerProfile: {
+            collectionModel: 'owner_direct',
+            entityName: 'Owner Holdings',
+            attributionLabel: 'Managed by Agency on behalf of Owner Holdings',
+          },
+        },
+      ],
+      error: null,
+    });
+
+    const res = await fetchManagedProperties('jwt-manager-token-xyz');
+    expect(res.success).toBe(true);
+    expect(mockRpc).toHaveBeenCalledWith('get_managed_properties');
+    expect(
+      mockCreateClientCalls.some(
+        (c) => c.options?.global?.headers?.Authorization === 'Bearer jwt-manager-token-xyz'
+      )
+    ).toBe(true);
+    expect(res.properties).toHaveLength(1);
+    expect((res.properties[0] as any).marketValueZAR).toBeUndefined();
+    expect((res.properties[0] as any).purchasePriceZAR).toBeUndefined();
+  });
+
+  it('projectManagedRentalProperty strips all owner-private fields and enforces ops_manager vs full_agent gating', () => {
+    const baseRaw: Record<string, any> = {
+      id: 'prop-1',
+      title: 'Sandhurst Executive Suite',
+      address: '10 Rivonia Rd',
+      city: 'Johannesburg',
+      propertyType: 'Sectional Title Apartment',
+      monthlyGrossRentZAR: 18500,
+      leases: [
+        {
+          id: 'lease-1',
+          unitName: 'Unit 1',
+          tenantName: 'Thabo Mokoena',
+          vettingScorecard: { creditScore: 710, verifiedNetIncomeZAR: 65000 },
+        },
+      ],
+      applicants: [{ id: 'app-1', fullName: 'Lerato Sithole' }],
+      // Owner-private fields that MUST ALWAYS be stripped
+      marketValueZAR: 3500000,
+      purchasePriceZAR: 2900000,
+      outstandingBondBalanceZAR: 1950000,
+      monthlyBondPaymentZAR: 21500,
+      bondInterestRatePercent: 11.25,
+      taxEntityTypeOverride: 'Company (27%)',
+      notes: 'Private owner strategy notes: refinance at 70% LTV',
+      transactions: [{ id: 'tx-1', category: 'bond_interest', amountZAR: 18000 }],
+      refinanceHistory: [{ id: 'refi-1', cashEquityPulledOutZAR: 400000 }],
+      fundingRequiredZAR: 500000,
+      primaryFunderName: 'Private Angel Investor',
+      driveVault: {
+        masterFolderUrl: 'https://drive.google.com/master-secret',
+        otpDocumentUrl: 'https://drive.google.com/otp-secret',
+        titleDeedUrl: 'https://drive.google.com/deed-secret',
+        ratesBillUrl: 'https://drive.google.com/rates-ok',
+      },
+      utilityStatements: [
+        {
+          id: 'stmt-1',
+          statementDate: '2026-11-01',
+          provider: 'City of Johannesburg',
+          electricityZAR: 1200,
+          waterZAR: 450,
+          refuseZAR: 250,
+          sewerageZAR: 300,
+          propertyRatesZAR: 1850,
+          bodyCorporateLeviesZAR: 2900,
+          agencyCommissionZAR: 1480,
+          agencyCommissionVatZAR: 222,
+          netDisbursementZAR: 12048,
+          municipalValuationZAR: 3200000,
+          rawText: 'RAW OCR TEXT WITH OWNER ACCOUNT NUMBER',
+          totalDueZAR: 4050,
+          parsedVia: 'regex-fallback',
+          createdAt: '2026-11-02',
+        },
+      ],
+      // full_agent-only fields
+      monthlyLeviesZAR: 2900,
+      monthlyRatesTaxesZAR: 1850,
+      annualBuildingInsuranceZAR: 6000,
+      agencyCommissionPercent: 8,
+      agencyVatApplicable: true,
+      monthlyAgentFeeZAR: 1702,
+      monthlyMaintenanceReserveZAR: 800,
+      monthlyCommunalServicesZAR: 500,
+      monthlyPrepaidVendingFeeZAR: 150,
+      ancillaryIncomes: [{ id: 'anc-1', tenantName: 'Vodacom', monthlyRentZAR: 5000 }],
+    };
+
+    const issuer: StatementIssuerProfile = {
+      collectionModel: 'owner_direct',
+      entityName: 'Owner Holdings',
+      attributionLabel: 'Managed by Ops on behalf of Owner Holdings',
+    };
+
+    const opsMandate: PropertyMandate = {
+      id: 'm-ops',
+      ownerUserId: 'owner-1',
+      propertyId: 'prop-1',
+      managerUserId: 'mgr-1',
+      managerEmail: 'ops@agency.co.za',
+      accessLevel: 'ops_manager',
+      status: 'active',
+      collectionModel: 'owner_direct',
+      commissionBasis: 'collected_rent',
+      commissionPercent: 8,
+      fixedMonthlyFeeZAR: null,
+      vatApplicable: true,
+      startsAt: '2026-12-01',
+      expiresAt: '2027-12-31',
+      revokedAt: null,
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+    };
+
+    const opsProjected = projectManagedRentalProperty(baseRaw, opsMandate, issuer) as Record<
+      string,
+      any
+    >;
+
+    // Owner-private fields stripped
+    for (const forbidden of [
+      'marketValueZAR',
+      'purchasePriceZAR',
+      'outstandingBondBalanceZAR',
+      'monthlyBondPaymentZAR',
+      'bondInterestRatePercent',
+      'taxEntityTypeOverride',
+      'notes',
+      'transactions',
+      'refinanceHistory',
+      'fundingRequiredZAR',
+      'primaryFunderName',
+    ]) {
+      expect(opsProjected[forbidden]).toBeUndefined();
+    }
+
+    // Drive vault retains ONLY ratesBillUrl
+    expect(opsProjected.driveVault).toEqual({ ratesBillUrl: 'https://drive.google.com/rates-ok' });
+
+    // Operational leases (including vettingScorecard) & applicants preserved for ops_manager
+    expect(opsProjected.leases[0].vettingScorecard).toEqual({
+      creditScore: 710,
+      verifiedNetIncomeZAR: 65000,
+    });
+    expect(opsProjected.applicants).toHaveLength(1);
+
+    // ops_manager strips full_agent-only fields & statement owner-disbursement/rates lines
+    expect(opsProjected.monthlyLeviesZAR).toBeUndefined();
+    expect(opsProjected.monthlyRatesTaxesZAR).toBeUndefined();
+    expect(opsProjected.monthlyAgentFeeZAR).toBeUndefined();
+    expect(opsProjected.ancillaryIncomes).toBeUndefined();
+    expect(opsProjected.utilityStatements[0].rawText).toBeUndefined();
+    expect(opsProjected.utilityStatements[0].municipalValuationZAR).toBeUndefined();
+    expect(opsProjected.utilityStatements[0].propertyRatesZAR).toBeUndefined();
+    expect(opsProjected.utilityStatements[0].bodyCorporateLeviesZAR).toBeUndefined();
+    expect(opsProjected.utilityStatements[0].agencyCommissionZAR).toBeUndefined();
+    expect(opsProjected.utilityStatements[0].netDisbursementZAR).toBeUndefined();
+    expect(opsProjected.utilityStatements[0].electricityZAR).toBe(1200);
+
+    // full_agent receives role-gated operational disbursement fields, still strips owner wealth/rawText
+    const fullProjected = projectManagedRentalProperty(
+      baseRaw,
+      { ...opsMandate, accessLevel: 'full_agent' },
+      issuer
+    ) as Record<string, any>;
+
+    expect(fullProjected.marketValueZAR).toBeUndefined();
+    expect(fullProjected.outstandingBondBalanceZAR).toBeUndefined();
+    expect(fullProjected.monthlyLeviesZAR).toBe(2900);
+    expect(fullProjected.monthlyRatesTaxesZAR).toBe(1850);
+    expect(fullProjected.monthlyAgentFeeZAR).toBe(1702);
+    expect(fullProjected.ancillaryIncomes).toHaveLength(1);
+    expect(fullProjected.utilityStatements[0].rawText).toBeUndefined();
+    expect(fullProjected.utilityStatements[0].municipalValuationZAR).toBeUndefined();
+    expect(fullProjected.utilityStatements[0].propertyRatesZAR).toBe(1850);
+  });
+});
