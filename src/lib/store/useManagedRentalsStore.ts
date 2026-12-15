@@ -49,31 +49,22 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
         listIncomingMandates(accessToken),
       ]);
 
-      if (!propsRes.success) {
-        set({
-          isLoading: false,
-          error: propsRes.error || 'Failed to load managed properties.',
-        });
-        return;
-      }
+      const nextError = !propsRes.success
+        ? propsRes.error || 'Failed to load managed properties.'
+        : !mandatesRes.success
+          ? mandatesRes.error || 'Failed to load incoming mandates.'
+          : null;
 
-      if (!mandatesRes.success) {
-        set({
-          managedRentals: propsRes.properties,
-          isLoading: false,
-          error: mandatesRes.error || 'Failed to load incoming mandates.',
-          lastFetchedAt: new Date().toISOString(),
-        });
-        return;
-      }
-
-      set({
-        managedRentals: propsRes.properties,
-        incomingMandates: mandatesRes.mandates,
+      set((state) => ({
+        managedRentals: propsRes.success ? propsRes.properties : state.managedRentals,
+        incomingMandates: mandatesRes.success ? mandatesRes.mandates : state.incomingMandates,
         isLoading: false,
-        error: null,
-        lastFetchedAt: new Date().toISOString(),
-      });
+        error: nextError,
+        lastFetchedAt:
+          propsRes.success || mandatesRes.success
+            ? new Date().toISOString()
+            : state.lastFetchedAt,
+      }));
     } catch (err: any) {
       set({
         isLoading: false,

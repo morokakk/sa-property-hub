@@ -130,4 +130,32 @@ describe('useManagedRentalsStore (Non-Persisted Cloud-Only Isolation)', () => {
     expect(state.ownerMandates).toEqual([]);
     expect(state.lastFetchedAt).toBeNull();
   });
+
+  it('commits incomingMandates even when fetchManagedProperties fails', async () => {
+    const pendingMandate: PropertyMandate = {
+      ...sampleMandate,
+      id: 'mandate-pending-1',
+      managerUserId: null,
+      status: 'pending',
+    };
+
+    vi.mocked(mandateActions.fetchManagedProperties).mockResolvedValueOnce({
+      success: false,
+      properties: [],
+      error: 'RPC error',
+    });
+    vi.mocked(mandateActions.listIncomingMandates).mockResolvedValueOnce({
+      success: true,
+      mandates: [pendingMandate],
+    });
+
+    await useManagedRentalsStore.getState().fetchManagedPortfolio('tok-mgr');
+
+    const state = useManagedRentalsStore.getState();
+    expect(state.incomingMandates).toEqual([pendingMandate]);
+    expect(state.managedRentals).toEqual([]);
+    expect(state.error).toBe('RPC error');
+    expect(state.isLoading).toBe(false);
+    expect(state.lastFetchedAt).not.toBeNull();
+  });
 });
