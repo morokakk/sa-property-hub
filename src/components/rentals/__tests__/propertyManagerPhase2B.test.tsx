@@ -28,6 +28,7 @@ vi.mock('@/app/actions/managedPropertyWrites', () => ({
   managerRecordPayment: (...args: any[]) => mockManagerRecordPayment(...args),
   listOwnerMandateActivity: (...args: any[]) => mockListOwnerMandateActivity(...args),
   markMandateNotificationsRead: (...args: any[]) => mockMarkMandateNotificationsRead(...args),
+  listManagerSentEscalations: vi.fn().mockResolvedValue({ success: true, items: [] }),
 }));
 
 vi.mock('@/app/actions/propertyMandates', () => ({
@@ -261,16 +262,35 @@ describe('Property Manager Phase 2B — Scoped Writes, Escalations & Owner Activ
     expect(meterHtml).not.toContain('Flag as Municipal Reading Dispute');
     expect(meterHtml).not.toContain('Delete meter reading');
 
-    // 4. NotifyOwnerModal renders all 5 escalation categories & estimated cost highlight
-    const notifyHtml = renderToStaticMarkup(
+    // 4. NotifyOwnerModal renders all 5 escalation categories, empty state, and Recent Sent Alerts status pills
+    const notifyEmptyHtml = renderToStaticMarkup(
       <NotifyOwnerModal isOpen property={sampleManagedProp} onClose={noop} onSuccess={noop} />
     );
-    expect(notifyHtml).toContain('data-testid="notify-owner-modal"');
-    expect(notifyHtml).toContain('Maintenance Approval');
-    expect(notifyHtml).toContain('Arrears Escalation');
-    expect(notifyHtml).toContain('Lease Renewal');
-    expect(notifyHtml).toContain('Municipal Dispute');
-    expect(notifyHtml).toContain('Send to Owner');
+    expect(notifyEmptyHtml).toContain('data-testid="notify-owner-modal"');
+    expect(notifyEmptyHtml).toContain('Maintenance Approval');
+    expect(notifyEmptyHtml).toContain('Arrears Escalation');
+    expect(notifyEmptyHtml).toContain('Lease Renewal');
+    expect(notifyEmptyHtml).toContain('Municipal Dispute');
+    expect(notifyEmptyHtml).toContain('Send to Owner');
+    expect(notifyEmptyHtml).toContain('Recent Sent Alerts (0)');
+    expect(notifyEmptyHtml).toContain('No alerts sent for this property yet.');
+
+    const notifyWithAlertsHtml = renderToStaticMarkup(
+      <NotifyOwnerModal
+        isOpen
+        property={sampleManagedProp}
+        onClose={noop}
+        onSuccess={noop}
+        initialSentAlerts={[
+          sampleEscalation,
+          { ...sampleEscalation, id: 'alert-2b-ack', title: 'Lease renewal proposal', status: 'acknowledged' },
+        ]}
+      />
+    );
+    expect(notifyWithAlertsHtml).toContain('Recent Sent Alerts (2)');
+    expect(notifyWithAlertsHtml).toContain('Awaiting Owner');
+    expect(notifyWithAlertsHtml).toContain('Acknowledged');
+    expect(notifyWithAlertsHtml).toContain('Lease renewal proposal');
   });
 
   it('full_agent enables payment recording while keeping write-offs/edit/delete owner-only and isolating store state', () => {

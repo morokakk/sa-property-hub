@@ -360,3 +360,42 @@ export async function markMandateNotificationsRead(
   }
   return { success: true, updatedCount: (data || []).length };
 }
+
+export async function listManagerSentEscalations(input: {
+  propertyId: string;
+  accessToken?: string;
+}): Promise<{
+  success: boolean;
+  items: MandateNotificationItem[];
+  error?: string;
+}> {
+  const auth = await authenticate(input?.accessToken);
+  if (!auth.user || !auth.supabase) {
+    return { success: false, items: [], error: auth.error || 'Authentication required.' };
+  }
+
+  const propertyId = typeof input?.propertyId === 'string' ? input.propertyId.trim() : '';
+  if (!propertyId) {
+    return { success: false, items: [], error: 'Property ID is required.' };
+  }
+
+  const { data, error } = await auth.supabase
+    .from('mandate_activity_and_notifications')
+    .select('*')
+    .eq('property_id', propertyId)
+    .eq('kind', 'owner_alert')
+    .eq('actor_user_id', auth.user.id)
+    .order('created_at', { ascending: false })
+    .limit(10);
+
+  if (error) {
+    return {
+      success: false,
+      items: [],
+      error: error.message || 'Failed to load sent alerts.',
+    };
+  }
+
+  const items = (data || []).map((row: Record<string, any>) => mapNotificationRow(row));
+  return { success: true, items };
+}

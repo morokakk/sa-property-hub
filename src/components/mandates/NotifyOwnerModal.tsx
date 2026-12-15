@@ -1,10 +1,18 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Bell, X, Send, AlertCircle } from 'lucide-react';
-import type { ManagedRentalProperty, ManagerEscalationCategory } from '@/types/mandates';
-import { createOwnerEscalation } from '@/app/actions/managedPropertyWrites';
+import { Bell, X, Send, AlertCircle, CheckCircle2, Clock } from 'lucide-react';
+import type {
+  ManagedRentalProperty,
+  ManagerEscalationCategory,
+  MandateNotificationItem,
+} from '@/types/mandates';
+import {
+  createOwnerEscalation,
+  listManagerSentEscalations,
+} from '@/app/actions/managedPropertyWrites';
 import { supabase } from '@/lib/supabaseClient';
+import { formatDate, formatZAR } from '@/lib/formatters';
 import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
@@ -41,11 +49,25 @@ const ESCALATION_CATEGORY_OPTIONS: Array<{
   },
 ];
 
+const CATEGORY_LABEL_MAP: Record<string, string> = Object.fromEntries(
+  ESCALATION_CATEGORY_OPTIONS.map((o) => [o.value, o.label])
+);
+
+function formatAlertTimestamp(iso: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const datePart = formatDate(iso.slice(0, 10));
+  const timePart = d.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' });
+  return `${datePart} • ${timePart}`;
+}
+
 export interface NotifyOwnerModalProps {
   isOpen: boolean;
   property: ManagedRentalProperty | null;
   onClose: () => void;
   onSuccess: (toastMessage: string) => void;
+  initialSentAlerts?: MandateNotificationItem[];
 }
 
 export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
@@ -53,6 +75,7 @@ export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
   property,
   onClose,
   onSuccess,
+  initialSentAlerts,
 }) => {
   const [category, setCategory] = useState<ManagerEscalationCategory>('maintenance_approval');
   const [title, setTitle] = useState('');
@@ -60,16 +83,43 @@ export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
   const [estimatedCost, setEstimatedCost] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sentAlerts, setSentAlerts] = useState<MandateNotificationItem[]>(initialSentAlerts || []);
+  const [isLoadingAlerts, setIsLoadingAlerts] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      setCategory('maintenance_approval');
-      setTitle('');
-      setMessage('');
-      setEstimatedCost('');
-      setError(null);
-      setIsSubmitting(false);
-    }
+    if (!isOpen || !property?.id) return;
+    setCategory('maintenance_approval');
+    setTitle('');
+    setMessage('');
+    setEstimatedCost('');
+    setError(null);
+    setIsSubmitting(false);
+
+    let cancelled = false;
+    (async () => {
+      setIsLoadingAlerts(true);
+      try {
+        if (typeof supabase.auth.getSession !== 'function') return;
+        const { data } = await supabase.auth.getSession();
+        const accessToken = data?.session?.access_token;
+        if (!accessToken || cancelled) return;
+        const res = await listManagerSentEscalations({
+          propertyId: property.id,
+          accessToken,
+        });
+        if (!cancelled && res.success) {
+          setSentAlerts(res.items);
+        }
+      } catch {
+        // Non-blocking
+      } finally {
+        if (!cancelled) setIsLoadingAlerts(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, property?.id]);
 
   const backdropDismiss = useModalBackdropDismiss(onClose, isSubmitting);
@@ -131,6 +181,14 @@ export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
       if (!res.success) {
         setError(res.error || 'Failed to notify the owner.');
         return;
+      }
+
+      if (res.notification) {
+        const created = res.notification;
+        setSentAlerts((prev) => [
+          created,
+          ...prev.filter((item) => item.id !== created.id),
+        ].slice(0, 10));
       }
 
       onSuccess(
@@ -329,6 +387,72 @@ export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
               <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>{isSubmitting ? 'Sending...' : 'Send to Owner'}</span>
             </button>
+          </div>
+
+          {/* Recent Sent Alerts Section */}
+          <div
+            data-testid="notify-owner-sent-alerts"
+            className="pt-4 border-t border-slate-200 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                Recent Sent Alerts ({sentAlerts.length})
+              </h4>
+              {isLoadingAlerts && (
+                <span className="text-[10px] text-slate-400">Refreshing...</span>
+              )}
+            </div>
+
+            {sentAlerts.length === 0 ? (
+              <p className="text-[11px] text-slate-400 py-1">
+                No alerts sent for this property yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {sentAlerts.map((alert) => {
+                  const isAcknowledged =
+                    alert.status === 'acknowledged' || alert.status === 'resolved';
+                  return (
+                    <div
+                      key={alert.id}
+                      data-testid={`sent-alert-item-${alert.id}`}
+                      className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-semibold text-slate-900 text-xs leading-snug">
+                          {alert.title}
+                        </span>
+                        {isAcknowledged ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" strokeWidth={1.75} />
+                            Acknowledged
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200 shrink-0">
+                            <Clock className="w-3 h-3 text-amber-600" strokeWidth={1.75} />
+                            Awaiting Owner
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 flex-wrap text-[10px] text-slate-500">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-600">
+                            {CATEGORY_LABEL_MAP[alert.category] || alert.category}
+                          </span>
+                          {typeof alert.estimatedCostZAR === 'number' && alert.estimatedCostZAR > 0 && (
+                            <span className="font-mono font-bold text-slate-700">
+                              {formatZAR(alert.estimatedCostZAR)}
+                            </span>
+                          )}
+                        </div>
+                        <span>{formatAlertTimestamp(alert.createdAt)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </form>
       </div>

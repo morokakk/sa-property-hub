@@ -6,6 +6,7 @@ import {
   createOwnerEscalation,
   listOwnerMandateActivity,
   markMandateNotificationsRead,
+  listManagerSentEscalations,
 } from '../managedPropertyWrites';
 
 const mockGetUser = vi.fn();
@@ -404,5 +405,40 @@ describe('managedPropertyWrites server actions (Phase 2A)', () => {
     expect(q.calls).toContainEqual({ op: 'eq', args: ['owner_user_id', 'owner-1'] });
     expect(q.calls).toContainEqual({ op: 'eq', args: ['kind', 'owner_alert'] });
     expect(q.calls).toContainEqual({ op: 'eq', args: ['status', 'open'] });
+  });
+
+  it('listManagerSentEscalations scopes strictly to property_id, kind=owner_alert, actor_user_id, and limit 10', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: MANAGER }, error: null });
+    mockFromResult = {
+      data: [
+        {
+          id: 'sent-1',
+          mandate_id: 'm1',
+          property_id: 'prop-1',
+          actor_user_id: 'manager-1',
+          kind: 'owner_alert',
+          category: 'maintenance_approval',
+          title: 'Geyser quote',
+          body: 'Please approve',
+          payload: { estimatedCostZAR: 6500 },
+          status: 'acknowledged',
+          created_at: '2026-12-15T10:00:00Z',
+        },
+      ],
+      error: null,
+    };
+
+    const res = await listManagerSentEscalations({ propertyId: 'prop-1', accessToken: 'tok-mgr' });
+    expect(res.success).toBe(true);
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0].status).toBe('acknowledged');
+    expect(res.items[0].estimatedCostZAR).toBe(6500);
+
+    const q = mockFromCalls[0];
+    expect(q.table).toBe('mandate_activity_and_notifications');
+    expect(q.calls).toContainEqual({ op: 'eq', args: ['property_id', 'prop-1'] });
+    expect(q.calls).toContainEqual({ op: 'eq', args: ['kind', 'owner_alert'] });
+    expect(q.calls).toContainEqual({ op: 'eq', args: ['actor_user_id', 'manager-1'] });
+    expect(q.calls).toContainEqual({ op: 'limit', args: [10] });
   });
 });
