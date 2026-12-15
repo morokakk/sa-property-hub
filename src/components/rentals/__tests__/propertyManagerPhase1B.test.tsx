@@ -6,7 +6,12 @@ import { RentalCardHeader } from '../RentalCardHeader';
 import { RentalFinancialsTab } from '../RentalFinancialsTab';
 import { RentalPaymentsTab } from '../RentalPaymentsTab';
 import { ManagedRentalSummaryKpis } from '../ManagedRentalSummaryKpis';
-import { DelegatePropertyModal } from '../modals/DelegatePropertyModal';
+import {
+  DelegatePropertyModal,
+  getInitialMandateCommissionDefaults,
+  UPGRADE_ROLE_GUARDRAIL_COPY,
+} from '../modals/DelegatePropertyModal';
+import { RentalFormModal } from '../modals/RentalFormModal';
 import { toManagedDisplayProperty } from '@/lib/mandates/toManagedDisplayProperty';
 import { INITIAL_RENTALS } from '@/lib/store/initialData';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
@@ -304,5 +309,78 @@ describe('Property Manager Phase 1B UI Gating & Components', () => {
     expect(html).toContain('Send Mandate Invite');
     expect(html).toContain('Operations Manager');
     expect(html).toContain('Full Managing Agent');
+  });
+
+  it('DelegatePropertyModal renders in-place role switcher, Amber upgrade guardrail, and pre-fills commission from Agency P&L settings', () => {
+    const agencyProp = {
+      ...INITIAL_RENTALS[0],
+      managementType: 'Agency' as const,
+      agencyCommissionPercent: 10,
+      agencyVatApplicable: false,
+    };
+
+    const prefill = getInitialMandateCommissionDefaults(agencyProp);
+    expect(prefill).toEqual({
+      commissionPercent: 10,
+      vatApplicable: false,
+      prefilledFromProperty: true,
+    });
+
+    const selfManagedPrefill = getInitialMandateCommissionDefaults({
+      ...INITIAL_RENTALS[0],
+      managementType: 'Self-Managed',
+    });
+    expect(selfManagedPrefill).toEqual({
+      commissionPercent: 8,
+      vatApplicable: true,
+      prefilledFromProperty: false,
+    });
+
+    useManagedRentalsStore.setState({
+      ownerMandates: [
+        {
+          ...sampleMandate,
+          id: 'm-ops-1',
+          propertyId: agencyProp.id,
+          accessLevel: 'ops_manager',
+          status: 'active',
+        },
+        {
+          ...sampleMandate,
+          id: 'm-full-1',
+          propertyId: agencyProp.id,
+          accessLevel: 'full_agent',
+          status: 'pending',
+          inviteToken: 'tok-full-pending-12345678',
+        },
+      ],
+    });
+
+    const html = renderToStaticMarkup(
+      <DelegatePropertyModal
+        isOpen
+        property={agencyProp}
+        onClose={noop}
+        initialConfirmUpgradeId="m-ops-1"
+      />
+    );
+
+    expect(html).toContain('Upgrade to Full Agent');
+    expect(html).toContain('Switch to Ops Manager');
+    expect(html).toContain('data-testid="confirm-upgrade-banner-m-ops-1"');
+    expect(html).toContain('Confirm Upgrade');
+    expect(html).toContain(UPGRADE_ROLE_GUARDRAIL_COPY);
+    expect(html).toContain('value="10"');
+    expect(html).toContain('data-testid="delegate-commission-prefill-note"');
+    expect(html).toContain('Pre-filled from your property');
+  });
+
+  it('RentalFormModal renders Managing Agency & Fee (P&L) heading and delegation helper caption', () => {
+    const html = renderToStaticMarkup(
+      <RentalFormModal isOpen editingProperty={INITIAL_RENTALS[0]} onClose={noop} onSave={noop} />
+    );
+
+    expect(html).toContain('Managing Agency &amp; Fee (P&amp;L)');
+    expect(html).toContain('Manage Access / Delegate');
   });
 });

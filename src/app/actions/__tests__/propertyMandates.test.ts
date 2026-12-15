@@ -7,6 +7,7 @@ import {
   updateOrRevokeMandate,
   fetchManagedProperties,
   resendPropertyMandateInvite,
+  updatePropertyMandateAccessLevel,
 } from '../propertyMandates';
 import {
   projectManagedRentalProperty,
@@ -711,5 +712,143 @@ describe('propertyMandates Server Actions & Redaction', () => {
     } else {
       process.env.RESEND_API_KEY = prevKey;
     }
+  });
+
+  it('updatePropertyMandateAccessLevel upgrades & downgrades active/pending mandates, logs mandate_role_changed, and rejects non-owners or terminal mandates', async () => {
+    mockMandatesTable.push(
+      {
+        id: 'mandate-role-active',
+        owner_user_id: 'owner-1',
+        property_id: 'prop-1',
+        manager_user_id: 'manager-1',
+        manager_email: 'agent@agency.co.za',
+        access_level: 'ops_manager',
+        status: 'active',
+        collection_model: 'owner_direct',
+        commission_basis: 'collected_rent',
+        commission_percent: 8,
+        fixed_monthly_fee_zar: null,
+        vat_applicable: true,
+        starts_at: '2026-12-01',
+        expires_at: '2027-12-31',
+        revoked_at: null,
+        invite_token: 'tok-role-active',
+        created_at: '2026-12-01T00:00:00Z',
+        updated_at: '2026-12-01T00:00:00Z',
+      },
+      {
+        id: 'mandate-role-revoked',
+        owner_user_id: 'owner-1',
+        property_id: 'prop-1',
+        manager_user_id: 'manager-1',
+        manager_email: 'revoked@agency.co.za',
+        access_level: 'ops_manager',
+        status: 'revoked',
+        collection_model: 'owner_direct',
+        commission_basis: 'collected_rent',
+        commission_percent: 8,
+        fixed_monthly_fee_zar: null,
+        vat_applicable: true,
+        starts_at: '2026-12-01',
+        expires_at: '2027-12-31',
+        revoked_at: '2026-12-10T00:00:00Z',
+        invite_token: 'tok-role-revoked',
+        created_at: '2026-12-01T00:00:00Z',
+        updated_at: '2026-12-10T00:00:00Z',
+      },
+      {
+        id: 'mandate-role-expired',
+        owner_user_id: 'owner-1',
+        property_id: 'prop-1',
+        manager_user_id: 'manager-1',
+        manager_email: 'expired@agency.co.za',
+        access_level: 'ops_manager',
+        status: 'active',
+        collection_model: 'owner_direct',
+        commission_basis: 'collected_rent',
+        commission_percent: 8,
+        fixed_monthly_fee_zar: null,
+        vat_applicable: true,
+        starts_at: '2024-01-01',
+        expires_at: '2025-01-01',
+        revoked_at: null,
+        invite_token: 'tok-role-expired',
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-01T00:00:00Z',
+      }
+    );
+
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'owner-1', email: 'owner@example.co.za' } },
+      error: null,
+    });
+
+    // 1. Upgrade ops_manager -> full_agent
+    const upgraded = await updatePropertyMandateAccessLevel({
+      mandateId: 'mandate-role-active',
+      accessLevel: 'full_agent',
+      accessToken: 'tok-owner-1',
+    });
+    expect(upgraded.success).toBe(true);
+    expect(upgraded.mandate?.accessLevel).toBe('full_agent');
+    expect(upgraded.mandate?.collectionModel).toBe('owner_direct');
+    expect(upgraded.mandate?.expiresAt).toBe('2027-12-31');
+    expect(
+      mockAuditInserts.some(
+        (a) =>
+          a.category === 'mandate_role_changed' &&
+          a.payload?.previousAccessLevel === 'ops_manager' &&
+          a.payload?.newAccessLevel === 'full_agent'
+      )
+    ).toBe(true);
+
+    // 2. No-op when requesting the same access level
+    const auditCountBefore = mockAuditInserts.length;
+    const unchanged = await updatePropertyMandateAccessLevel({
+      mandateId: 'mandate-role-active',
+      accessLevel: 'full_agent',
+      accessToken: 'tok-owner-1',
+    });
+    expect(unchanged.success).toBe(true);
+    expect(unchanged.unchanged).toBe(true);
+    expect(mockAuditInserts.length).toBe(auditCountBefore);
+
+    // 3. Downgrade full_agent -> ops_manager
+    const downgraded = await updatePropertyMandateAccessLevel({
+      mandateId: 'mandate-role-active',
+      accessLevel: 'ops_manager',
+      accessToken: 'tok-owner-1',
+    });
+    expect(downgraded.success).toBe(true);
+    expect(downgraded.mandate?.accessLevel).toBe('ops_manager');
+
+    // 4. Reject revoked and expired mandates
+    const revokedRes = await updatePropertyMandateAccessLevel({
+      mandateId: 'mandate-role-revoked',
+      accessLevel: 'full_agent',
+      accessToken: 'tok-owner-1',
+    });
+    expect(revokedRes.success).toBe(false);
+    expect(revokedRes.error).toContain('revoked');
+
+    const expiredRes = await updatePropertyMandateAccessLevel({
+      mandateId: 'mandate-role-expired',
+      accessLevel: 'full_agent',
+      accessToken: 'tok-owner-1',
+    });
+    expect(expiredRes.success).toBe(false);
+    expect(expiredRes.error).toContain('expired');
+
+    // 5. Reject non-owner
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'manager-1', email: 'agent@agency.co.za' } },
+      error: null,
+    });
+    const nonOwnerRes = await updatePropertyMandateAccessLevel({
+      mandateId: 'mandate-role-active',
+      accessLevel: 'full_agent',
+      accessToken: 'tok-mgr-1',
+    });
+    expect(nonOwnerRes.success).toBe(false);
   });
 });

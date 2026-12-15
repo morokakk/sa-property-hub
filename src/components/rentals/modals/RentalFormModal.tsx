@@ -994,34 +994,39 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                 )}
               </div>
 
-              {/* Property Management Mandate Section */}
+              {/* Managing Agency & Fee (P&L) Section */}
               <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider">Property Management Mandate</span>
-                  <div className="flex bg-slate-200 p-0.5 rounded-lg text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setManagementType('Self-Managed')}
-                      className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
-                        managementType === 'Self-Managed'
-                          ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Self-Managed
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setManagementType('Agency')}
-                      className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
-                        managementType === 'Agency'
-                          ? 'bg-white text-indigo-900 shadow-2xs font-bold'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Agency Managed
-                    </button>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider">Managing Agency & Fee (P&L)</span>
+                    <div className="flex bg-slate-200 p-0.5 rounded-lg text-xs font-semibold shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setManagementType('Self-Managed')}
+                        className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
+                          managementType === 'Self-Managed'
+                            ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Self-Managed
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setManagementType('Agency')}
+                        className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
+                          managementType === 'Agency'
+                            ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Agency Managed
+                      </button>
+                    </div>
                   </div>
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    Controls your monthly cashflow, SARS tax reserve, and agent contact card. To grant live MoreMela login access, use Manage Access / Delegate on the rental card menu.
+                  </p>
                 </div>
 
                 {managementType === 'Agency' ? (

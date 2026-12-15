@@ -13,6 +13,7 @@ import {
   createPropertyMandate,
   resendPropertyMandateInvite,
   updateOrRevokeMandate,
+  updatePropertyMandateAccessLevel,
 } from '@/app/actions/propertyMandates';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
@@ -34,13 +35,42 @@ import {
   Copy,
   MessageCircle,
   Mail,
+  ArrowUpRight,
+  ArrowDownRight,
 } from 'lucide-react';
+
+export const UPGRADE_ROLE_GUARDRAIL_COPY =
+  'Upgrading to Full Managing Agent grants read access to operating expenses (levies, municipal rates, building insurance), agency commission, ancillary income, and utility disbursement lines. Your bond, market value, equity, and SARS tax data remain strictly hidden.';
+
+export function getInitialMandateCommissionDefaults(property: RentalProperty | null): {
+  commissionPercent: number;
+  vatApplicable: boolean;
+  prefilledFromProperty: boolean;
+} {
+  if (property?.managementType === 'Agency') {
+    const pct =
+      typeof property.agencyCommissionPercent === 'number' && property.agencyCommissionPercent > 0
+        ? property.agencyCommissionPercent
+        : 8;
+    return {
+      commissionPercent: pct,
+      vatApplicable: property.agencyVatApplicable ?? true,
+      prefilledFromProperty: true,
+    };
+  }
+  return {
+    commissionPercent: 8,
+    vatApplicable: true,
+    prefilledFromProperty: false,
+  };
+}
 
 export interface DelegatePropertyModalProps {
   isOpen: boolean;
   property: RentalProperty | null;
   onClose: () => void;
   onShowToast?: (message: string) => void;
+  initialConfirmUpgradeId?: string | null;
 }
 
 function getDefaultExpiryDate(baseIso?: string): string {
@@ -56,6 +86,7 @@ export function DelegatePropertyModal({
   property,
   onClose,
   onShowToast,
+  initialConfirmUpgradeId = null,
 }: DelegatePropertyModalProps) {
   const storeOwnerMandates = useManagedRentalsStore((s) => s.ownerMandates);
   const ownerMandates =
@@ -64,13 +95,17 @@ export function DelegatePropertyModal({
       : storeOwnerMandates;
   const fetchOwnerMandates = useManagedRentalsStore((s) => s.fetchOwnerMandates);
 
+  const initialDefaults = getInitialMandateCommissionDefaults(property);
   const [managerEmail, setManagerEmail] = useState('');
   const [accessLevel, setAccessLevel] = useState<MandateAccessLevel>('ops_manager');
   const [collectionModel, setCollectionModel] = useState<MandateCollectionModel>('owner_direct');
   const [commissionBasis, setCommissionBasis] = useState<MandateCommissionBasis>('collected_rent');
-  const [commissionPercent, setCommissionPercent] = useState<number>(8);
+  const [commissionPercent, setCommissionPercent] = useState<number>(initialDefaults.commissionPercent);
   const [fixedMonthlyFeeZAR, setFixedMonthlyFeeZAR] = useState<string>('');
-  const [vatApplicable, setVatApplicable] = useState<boolean>(true);
+  const [vatApplicable, setVatApplicable] = useState<boolean>(initialDefaults.vatApplicable);
+  const [prefilledFromProperty, setPrefilledFromProperty] = useState<boolean>(
+    initialDefaults.prefilledFromProperty
+  );
   const [expiresAt, setExpiresAt] = useState<string>(() => getDefaultExpiryDate());
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -81,6 +116,7 @@ export function DelegatePropertyModal({
   const [renewingMandateId, setRenewingMandateId] = useState<string | null>(null);
   const [renewDate, setRenewDate] = useState<string>('');
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [confirmUpgradeId, setConfirmUpgradeId] = useState<string | null>(initialConfirmUpgradeId);
   const [busyMandateId, setBusyMandateId] = useState<string | null>(null);
 
   const backdropProps = useModalBackdropDismiss(
@@ -90,10 +126,15 @@ export function DelegatePropertyModal({
 
   useEffect(() => {
     if (!isOpen || !property) return;
+    const defaults = getInitialMandateCommissionDefaults(property);
+    setCommissionPercent(defaults.commissionPercent);
+    setVatApplicable(defaults.vatApplicable);
+    setPrefilledFromProperty(defaults.prefilledFromProperty);
     setErrorMessage(null);
     setNeedsCloudSync(false);
     setRenewingMandateId(null);
     setConfirmRevokeId(null);
+    setConfirmUpgradeId(initialConfirmUpgradeId);
     setExpiresAt(getDefaultExpiryDate());
 
     let cancelled = false;
@@ -311,6 +352,43 @@ export function DelegatePropertyModal({
     }
   };
 
+  const handleChangeAccessLevel = async (
+    mandate: PropertyMandate,
+    nextLevel: MandateAccessLevel
+  ) => {
+    setBusyMandateId(mandate.id);
+    setErrorMessage(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        setErrorMessage('Session expired. Please sign in again.');
+        return;
+      }
+      const res = await updatePropertyMandateAccessLevel({
+        mandateId: mandate.id,
+        accessLevel: nextLevel,
+        accessToken: token,
+      });
+      if (!res.success) {
+        setErrorMessage(res.error || 'Failed to update manager access level.');
+        return;
+      }
+      setConfirmUpgradeId(null);
+      await fetchOwnerMandates(token);
+      const roleLabel =
+        nextLevel === 'full_agent' ? 'Full Managing Agent' : 'Operations Manager';
+      if (mandate.status === 'pending') {
+        onShowToast?.(
+          `Role updated to ${roleLabel} for ${mandate.managerEmail}. The invite link already reflects this role.`
+        );
+      } else {
+        onShowToast?.(`Role updated to ${roleLabel} for ${mandate.managerEmail}.`);
+      }
+    } finally {
+      setBusyMandateId(null);
+    }
+  };
+
   const statusBadge = (status: PropertyMandate['status']) => {
     switch (status) {
       case 'active':
@@ -485,6 +563,36 @@ export function DelegatePropertyModal({
                           </>
                         )}
 
+                        {(m.status === 'active' || m.status === 'pending') && (
+                          m.accessLevel === 'ops_manager' ? (
+                            <button
+                              type="button"
+                              data-testid={`upgrade-role-btn-${m.id}`}
+                              disabled={busyMandateId === m.id}
+                              onClick={() => {
+                                setConfirmUpgradeId(confirmUpgradeId === m.id ? null : m.id);
+                                setRenewingMandateId(null);
+                                setConfirmRevokeId(null);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <ArrowUpRight className="w-3 h-3 shrink-0" />
+                              <span>Upgrade to Full Agent</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`downgrade-role-btn-${m.id}`}
+                              disabled={busyMandateId === m.id}
+                              onClick={() => handleChangeAccessLevel(m, 'ops_manager')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <ArrowDownRight className="w-3 h-3 shrink-0" />
+                              <span>Switch to Ops Manager</span>
+                            </button>
+                          )
+                        )}
+
                         {(m.status === 'active' || m.status === 'expired') && (
                           <button
                             type="button"
@@ -537,6 +645,34 @@ export function DelegatePropertyModal({
                         )}
                       </div>
                     </div>
+
+                    {/* Inline Upgrade Confirmation Guardrail */}
+                    {confirmUpgradeId === m.id && (
+                      <div
+                        data-testid={`confirm-upgrade-banner-${m.id}`}
+                        className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-950 space-y-2"
+                      >
+                        <p className="leading-snug">{UPGRADE_ROLE_GUARDRAIL_COPY}</p>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            data-testid={`confirm-upgrade-submit-${m.id}`}
+                            disabled={busyMandateId === m.id}
+                            onClick={() => handleChangeAccessLevel(m, 'full_agent')}
+                            className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            Confirm Upgrade
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmUpgradeId(null)}
+                            className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Inline Renew Row */}
                     {renewingMandateId === m.id && (
@@ -736,6 +872,16 @@ export function DelegatePropertyModal({
               />
               <span>VAT Registered (+15% VAT on management commission)</span>
             </label>
+
+            {prefilledFromProperty && commissionBasis !== 'fixed_fee' && (
+              <p
+                data-testid="delegate-commission-prefill-note"
+                className="text-[11px] text-slate-500 leading-snug"
+              >
+                Pre-filled from your property&apos;s P&amp;L agency settings — editing here only
+                applies to this mandate and won&apos;t alter your P&amp;L cashflow.
+              </p>
+            )}
 
             <p className="text-[11px] text-slate-500 leading-relaxed">
               We automatically email a secure invitation link (no existing account required). You

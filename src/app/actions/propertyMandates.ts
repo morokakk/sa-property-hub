@@ -11,6 +11,7 @@ import type {
   MandateCommissionBasis,
   PropertyMandate,
   StatementIssuerProfile,
+  UpdatePropertyMandateAccessLevelInput,
   UpdatePropertyMandateInput,
 } from '@/types/mandates';
 import {
@@ -828,4 +829,93 @@ export async function resendPropertyMandateInvite(
     inviteUrl,
     error: emailResult.emailError,
   };
+}
+
+export async function updatePropertyMandateAccessLevel(
+  input: UpdatePropertyMandateAccessLevelInput
+): Promise<{
+  success: boolean;
+  mandate?: PropertyMandate;
+  unchanged?: boolean;
+  error?: string;
+}> {
+  const auth = await verifyAuthenticatedUser(input?.accessToken || '');
+  if (!auth.user || !auth.supabase) {
+    return { success: false, error: auth.error || 'Authentication required.' };
+  }
+  const { user, supabase } = auth;
+
+  const mandateId = typeof input?.mandateId === 'string' ? input.mandateId.trim() : '';
+  if (!mandateId) {
+    return { success: false, error: 'Mandate ID is required.' };
+  }
+
+  if (!VALID_ACCESS_LEVELS.has(input.accessLevel)) {
+    return { success: false, error: 'Invalid access level.' };
+  }
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from('property_mandates')
+    .select('*')
+    .eq('id', mandateId)
+    .eq('owner_user_id', user.id)
+    .maybeSingle();
+
+  if (fetchErr || !existing) {
+    return { success: false, error: 'Mandate not found or you do not own this property.' };
+  }
+
+  const today = getTodayIsoDate();
+  const effectiveMandate = mapMandateRow(existing, today);
+
+  if (effectiveMandate.status !== 'active' && effectiveMandate.status !== 'pending') {
+    return {
+      success: false,
+      error: `Cannot change access level on a ${effectiveMandate.status} mandate.`,
+    };
+  }
+
+  if (effectiveMandate.accessLevel === input.accessLevel) {
+    return { success: true, mandate: effectiveMandate, unchanged: true };
+  }
+
+  const nowIso = new Date().toISOString();
+  const { data: updated, error: updateErr } = await supabase
+    .from('property_mandates')
+    .update({
+      access_level: input.accessLevel,
+      updated_at: nowIso,
+    })
+    .eq('id', mandateId)
+    .eq('owner_user_id', user.id)
+    .select('*')
+    .single();
+
+  if (updateErr || !updated) {
+    return {
+      success: false,
+      error: updateErr?.message || 'Failed to update mandate access level.',
+    };
+  }
+
+  const mandate = mapMandateRow(updated, today);
+  const oldLabel =
+    effectiveMandate.accessLevel === 'full_agent' ? 'Full Managing Agent' : 'Operations Manager';
+  const newLabel =
+    input.accessLevel === 'full_agent' ? 'Full Managing Agent' : 'Operations Manager';
+
+  await logMandateAudit(supabase, {
+    mandateId: mandate.id,
+    ownerUserId: user.id,
+    propertyId: mandate.propertyId,
+    actorUserId: user.id,
+    category: 'mandate_role_changed',
+    title: `Access level changed from ${oldLabel} to ${newLabel} for ${mandate.managerEmail}`,
+    payload: {
+      previousAccessLevel: effectiveMandate.accessLevel,
+      newAccessLevel: input.accessLevel,
+    },
+  });
+
+  return { success: true, mandate };
 }

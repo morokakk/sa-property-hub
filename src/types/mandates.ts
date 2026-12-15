@@ -85,6 +85,12 @@ export interface UpdatePropertyMandateInput {
   expiresAt?: string;
 }
 
+export interface UpdatePropertyMandateAccessLevelInput {
+  mandateId: string;
+  accessLevel: MandateAccessLevel;
+  accessToken?: string;
+}
+
 export interface MandateActivityNotification {
   id: string;
   mandateId: string;
