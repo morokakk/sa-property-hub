@@ -17,7 +17,7 @@ import {
   UserCheck,
   CreditCard,
   ShieldCheck,
-  FolderArchive,
+  Cloud,
   Wrench,
   Gauge,
   FileText,
@@ -363,7 +363,7 @@ function RentalCard({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <FolderArchive className="w-3.5 h-3.5 text-slate-500" />
+            <Cloud className="w-4 h-4 text-slate-500 shrink-0" strokeWidth={1.75} />
             <span>Cloud Vault</span>
           </button>
           )}
