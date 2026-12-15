@@ -554,4 +554,70 @@ describe('propertyMandates Server Actions & Redaction', () => {
     expect(fullProjected.utilityStatements[0].municipalValuationZAR).toBeUndefined();
     expect(fullProjected.utilityStatements[0].propertyRatesZAR).toBe(1850);
   });
+
+  it('uses user-JWT Authorization header on createPropertyMandate and respond_to_property_mandate RPC when SUPABASE_SERVICE_ROLE_KEY is unset', async () => {
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'owner-1', email: 'owner@example.co.za' } },
+      error: null,
+    });
+
+    const createRes = await createPropertyMandate('user-jwt-owner-abc', {
+      propertyId: 'prop-1',
+      managerEmail: 'agent@agency.co.za',
+      accessLevel: 'ops_manager',
+      expiresAt: '2027-12-31',
+    });
+
+    expect(createRes.success).toBe(true);
+    expect(
+      mockCreateClientCalls.some(
+        (c) =>
+          c.key === 'anon-test-key' &&
+          c.options?.global?.headers?.Authorization === 'Bearer user-jwt-owner-abc'
+      )
+    ).toBe(true);
+
+    // Manager accept path calls SECURITY DEFINER RPC under manager JWT
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'manager-1', email: 'agent@agency.co.za' } },
+      error: null,
+    });
+    mockRpc.mockResolvedValueOnce({
+      data: {
+        success: true,
+        mandate: {
+          id: 'mandate-rpc-1',
+          owner_user_id: 'owner-1',
+          property_id: 'prop-1',
+          manager_user_id: 'manager-1',
+          manager_email: 'agent@agency.co.za',
+          access_level: 'ops_manager',
+          status: 'active',
+          collection_model: 'owner_direct',
+          commission_basis: 'collected_rent',
+          commission_percent: 8,
+          fixed_monthly_fee_zar: null,
+          vat_applicable: true,
+          starts_at: '2026-12-15',
+          expires_at: '2027-12-31',
+          revoked_at: null,
+          created_at: '2026-12-15T08:00:00Z',
+          updated_at: '2026-12-15T08:00:00Z',
+        },
+      },
+      error: null,
+    });
+
+    const respondRes = await respondToMandateInvite('user-jwt-mgr-xyz', 'mandate-rpc-1', 'accept');
+    expect(respondRes.success).toBe(true);
+    expect(respondRes.mandate?.status).toBe('active');
+    expect(respondRes.mandate?.managerUserId).toBe('manager-1');
+    expect(mockRpc).toHaveBeenCalledWith('respond_to_property_mandate', {
+      p_mandate_id: 'mandate-rpc-1',
+      p_decision: 'accept',
+      p_invite_token: null,
+    });
+  });
 });

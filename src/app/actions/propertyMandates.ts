@@ -30,8 +30,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function getServiceSupabaseClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
   if (!supabaseUrl || !serviceKey) {
     return null;
@@ -68,20 +67,23 @@ function getUserScopedSupabaseClient(accessToken: string) {
 
 async function verifyAuthenticatedUser(accessToken: string) {
   if (!accessToken || typeof accessToken !== 'string' || accessToken.trim().length === 0) {
-    return { user: null, error: 'Authentication required.' };
+    return { user: null, supabase: null, isServiceRole: false, error: 'Authentication required.' };
   }
 
-  const supabase = getServiceSupabaseClient();
+  const serviceClient = getServiceSupabaseClient();
+  const isServiceRole = Boolean(serviceClient);
+  const supabase = serviceClient || getUserScopedSupabaseClient(accessToken);
+
   if (!supabase) {
-    return { user: null, error: 'Cloud service is not configured.' };
+    return { user: null, supabase: null, isServiceRole: false, error: 'Cloud service is not configured.' };
   }
 
   const { data, error } = await supabase.auth.getUser(accessToken.trim());
   if (error || !data?.user) {
-    return { user: null, error: 'Invalid or expired session.' };
+    return { user: null, supabase: null, isServiceRole: false, error: 'Invalid or expired session.' };
   }
 
-  return { user: data.user, supabase, error: null };
+  return { user: data.user, supabase, isServiceRole, error: null };
 }
 
 async function logMandateAudit(
@@ -334,6 +336,38 @@ export async function respondToMandateInvite(
     return { success: false, error: 'Invalid decision.' };
   }
 
+  const today = getTodayIsoDate();
+
+  // When running without SUPABASE_SERVICE_ROLE_KEY, invoke the SECURITY DEFINER RPC
+  // under the authenticated manager's JWT so Postgres verifies auth.uid() & email atomically.
+  if (!auth.isServiceRole) {
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('respond_to_property_mandate', {
+      p_mandate_id: mandateId,
+      p_decision: decision,
+      p_invite_token: inviteToken ?? null,
+    });
+
+    if (rpcErr || !rpcData || typeof rpcData !== 'object') {
+      return {
+        success: false,
+        error: rpcErr?.message || 'Failed to update mandate invitation.',
+      };
+    }
+
+    const payload = rpcData as { success?: boolean; mandate?: Record<string, any>; error?: string };
+    if (!payload.success || !payload.mandate) {
+      return {
+        success: false,
+        error: payload.error || 'Failed to update mandate invitation.',
+      };
+    }
+
+    return {
+      success: true,
+      mandate: mapMandateRow(payload.mandate, today),
+    };
+  }
+
   const { data: existing, error: fetchErr } = await supabase
     .from('property_mandates')
     .select('*')
@@ -356,7 +390,6 @@ export async function respondToMandateInvite(
     return { success: false, error: 'Invalid invitation token.' };
   }
 
-  const today = getTodayIsoDate();
   if (decision === 'accept' && String(existing.expires_at || '') < today) {
     return { success: false, error: 'This mandate invitation has already expired.' };
   }

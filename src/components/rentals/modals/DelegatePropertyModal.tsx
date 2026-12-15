@@ -14,6 +14,8 @@ import {
   updateOrRevokeMandate,
 } from '@/app/actions/propertyMandates';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
+import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { migrateToCloud } from '@/lib/db/migrateToCloud';
 import { useCloudSyncStore, pushNow } from '@/hooks/useAutoCloudSync';
 import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { formatDate, formatZAR } from '@/lib/formatters';
@@ -182,10 +184,16 @@ export function DelegatePropertyModal({
   const handleSyncNowAndClear = async () => {
     setIsSyncingCloud(true);
     try {
-      await pushNow();
+      const syncRes = await migrateToCloud({ state: usePortfolioStore.getState() });
+      if (!syncRes.success) {
+        setErrorMessage(syncRes.error || 'Cloud sync failed. Please try again.');
+        return;
+      }
       setNeedsCloudSync(false);
       setErrorMessage(null);
       onShowToast?.('Portfolio synced to cloud. You can now send the mandate invite.');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Cloud sync failed. Please try again.');
     } finally {
       setIsSyncingCloud(false);
     }
