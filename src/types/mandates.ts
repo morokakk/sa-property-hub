@@ -54,6 +54,23 @@ export interface CreatePropertyMandateInput {
   vatApplicable?: boolean;
   startsAt?: string;
   expiresAt: string;
+  appOrigin?: string;
+}
+
+export interface PublicMandateInvitePreview {
+  mandateId: string;
+  status: MandateStatus;
+  ownerEntityName: string;
+  propertyTitle: string;
+  propertyCity: string;
+  accessLevel: MandateAccessLevel;
+  collectionModel: MandateCollectionModel;
+  commissionBasis: MandateCommissionBasis;
+  commissionPercent: number;
+  fixedMonthlyFeeZAR: number | null;
+  vatApplicable: boolean;
+  expiresAt: string; // YYYY-MM-DD
+  maskedManagerEmail: string;
 }
 
 export interface UpdatePropertyMandateInput {

@@ -123,6 +123,14 @@ export default function RentalPortfolioPage() {
   const showPortfolioSwitcher =
     isAuthenticated && (managedRentals.length > 0 || pendingIncomingMandates.length > 0);
 
+  useEffect(() => {
+    if (!showPortfolioSwitcher || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('scope') === 'managed') {
+      setPortfolioScope('managed');
+    }
+  }, [showPortfolioSwitcher]);
+
   const activeOwnerMandatesByPropId = useMemo(() => {
     const map = new Map<string, number>();
     for (const m of ownerMandates) {

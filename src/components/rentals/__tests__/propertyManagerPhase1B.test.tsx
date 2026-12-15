@@ -284,6 +284,7 @@ describe('Property Manager Phase 1B UI Gating & Components', () => {
           propertyId: ownerProp.id,
           managerEmail: 'pending.agent@agency.co.za',
           status: 'pending',
+          inviteToken: 'tok-pending-share-1234567890',
         },
       ],
     });
@@ -297,6 +298,9 @@ describe('Property Manager Phase 1B UI Gating & Components', () => {
     expect(html).toContain('pending.agent@agency.co.za');
     expect(html).toContain('Revoke Access');
     expect(html).toContain('Cancel Invite');
+    expect(html).toContain('Copy Link');
+    expect(html).toContain('WhatsApp');
+    expect(html).toContain('Resend Email');
     expect(html).toContain('Send Mandate Invite');
     expect(html).toContain('Operations Manager');
     expect(html).toContain('Full Managing Agent');

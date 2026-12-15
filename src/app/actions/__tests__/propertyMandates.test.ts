@@ -6,6 +6,7 @@ import {
   respondToMandateInvite,
   updateOrRevokeMandate,
   fetchManagedProperties,
+  resendPropertyMandateInvite,
 } from '../propertyMandates';
 import {
   projectManagedRentalProperty,
@@ -15,7 +16,16 @@ import type { PropertyMandate, StatementIssuerProfile } from '@/types/mandates';
 
 const mockGetUser = vi.fn();
 const mockRpc = vi.fn();
+const mockResendSend = vi.fn();
 const mockCreateClientCalls: Array<{ url: string; key: string; options: any }> = [];
+
+vi.mock('resend', () => ({
+  Resend: class {
+    emails = {
+      send: (...args: any[]) => mockResendSend(...args),
+    };
+  },
+}));
 
 let mockPropertiesTable: Array<{ id: string; user_id: string; title: string }> = [];
 let mockMandatesTable: Array<Record<string, any>> = [];
@@ -619,5 +629,87 @@ describe('propertyMandates Server Actions & Redaction', () => {
       p_decision: 'accept',
       p_invite_token: null,
     });
+  });
+
+  it('dispatches Resend invite email on createPropertyMandate and degrades gracefully when RESEND_API_KEY is missing', async () => {
+    const prevKey = process.env.RESEND_API_KEY;
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'owner-1', email: 'owner@example.co.za' } },
+      error: null,
+    });
+
+    // 1. Missing RESEND_API_KEY -> mandate still saves with emailSent: false
+    delete process.env.RESEND_API_KEY;
+    const noKeyRes = await createPropertyMandate('tok-owner-1', {
+      propertyId: 'prop-1',
+      managerEmail: 'nokey@agency.co.za',
+      accessLevel: 'ops_manager',
+      expiresAt: '2027-12-31',
+      appOrigin: 'https://moremelaproperties.co.za',
+    });
+    expect(noKeyRes.success).toBe(true);
+    expect(noKeyRes.emailSent).toBe(false);
+    expect(noKeyRes.inviteUrl).toContain('https://moremelaproperties.co.za/invite/');
+
+    // 2. Configured RESEND_API_KEY -> Resend sends email and returns emailSent: true
+    process.env.RESEND_API_KEY = 're_test_key_123';
+    mockResendSend.mockResolvedValueOnce({ data: { id: 'email-1' }, error: null });
+    const sentRes = await createPropertyMandate('tok-owner-1', {
+      propertyId: 'prop-1',
+      managerEmail: 'withkey@agency.co.za',
+      accessLevel: 'full_agent',
+      expiresAt: '2027-12-31',
+      appOrigin: 'https://moremelaproperties.co.za',
+    });
+    expect(sentRes.success).toBe(true);
+    expect(sentRes.emailSent).toBe(true);
+    expect(mockResendSend).toHaveBeenCalledTimes(1);
+
+    // 3. resendPropertyMandateInvite enforces owner-only & pending-only
+    mockMandatesTable.push({
+      id: 'mandate-resend-1',
+      owner_user_id: 'owner-1',
+      property_id: 'prop-1',
+      manager_user_id: null,
+      manager_email: 'withkey@agency.co.za',
+      access_level: 'full_agent',
+      status: 'pending',
+      collection_model: 'owner_direct',
+      commission_basis: 'collected_rent',
+      commission_percent: 8,
+      fixed_monthly_fee_zar: null,
+      vat_applicable: true,
+      starts_at: '2026-12-15',
+      expires_at: '2027-12-31',
+      revoked_at: null,
+      invite_token: 'tok-resend-1234567890abcdef',
+      created_at: '2026-12-15T08:00:00Z',
+      updated_at: '2026-12-15T08:00:00Z',
+    });
+
+    mockResendSend.mockResolvedValueOnce({ data: { id: 'email-2' }, error: null });
+    const resendOk = await resendPropertyMandateInvite(
+      'tok-owner-1',
+      'mandate-resend-1',
+      'https://moremelaproperties.co.za'
+    );
+    expect(resendOk.success).toBe(true);
+    expect(resendOk.emailSent).toBe(true);
+    expect(mockAuditInserts.some((a) => a.category === 'mandate_invite_resent')).toBe(true);
+
+    // Non-owner cannot resend
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'other-user', email: 'other@example.co.za' } },
+      error: null,
+    });
+    const resendBlocked = await resendPropertyMandateInvite('tok-other', 'mandate-resend-1');
+    expect(resendBlocked.success).toBe(false);
+    expect(resendBlocked.emailSent).toBe(false);
+
+    if (prevKey === undefined) {
+      delete process.env.RESEND_API_KEY;
+    } else {
+      process.env.RESEND_API_KEY = prevKey;
+    }
   });
 });

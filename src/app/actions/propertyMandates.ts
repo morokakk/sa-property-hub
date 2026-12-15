@@ -2,6 +2,7 @@
 
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
+import { Resend } from 'resend';
 import type {
   CreatePropertyMandateInput,
   ManagedRentalProperty,
@@ -17,6 +18,7 @@ import {
   mapMandateRow,
   projectManagedRentalProperty,
 } from '@/lib/mandates/projectManagedRentalProperty';
+import { generateMandateInviteEmailHtml } from '@/lib/email/mandateInviteEmailTemplate';
 
 const VALID_ACCESS_LEVELS = new Set<MandateAccessLevel>(['ops_manager', 'full_agent']);
 const VALID_COLLECTION_MODELS = new Set<MandateCollectionModel>(['owner_direct', 'agency_trust']);
@@ -27,6 +29,96 @@ const VALID_COMMISSION_BASES = new Set<MandateCommissionBasis>([
 ]);
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const inviteEmailRateMap = new Map<string, number[]>();
+const INVITE_EMAIL_MAX_PER_HOUR = 3;
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+function checkInviteEmailRateLimit(mandateId: string): boolean {
+  if (process.env.NODE_ENV === 'test') {
+    return true;
+  }
+  const now = Date.now();
+  const recent = (inviteEmailRateMap.get(mandateId) || []).filter((ts) => now - ts < ONE_HOUR_MS);
+  if (recent.length >= INVITE_EMAIL_MAX_PER_HOUR) {
+    inviteEmailRateMap.set(mandateId, recent);
+    return false;
+  }
+  recent.push(now);
+  inviteEmailRateMap.set(mandateId, recent);
+  return true;
+}
+
+function buildInviteUrl(inviteToken: string, appOrigin?: string): string {
+  const rawOrigin =
+    (typeof appOrigin === 'string' && /^https?:\/\//i.test(appOrigin.trim()) ? appOrigin.trim() : '') ||
+    (process.env.NEXT_PUBLIC_SITE_URL || '').trim() ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.trim()}` : '') ||
+    'https://moremelaproperties.co.za';
+  const base = rawOrigin.replace(/\/+$/, '');
+  return `${base}/invite/${encodeURIComponent(inviteToken)}`;
+}
+
+async function dispatchMandateInviteEmail(params: {
+  mandateId: string;
+  toEmail: string;
+  ownerEntityName: string;
+  propertyTitle: string;
+  propertyCity: string;
+  accessLevel: MandateAccessLevel;
+  collectionModel: MandateCollectionModel;
+  expiresAt: string;
+  inviteUrl: string;
+}): Promise<{ emailSent: boolean; emailError?: string }> {
+  if (!checkInviteEmailRateLimit(params.mandateId)) {
+    return {
+      emailSent: false,
+      emailError: 'Rate limit reached: maximum 3 invite emails per hour for this mandate.',
+    };
+  }
+
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) {
+    return {
+      emailSent: false,
+      emailError: 'Email service is not configured on this server. Share the invite link manually.',
+    };
+  }
+
+  const fromEmail = process.env.RESEND_FROM_EMAIL?.trim() || 'onboarding@resend.dev';
+
+  try {
+    const resend = new Resend(apiKey);
+    const html = generateMandateInviteEmailHtml({
+      ownerEntityName: params.ownerEntityName,
+      propertyTitle: params.propertyTitle,
+      propertyCity: params.propertyCity,
+      accessLevel: params.accessLevel,
+      collectionModel: params.collectionModel,
+      expiresAt: params.expiresAt,
+      inviteUrl: params.inviteUrl,
+    });
+
+    const { error } = await resend.emails.send({
+      from: fromEmail,
+      to: [params.toEmail],
+      subject: `Property Management Mandate Invitation — ${params.propertyTitle}`,
+      html,
+    });
+
+    if (error) {
+      return {
+        emailSent: false,
+        emailError: error.message || 'Failed to send invite email.',
+      };
+    }
+
+    return { emailSent: true };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unexpected email dispatch error.';
+    return { emailSent: false, emailError: message };
+  }
+}
 
 function getServiceSupabaseClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -120,7 +212,14 @@ async function logMandateAudit(
 export async function createPropertyMandate(
   accessToken: string,
   input: CreatePropertyMandateInput
-): Promise<{ success: boolean; mandate?: PropertyMandate; error?: string }> {
+): Promise<{
+  success: boolean;
+  mandate?: PropertyMandate;
+  inviteUrl?: string;
+  emailSent?: boolean;
+  emailError?: string;
+  error?: string;
+}> {
   const auth = await verifyAuthenticatedUser(accessToken);
   if (!auth.user || !auth.supabase) {
     return { success: false, error: auth.error || 'Authentication required.' };
@@ -184,7 +283,7 @@ export async function createPropertyMandate(
   // Verify caller owns (user.id, propertyId) in public.properties
   const { data: ownedProp, error: propErr } = await supabase
     .from('properties')
-    .select('id, title')
+    .select('id, title, city')
     .eq('user_id', user.id)
     .eq('id', propertyId)
     .maybeSingle();
@@ -237,7 +336,41 @@ export async function createPropertyMandate(
     },
   });
 
-  return { success: true, mandate };
+  // Best-effort owner entity name lookup for the invite email
+  let ownerEntityName = 'Property Owner';
+  try {
+    const { data: ownerProfile } = await supabase
+      .from('profiles')
+      .select('entity_name')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (ownerProfile?.entity_name && String(ownerProfile.entity_name).trim().length > 0) {
+      ownerEntityName = String(ownerProfile.entity_name).trim();
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
+  const inviteUrl = buildInviteUrl(inviteToken, input.appOrigin);
+  const emailResult = await dispatchMandateInviteEmail({
+    mandateId: mandate.id,
+    toEmail: normalizedEmail,
+    ownerEntityName,
+    propertyTitle: String(ownedProp.title || 'Rental Property'),
+    propertyCity: String(ownedProp.city || 'South Africa'),
+    accessLevel: mandate.accessLevel,
+    collectionModel: mandate.collectionModel,
+    expiresAt: mandate.expiresAt,
+    inviteUrl,
+  });
+
+  return {
+    success: true,
+    mandate,
+    inviteUrl,
+    emailSent: emailResult.emailSent,
+    emailError: emailResult.emailError,
+  };
 }
 
 export async function listOwnerMandates(
@@ -596,4 +729,103 @@ export async function fetchManagedProperties(
   });
 
   return { success: true, properties };
+}
+
+export async function resendPropertyMandateInvite(
+  accessToken: string,
+  mandateId: string,
+  appOrigin?: string
+): Promise<{
+  success: boolean;
+  emailSent: boolean;
+  inviteUrl?: string;
+  error?: string;
+}> {
+  const auth = await verifyAuthenticatedUser(accessToken);
+  if (!auth.user || !auth.supabase) {
+    return { success: false, emailSent: false, error: auth.error || 'Authentication required.' };
+  }
+  const { user, supabase } = auth;
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from('property_mandates')
+    .select('*')
+    .eq('id', mandateId)
+    .eq('owner_user_id', user.id)
+    .maybeSingle();
+
+  if (fetchErr || !existing) {
+    return { success: false, emailSent: false, error: 'Mandate not found or you do not own it.' };
+  }
+
+  const today = getTodayIsoDate();
+  const mandate = mapMandateRow(existing, today);
+  if (mandate.status !== 'pending') {
+    return {
+      success: false,
+      emailSent: false,
+      error: 'Only pending mandate invitations can be resent.',
+    };
+  }
+
+  if (!mandate.inviteToken) {
+    return {
+      success: false,
+      emailSent: false,
+      error: 'Invite token is missing for this mandate.',
+    };
+  }
+
+  const { data: ownedProp } = await supabase
+    .from('properties')
+    .select('id, title, city')
+    .eq('user_id', user.id)
+    .eq('id', mandate.propertyId)
+    .maybeSingle();
+
+  let ownerEntityName = 'Property Owner';
+  try {
+    const { data: ownerProfile } = await supabase
+      .from('profiles')
+      .select('entity_name')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (ownerProfile?.entity_name && String(ownerProfile.entity_name).trim().length > 0) {
+      ownerEntityName = String(ownerProfile.entity_name).trim();
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
+  const inviteUrl = buildInviteUrl(mandate.inviteToken, appOrigin);
+  const emailResult = await dispatchMandateInviteEmail({
+    mandateId: mandate.id,
+    toEmail: mandate.managerEmail,
+    ownerEntityName,
+    propertyTitle: String(ownedProp?.title || 'Rental Property'),
+    propertyCity: String(ownedProp?.city || 'South Africa'),
+    accessLevel: mandate.accessLevel,
+    collectionModel: mandate.collectionModel,
+    expiresAt: mandate.expiresAt,
+    inviteUrl,
+  });
+
+  if (emailResult.emailSent) {
+    await logMandateAudit(supabase, {
+      mandateId: mandate.id,
+      ownerUserId: user.id,
+      propertyId: mandate.propertyId,
+      actorUserId: user.id,
+      category: 'mandate_invite_resent',
+      title: `Mandate invite email resent to ${mandate.managerEmail}`,
+      payload: { expiresAt: mandate.expiresAt },
+    });
+  }
+
+  return {
+    success: emailResult.emailSent,
+    emailSent: emailResult.emailSent,
+    inviteUrl,
+    error: emailResult.emailError,
+  };
 }

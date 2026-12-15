@@ -24,7 +24,8 @@ export default function ClientOnly({ children }: { children: React.ReactNode }) 
   if (
     pathname === '/' ||
     pathname?.startsWith('/about') ||
-    pathname?.startsWith('/privacy')
+    pathname?.startsWith('/privacy') ||
+    pathname?.startsWith('/invite')
   ) {
     return (
       <>

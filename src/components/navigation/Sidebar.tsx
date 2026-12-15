@@ -47,7 +47,8 @@ export function Sidebar() {
     pathname?.startsWith('/statement') ||
     pathname?.startsWith('/privacy') ||
     pathname?.startsWith('/about') ||
-    pathname?.startsWith('/deal-room');
+    pathname?.startsWith('/deal-room') ||
+    pathname?.startsWith('/invite');
   if (isStandalonePublicRoute) {
     return null;
   }

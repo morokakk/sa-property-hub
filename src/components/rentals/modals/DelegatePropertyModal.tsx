@@ -11,6 +11,7 @@ import type {
 import { supabase } from '@/lib/supabaseClient';
 import {
   createPropertyMandate,
+  resendPropertyMandateInvite,
   updateOrRevokeMandate,
 } from '@/app/actions/propertyMandates';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
@@ -30,6 +31,9 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  Copy,
+  MessageCircle,
+  Mail,
 } from 'lucide-react';
 
 export interface DelegatePropertyModalProps {
@@ -157,6 +161,7 @@ export function DelegatePropertyModal({
           commissionBasis === 'fixed_fee' ? Number(fixedMonthlyFeeZAR || 0) : null,
         vatApplicable,
         expiresAt,
+        appOrigin: typeof window !== 'undefined' ? window.location.origin : undefined,
       });
 
       if (!res.success) {
@@ -173,7 +178,13 @@ export function DelegatePropertyModal({
 
       setManagerEmail('');
       await fetchOwnerMandates(token);
-      onShowToast?.(`Mandate invitation created for ${trimmedEmail}.`);
+      if (res.emailSent) {
+        onShowToast?.(`Invite emailed to ${trimmedEmail}.`);
+      } else {
+        onShowToast?.(
+          `Mandate created for ${trimmedEmail}. Copy the invite link or share via WhatsApp below.`
+        );
+      }
     } catch (err: any) {
       setErrorMessage(err?.message || 'Unexpected error creating mandate.');
     } finally {
@@ -243,6 +254,58 @@ export function DelegatePropertyModal({
           ? `Invitation cancelled for ${mandate.managerEmail}.`
           : `Access revoked for ${mandate.managerEmail}.`
       );
+    } finally {
+      setBusyMandateId(null);
+    }
+  };
+
+  const getInviteUrl = (inviteToken: string): string => {
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://moremelaproperties.co.za';
+    return `${origin.replace(/\/+$/, '')}/invite/${encodeURIComponent(inviteToken)}`;
+  };
+
+  const handleCopyInviteLink = async (mandate: PropertyMandate) => {
+    if (!mandate.inviteToken) return;
+    const url = getInviteUrl(mandate.inviteToken);
+    try {
+      await navigator.clipboard.writeText(url);
+      onShowToast?.('Invite link copied to clipboard.');
+    } catch {
+      onShowToast?.(`Invite link: ${url}`);
+    }
+  };
+
+  const handleShareWhatsApp = (mandate: PropertyMandate) => {
+    if (!mandate.inviteToken) return;
+    const url = getInviteUrl(mandate.inviteToken);
+    const roleLabel =
+      mandate.accessLevel === 'full_agent' ? 'Full Managing Agent' : 'Operations Manager';
+    const text = `Hi, I've invited you to manage ${property.title} (${property.city}) as ${roleLabel} on MoreMela Property Hub. Review & accept the mandate here (no existing account required): ${url}`;
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleResendInviteEmail = async (mandate: PropertyMandate) => {
+    setBusyMandateId(mandate.id);
+    setErrorMessage(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        setErrorMessage('Session expired. Please sign in again.');
+        return;
+      }
+      const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+      const res = await resendPropertyMandateInvite(token, mandate.id, origin);
+      if (res.emailSent) {
+        onShowToast?.(`Invite email resent to ${mandate.managerEmail}.`);
+      } else {
+        setErrorMessage(
+          res.error || 'Could not resend email. Use Copy Link or WhatsApp instead.'
+        );
+      }
     } finally {
       setBusyMandateId(null);
     }
@@ -391,7 +454,37 @@ export function DelegatePropertyModal({
                         <span>Expires {formatDate(m.expiresAt)}</span>
                       </span>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {m.status === 'pending' && m.inviteToken && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyInviteLink(m)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>Copy Link</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleShareWhatsApp(m)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold cursor-pointer"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              <span>WhatsApp</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyMandateId === m.id}
+                              onClick={() => handleResendInviteEmail(m)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <Mail className="w-3 h-3" />
+                              <span>Resend Email</span>
+                            </button>
+                          </>
+                        )}
+
                         {(m.status === 'active' || m.status === 'expired') && (
                           <button
                             type="button"
@@ -645,9 +738,9 @@ export function DelegatePropertyModal({
             </label>
 
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              The invited manager will see this invitation automatically under{' '}
-              <strong className="text-slate-700">Managed for Clients</strong> when they sign in with
-              this email address.
+              We automatically email a secure invitation link (no existing account required). You
+              can also <strong className="text-slate-700">Copy Link</strong> or share via{' '}
+              <strong className="text-slate-700">WhatsApp</strong> from the pending mandate above.
             </p>
 
             <div className="flex items-center justify-end gap-2 pt-2">
