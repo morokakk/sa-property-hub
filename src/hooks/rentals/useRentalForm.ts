@@ -94,6 +94,18 @@ export function useRentalForm(initialProperty?: RentalProperty | null): UseRenta
       newErrors.monthlyGrossRentZAR = 'Monthly rent cannot be negative';
     }
 
+    if (Array.isArray(formData.leases)) {
+      for (const lease of formData.leases) {
+        const trimmedName = (lease.tenantName || '').trim();
+        const isBlankOrPlaceholder =
+          trimmedName.length === 0 || trimmedName.toLowerCase() === 'tenant unassigned';
+        if ((lease.status === 'Occupied' || lease.status === 'Notice Given') && isBlankOrPlaceholder) {
+          newErrors[`lease:${lease.id}`] =
+            "An occupied unit requires a tenant name (e.g. 'Sipho Dlamini' or 'Unit 1 Tenant'). Enter a name or switch this unit to Vacant.";
+        }
+      }
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   }, [formData]);

@@ -53,6 +53,68 @@ const DEPARTURE_REASONS: TenantDepartureReason[] = [
   'Other',
 ];
 
+export function isBlankOrPlaceholderTenantName(name?: string | null): boolean {
+  if (!name) return true;
+  const trimmed = name.trim();
+  return trimmed.length === 0 || trimmed.toLowerCase() === 'tenant unassigned';
+}
+
+export const OCCUPIED_TENANT_REQUIRED_MSG =
+  "An occupied unit requires a tenant name (e.g. 'Sipho Dlamini' or 'Unit 1 Tenant'). Enter a name or switch this unit to Vacant.";
+
+export function createDefaultVacantLease(unitName: string, monthlyRentZAR = 0): Lease {
+  return {
+    id: crypto.randomUUID(),
+    unitName,
+    tenantName: '',
+    tenantPhone: '',
+    tenantEmail: '',
+    leaseStartDate: new Date().toISOString().split('T')[0],
+    leaseEndDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    monthlyRentZAR,
+    depositHeldZAR: 0,
+    annualEscalationPercent: 7,
+    status: 'Vacant',
+  };
+}
+
+export function applyTenantNameToLease(
+  lease: Lease,
+  nextName: string,
+  isManuallyLockedVacant: boolean
+): Lease {
+  const hasRealName = !isBlankOrPlaceholderTenantName(nextName);
+  const shouldAutoOccupy = hasRealName && lease.status === 'Vacant' && !isManuallyLockedVacant;
+  return {
+    ...lease,
+    tenantName: nextName,
+    status: shouldAutoOccupy ? 'Occupied' : lease.status,
+  };
+}
+
+export function validateLeasesForSave(leases: Lease[]): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const l of leases) {
+    if (
+      (l.status === 'Occupied' || l.status === 'Notice Given') &&
+      isBlankOrPlaceholderTenantName(l.tenantName)
+    ) {
+      errors[l.id] = OCCUPIED_TENANT_REQUIRED_MSG;
+    }
+  }
+  return errors;
+}
+
+export function finalizeLeasesForSave(leases: Lease[]): Lease[] {
+  return leases.map((l) => ({
+    ...l,
+    tenantName:
+      l.status === 'Vacant' && isBlankOrPlaceholderTenantName(l.tenantName)
+        ? ''
+        : l.tenantName.trim(),
+  }));
+}
+
 export interface RentalFormModalProps {
   isOpen: boolean;
   editingProperty: RentalProperty | null;
@@ -223,7 +285,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
   const [localMarketValue, setLocalMarketValue] = useState(1800000);
   const [localPurchasePrice, setLocalPurchasePrice] = useState(1650000);
   const [localBondBalance, setLocalBondBalance] = useState(1100000);
-  const [localMonthlyGrossRent, setLocalMonthlyGrossRent] = useState(15000);
+  const [localMonthlyGrossRent, setLocalMonthlyGrossRent] = useState(0);
   const [localMonthlyLevies, setLocalMonthlyLevies] = useState(1850);
   const [localAnnualBuildingInsurance, setLocalAnnualBuildingInsurance] = useState(0);
   const [localMonthlyRates, setLocalMonthlyRates] = useState(1100);
@@ -252,6 +314,8 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
   const [localTaxEntityOverride, setLocalTaxEntityOverride] = useState<'Company (27%)' | 'Individual (45%)' | 'Pre-Tax' | undefined>(undefined);
   const [localFormAncillaryIncomes, setLocalFormAncillaryIncomes] = useState<AncillaryIncome[]>([]);
   const [expandedGuarantors, setExpandedGuarantors] = useState<Record<string, boolean>>({});
+  const [manuallyLockedVacantIds, setManuallyLockedVacantIds] = useState<Record<string, boolean>>({});
+  const [leaseErrors, setLeaseErrors] = useState<Record<string, string>>({});
   const [isVaultExpanded, setIsVaultExpanded] = useState<boolean>(false);
   const [localZoningProfile, setLocalZoningProfile] = useState<ZoningProfile | undefined>(() =>
     editingProperty?.zoningProfile
@@ -311,7 +375,17 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
         setLocalAgencyCommissionPercent(editingProperty.agencyCommissionPercent || 8.0);
         setLocalAgencyVatApplicable(editingProperty.agencyVatApplicable !== false);
         setLocalAgencyContact(editingProperty.agencyContact || '');
-        setLocalFormLeases(editingProperty.leases?.map(l => ({ ...l })) || []);
+        setLocalFormLeases(
+          editingProperty.leases?.map((l) => ({
+            ...l,
+            tenantName:
+              l.status === 'Vacant' && isBlankOrPlaceholderTenantName(l.tenantName)
+                ? ''
+                : l.tenantName,
+          })) || []
+        );
+        setManuallyLockedVacantIds({});
+        setLeaseErrors({});
         const initialGuarantors: Record<string, boolean> = {};
         editingProperty.leases?.forEach((l) => {
           if (l.guarantorName || l.guarantorContact || l.deedOfSuretyshipRef || l.vettingScorecard?.riskGrade === 'Grade C (High Risk)') {
@@ -354,7 +428,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
         setLocalMarketValue(1800000);
         setLocalPurchasePrice(1650000);
         setLocalBondBalance(1100000);
-        setLocalMonthlyGrossRent(15000);
+        setLocalMonthlyGrossRent(0);
         setLocalMonthlyLevies(1850);
         setLocalAnnualBuildingInsurance(0);
         setLocalMonthlyRates(1100);
@@ -383,10 +457,12 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
           leaseStartDate: new Date().toISOString().split('T')[0],
           leaseEndDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
           monthlyRentZAR: 15000,
-          depositHeldZAR: 30000,
+          depositHeldZAR: 0,
           annualEscalationPercent: 7,
-          status: 'Occupied',
+          status: 'Vacant',
         }]);
+        setManuallyLockedVacantIds({});
+        setLeaseErrors({});
         setLocalUtilityType('postpaid');
         setLocalPrepaidVendorName('');
         setLocalMonthlyPrepaidVendingFee(0);
@@ -473,7 +549,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
 
   const activeUnits = formLeases.filter((l) => l.status !== 'Vacant');
   const activeLeaseRentSum = activeUnits.reduce((sum, l) => sum + (l.monthlyRentZAR || 0), 0);
-  const isAutoSummedRent = formLeases.length > 0 && activeLeaseRentSum > 0;
+  const isAutoSummedRent = formLeases.length > 0;
 
   useEffect(() => {
     if (isOpen && isAutoSummedRent && monthlyGrossRent !== activeLeaseRentSum) {
@@ -625,6 +701,30 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
     e.preventDefault();
     if (!title) return;
 
+    const nextLeaseErrors: Record<string, string> = {};
+    for (const l of formLeases) {
+      if (
+        (l.status === 'Occupied' || l.status === 'Notice Given') &&
+        isBlankOrPlaceholderTenantName(l.tenantName)
+      ) {
+        nextLeaseErrors[l.id] = OCCUPIED_TENANT_REQUIRED_MSG;
+      }
+    }
+
+    if (Object.keys(nextLeaseErrors).length > 0) {
+      setLeaseErrors(nextLeaseErrors);
+      const firstOffendingId = Object.keys(nextLeaseErrors)[0];
+      if (typeof document !== 'undefined') {
+        const el = document.getElementById(`rental-lease-card-${firstOffendingId}`);
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+      return;
+    }
+
+    setLeaseErrors({});
+
     const effectiveBondRate = editingProperty?.bondInterestRatePercent || 11.75;
     const calcBond = bondBalance > 0 ? calculateMonthlyBondRepayment(bondBalance, effectiveBondRate, localLoanTermYears || 20) : 0;
     const finalBondPayment = monthlyBondPayment > 0 ? monthlyBondPayment : calcBond;
@@ -645,7 +745,10 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
 
     const finalLeases = formLeases.map((l) => ({
       ...l,
-      tenantName: l.tenantName || 'Tenant Unassigned',
+      tenantName:
+        l.status === 'Vacant' && isBlankOrPlaceholderTenantName(l.tenantName)
+          ? ''
+          : l.tenantName.trim(),
     }));
 
     const reconciledStatus = reconcilePropertyStatus(finalLeases);
@@ -1099,9 +1202,15 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                   <div className="flex items-center justify-between mb-1 gap-1">
                     <label className="block font-semibold text-slate-700 truncate">Gross Monthly Rent (ZAR)</label>
                     {isAutoSummedRent && (
-                      <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shrink-0">
-                        Auto-summed from {activeUnits.length} unit{activeUnits.length === 1 ? '' : 's'}
-                      </span>
+                      activeUnits.length > 0 ? (
+                        <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shrink-0">
+                          Auto-summed from {activeUnits.length} unit{activeUnits.length === 1 ? '' : 's'}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded shrink-0">
+                          All units vacant
+                        </span>
+                      )
                     )}
                   </div>
                   <input
@@ -1557,7 +1666,16 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
               </div>
 
               {formLeases.map((lease, idx) => (
-                <div key={lease.id} className="p-3 bg-white rounded-lg border border-slate-200 space-y-3 shadow-2xs">
+                <div
+                  key={lease.id}
+                  id={`rental-lease-card-${lease.id}`}
+                  data-testid={`rental-lease-card-${lease.id}`}
+                  className={`p-3 rounded-lg border space-y-3 shadow-2xs ${
+                    leaseErrors[lease.id]
+                      ? 'border-rose-300 bg-rose-50/20'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                     <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
                       {lease.unitName || `Unit ${idx + 1}`}
@@ -1565,13 +1683,64 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                     {formLeases.length > 1 && (
                       <button
                         type="button"
-                        onClick={() => setFormLeases((prev) => prev.filter((l) => l.id !== lease.id))}
+                        onClick={() => {
+                          setFormLeases((prev) => prev.filter((l) => l.id !== lease.id));
+                          setLeaseErrors((prev) => {
+                            if (!prev[lease.id]) return prev;
+                            const next = { ...prev };
+                            delete next[lease.id];
+                            return next;
+                          });
+                        }}
                         className="text-[10px] text-rose-600 hover:text-rose-800 font-semibold cursor-pointer"
                       >
                         Remove
                       </button>
                     )}
                   </div>
+
+                  {leaseErrors[lease.id] && (
+                    <div
+                      role="alert"
+                      data-testid={`lease-tenant-error-${lease.id}`}
+                      className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span className="text-[11px] font-medium leading-snug">
+                          {leaseErrors[lease.id]}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`switch-to-vacant-btn-${lease.id}`}
+                        onClick={() => {
+                          setFormLeases((prev) =>
+                            prev.map((l) =>
+                              l.id === lease.id
+                                ? {
+                                    ...l,
+                                    status: 'Vacant',
+                                    tenantName: isBlankOrPlaceholderTenantName(l.tenantName)
+                                      ? ''
+                                      : l.tenantName,
+                                  }
+                                : l
+                            )
+                          );
+                          setManuallyLockedVacantIds((prev) => ({ ...prev, [lease.id]: true }));
+                          setLeaseErrors((prev) => {
+                            const next = { ...prev };
+                            delete next[lease.id];
+                            return next;
+                          });
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-white hover:bg-rose-100 text-rose-700 border border-rose-300 text-[11px] font-semibold cursor-pointer shrink-0 transition-colors"
+                      >
+                        Switch to Vacant
+                      </button>
+                    </div>
+                  )}
 
                   {/* Row 1: Unit Name, Classification, Occupancy Status */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1602,9 +1771,34 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                         value={lease.status}
                         onChange={(e) => {
                           const nextStatus = e.target.value as Lease['status'];
+                          if (nextStatus === 'Vacant') {
+                            setManuallyLockedVacantIds((prev) => ({ ...prev, [lease.id]: true }));
+                            setLeaseErrors((prev) => {
+                              if (!prev[lease.id]) return prev;
+                              const next = { ...prev };
+                              delete next[lease.id];
+                              return next;
+                            });
+                          } else {
+                            setManuallyLockedVacantIds((prev) => {
+                              if (!prev[lease.id]) return prev;
+                              const next = { ...prev };
+                              delete next[lease.id];
+                              return next;
+                            });
+                          }
                           setFormLeases((prev) =>
                             prev.map((l) => {
                               if (l.id !== lease.id) return l;
+                              if (nextStatus === 'Vacant') {
+                                return {
+                                  ...l,
+                                  status: nextStatus,
+                                  tenantName: isBlankOrPlaceholderTenantName(l.tenantName)
+                                    ? ''
+                                    : l.tenantName,
+                                };
+                              }
                               if (nextStatus === 'Notice Given') {
                                 const today = new Date().toISOString().split('T')[0];
                                 const defaultVacation =
@@ -1646,8 +1840,34 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                         type="text"
                         placeholder="e.g. Sipho Dlamini"
                         value={lease.tenantName}
-                        onChange={(e) => setFormLeases((prev) => prev.map((l) => l.id === lease.id ? { ...l, tenantName: e.target.value } : l))}
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                        onChange={(e) => {
+                          const nextName = e.target.value;
+                          const hasRealName = !isBlankOrPlaceholderTenantName(nextName);
+                          if (hasRealName && leaseErrors[lease.id]) {
+                            setLeaseErrors((prev) => {
+                              const next = { ...prev };
+                              delete next[lease.id];
+                              return next;
+                            });
+                          }
+                          setFormLeases((prev) =>
+                            prev.map((l) => {
+                              if (l.id !== lease.id) return l;
+                              const shouldAutoOccupy =
+                                hasRealName &&
+                                l.status === 'Vacant' &&
+                                !manuallyLockedVacantIds[lease.id];
+                              return {
+                                ...l,
+                                tenantName: nextName,
+                                status: shouldAutoOccupy ? 'Occupied' : l.status,
+                              };
+                            })
+                          );
+                        }}
+                        className={`w-full px-2.5 py-1.5 text-xs border rounded-lg bg-white ${
+                          leaseErrors[lease.id] ? 'border-rose-400' : 'border-slate-300'
+                        }`}
                       />
                     </div>
                     <div>
