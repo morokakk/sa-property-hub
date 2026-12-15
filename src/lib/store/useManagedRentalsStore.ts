@@ -1,24 +1,45 @@
 'use client';
 
 import { create } from 'zustand';
-import type { ManagedRentalProperty, PropertyMandate } from '@/types/mandates';
+import type { MaintenanceLog, MeterReading, TenantPaymentRecord } from '@/types';
+import type {
+  ManagedRentalProperty,
+  MandateNotificationItem,
+  PropertyMandate,
+} from '@/types/mandates';
 import {
   fetchManagedProperties,
   listIncomingMandates,
   listOwnerMandates,
 } from '@/app/actions/propertyMandates';
+import {
+  listOwnerMandateActivity,
+  markMandateNotificationsRead,
+} from '@/app/actions/managedPropertyWrites';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { syncMandateExpiryTasks } from '@/lib/store/utils/taskSync';
+
+function countUnreadEscalations(items: MandateNotificationItem[]): number {
+  return items.filter((item) => item.kind === 'owner_alert' && item.status === 'open').length;
+}
 
 export interface ManagedRentalsStoreState {
   managedRentals: ManagedRentalProperty[];
   incomingMandates: PropertyMandate[];
   ownerMandates: PropertyMandate[];
+  ownerActivity: MandateNotificationItem[];
+  unreadEscalationCount: number;
   isLoading: boolean;
+  isLoadingActivity: boolean;
   error: string | null;
   lastFetchedAt: string | null;
   fetchManagedPortfolio: (accessToken: string) => Promise<void>;
   fetchOwnerMandates: (accessToken: string, propertyId?: string) => Promise<void>;
+  fetchOwnerActivity: (accessToken: string) => Promise<void>;
+  acknowledgeOwnerAlerts: (ids: string[], accessToken: string) => Promise<{ success: boolean; error?: string }>;
+  appendManagedMaintenanceLog: (propertyId: string, log: MaintenanceLog) => void;
+  appendManagedMeterReading: (propertyId: string, reading: MeterReading) => void;
+  appendManagedPaymentRecord: (propertyId: string, payment: TenantPaymentRecord) => void;
   resetManagedPortfolio: () => void;
 }
 
@@ -26,7 +47,10 @@ const INITIAL_MANAGED_STATE = {
   managedRentals: [] as ManagedRentalProperty[],
   incomingMandates: [] as PropertyMandate[],
   ownerMandates: [] as PropertyMandate[],
+  ownerActivity: [] as MandateNotificationItem[],
+  unreadEscalationCount: 0,
   isLoading: false,
+  isLoadingActivity: false,
   error: null as string | null,
   lastFetchedAt: null as string | null,
 };
@@ -108,6 +132,98 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
         error: err?.message || 'Failed to load owner mandates.',
       });
     }
+  },
+
+  fetchOwnerActivity: async (accessToken: string) => {
+    set({ isLoadingActivity: true });
+    try {
+      const res = await listOwnerMandateActivity(accessToken);
+      if (!res.success) {
+        set({
+          isLoadingActivity: false,
+          error: res.error || 'Failed to load manager activity.',
+        });
+        return;
+      }
+      const items = res.items || [];
+      set({
+        ownerActivity: items,
+        unreadEscalationCount: countUnreadEscalations(items),
+        isLoadingActivity: false,
+      });
+    } catch (err: any) {
+      set({
+        isLoadingActivity: false,
+        error: err?.message || 'Failed to load manager activity.',
+      });
+    }
+  },
+
+  acknowledgeOwnerAlerts: async (ids: string[], accessToken: string) => {
+    const cleanIds = ids.map((id) => id.trim()).filter(Boolean);
+    if (cleanIds.length === 0) return { success: true };
+
+    try {
+      const res = await markMandateNotificationsRead(cleanIds, accessToken);
+      if (!res.success) {
+        return { success: false, error: res.error || 'Failed to acknowledge alert.' };
+      }
+      const idSet = new Set(cleanIds);
+      set((state) => {
+        const nextActivity = state.ownerActivity.map((item) =>
+          idSet.has(item.id) ? { ...item, status: 'acknowledged' as const } : item
+        );
+        return {
+          ownerActivity: nextActivity,
+          unreadEscalationCount: countUnreadEscalations(nextActivity),
+        };
+      });
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to acknowledge alert.' };
+    }
+  },
+
+  appendManagedMaintenanceLog: (propertyId: string, log: MaintenanceLog) => {
+    set((state) => ({
+      managedRentals: state.managedRentals.map((prop) => {
+        if (prop.id !== propertyId) return prop;
+        const existing = prop.maintenanceHistory || [];
+        if (existing.some((item) => item.id === log.id)) return prop;
+        return {
+          ...prop,
+          maintenanceHistory: [log, ...existing],
+        };
+      }),
+    }));
+  },
+
+  appendManagedMeterReading: (propertyId: string, reading: MeterReading) => {
+    set((state) => ({
+      managedRentals: state.managedRentals.map((prop) => {
+        if (prop.id !== propertyId) return prop;
+        const existing = prop.meterReadings || [];
+        if (existing.some((item) => item.id === reading.id)) return prop;
+        return {
+          ...prop,
+          meterReadings: [reading, ...existing],
+        };
+      }),
+    }));
+  },
+
+  appendManagedPaymentRecord: (propertyId: string, payment: TenantPaymentRecord) => {
+    set((state) => ({
+      managedRentals: state.managedRentals.map((prop) => {
+        if (prop.id !== propertyId) return prop;
+        const existing = prop.paymentRecords || [];
+        if (existing.some((item) => item.id === payment.id)) return prop;
+        return {
+          ...prop,
+          paymentRecords: [...existing, payment],
+        };
+      }),
+    }));
   },
 
   resetManagedPortfolio: () => {

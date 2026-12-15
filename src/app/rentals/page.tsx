@@ -12,7 +12,12 @@ import { RentalSoldCard } from '@/components/rentals/RentalSoldCard';
 import RentalExportDropdown from '@/components/rentals/RentalExportDropdown';
 import dynamic from 'next/dynamic';
 import type { ValidationErrorItem } from '@/lib/import/excelImport';
-import type { RentalProperty } from '@/types';
+import type {
+  RentalProperty,
+  MaintenanceLog,
+  MeterReading,
+  TenantPaymentRecord,
+} from '@/types';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { calculateGrossYield, calculateDisposalMetrics } from '@/lib/calculations/rentals';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
@@ -20,6 +25,11 @@ import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { toManagedDisplayProperty } from '@/lib/mandates/toManagedDisplayProperty';
 import { respondToMandateInvite } from '@/app/actions/propertyMandates';
+import {
+  managerLogMaintenance,
+  managerLogMeterReading,
+  managerRecordPayment,
+} from '@/app/actions/managedPropertyWrites';
 import { supabase } from '@/lib/supabaseClient';
 
 const ValidationErrorModal = dynamic(() => import('@/components/common/ValidationErrorModal'), { ssr: false });
@@ -42,7 +52,15 @@ const DelegatePropertyModal = dynamic(
   () => import('@/components/rentals/modals/DelegatePropertyModal').then((m) => m.DelegatePropertyModal),
   { ssr: false }
 );
-import { Sparkles, Plus, CheckCircle2, Building2, Archive, Loader2, Check, X, Pencil, RotateCcw, Store, Search, ShieldCheck } from 'lucide-react';
+const NotifyOwnerModal = dynamic(
+  () => import('@/components/mandates/NotifyOwnerModal').then((m) => m.NotifyOwnerModal),
+  { ssr: false }
+);
+const OwnerMandateActivityDrawer = dynamic(
+  () => import('@/components/mandates/OwnerMandateActivityDrawer').then((m) => m.OwnerMandateActivityDrawer),
+  { ssr: false }
+);
+import { Sparkles, Plus, CheckCircle2, Building2, Archive, Loader2, Check, X, Pencil, RotateCcw, Store, Search, ShieldCheck, Bell } from 'lucide-react';
 import { usePortfolioStore, countMissingRentalReminders } from '@/lib/store/usePortfolioStore';
 import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
 import { formatDateParts } from '@/lib/calculations/recurrence';
@@ -82,20 +100,59 @@ export default function RentalPortfolioPage() {
   const [managedSearchQuery, setManagedSearchQuery] = useState('');
   const [delegateProperty, setDelegateProperty] = useState<RentalProperty | null>(null);
   const [respondingMandateId, setRespondingMandateId] = useState<string | null>(null);
+  const [isOwnerActivityOpen, setIsOwnerActivityOpen] = useState(false);
+  const [managedMaintenancePropId, setManagedMaintenancePropId] = useState<string | null>(null);
+  const [managedMeterPropId, setManagedMeterPropId] = useState<string | null>(null);
+  const [managedStatementPropId, setManagedStatementPropId] = useState<string | null>(null);
+  const [managedNotifyPropId, setManagedNotifyPropId] = useState<string | null>(null);
+  const [managedPaymentTarget, setManagedPaymentTarget] = useState<{
+    propertyId: string;
+    initialMonth?: string;
+    initialAmount?: number;
+    initialLeaseId?: string;
+  } | null>(null);
   const bulkAddRentals = usePortfolioStore((s) => s.bulkAddRentals);
   const tasks = usePortfolioStore((s) => s.tasks);
 
-  const isAuthenticated = useCloudSyncStore((s) => s.isAuthenticated);
+  const storeIsAuthenticated = useCloudSyncStore((s) => s.isAuthenticated);
+  const isAuthenticated =
+    typeof window === 'undefined'
+      ? useCloudSyncStore.getState().isAuthenticated
+      : storeIsAuthenticated;
   const managedRentals = useManagedRentalsStore((s) => s.managedRentals);
   const incomingMandates = useManagedRentalsStore((s) => s.incomingMandates);
-  const ownerMandates = useManagedRentalsStore((s) => s.ownerMandates);
+  const storeOwnerMandates = useManagedRentalsStore((s) => s.ownerMandates);
+  const storeOwnerActivity = useManagedRentalsStore((s) => s.ownerActivity);
+  const storeUnreadEscalationCount = useManagedRentalsStore((s) => s.unreadEscalationCount);
+  const ownerMandates =
+    typeof window === 'undefined'
+      ? useManagedRentalsStore.getState().ownerMandates
+      : storeOwnerMandates;
+  const ownerActivity =
+    typeof window === 'undefined'
+      ? useManagedRentalsStore.getState().ownerActivity
+      : storeOwnerActivity;
+  const unreadEscalationCount =
+    typeof window === 'undefined'
+      ? useManagedRentalsStore.getState().unreadEscalationCount
+      : storeUnreadEscalationCount;
   const fetchManagedPortfolio = useManagedRentalsStore((s) => s.fetchManagedPortfolio);
   const fetchOwnerMandates = useManagedRentalsStore((s) => s.fetchOwnerMandates);
+  const fetchOwnerActivity = useManagedRentalsStore((s) => s.fetchOwnerActivity);
+  const appendManagedMaintenanceLog = useManagedRentalsStore((s) => s.appendManagedMaintenanceLog);
+  const appendManagedMeterReading = useManagedRentalsStore((s) => s.appendManagedMeterReading);
+  const appendManagedPaymentRecord = useManagedRentalsStore((s) => s.appendManagedPaymentRecord);
 
   useEffect(() => {
     if (!isAuthenticated) {
       setPortfolioScope('owned');
       setDelegateProperty(null);
+      setIsOwnerActivityOpen(false);
+      setManagedMaintenancePropId(null);
+      setManagedMeterPropId(null);
+      setManagedStatementPropId(null);
+      setManagedNotifyPropId(null);
+      setManagedPaymentTarget(null);
       return;
     }
     let cancelled = false;
@@ -105,7 +162,11 @@ export default function RentalPortfolioPage() {
         const { data } = await supabase.auth.getSession();
         const token = data?.session?.access_token;
         if (!token || cancelled) return;
-        await Promise.all([fetchManagedPortfolio(token), fetchOwnerMandates(token)]);
+        await Promise.all([
+          fetchManagedPortfolio(token),
+          fetchOwnerMandates(token),
+          fetchOwnerActivity(token),
+        ]);
       } catch {
         // Non-blocking
       }
@@ -113,7 +174,7 @@ export default function RentalPortfolioPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, fetchManagedPortfolio, fetchOwnerMandates]);
+  }, [isAuthenticated, fetchManagedPortfolio, fetchOwnerMandates, fetchOwnerActivity]);
 
   const pendingIncomingMandates = useMemo(
     () => incomingMandates.filter((m) => m.status === 'pending'),
@@ -122,6 +183,179 @@ export default function RentalPortfolioPage() {
 
   const showPortfolioSwitcher =
     isAuthenticated && (managedRentals.length > 0 || pendingIncomingMandates.length > 0);
+
+  const showOwnerManagerActivity =
+    isAuthenticated && (ownerMandates.length > 0 || ownerActivity.length > 0);
+
+  const activeManagedMaintenanceProp = useMemo(
+    () =>
+      managedMaintenancePropId
+        ? managedRentals.find((p) => p.id === managedMaintenancePropId) || null
+        : null,
+    [managedMaintenancePropId, managedRentals]
+  );
+
+  const activeManagedMeterProp = useMemo(
+    () =>
+      managedMeterPropId
+        ? managedRentals.find((p) => p.id === managedMeterPropId) || null
+        : null,
+    [managedMeterPropId, managedRentals]
+  );
+
+  const activeManagedStatementProp = useMemo(
+    () =>
+      managedStatementPropId
+        ? managedRentals.find((p) => p.id === managedStatementPropId) || null
+        : null,
+    [managedStatementPropId, managedRentals]
+  );
+
+  const activeManagedNotifyProp = useMemo(
+    () =>
+      managedNotifyPropId
+        ? managedRentals.find((p) => p.id === managedNotifyPropId) || null
+        : null,
+    [managedNotifyPropId, managedRentals]
+  );
+
+  const activeManagedPaymentProp = useMemo(
+    () =>
+      managedPaymentTarget
+        ? managedRentals.find((p) => p.id === managedPaymentTarget.propertyId) || null
+        : null,
+    [managedPaymentTarget, managedRentals]
+  );
+
+  const getAccessToken = async (): Promise<string | null> => {
+    try {
+      if (typeof supabase.auth.getSession !== 'function') return null;
+      const { data } = await supabase.auth.getSession();
+      return data?.session?.access_token || null;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleManagedLogMaintenance = async (
+    propertyId: string,
+    payload: Omit<MaintenanceLog, 'id'>
+  ): Promise<{ success: boolean; error?: string }> => {
+    const token = await getAccessToken();
+    if (!token) {
+      return { success: false, error: 'Session expired. Please sign in again.' };
+    }
+    const res = await managerLogMaintenance({
+      propertyId,
+      issueDescription: payload.issueDescription,
+      category: payload.category,
+      contractorName: payload.contractorName,
+      costZAR: payload.costZAR,
+      status: payload.status,
+      invoiceRef: payload.invoiceRef,
+      dateLogged: payload.dateLogged,
+      accessToken: token,
+    });
+    if (!res.success || !res.log) {
+      return { success: false, error: res.error || 'Failed to log maintenance.' };
+    }
+    appendManagedMaintenanceLog(propertyId, res.log as MaintenanceLog);
+    showToast('Maintenance ticket logged.');
+    return { success: true };
+  };
+
+  const handleManagedAddMeterReading = async (
+    propertyId: string,
+    reading: Omit<MeterReading, 'id' | 'createdAt'>
+  ): Promise<{ success: boolean; error?: string }> => {
+    const token = await getAccessToken();
+    if (!token) {
+      return { success: false, error: 'Session expired. Please sign in again.' };
+    }
+    const res = await managerLogMeterReading({
+      propertyId,
+      utilityType: reading.utilityType,
+      readingValue: reading.readingValue,
+      date: reading.date,
+      previousReadingValue: reading.previousReadingValue,
+      consumption: reading.consumption,
+      meterNumber: reading.meterNumber,
+      readingType: reading.readingType,
+      photoUrl: reading.photoUrl,
+      notes: reading.notes,
+      accessToken: token,
+    });
+    if (!res.success || !res.reading) {
+      return { success: false, error: res.error || 'Failed to log meter reading.' };
+    }
+    appendManagedMeterReading(propertyId, res.reading as MeterReading);
+    showToast('Meter reading logged.');
+    return { success: true };
+  };
+
+  const handleManagedSavePayment = async (
+    propertyId: string,
+    payload: Omit<TenantPaymentRecord, 'id'>
+  ) => {
+    const targetProp = managedRentals.find((p) => p.id === propertyId);
+    if (!targetProp || targetProp.mandate.accessLevel !== 'full_agent') {
+      showToast('Recording payments requires Full Managing Agent access.');
+      return;
+    }
+    const resolvedLeaseId =
+      payload.leaseId ||
+      (targetProp.leases || []).find((l) => l.status !== 'Vacant')?.id ||
+      targetProp.leases?.[0]?.id ||
+      '';
+    if (!resolvedLeaseId) {
+      showToast('No active lease found on this property.');
+      return;
+    }
+    const token = await getAccessToken();
+    if (!token) {
+      showToast('Session expired. Please sign in again.');
+      return;
+    }
+    const res = await managerRecordPayment({
+      propertyId,
+      leaseId: resolvedLeaseId,
+      amountReceivedZAR: payload.amountReceivedZAR,
+      periodMonth: payload.periodMonth,
+      paymentDate: payload.paymentDate,
+      paymentMethod: payload.paymentMethod,
+      reference: payload.reference,
+      notes: payload.notes,
+      allocations: payload.allocations,
+      accessToken: token,
+    });
+    if (!res.success || !res.payment) {
+      showToast(res.error || 'Failed to record tenant payment.');
+      return;
+    }
+    appendManagedPaymentRecord(propertyId, res.payment as TenantPaymentRecord);
+    setManagedPaymentTarget(null);
+    showToast(`Payment of ${formatZAR(payload.amountReceivedZAR)} recorded.`);
+  };
+
+  const handleManagedMarkMonthPaid = async (
+    propertyId: string,
+    month: string,
+    amountDue: number,
+    leaseId?: string
+  ) => {
+    if (amountDue <= 0) return;
+    await handleManagedSavePayment(propertyId, {
+      propertyId,
+      leaseId,
+      periodMonth: month,
+      paymentDate: new Date().toISOString().split('T')[0],
+      amountReceivedZAR: amountDue,
+      paymentMethod: 'EFT',
+      reference: 'Full Month Paid',
+      createdAt: new Date().toISOString(),
+      allocations: [{ periodMonth: month, amountZAR: amountDue }],
+    });
+  };
 
   useEffect(() => {
     if (!showPortfolioSwitcher || typeof window === 'undefined') return;
@@ -345,6 +579,28 @@ export default function RentalPortfolioPage() {
               <Store className="w-3.5 h-3.5" />
               <span>Suppliers</span>
             </button>
+
+            {/* 5. Owner Manager Activity & Escalations Inbox (Only when owner has mandates or activity) */}
+            {showOwnerManagerActivity && (
+              <button
+                type="button"
+                data-testid="owner-manager-activity-btn"
+                onClick={() => setIsOwnerActivityOpen(true)}
+                className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                title="Review property manager activity and escalations"
+              >
+                <Bell className="w-3.5 h-3.5 text-slate-600 shrink-0" strokeWidth={1.75} />
+                <span>Manager Activity</span>
+                {unreadEscalationCount > 0 && (
+                  <span
+                    data-testid="owner-activity-unread-badge"
+                    className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold tabular-nums"
+                  >
+                    {unreadEscalationCount}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
           )
         }
@@ -508,38 +764,58 @@ export default function RentalPortfolioPage() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-                    {filteredManagedRentals.map((managedProp) => (
-                      <RentalCard
-                        key={`${managedProp.mandate.id}-${managedProp.id}`}
-                        property={toManagedDisplayProperty(managedProp)}
-                        accessMode={managedProp.mandate.accessLevel}
-                        mandateMeta={{
-                          expiresAt: managedProp.mandate.expiresAt,
-                          ownerLabel: managedProp.statementIssuerProfile.entityName,
-                          collectionModel: managedProp.mandate.collectionModel,
-                        }}
-                        forecastView="cashflow-only"
-                        onForecastViewChange={noop}
-                        onOpenEdit={noop}
-                        onOpenExit={noop}
-                        onOpenRefinance={noop}
-                        onOpenAuditHistory={noop}
-                        onOpenMaintenance={noop}
-                        onOpenMeterModal={noop}
-                        onOpenStatementModal={noop}
-                        onOpenPmtCalculator={noop}
-                        onOpenLogPayment={noop}
-                        onOpenEditPayment={noop}
-                        onOpenWriteOff={noop}
-                        onUpdateOpeningBalance={noop}
-                        onDeletePayment={noop}
-                        onDeleteWriteOff={noop}
-                        onMarkMonthPaid={noop}
-                        onShowToast={showToast}
-                        onDeleteProperty={noop}
-                        onUpdateProperty={noop}
-                      />
-                    ))}
+                    {filteredManagedRentals.map((managedProp) => {
+                      const isFullAgent = managedProp.mandate.accessLevel === 'full_agent';
+                      return (
+                        <RentalCard
+                          key={`${managedProp.mandate.id}-${managedProp.id}`}
+                          property={toManagedDisplayProperty(managedProp)}
+                          accessMode={managedProp.mandate.accessLevel}
+                          mandateMeta={{
+                            expiresAt: managedProp.mandate.expiresAt,
+                            ownerLabel: managedProp.statementIssuerProfile.entityName,
+                            collectionModel: managedProp.mandate.collectionModel,
+                          }}
+                          forecastView="cashflow-only"
+                          onForecastViewChange={noop}
+                          onOpenEdit={noop}
+                          onOpenExit={noop}
+                          onOpenRefinance={noop}
+                          onOpenAuditHistory={noop}
+                          onOpenMaintenance={(prop) => setManagedMaintenancePropId(prop.id)}
+                          onOpenMeterModal={(propId) => setManagedMeterPropId(propId)}
+                          onOpenStatementModal={(propId) => setManagedStatementPropId(propId)}
+                          onOpenNotifyOwner={(prop) => setManagedNotifyPropId(prop.id)}
+                          onOpenPmtCalculator={noop}
+                          onOpenLogPayment={
+                            isFullAgent
+                              ? (prop, targetMonth, suggestedAmount, leaseId) =>
+                                  setManagedPaymentTarget({
+                                    propertyId: prop.id,
+                                    initialMonth: targetMonth,
+                                    initialAmount: suggestedAmount,
+                                    initialLeaseId: leaseId,
+                                  })
+                              : noop
+                          }
+                          onOpenEditPayment={noop}
+                          onOpenWriteOff={noop}
+                          onUpdateOpeningBalance={noop}
+                          onDeletePayment={noop}
+                          onDeleteWriteOff={noop}
+                          onMarkMonthPaid={
+                            isFullAgent
+                              ? (propId, month, amountDue, leaseId) => {
+                                  void handleManagedMarkMonthPaid(propId, month, amountDue, leaseId);
+                                }
+                              : noop
+                          }
+                          onShowToast={showToast}
+                          onDeleteProperty={noop}
+                          onUpdateProperty={noop}
+                        />
+                      );
+                    })}
                   </div>
                 )}
               </>
@@ -945,7 +1221,85 @@ export default function RentalPortfolioPage() {
           onShowToast={showToast}
         />
       )}
+      {isAuthenticated && (
+        <OwnerMandateActivityDrawer
+          isOpen={isOwnerActivityOpen}
+          onClose={() => setIsOwnerActivityOpen(false)}
+          rentals={rentals}
+          onShowToast={showToast}
+        />
+      )}
       </>
+      )}
+      {portfolioScope === 'managed' && showPortfolioSwitcher && (
+        <>
+          <MaintenanceModal
+            isOpen={Boolean(activeManagedMaintenanceProp)}
+            property={
+              activeManagedMaintenanceProp
+                ? toManagedDisplayProperty(activeManagedMaintenanceProp)
+                : null
+            }
+            accessMode={activeManagedMaintenanceProp?.mandate.accessLevel}
+            onClose={() => setManagedMaintenancePropId(null)}
+            onManagedSubmit={(payload) =>
+              activeManagedMaintenanceProp
+                ? handleManagedLogMaintenance(activeManagedMaintenanceProp.id, payload)
+                : Promise.resolve({ success: false, error: 'Property not found.' })
+            }
+          />
+          <MeterReadingsModal
+            propertyId={activeManagedMeterProp?.id || null}
+            propertyOverride={
+              activeManagedMeterProp ? toManagedDisplayProperty(activeManagedMeterProp) : null
+            }
+            accessMode={activeManagedMeterProp?.mandate.accessLevel}
+            isOpen={Boolean(activeManagedMeterProp)}
+            onClose={() => setManagedMeterPropId(null)}
+            onManagedAddReading={(reading) =>
+              activeManagedMeterProp
+                ? handleManagedAddMeterReading(activeManagedMeterProp.id, reading)
+                : Promise.resolve({ success: false, error: 'Property not found.' })
+            }
+          />
+          <TenantStatement
+            propertyId={activeManagedStatementProp?.id || null}
+            propertyOverride={
+              activeManagedStatementProp
+                ? toManagedDisplayProperty(activeManagedStatementProp)
+                : null
+            }
+            accessMode={activeManagedStatementProp?.mandate.accessLevel}
+            issuerProfileOverride={activeManagedStatementProp?.statementIssuerProfile || null}
+            isOpen={Boolean(activeManagedStatementProp)}
+            onClose={() => setManagedStatementPropId(null)}
+            onOpenMeterReadings={() => {
+              const id = managedStatementPropId;
+              setManagedStatementPropId(null);
+              if (id) setManagedMeterPropId(id);
+            }}
+          />
+          {activeManagedPaymentProp?.mandate.accessLevel === 'full_agent' && (
+            <PaymentModal
+              isOpen={Boolean(managedPaymentTarget && activeManagedPaymentProp)}
+              property={toManagedDisplayProperty(activeManagedPaymentProp)}
+              editingPayment={null}
+              initialLeaseId={managedPaymentTarget?.initialLeaseId}
+              initialMonth={managedPaymentTarget?.initialMonth}
+              initialAmount={managedPaymentTarget?.initialAmount}
+              onClose={() => setManagedPaymentTarget(null)}
+              onSave={(payload) => {
+                void handleManagedSavePayment(activeManagedPaymentProp.id, payload);
+              }}
+            />
+          )}
+          <NotifyOwnerModal
+            isOpen={Boolean(activeManagedNotifyProp)}
+            property={activeManagedNotifyProp}
+            onClose={() => setManagedNotifyPropId(null)}
+            onSuccess={showToast}
+          />
+        </>
       )}
       {directPdf.isProcessing && (
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white text-xs px-4 py-3 rounded-xl shadow-2xl border border-purple-500/30 flex items-center gap-3 animate-in fade-in">

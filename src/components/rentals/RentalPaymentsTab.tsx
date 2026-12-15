@@ -60,6 +60,7 @@ export function RentalPaymentsTab({
   accessMode = 'owner',
 }: RentalPaymentsTabProps) {
   const isOwner = accessMode === 'owner';
+  const canRecordPayment = accessMode === 'owner' || accessMode === 'full_agent';
   const [activeTenantTab, setActiveTenantTab] = useState<string>('all');
 
   const leases = property.leases || [];
@@ -193,11 +194,12 @@ export function RentalPaymentsTab({
             )}
           </div>
 
-          {isOwner && (
+          {canRecordPayment ? (
           <div className="flex items-center gap-1.5">
             {currentTabArrearsInfo.currentMonthDueZAR > 0 && (
               <button
                 type="button"
+                data-testid={`mark-month-paid-btn-${property.id}`}
                 onClick={() => {
                   onMarkMonthPaid(
                     currentTabArrearsInfo.currentMonth,
@@ -214,6 +216,7 @@ export function RentalPaymentsTab({
             )}
             <button
               type="button"
+              data-testid={`log-payment-btn-${property.id}`}
               onClick={() =>
                 onOpenLogPayment(
                   currentTabArrearsInfo.currentMonth,
@@ -230,6 +233,14 @@ export function RentalPaymentsTab({
               <span>Log Payment</span>
             </button>
           </div>
+          ) : (
+            <span
+              data-testid="ops-manager-payment-note"
+              className="text-[11px] font-medium text-slate-500 bg-white/80 border border-slate-200 px-2.5 py-1 rounded-md"
+              title="Ask the property owner to upgrade your mandate to Full Managing Agent to record tenant payments."
+            >
+              Recording payments requires Full Managing Agent access.
+            </span>
           )}
         </div>
 
@@ -412,42 +423,40 @@ export function RentalPaymentsTab({
             )}
           </div>
 
-          {isOwner && (
+          {canRecordPayment && currentTabArrearsInfo.totalArrearsZAR > 0 && (
           <div className="flex items-center gap-1.5 flex-wrap">
-            {currentTabArrearsInfo.totalArrearsZAR > 0 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenLogPayment(
-                      undefined,
-                      currentTabArrearsInfo.totalArrearsZAR,
-                      activeTenantLease?.id,
-                      true
-                    )
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded transition-colors cursor-pointer shadow-2xs"
-                  title="Receive payment towards accumulated arrears (allocated oldest-unpaid-month-first)"
-                >
-                  <Coins className="w-3 h-3" />
-                  <span>Receive Arrears Payment</span>
-                </button>
+            <button
+              type="button"
+              onClick={() =>
+                onOpenLogPayment(
+                  undefined,
+                  currentTabArrearsInfo.totalArrearsZAR,
+                  activeTenantLease?.id,
+                  true
+                )
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded transition-colors cursor-pointer shadow-2xs"
+              title="Receive payment towards accumulated arrears (allocated oldest-unpaid-month-first)"
+            >
+              <Coins className="w-3 h-3" />
+              <span>Receive Arrears Payment</span>
+            </button>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenWriteOff(
-                      currentTabArrearsInfo.totalArrearsZAR,
-                      activeTenantLease?.id
-                    )
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer shadow-2xs"
-                  title="Write off uncollectable arrears with audit reason and tax deduction"
-                >
-                  <MinusCircle className="w-3 h-3 text-rose-500" />
-                  <span>Write Off</span>
-                </button>
-              </>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenWriteOff(
+                    currentTabArrearsInfo.totalArrearsZAR,
+                    activeTenantLease?.id
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer shadow-2xs"
+                title="Write off uncollectable arrears with audit reason and tax deduction"
+              >
+                <MinusCircle className="w-3 h-3 text-rose-500" />
+                <span>Write Off</span>
+              </button>
             )}
           </div>
           )}
@@ -489,7 +498,6 @@ export function RentalPaymentsTab({
               <MessageCircle className="w-3 h-3 text-emerald-600 shrink-0" />
               <span>WhatsApp Statement</span>
             </button>
-            {isOwner && (
             <button
               type="button"
               onClick={onOpenStatementModal}
@@ -499,7 +507,6 @@ export function RentalPaymentsTab({
               <FileText className="w-3 h-3 text-slate-500 shrink-0" />
               <span>Statement Viewer</span>
             </button>
-            )}
           </div>
         </div>
 
@@ -586,6 +593,15 @@ export function RentalPaymentsTab({
                           {p.reference && (
                             <span className="text-[10px] text-slate-400">
                               Ref: {p.reference}
+                            </span>
+                          )}
+                          {p.loggedByRole === 'manager' && (
+                            <span
+                              data-testid={`payment-manager-badge-${p.id}`}
+                              title={p.loggedByEmail ? `Logged by ${p.loggedByEmail}` : 'Logged by Property Manager'}
+                              className="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200"
+                            >
+                              Logged by Manager
                             </span>
                           )}
                           {allocatedAmountZAR < p.amountReceivedZAR && (

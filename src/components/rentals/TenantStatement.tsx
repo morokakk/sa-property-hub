@@ -36,7 +36,8 @@ import {
 } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { formatZAR, formatDate } from '@/lib/formatters';
-import { UtilityStatement } from '@/types';
+import { RentalProperty, UtilityStatement, InvestorProfile } from '@/types';
+import type { StatementIssuerProfile } from '@/types/mandates';
 import { parseUtilityPdf } from '@/lib/utilities/pdfParser';
 import { supabase } from '@/lib/supabaseClient';
 import { migrateToCloud } from '@/lib/db/migrateToCloud';
@@ -68,6 +69,9 @@ interface TenantStatementProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenMeterReadings?: () => void;
+  propertyOverride?: RentalProperty | null;
+  accessMode?: 'owner' | 'ops_manager' | 'full_agent';
+  issuerProfileOverride?: StatementIssuerProfile | null;
 }
 
 export default function TenantStatement({
@@ -75,11 +79,36 @@ export default function TenantStatement({
   isOpen,
   onClose,
   onOpenMeterReadings,
+  propertyOverride,
+  accessMode = 'owner',
+  issuerProfileOverride,
 }: TenantStatementProps) {
-  const rental = usePortfolioStore((state) =>
-    state.rentals.find((r) => r.id === propertyId)
+  const isOwner = accessMode === 'owner';
+  const storeRental = usePortfolioStore((state) =>
+    isOwner ? state.rentals.find((r) => r.id === propertyId) : undefined
   );
-  const investorProfile = usePortfolioStore((state) => state.investorProfile);
+  const rental = propertyOverride ?? storeRental;
+  const storeInvestorProfile = usePortfolioStore((state) => state.investorProfile);
+  const investorProfile: InvestorProfile =
+    !isOwner && issuerProfileOverride
+      ? {
+          ...storeInvestorProfile,
+          entityName: issuerProfileOverride.entityName || storeInvestorProfile.entityName,
+          tradingAs: issuerProfileOverride.tradingAs || '',
+          contactNumber: issuerProfileOverride.contactNumber || '',
+          email: issuerProfileOverride.email || '',
+          website: issuerProfileOverride.website || '',
+          physicalAddress: issuerProfileOverride.physicalAddress || '',
+          logoBase64: issuerProfileOverride.logoBase64 ?? undefined,
+          bankName: issuerProfileOverride.bankName || '',
+          accountHolder: issuerProfileOverride.accountHolder || issuerProfileOverride.entityName || '',
+          accountNumber: issuerProfileOverride.accountNumber || '',
+          accountType: issuerProfileOverride.accountType || '',
+          branchCode: issuerProfileOverride.branchCode || '',
+          swiftCode: issuerProfileOverride.swiftCode ?? undefined,
+          remittanceInstructions: issuerProfileOverride.remittanceInstructions ?? undefined,
+        }
+      : storeInvestorProfile;
   const addUtilityStatement = usePortfolioStore((state) => state.addUtilityStatement);
   const deleteUtilityStatement = usePortfolioStore((state) => state.deleteUtilityStatement);
   const setStatementTenantBillingMethod = usePortfolioStore(
@@ -559,6 +588,22 @@ export default function TenantStatement({
       return;
     }
 
+    // Managed mode: property is already hosted in Supabase; copy the portal link directly
+    // without ever mutating usePortfolioStore or invoking migrateToCloud.
+    if (!isOwner) {
+      const tokenOrId = selectedLease.statementToken || selectedLease.id;
+      const shareUrl = `${origin}/statement/${tokenOrId}?month=${activePeriodMonth}`;
+      try {
+        if (navigator?.clipboard?.writeText) {
+          await navigator.clipboard.writeText(shareUrl);
+        }
+      } catch {}
+      setCopiedToastMessage('Tenant Statement link copied to clipboard!');
+      setCopiedToast(true);
+      setTimeout(() => setCopiedToast(false), 3000);
+      return;
+    }
+
     // 2. USER-CREATED property: Show immediate loading state and check Supabase auth state
     setIsPublishingLink(true);
     try {
@@ -943,7 +988,7 @@ export default function TenantStatement({
                   )}
                 </button>
               )}
-              {currentStatement && (
+              {isOwner && currentStatement && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1059,7 +1104,8 @@ export default function TenantStatement({
                         </div>
                       </button>
 
-                      {/* Option B: Email Statement & Copy Link */}
+                      {/* Option B: Email Statement & Copy Link (Owner Only) */}
+                      {isOwner && (
                       <div className="relative" title={!hasTenantEmail ? 'Add tenant email in lease settings to enable sending.' : undefined}>
                         <button
                           type="button"
@@ -1103,6 +1149,7 @@ export default function TenantStatement({
                           </div>
                         </button>
                       </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1417,6 +1464,7 @@ export default function TenantStatement({
                 </div>
 
                 {/* Landlord Tenant Recovery Selection */}
+                {isOwner && (
                 <div className="pt-2 border-t border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 print-hidden-element">
                   <div>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">
@@ -1451,6 +1499,7 @@ export default function TenantStatement({
                     </button>
                   </div>
                 </div>
+                )}
 
                 {/* Print Notice for Tenant */}
                 <div className="hidden print:block text-[10px] text-amber-900 italic pt-1 border-t border-amber-200">
@@ -2413,8 +2462,8 @@ export default function TenantStatement({
               )}
             </div>
 
-            {/* Integrated Upload Box - Hidden on Print */}
-            {!isCommercial && (
+            {/* Integrated Upload Box - Hidden on Print (Owner Only) */}
+            {isOwner && !isCommercial && (
               <div className="pt-2 border-t border-slate-200 print-hidden-element">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5 text-emerald-600" />

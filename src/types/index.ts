@@ -498,6 +498,8 @@ export interface MaintenanceLog {
   status: 'Open' | 'In Progress' | 'Resolved';
   reportedByTenant?: boolean;
   invoiceRef?: string;
+  loggedByRole?: 'owner' | 'manager';
+  loggedByEmail?: string;
 }
 
 // Pre-Lease Tenant Vetting & PIE Act Risk Assessment
@@ -696,6 +698,8 @@ export interface TenantPaymentRecord {
    * Legacy payments without allocations count fully toward periodMonth (or month of paymentDate).
    */
   allocations?: PaymentAllocation[];
+  loggedByRole?: 'owner' | 'manager';
+  loggedByEmail?: string;
 }
 
 export type ArrearsWriteOffReason =
@@ -923,6 +927,8 @@ export interface MeterReading {
   photoUrl?: string;
   notes?: string;
   createdAt: string;
+  loggedByRole?: 'owner' | 'manager';
+  loggedByEmail?: string;
 
   // Municipal Dispute Extension
   isDisputed?: boolean;

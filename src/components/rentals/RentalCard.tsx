@@ -30,6 +30,7 @@ import {
   Users,
   UserPlus,
   ListTodo,
+  Bell,
 } from 'lucide-react';
 
 export interface RentalCardProps {
@@ -71,6 +72,7 @@ export interface RentalCardProps {
   mandateMeta?: RentalMandateDisplayMeta;
   canDelegate?: boolean;
   onOpenDelegate?: (property: RentalProperty) => void;
+  onOpenNotifyOwner?: (property: RentalProperty) => void;
 }
 
 function RentalCard({
@@ -106,6 +108,7 @@ function RentalCard({
   mandateMeta,
   canDelegate = false,
   onOpenDelegate,
+  onOpenNotifyOwner,
 }: RentalCardProps) {
   const isOwner = accessMode === 'owner';
   const showVaultTab = isOwner || Boolean(property.driveVault?.ratesBillUrl);
@@ -448,21 +451,66 @@ function RentalCard({
       />
       )}
 
-      {/* Footer: Owner Actions vs. Read-Only Manager Summary Bar */}
+      {/* Footer: Owner Actions vs. Scoped Manager Operational Bar */}
       {!isOwner ? (
         <div
           data-testid={`managed-card-footer-${property.id}`}
-          className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2 text-[11px] text-slate-600"
+          className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 space-y-2"
         >
-          <span className="font-medium tabular-nums">
-            Maintenance ({property.maintenanceHistory?.length || 0}) • Meters (
-            {property.meterReadings?.length || 0}) • Statements (
-            {property.utilityStatements?.length || 0})
-          </span>
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200 whitespace-nowrap">
-            Operational View • Managed Mandate
-            {mandateMeta?.expiresAt ? ` • Exp. ${formatDate(mandateMeta.expiresAt)}` : ''}
-          </span>
+          <div className="flex items-center justify-between flex-wrap gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                data-testid={`managed-maintenance-btn-${property.id}`}
+                onClick={() => onOpenMaintenance(property)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-emerald-700 bg-white hover:bg-slate-100 px-2 py-1 rounded-md border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                title="View and log maintenance tickets"
+              >
+                <Wrench className="w-3 h-3 text-slate-500 shrink-0" strokeWidth={1.75} />
+                <span>Maintenance ({property.maintenanceHistory?.length || 0})</span>
+              </button>
+              <button
+                type="button"
+                data-testid={`managed-meters-btn-${property.id}`}
+                onClick={() => onOpenMeterModal(property.id)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-2 py-1 rounded-md border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                title="Log physical meter readings"
+              >
+                <Gauge className="w-3 h-3 text-slate-500 shrink-0" strokeWidth={1.75} />
+                <span>Meters ({property.meterReadings?.length || 0})</span>
+              </button>
+              <button
+                type="button"
+                data-testid={`managed-statements-btn-${property.id}`}
+                onClick={() => onOpenStatementModal(property.id)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-2 py-1 rounded-md border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                title="View and share tenant rent & utility statements"
+              >
+                <FileText className="w-3 h-3 text-slate-500 shrink-0" strokeWidth={1.75} />
+                <span>Statements ({property.utilityStatements?.length || 0})</span>
+              </button>
+            </div>
+
+            {onOpenNotifyOwner && (
+              <button
+                type="button"
+                data-testid={`notify-owner-btn-${property.id}`}
+                onClick={() => onOpenNotifyOwner(property)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-md border border-amber-200 transition-colors cursor-pointer whitespace-nowrap"
+                title="Escalate a repair quote, arrears notice, or lease update to the property owner"
+              >
+                <Bell className="w-3 h-3 text-amber-700 shrink-0" strokeWidth={1.75} />
+                <span>Notify Owner</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
+            <span className="font-medium">
+              Operational View • Managed Mandate
+              {mandateMeta?.expiresAt ? ` • Exp. ${formatDate(mandateMeta.expiresAt)}` : ''}
+            </span>
+          </div>
         </div>
       ) : (
       <div className="px-3.5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">

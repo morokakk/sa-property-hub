@@ -30,6 +30,7 @@ import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import {
+  RentalProperty,
   MeterReading,
   MeterDisputeStatus,
   MeterDisputeReason,
@@ -47,16 +48,26 @@ interface MeterReadingsModalProps {
   propertyId: string | null;
   isOpen: boolean;
   onClose: () => void;
+  propertyOverride?: RentalProperty | null;
+  accessMode?: 'owner' | 'ops_manager' | 'full_agent';
+  onManagedAddReading?: (
+    reading: Omit<MeterReading, 'id' | 'createdAt'>
+  ) => Promise<{ success: boolean; error?: string }>;
 }
 
 export default function MeterReadingsModal({
   propertyId,
   isOpen,
   onClose,
+  propertyOverride,
+  accessMode = 'owner',
+  onManagedAddReading,
 }: MeterReadingsModalProps) {
-  const rental = usePortfolioStore((state) =>
-    state.rentals.find((r) => r.id === propertyId)
+  const isOwner = accessMode === 'owner';
+  const storeRental = usePortfolioStore((state) =>
+    isOwner ? state.rentals.find((r) => r.id === propertyId) : undefined
   );
+  const rental = propertyOverride ?? storeRental;
   const addMeterReading = usePortfolioStore((state) => state.addMeterReading);
   const deleteMeterReading = usePortfolioStore((state) => state.deleteMeterReading);
   const updateMeterReadingDispute = usePortfolioStore((state) => state.updateMeterReadingDispute);
@@ -84,6 +95,7 @@ export default function MeterReadingsModal({
   const [notes, setNotes] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [isSubmittingManaged, setIsSubmittingManaged] = useState(false);
 
   // Dispute Specific Form State
   const [isDisputed, setIsDisputed] = useState(false);
@@ -376,7 +388,7 @@ export default function MeterReadingsModal({
 
   if (!isOpen || !rental) return null;
 
-  const handleSaveReading = (e: React.FormEvent) => {
+  const handleSaveReading = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -396,7 +408,7 @@ export default function MeterReadingsModal({
       readingValue: parsedValue,
       previousReadingValue: effectiveBaseline,
       consumption:
-        isDisputed && disputeImpact
+        isOwner && isDisputed && disputeImpact
           ? disputeImpact.physicalConsumption
           : calculatedConsumption !== undefined && calculatedConsumption >= 0
           ? calculatedConsumption
@@ -406,7 +418,7 @@ export default function MeterReadingsModal({
       source: 'manual',
       photoUrl: photoUrl.trim() || undefined,
       notes: notes.trim() || undefined,
-      ...(isDisputed
+      ...(isOwner && isDisputed
         ? {
             isDisputed: true,
             disputeStatus,
@@ -429,6 +441,26 @@ export default function MeterReadingsModal({
           }
         : {}),
     };
+
+    if (!isOwner) {
+      if (!onManagedAddReading) return;
+      setIsSubmittingManaged(true);
+      try {
+        const res = await onManagedAddReading(newReading);
+        if (!res.success) {
+          setFormError(res.error || 'Failed to save meter reading.');
+          return;
+        }
+        setReadingValue('');
+        setNotes('');
+        setPhotoUrl('');
+        setSuccessToast(`Logged ${utilityType} reading of ${parsedValue.toLocaleString('en-ZA')} ${unitLabel}`);
+        setTimeout(() => setSuccessToast(null), 4000);
+      } finally {
+        setIsSubmittingManaged(false);
+      }
+      return;
+    }
 
     addMeterReading(rental.id, newReading);
 
@@ -588,25 +620,29 @@ export default function MeterReadingsModal({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-2">
-            <button
-              type="button"
-              onClick={() => setIsMeterRegistryOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 rounded-lg border border-cyan-200 transition-colors cursor-pointer"
-              title="View and configure registered meters for this property"
-            >
-              <Gauge className="w-3.5 h-3.5 text-cyan-600" />
-              <span>Meters ({rental?.meterRegistry?.length || 0})</span>
-            </button>
+            {isOwner && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsMeterRegistryOpen(true)}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 rounded-lg border border-cyan-200 transition-colors cursor-pointer"
+                  title="View and configure registered meters for this property"
+                >
+                  <Gauge className="w-3.5 h-3.5 text-cyan-600" />
+                  <span>Meters ({rental?.meterRegistry?.length || 0})</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setIsMuniDirectoryOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 rounded-lg border border-amber-200 transition-colors cursor-pointer"
-              title="View central municipal directory contacts"
-            >
-              <Landmark className="w-3.5 h-3.5 text-amber-600" />
-              <span>Directory</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setIsMuniDirectoryOpen(true)}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 rounded-lg border border-amber-200 transition-colors cursor-pointer"
+                  title="View central municipal directory contacts"
+                >
+                  <Landmark className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Directory</span>
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -857,6 +893,7 @@ export default function MeterReadingsModal({
                         <label className="block text-[11px] font-bold text-slate-600">
                           Meter Number / Tag (Optional)
                         </label>
+                        {isOwner && (
                         <button
                           type="button"
                           onClick={() => setIsMeterRegistryOpen(true)}
@@ -866,6 +903,7 @@ export default function MeterReadingsModal({
                           <Gauge className="w-2.5 h-2.5" />
                           <span>Meters ({propertyMeters.length})</span>
                         </button>
+                        )}
                       </div>
                       <input
                         type="text"
@@ -876,7 +914,7 @@ export default function MeterReadingsModal({
                         placeholder={utilityType === 'electricity' ? 'e.g. 10003374' : 'e.g. 211001886'}
                         className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-900 focus:ring-1 focus:ring-cyan-500 focus:outline-none font-mono"
                       />
-                      {meterNumber.trim() && !propertyMeters.some((m) => m.meterNumber.toLowerCase() === meterNumber.trim().toLowerCase()) && (
+                      {isOwner && meterNumber.trim() && !propertyMeters.some((m) => m.meterNumber.toLowerCase() === meterNumber.trim().toLowerCase()) && (
                         <button
                           type="button"
                           onClick={() => {
@@ -1032,7 +1070,8 @@ export default function MeterReadingsModal({
                     </div>
                   </div>
 
-                  {/* Dispute Toggle Checkbox */}
+                  {/* Dispute Toggle Checkbox (Owner Only) */}
+                  {isOwner && (
                   <div className="pt-2 border-t border-slate-200">
                     <label className="flex items-center gap-2 cursor-pointer select-none">
                       <input
@@ -1047,15 +1086,17 @@ export default function MeterReadingsModal({
                       </span>
                     </label>
                   </div>
+                  )}
 
                   {/* Submit Button */}
                   <div className="flex justify-end pt-1">
                     <button
                       type="submit"
-                      className="px-4 py-2 text-white rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer bg-cyan-600 hover:bg-cyan-700"
+                      disabled={isSubmittingManaged}
+                      className="px-4 py-2 text-white rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Save Reading to Ledger</span>
+                      <span>{isSubmittingManaged ? 'Saving...' : 'Save Reading to Ledger'}</span>
                     </button>
                   </div>
                 </form>
@@ -1773,6 +1814,15 @@ export default function MeterReadingsModal({
                                     #{reading.meterNumber}
                                   </span>
                                 )}
+                                {reading.loggedByRole === 'manager' && (
+                                  <span
+                                    data-testid={`meter-manager-badge-${reading.id}`}
+                                    title={reading.loggedByEmail ? `Logged by ${reading.loggedByEmail}` : 'Logged by Property Manager'}
+                                    className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200"
+                                  >
+                                    Logged by Manager
+                                  </span>
+                                )}
                               </div>
                               {reading.isDisputed && (
                                 <div className="mt-1 flex items-center gap-1 flex-wrap">
@@ -1940,6 +1990,7 @@ export default function MeterReadingsModal({
 
                             {/* Action */}
                             <td className="p-3 pr-4 text-right whitespace-nowrap">
+                              {isOwner ? (
                               <div className="flex items-center justify-end gap-1">
                                 {!reading.isDisputed && reading.source === 'pdf-extracted' && (
                                   <button
@@ -1996,6 +2047,9 @@ export default function MeterReadingsModal({
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
+                              ) : (
+                                <span className="text-[10px] text-slate-400">—</span>
+                              )}
                             </td>
                           </tr>
                         );

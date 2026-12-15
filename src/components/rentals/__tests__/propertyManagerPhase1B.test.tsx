@@ -231,7 +231,7 @@ describe('Property Manager Phase 1B UI Gating & Components', () => {
     expect(html).not.toContain('Notice/Exit');
   });
 
-  it('RentalPaymentsTab in manager mode hides Write Off, Log Payment, Mark Month as Paid, and Statement Viewer', () => {
+  it('RentalPaymentsTab in ops_manager mode hides Write Off, Log Payment, and Mark Month as Paid while allowing Statement Viewer', () => {
     const displayProp = toManagedDisplayProperty(sampleManaged);
     const html = renderToStaticMarkup(
       <RentalPaymentsTab
@@ -253,7 +253,8 @@ describe('Property Manager Phase 1B UI Gating & Components', () => {
     expect(html).not.toContain('Log Payment');
     expect(html).not.toContain('Mark Month as Paid');
     expect(html).not.toContain('Write Off');
-    expect(html).not.toContain('Statement Viewer');
+    expect(html).toContain('Statement Viewer');
+    expect(html).toContain('Recording payments requires Full Managing Agent access.');
     expect(html).not.toContain('Add Payment');
   });
 

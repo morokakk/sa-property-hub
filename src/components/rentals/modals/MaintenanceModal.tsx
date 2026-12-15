@@ -50,6 +50,8 @@ export interface MaintenanceModalProps {
   setMaintCost?: (v: number) => void;
   onAddMaintenance?: (e: React.FormEvent) => void;
   onOpenSuppliers?: () => void;
+  accessMode?: 'owner' | 'ops_manager' | 'full_agent';
+  onManagedSubmit?: (payload: Omit<MaintenanceLog, 'id'>) => Promise<{ success: boolean; error?: string }>;
 }
 
 export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
@@ -66,15 +68,18 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   setMaintCost: propSetMaintCost,
   onAddMaintenance: propOnAddMaintenance,
   onOpenSuppliers,
+  accessMode = 'owner',
+  onManagedSubmit,
 }) => {
+  const isOwner = accessMode === 'owner';
   const addMaintenanceLog = usePortfolioStore((s) => s.addMaintenanceLog);
   const updateMaintenanceLog = usePortfolioStore((s) => s.updateMaintenanceLog);
   const deleteMaintenanceLog = usePortfolioStore((s) => s.deleteMaintenanceLog);
   const suppliers = usePortfolioStore((s) => s.suppliers);
   const investorProfile = usePortfolioStore((s) => s.investorProfile);
-  // Subscribe to the live rental so inline edits reflect immediately
+  // Subscribe to the live rental so inline edits reflect immediately (owner mode only)
   const liveProperty = usePortfolioStore((s) =>
-    property ? s.rentals.find((r) => r.id === property.id) : undefined
+    isOwner && property ? s.rentals.find((r) => r.id === property.id) : undefined
   );
 
   const [localIssue, setLocalIssue] = useState('');
@@ -89,6 +94,8 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const [resolvingAmount, setResolvingAmount] = useState<string>('');
   const [resolvingInvoiceRef, setResolvingInvoiceRef] = useState<string>('');
   const [isCheckingCloud, setIsCheckingCloud] = useState<boolean>(false);
+  const [isSubmittingManaged, setIsSubmittingManaged] = useState<boolean>(false);
+  const [managedSubmitError, setManagedSubmitError] = useState<string | null>(null);
 
   const checkCloudAndTenantTickets = async () => {
     setIsCheckingCloud(true);
@@ -142,10 +149,10 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen && property?.id) {
+    if (isOwner && isOpen && property?.id) {
       void checkCloudAndTenantTickets();
     }
-  }, [isOpen, property?.id]);
+  }, [isOwner, isOpen, property?.id]);
 
   const handleStartResolve = (item: MaintenanceLog) => {
     setResolvingTicketId(item.id);
@@ -176,7 +183,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
 
   if (!isOpen || !property) return null;
 
-  const current = liveProperty || property;
+  const current = isOwner ? (liveProperty || property) : property;
 
   const issue = propMaintIssue !== undefined ? propMaintIssue : localIssue;
   const category = propMaintCategory !== undefined ? propMaintCategory : localCategory;
@@ -205,23 +212,48 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     else setLocalCost(safe);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     if (propOnAddMaintenance) {
       propOnAddMaintenance(e);
       return;
     }
     e.preventDefault();
-    if (!issue) return;
-    addMaintenanceLog(property.id, {
+    if (!issue.trim()) return;
+
+    const payload: Omit<MaintenanceLog, 'id'> = {
       dateLogged: new Date().toISOString().split('T')[0],
-      issueDescription: issue,
+      issueDescription: issue.trim(),
       category,
       costZAR: cost,
       contractorName: contractor,
       status,
       reportedByTenant: reportedByTenant || undefined,
       invoiceRef: `INV-${Math.floor(1000 + Math.random() * 9000)}`,
-    });
+    };
+
+    if (!isOwner && onManagedSubmit) {
+      setManagedSubmitError(null);
+      setIsSubmittingManaged(true);
+      try {
+        const res = await onManagedSubmit(payload);
+        if (!res.success) {
+          setManagedSubmitError(res.error || 'Failed to log maintenance.');
+          return;
+        }
+        handleIssueChange('');
+        handleCostChange(0);
+        setLocalStatus('Open');
+        setIsStatusManual(false);
+        setReportedByTenant(false);
+      } finally {
+        setIsSubmittingManaged(false);
+      }
+      return;
+    }
+
+    if (!isOwner) return;
+
+    addMaintenanceLog(property.id, payload);
     handleIssueChange('');
     handleCostChange(0);
     setLocalStatus('Open');
@@ -287,6 +319,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-1.5">
+            {isOwner && (
             <button
               type="button"
               disabled={isCheckingCloud}
@@ -297,6 +330,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
               <RefreshCw className={`w-3.5 h-3.5 ${isCheckingCloud ? 'animate-spin text-emerald-600' : ''}`} />
               <span className="hidden sm:inline">{isCheckingCloud ? 'Checking...' : 'Sync Cloud'}</span>
             </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -333,29 +367,54 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                             <UserCheck className="w-2.5 h-2.5" /> Tenant Reported
                           </span>
                         )}
+                        {item.loggedByRole === 'manager' && (
+                          <span
+                            data-testid={`maintenance-manager-badge-${item.id}`}
+                            title={item.loggedByEmail ? `Logged by ${item.loggedByEmail}` : 'Logged by Property Manager'}
+                            className="inline-flex items-center text-[10px] bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded font-semibold"
+                          >
+                            Logged by Manager
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         Contractor: <strong className="text-slate-700">{item.contractorName || 'Unassigned'}</strong> • {formatDate(item.dateLogged)}
                       </p>
                     </div>
                     <div className="text-right shrink-0 space-y-1">
-                      <InlineEditableAmount
-                        value={item.costZAR || 0}
-                        onSave={(val) => updateMaintenanceLog(current.id, item.id, { costZAR: Math.max(0, val) })}
-                        title="Click to update the final invoice amount"
-                        className="text-slate-900 font-bold"
-                      />
-                      <button
-                        type="button"
-                        data-testid={`work-order-status-${item.id}`}
-                        onClick={() =>
-                          updateMaintenanceLog(current.id, item.id, { status: nextWorkOrderStatus(itemStatus) })
-                        }
-                        title="Click to advance status"
-                        className={`block ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full border cursor-pointer ${STATUS_BADGE_CLASSES[itemStatus]}`}
-                      >
-                        {itemStatus}
-                      </button>
+                      {isOwner ? (
+                        <>
+                          <InlineEditableAmount
+                            value={item.costZAR || 0}
+                            onSave={(val) => updateMaintenanceLog(current.id, item.id, { costZAR: Math.max(0, val) })}
+                            title="Click to update the final invoice amount"
+                            className="text-slate-900 font-bold"
+                          />
+                          <button
+                            type="button"
+                            data-testid={`work-order-status-${item.id}`}
+                            onClick={() =>
+                              updateMaintenanceLog(current.id, item.id, { status: nextWorkOrderStatus(itemStatus) })
+                            }
+                            title="Click to advance status"
+                            className={`block ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full border cursor-pointer ${STATUS_BADGE_CLASSES[itemStatus]}`}
+                          >
+                            {itemStatus}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="block text-slate-900 font-bold font-mono">
+                            {formatZAR(item.costZAR || 0)}
+                          </span>
+                          <span
+                            data-testid={`work-order-status-${item.id}`}
+                            className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ${STATUS_BADGE_CLASSES[itemStatus]}`}
+                          >
+                            {itemStatus}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
                   {resolvingTicketId === item.id ? (
@@ -401,7 +460,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                     </div>
                   ) : (
                     <div className="flex items-center justify-end gap-1.5 flex-wrap pt-1 border-t border-slate-200/70">
-                      {itemStatus !== 'Resolved' && (
+                      {isOwner && itemStatus !== 'Resolved' && (
                         <button
                           type="button"
                           data-testid={`mark-resolved-btn-${item.id}`}
@@ -420,16 +479,18 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                       >
                         <Share2 className="w-3 h-3" /> Dispatch to Contractor (WhatsApp)
                       </button>
-                      <button
-                        type="button"
-                        aria-label="Delete work order"
-                        onClick={() => {
-                          if (confirm('Delete this work order?')) deleteMaintenanceLog(current.id, item.id);
-                        }}
-                        className="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      {isOwner && (
+                        <button
+                          type="button"
+                          aria-label="Delete work order"
+                          onClick={() => {
+                            if (confirm('Delete this work order?')) deleteMaintenanceLog(current.id, item.id);
+                          }}
+                          className="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -502,7 +563,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
             <div>
               <div className="flex items-center justify-between gap-1 mb-1">
                 <label className="block text-[11px] font-semibold text-slate-600">Contractor</label>
-                {onOpenSuppliers && (
+                {isOwner && onOpenSuppliers && (
                   <button
                     type="button"
                     data-testid="maintenance-manage-suppliers-btn"
@@ -530,6 +591,12 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
             </div>
           </div>
 
+          {managedSubmitError && (
+            <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium">
+              {managedSubmitError}
+            </div>
+          )}
+
           <div className="flex items-center justify-between pt-1 gap-2 flex-wrap">
             <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer">
               <input
@@ -542,9 +609,10 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
             </label>
             <button
               type="submit"
-              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-xs cursor-pointer"
+              disabled={isSubmittingManaged}
+              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold rounded-lg text-xs cursor-pointer"
             >
-              Log Maintenance
+              {isSubmittingManaged ? 'Saving...' : 'Log Maintenance'}
             </button>
           </div>
         </form>
