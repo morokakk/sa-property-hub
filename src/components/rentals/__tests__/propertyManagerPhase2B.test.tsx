@@ -262,35 +262,54 @@ describe('Property Manager Phase 2B — Scoped Writes, Escalations & Owner Activ
     expect(meterHtml).not.toContain('Flag as Municipal Reading Dispute');
     expect(meterHtml).not.toContain('Delete meter reading');
 
-    // 4. NotifyOwnerModal renders all 5 escalation categories, empty state, and Recent Sent Alerts status pills
-    const notifyEmptyHtml = renderToStaticMarkup(
+    // 4. NotifyOwnerModal renders segmented New Alert | Sent Alerts tabs and clean tab views
+    const notifyNewTabHtml = renderToStaticMarkup(
       <NotifyOwnerModal isOpen property={sampleManagedProp} onClose={noop} onSuccess={noop} />
     );
-    expect(notifyEmptyHtml).toContain('data-testid="notify-owner-modal"');
-    expect(notifyEmptyHtml).toContain('Maintenance Approval');
-    expect(notifyEmptyHtml).toContain('Arrears Escalation');
-    expect(notifyEmptyHtml).toContain('Lease Renewal');
-    expect(notifyEmptyHtml).toContain('Municipal Dispute');
-    expect(notifyEmptyHtml).toContain('Send to Owner');
-    expect(notifyEmptyHtml).toContain('Recent Sent Alerts (0)');
-    expect(notifyEmptyHtml).toContain('No alerts sent for this property yet.');
+    expect(notifyNewTabHtml).toContain('data-testid="notify-owner-modal"');
+    expect(notifyNewTabHtml).toContain('data-testid="notify-owner-tab-new"');
+    expect(notifyNewTabHtml).toContain('data-testid="notify-owner-tab-sent"');
+    expect(notifyNewTabHtml).toContain('New Alert');
+    expect(notifyNewTabHtml).toContain('Sent Alerts (0)');
+    expect(notifyNewTabHtml).toContain('Maintenance Approval');
+    expect(notifyNewTabHtml).toContain('Arrears Escalation');
+    expect(notifyNewTabHtml).toContain('Lease Renewal');
+    expect(notifyNewTabHtml).toContain('Municipal Dispute');
+    expect(notifyNewTabHtml).toContain('Send to Owner');
+    // Sent alerts list does not peek below the form on the New Alert tab
+    expect(notifyNewTabHtml).not.toContain('data-testid="notify-owner-sent-alerts"');
 
-    const notifyWithAlertsHtml = renderToStaticMarkup(
+    const notifySentEmptyHtml = renderToStaticMarkup(
       <NotifyOwnerModal
         isOpen
         property={sampleManagedProp}
         onClose={noop}
         onSuccess={noop}
+        initialTab="sent"
+      />
+    );
+    expect(notifySentEmptyHtml).toContain('data-testid="notify-owner-sent-alerts"');
+    expect(notifySentEmptyHtml).toContain('No alerts sent for this property yet.');
+    expect(notifySentEmptyHtml).not.toContain('Send to Owner');
+
+    const notifySentListHtml = renderToStaticMarkup(
+      <NotifyOwnerModal
+        isOpen
+        property={sampleManagedProp}
+        onClose={noop}
+        onSuccess={noop}
+        initialTab="sent"
         initialSentAlerts={[
           sampleEscalation,
           { ...sampleEscalation, id: 'alert-2b-ack', title: 'Lease renewal proposal', status: 'acknowledged' },
         ]}
       />
     );
-    expect(notifyWithAlertsHtml).toContain('Recent Sent Alerts (2)');
-    expect(notifyWithAlertsHtml).toContain('Awaiting Owner');
-    expect(notifyWithAlertsHtml).toContain('Acknowledged');
-    expect(notifyWithAlertsHtml).toContain('Lease renewal proposal');
+    expect(notifySentListHtml).toContain('Sent Alerts (2)');
+    expect(notifySentListHtml).toContain('Awaiting Owner');
+    expect(notifySentListHtml).toContain('Acknowledged');
+    expect(notifySentListHtml).toContain('Lease renewal proposal');
+    expect(notifySentListHtml).toContain('150L Kwikot geyser burst in ceiling');
   });
 
   it('full_agent enables payment recording while keeping write-offs/edit/delete owner-only and isolating store state', () => {

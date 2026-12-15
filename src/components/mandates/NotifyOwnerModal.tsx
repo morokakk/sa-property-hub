@@ -68,6 +68,7 @@ export interface NotifyOwnerModalProps {
   onClose: () => void;
   onSuccess: (toastMessage: string) => void;
   initialSentAlerts?: MandateNotificationItem[];
+  initialTab?: 'new' | 'sent';
 }
 
 export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
@@ -76,7 +77,9 @@ export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
   onClose,
   onSuccess,
   initialSentAlerts,
+  initialTab = 'new',
 }) => {
+  const [activeTab, setActiveTab] = useState<'new' | 'sent'>(initialTab);
   const [category, setCategory] = useState<ManagerEscalationCategory>('maintenance_approval');
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
@@ -88,6 +91,7 @@ export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || !property?.id) return;
+    setActiveTab('new');
     setCategory('maintenance_approval');
     setTitle('');
     setMessage('');
@@ -254,7 +258,41 @@ export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
+        {/* Segmented Tab Switcher */}
+        <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/50">
+          <div className="bg-slate-100 p-1 rounded-xl inline-flex items-center border border-slate-200">
+            <button
+              type="button"
+              data-testid="notify-owner-tab-new"
+              onClick={() => setActiveTab('new')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === 'new'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              New Alert
+            </button>
+            <button
+              type="button"
+              data-testid="notify-owner-tab-sent"
+              onClick={() => setActiveTab('sent')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === 'sent'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {`Sent Alerts (${sentAlerts.length})`}
+            </button>
+          </div>
+          {activeTab === 'sent' && isLoadingAlerts && (
+            <span className="text-[10px] text-slate-400 font-medium">Refreshing...</span>
+          )}
+        </div>
+
+        {/* Body: New Alert Form vs. Sent Alerts List */}
+        {activeTab === 'new' ? (
         <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4 overflow-y-auto text-xs">
           {error && (
             <div
@@ -388,73 +426,70 @@ export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
               <span>{isSubmitting ? 'Sending...' : 'Send to Owner'}</span>
             </button>
           </div>
-
-          {/* Recent Sent Alerts Section */}
+        </form>
+        ) : (
           <div
             data-testid="notify-owner-sent-alerts"
-            className="pt-4 border-t border-slate-200 space-y-2.5"
+            className="p-5 overflow-y-auto text-xs space-y-2.5"
           >
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                Recent Sent Alerts ({sentAlerts.length})
-              </h4>
-              {isLoadingAlerts && (
-                <span className="text-[10px] text-slate-400">Refreshing...</span>
-              )}
-            </div>
-
             {sentAlerts.length === 0 ? (
-              <p className="text-[11px] text-slate-400 py-1">
+              <p className="text-xs text-slate-400 py-8 text-center">
                 No alerts sent for this property yet.
               </p>
             ) : (
-              <div className="space-y-2">
-                {sentAlerts.map((alert) => {
-                  const isAcknowledged =
-                    alert.status === 'acknowledged' || alert.status === 'resolved';
-                  return (
-                    <div
-                      key={alert.id}
-                      data-testid={`sent-alert-item-${alert.id}`}
-                      className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-semibold text-slate-900 text-xs leading-snug">
-                          {alert.title}
+              sentAlerts.map((alert) => {
+                const isAcknowledged =
+                  alert.status === 'acknowledged' || alert.status === 'resolved';
+                return (
+                  <div
+                    key={alert.id}
+                    data-testid={`sent-alert-item-${alert.id}`}
+                    className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                        {CATEGORY_LABEL_MAP[alert.category] || alert.category}
+                      </span>
+                      {isAcknowledged ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" strokeWidth={1.75} />
+                          Acknowledged
                         </span>
-                        {isAcknowledged ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" strokeWidth={1.75} />
-                            Acknowledged
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200 shrink-0">
-                            <Clock className="w-3 h-3 text-amber-600" strokeWidth={1.75} />
-                            Awaiting Owner
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 flex-wrap text-[10px] text-slate-500">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-600">
-                            {CATEGORY_LABEL_MAP[alert.category] || alert.category}
-                          </span>
-                          {typeof alert.estimatedCostZAR === 'number' && alert.estimatedCostZAR > 0 && (
-                            <span className="font-mono font-bold text-slate-700">
-                              {formatZAR(alert.estimatedCostZAR)}
-                            </span>
-                          )}
-                        </div>
-                        <span>{formatAlertTimestamp(alert.createdAt)}</span>
-                      </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200 shrink-0">
+                          <Clock className="w-3 h-3 text-amber-600" strokeWidth={1.75} />
+                          Awaiting Owner
+                        </span>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
+
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-xs leading-snug">
+                        {alert.title}
+                      </h4>
+                      {alert.body && (
+                        <p className="text-[11px] text-slate-600 mt-1 whitespace-pre-line leading-relaxed">
+                          {alert.body}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 flex-wrap text-[10px] text-slate-500">
+                      {typeof alert.estimatedCostZAR === 'number' && alert.estimatedCostZAR > 0 ? (
+                        <span className="font-mono font-bold text-slate-800 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                          {`Est. Cost: ${formatZAR(alert.estimatedCostZAR)}`}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      <span>{formatAlertTimestamp(alert.createdAt)}</span>
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
-        </form>
+        )}
       </div>
     </div>
   );
