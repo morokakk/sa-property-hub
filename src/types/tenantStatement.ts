@@ -1,4 +1,5 @@
 import { UtilityStatement, MeterReading, TenantPaymentRecord, ArrearsWriteOff, LeaseInspectionRecord } from '@/types';
+import type { StatementIssuerInfo } from '@/types/mandates';
 
 export interface PublicTenantStatementPayload {
   lease: {
@@ -51,5 +52,7 @@ export interface PublicTenantStatementPayload {
   payment_records?: TenantPaymentRecord[];
   arrears_opening_balance_zar?: number;
   arrears_write_offs?: ArrearsWriteOff[];
+  /** Resolved payee identity (agency_trust vs owner_direct). Omitted on legacy/demo payloads => owner_direct. */
+  statementIssuer?: StatementIssuerInfo;
 }
 

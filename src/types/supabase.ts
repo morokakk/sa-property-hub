@@ -1535,6 +1535,29 @@ export type Database = {
         Args: { p_token: string }
         Returns: Json
       }
+      manager_add_maintenance_log: {
+        Args: { p_property_id: string; p_log: Json }
+        Returns: Json
+      }
+      manager_add_meter_reading: {
+        Args: { p_property_id: string; p_reading: Json }
+        Returns: Json
+      }
+      manager_record_tenant_payment: {
+        Args: { p_property_id: string; p_payment: Json }
+        Returns: Json
+      }
+      manager_create_owner_escalation: {
+        Args: {
+          p_mandate_id: string
+          p_property_id: string
+          p_category: string
+          p_title: string
+          p_message: string
+          p_estimated_cost_zar?: number | null
+        }
+        Returns: Json
+      }
       respond_to_property_mandate: {
         Args: {
           p_mandate_id: string

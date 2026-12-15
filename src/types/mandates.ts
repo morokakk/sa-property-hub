@@ -134,6 +134,107 @@ export interface ManagedDriveVault {
   ratesBillUrl?: string;
 }
 
+export type ManagerEscalationCategory =
+  | 'maintenance_approval'
+  | 'arrears_escalation'
+  | 'lease_renewal'
+  | 'municipal_dispute'
+  | 'general';
+
+export interface StatementIssuerBankDetails {
+  bankName?: string | null;
+  accountHolder?: string | null;
+  accountNumber?: string | null;
+  accountType?: string | null;
+  branchCode?: string | null;
+  swiftCode?: string | null;
+  remittanceInstructions?: string | null;
+}
+
+/**
+ * Resolved by `get_public_tenant_statement()` for the public `/statement/[lease_id]` portal.
+ * `agency_trust` => Managing Agency is the payee (owner banking details are never exposed).
+ * `owner_direct` => Owner is the payee (legacy behaviour).
+ */
+export interface StatementIssuerInfo {
+  mode: MandateCollectionModel;
+  issuerName: string;
+  issuerTradingAs?: string | null;
+  issuerEmail?: string | null;
+  issuerPhone?: string | null;
+  issuerAddress?: string | null;
+  issuerWebsite?: string | null;
+  issuerLogoBase64?: string | null;
+  issuerBankDetails?: StatementIssuerBankDetails;
+  onBehalfOfOwnerName?: string | null;
+}
+
+/** Owner-facing activity / escalation feed item (`mandate_activity_and_notifications`). */
+export interface MandateNotificationItem {
+  id: string;
+  mandateId: string;
+  propertyId: string;
+  actorUserId: string;
+  kind: MandateActivityKind;
+  category: ManagerEscalationCategory | string;
+  title: string;
+  body: string | null;
+  status: MandateActivityStatus;
+  estimatedCostZAR?: number | null;
+  managerEmail?: string | null;
+  createdAt: string;
+}
+
+export interface ManagerMaintenanceInput {
+  propertyId: string;
+  issueDescription: string;
+  category?: 'Plumbing' | 'Electrical' | 'Appliance' | 'Structural' | 'General Wear';
+  contractorName?: string;
+  costZAR?: number;
+  status?: 'Open' | 'In Progress' | 'Resolved';
+  invoiceRef?: string;
+  dateLogged?: string;
+  accessToken?: string;
+}
+
+export interface ManagerMeterReadingInput {
+  propertyId: string;
+  utilityType: 'electricity' | 'water';
+  readingValue: number;
+  date?: string;
+  previousReadingValue?: number;
+  consumption?: number;
+  meterNumber?: string;
+  readingType?: 'Actual' | 'Estimated';
+  photoUrl?: string;
+  notes?: string;
+  accessToken?: string;
+}
+
+export interface ManagerPaymentInput {
+  propertyId: string;
+  leaseId: string;
+  amountReceivedZAR: number;
+  periodMonth?: string;
+  paymentDate?: string;
+  paymentMethod?: string;
+  reference?: string;
+  notes?: string;
+  allocations?: Array<{ periodMonth: string; amountZAR: number }>;
+  accessToken?: string;
+}
+
+export interface CreateOwnerEscalationInput {
+  mandateId: string;
+  propertyId: string;
+  category: ManagerEscalationCategory;
+  title: string;
+  message: string;
+  estimatedCostZAR?: number;
+  appOrigin?: string;
+  accessToken?: string;
+}
+
 /** Redacted UtilityStatement: strips rawText and municipalValuationZAR (and owner disbursement lines for ops_manager). */
 export type ManagedUtilityStatement = Omit<UtilityStatement, 'rawText' | 'municipalValuationZAR'>;
 

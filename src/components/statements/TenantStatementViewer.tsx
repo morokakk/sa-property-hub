@@ -69,7 +69,33 @@ export default function TenantStatementViewer({
   initialMonth,
   initialTab,
 }: TenantStatementViewerProps) {
-  const { lease, property, landlord, utility_statements = [] } = statementData;
+  const { lease, property, landlord: payloadLandlord, utility_statements = [] } = statementData;
+
+  // Statement issuer resolution (Phase 2A): agency_trust => Managing Agency is the payee.
+  // The RPC already swaps `landlord` to the agency's details; deriving from `statementIssuer`
+  // here guarantees the owner's banking never renders even if only `statementIssuer` is present.
+  const statementIssuer = statementData.statementIssuer;
+  const isAgencyTrust = statementIssuer?.mode === 'agency_trust';
+  const landlord: PublicTenantStatementPayload['landlord'] = useMemo(() => {
+    if (!isAgencyTrust || !statementIssuer) return payloadLandlord;
+    const bank = statementIssuer.issuerBankDetails || {};
+    return {
+      entity_name: statementIssuer.issuerName || payloadLandlord.entity_name,
+      trading_as: statementIssuer.issuerTradingAs ?? null,
+      contact_number: statementIssuer.issuerPhone ?? null,
+      email: statementIssuer.issuerEmail ?? null,
+      website: statementIssuer.issuerWebsite ?? null,
+      physical_address: statementIssuer.issuerAddress ?? null,
+      logo_base64: statementIssuer.issuerLogoBase64 ?? null,
+      bank_name: bank.bankName ?? null,
+      account_holder: bank.accountHolder ?? null,
+      account_number: bank.accountNumber ?? null,
+      account_type: bank.accountType ?? null,
+      branch_code: bank.branchCode ?? null,
+      swift_code: bank.swiftCode ?? null,
+      remittance_instructions: bank.remittanceInstructions ?? null,
+    };
+  }, [isAgencyTrust, statementIssuer, payloadLandlord]);
 
   // Chronologically sort statements descending (latest first)
   const sortedStatements = useMemo(() => {
@@ -1273,6 +1299,21 @@ export default function TenantStatementViewer({
                       Trading as: {landlord.trading_as}
                     </p>
                   )}
+                  {isAgencyTrust && (
+                    <p
+                      data-testid="statement-agency-trust-badge"
+                      className="mt-1 inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800"
+                    >
+                      <ShieldCheck className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                      <span>
+                        {`Managed by ${landlord.entity_name}${
+                          statementIssuer?.onBehalfOfOwnerName
+                            ? ` on behalf of ${statementIssuer.onBehalfOfOwnerName}`
+                            : ''
+                        } (Agency Trust Collection)`}
+                      </span>
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1796,7 +1837,7 @@ export default function TenantStatementViewer({
               <div data-testid="statement-banking-details" className="p-3.5 bg-white rounded-xl border border-slate-200 space-y-2.5 shadow-2xs">
                 <div className="flex items-center gap-1.5 font-bold text-slate-800 text-xs border-b border-slate-100 pb-2">
                   <Landmark className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>Electronic Funds Transfer (EFT) Banking Details</span>
+                  <span>{isAgencyTrust ? 'Agency Trust Electronic Funds Transfer (EFT) Details' : 'Electronic Funds Transfer (EFT) Banking Details'}</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div>
