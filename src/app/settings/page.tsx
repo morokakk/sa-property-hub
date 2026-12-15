@@ -63,7 +63,7 @@ import {
 import { formatZAR, formatPercent } from '@/lib/formatters';
 import NodeBenchmarkEditor from '@/components/settings/NodeBenchmarkEditor';
 import { CustomNodeBenchmarkOverride, InvestorProfile, AiSettings } from '@/types';
-import { pushNow, markSignedOut } from '@/hooks/useAutoCloudSync';
+import { pushNow, markSignedOut, flushPendingPushThenHydrate } from '@/hooks/useAutoCloudSync';
 import {
   resetAnalyticsSession,
   syncAnalyticsStorageMode,
@@ -662,7 +662,7 @@ function SettingsContent() {
     setHydrateError(null);
     setHydrateFeedback(null);
     try {
-      const result = await hydrateFromCloud();
+      const result = await flushPendingPushThenHydrate();
       if (result.success) {
         if (result.hydrated) {
           const freshState = usePortfolioStore.getState();

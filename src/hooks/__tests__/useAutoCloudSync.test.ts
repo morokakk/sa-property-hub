@@ -7,6 +7,8 @@ import {
   retrySync,
   markSignedOut,
   cancelPendingPush,
+  hasPendingCloudWrites,
+  flushPendingPushThenHydrate,
   isHydratingFromCloud,
   isPushing,
   __resetAutoCloudSyncForTests,
@@ -264,13 +266,20 @@ describe('useAutoCloudSync & useCloudSyncStore', () => {
       docListeners.visibilitychange();
       expect(hydrateFromCloud).not.toHaveBeenCalled();
 
-      // Pending debounce timer blocks visibility hydration
+      // Pending debounce timer flushes push first and skips visibility hydration if push fails
+      vi.mocked(migrateToCloud).mockResolvedValueOnce({
+        success: false,
+        counts: {} as any,
+        error: 'Push failed',
+      });
       mockDoc.visibilityState = 'hidden';
       docListeners.visibilitychange();
       vi.advanceTimersByTime(VISIBILITY_HYDRATE_STALE_MS);
       schedulePush();
       mockDoc.visibilityState = 'visible';
       docListeners.visibilitychange();
+      await Promise.resolve();
+      await Promise.resolve();
       expect(hydrateFromCloud).not.toHaveBeenCalled();
       cancelPendingPush();
 
@@ -359,6 +368,88 @@ describe('useAutoCloudSync & useCloudSyncStore', () => {
       expect(migrateToCloud).toHaveBeenCalledTimes(1);
       const manualCallArg = vi.mocked(migrateToCloud).mock.calls[0]?.[0];
       expect(manualCallArg?.dirtySlices).toBeUndefined();
+    } finally {
+      unsub();
+    }
+  });
+
+  it('flushPendingPushThenHydrate flushes pending dirty edits before hydrating, and aborts hydrate if flush fails', async () => {
+    vi.mocked(hydrateFromCloud).mockResolvedValue({ success: true, hydrated: true });
+    await hydrateNow();
+    vi.mocked(hydrateFromCloud).mockClear();
+
+    const unsub = startPortfolioMutationListener();
+    try {
+      // 1. Mutate rentals so a debounced push is pending
+      const currentRentals = usePortfolioStore.getState().rentals;
+      usePortfolioStore.setState({ rentals: [...currentRentals] });
+      expect(hasPendingCloudWrites()).toBe(true);
+
+      // 2. If push fails, flushPendingPushThenHydrate MUST NOT call hydrateFromCloud
+      vi.mocked(migrateToCloud).mockResolvedValueOnce({
+        success: false,
+        counts: {} as any,
+        error: 'Network offline',
+      });
+
+      const failedRes = await flushPendingPushThenHydrate();
+      expect(failedRes.success).toBe(false);
+      expect(failedRes.hydrated).toBe(false);
+      expect(failedRes.error).toContain('Network offline');
+      expect(hydrateFromCloud).not.toHaveBeenCalled();
+      expect(hasPendingCloudWrites()).toBe(true);
+
+      // 3. When push succeeds, flushPendingPushThenHydrate pushes FIRST, then calls hydrateFromCloud
+      const callOrder: string[] = [];
+      vi.mocked(migrateToCloud).mockImplementationOnce(async () => {
+        callOrder.push('push');
+        return { success: true, counts: { properties: 1 } as any };
+      });
+      vi.mocked(hydrateFromCloud).mockImplementationOnce(async () => {
+        callOrder.push('hydrate');
+        return { success: true, hydrated: true };
+      });
+
+      const okRes = await flushPendingPushThenHydrate();
+      expect(okRes.success).toBe(true);
+      expect(okRes.hydrated).toBe(true);
+      expect(okRes.flushedPending).toBe(true);
+      expect(callOrder).toEqual(['push', 'hydrate']);
+      expect(hasPendingCloudWrites()).toBe(false);
+    } finally {
+      unsub();
+    }
+  });
+
+  it('preserves and flushes mutations made before initial hydration completes', async () => {
+    const unsub = startPortfolioMutationListener();
+    try {
+      // Simulate user editing rentals BEFORE initial hydration has completed (!hasHydratedThisSession)
+      const currentRentals = usePortfolioStore.getState().rentals;
+      usePortfolioStore.setState({ rentals: [...currentRentals] });
+      expect(hasPendingCloudWrites()).toBe(true);
+
+      // Initial hydration runs: shouldSkipApply must return true so cloud does not overwrite the local edit
+      let skipApplyResult = false;
+      vi.mocked(hydrateFromCloud).mockImplementationOnce(async (opts) => {
+        skipApplyResult = Boolean(opts?.shouldSkipApply?.());
+        return { success: true, hydrated: false };
+      });
+
+      vi.mocked(migrateToCloud).mockResolvedValueOnce({
+        success: true,
+        counts: { properties: 1 } as any,
+      });
+
+      await hydrateNow();
+      expect(skipApplyResult).toBe(true);
+
+      // Debounced push is scheduled automatically for the queued 'rentals' slice
+      await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+      expect(migrateToCloud).toHaveBeenCalledTimes(1);
+      const pushArg = vi.mocked(migrateToCloud).mock.calls[0]?.[0];
+      expect(pushArg?.dirtySlices?.has('rentals')).toBe(true);
+      expect(useCloudSyncStore.getState().status).toBe('synced');
     } finally {
       unsub();
     }

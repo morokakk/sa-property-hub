@@ -81,8 +81,17 @@ export function cancelPendingPush() {
 
 /** Inbound: pull cloud portfolio into Zustand without triggering an outbound push. */
 let mutatedDuringHydration = false;
+let mutatedBeforeHydration = false;
 const pendingExplicitDeletes: Partial<Record<CloudCollectionTable, Set<string>>> = {};
 const pendingDirtySlices = new Set<string>();
+
+export function hasPendingCloudWrites(): boolean {
+  return (
+    debounceTimer !== null ||
+    pendingDirtySlices.size > 0 ||
+    Object.keys(pendingExplicitDeletes).length > 0
+  );
+}
 
 const COLLECTION_SLICE_TO_TABLE: ReadonlyArray<{
   sliceKey: 'rentals' | 'flips' | 'developments' | 'funding' | 'opportunities' | 'tasks' | 'suppliers';
@@ -100,16 +109,21 @@ const COLLECTION_SLICE_TO_TABLE: ReadonlyArray<{
 export async function hydrateNow(): Promise<void> {
   cancelPendingPush();
   setSync({ isAuthenticated: true, status: 'syncing', error: null });
+  const hadPreHydrationEdits =
+    mutatedBeforeHydration ||
+    pendingDirtySlices.size > 0 ||
+    Object.keys(pendingExplicitDeletes).length > 0;
   mutatedDuringHydration = false;
   isHydratingFromCloud.current = true;
   let shouldResyncLocalEdits = false;
   try {
     const res = await hydrateFromCloud({
-      shouldSkipApply: () => mutatedDuringHydration,
+      shouldSkipApply: () => mutatedDuringHydration || hadPreHydrationEdits,
     });
     if (res.success) {
       hasHydratedThisSession = true;
-      if (mutatedDuringHydration) {
+      if (mutatedDuringHydration || hadPreHydrationEdits || pendingDirtySlices.size > 0) {
+        mutatedBeforeHydration = false;
         shouldResyncLocalEdits = true;
       } else {
         pendingDirtySlices.clear();
@@ -142,10 +156,11 @@ export async function hydrateNow(): Promise<void> {
 }
 
 /** Outbound: push current portfolio state to Supabase immediately with single-flight mutex. */
-export async function pushNow(): Promise<void> {
+export async function pushNow(options?: { allowPreHydrationFlush?: boolean }): Promise<void> {
   cancelPendingPush();
   const { isAuthenticated } = useCloudSyncStore.getState();
-  if (!isAuthenticated || !hasHydratedThisSession) return;
+  const allowPreHydration = Boolean(options?.allowPreHydrationFlush);
+  if (!isAuthenticated || (!hasHydratedThisSession && !allowPreHydration)) return;
 
   if (isPushing.current) {
     pendingRepush = true;
@@ -156,7 +171,7 @@ export async function pushNow(): Promise<void> {
   try {
     do {
       pendingRepush = false;
-      if (!useCloudSyncStore.getState().isAuthenticated || !hasHydratedThisSession) break;
+      if (!useCloudSyncStore.getState().isAuthenticated || (!hasHydratedThisSession && !allowPreHydration)) break;
 
       setSync({ status: 'syncing', error: null });
       const dirtySlicesForPush =
@@ -179,7 +194,7 @@ export async function pushNow(): Promise<void> {
             Object.keys(explicitDeletesPayload).length > 0 ? explicitDeletesPayload : undefined,
           dirtySlices: dirtySlicesForPush,
         });
-        if (res.success) {
+        if (res?.success) {
           for (const [tbl, ids] of Object.entries(explicitDeletesPayload) as Array<
             [CloudCollectionTable, string[]]
           >) {
@@ -189,10 +204,11 @@ export async function pushNow(): Promise<void> {
               if (setRef.size === 0) delete pendingExplicitDeletes[tbl];
             }
           }
+          mutatedBeforeHydration = false;
           recordSyncedNow();
           syncAnalyticsStorageMode('cloud_synced');
           trackPrivacySafeEvent('cloud_sync_triggered', { status: 'synced' });
-        } else if (res.error === 'NO_AUTH') {
+        } else if (res?.error === 'NO_AUTH') {
           setSync({ isAuthenticated: false, status: 'local_only', error: null });
           syncAnalyticsStorageMode('local_only');
         } else {
@@ -200,7 +216,7 @@ export async function pushNow(): Promise<void> {
             dirtySlicesForPush.forEach((s) => pendingDirtySlices.add(s));
           }
           lastFailedOp = 'push';
-          setSync({ status: 'error', error: res.error || 'Cloud sync failed' });
+          setSync({ status: 'error', error: res?.error || 'Cloud sync failed' });
           trackPrivacySafeEvent('cloud_sync_triggered', { status: 'error' });
           captureSanitizedError('CLOUD_SYNC_FAILED', { operation: 'push' });
         }
@@ -216,13 +232,62 @@ export async function pushNow(): Promise<void> {
     } while (
       pendingRepush &&
       useCloudSyncStore.getState().isAuthenticated &&
-      hasHydratedThisSession &&
+      (hasHydratedThisSession || allowPreHydration) &&
       !isHydratingFromCloud.current
     );
   } finally {
     isPushing.current = false;
     pendingRepush = false;
   }
+}
+
+/**
+ * Safely flushes any pending debounced or dirty local writes before pulling from cloud.
+ * If the flush fails, aborts hydration so local edits are never overwritten by stale cloud rows.
+ */
+export async function flushPendingPushThenHydrate(): Promise<{
+  success: boolean;
+  hydrated: boolean;
+  hasNewLocalItems?: boolean;
+  flushedPending?: boolean;
+  error?: string;
+}> {
+  let flushedPending = false;
+  if (hasPendingCloudWrites()) {
+    cancelPendingPush();
+    if (useCloudSyncStore.getState().isAuthenticated) {
+      flushedPending = true;
+      await pushNow({ allowPreHydrationFlush: true });
+      const syncState = useCloudSyncStore.getState();
+      if (syncState.status === 'error' || hasPendingCloudWrites()) {
+        return {
+          success: false,
+          hydrated: false,
+          flushedPending,
+          error:
+            syncState.error ||
+            'Failed to save pending local changes before refreshing from cloud. Your local edits were preserved.',
+        };
+      }
+    }
+  }
+
+  const res = await hydrateFromCloud();
+  if (res.success) {
+    hasHydratedThisSession = true;
+    mutatedBeforeHydration = false;
+    pendingDirtySlices.clear();
+    recordSyncedNow();
+    syncAnalyticsStorageMode('cloud_synced');
+  } else if (res.error === 'NO_AUTH') {
+    hasHydratedThisSession = false;
+    setSync({ isAuthenticated: false, status: 'local_only', error: null });
+    syncAnalyticsStorageMode('local_only');
+  } else {
+    lastFailedOp = 'hydrate';
+    setSync({ status: 'error', error: res.error || 'Cloud hydration failed' });
+  }
+  return { ...res, flushedPending };
 }
 
 /** Debounced outbound push (1500ms). */
@@ -250,6 +315,7 @@ export function markSignedOut() {
   isPushing.current = false;
   pendingRepush = false;
   hasHydratedThisSession = false;
+  mutatedBeforeHydration = false;
   lastFailedOp = null;
   pendingDirtySlices.clear();
   useManagedRentalsStore.getState().resetManagedPortfolio();
@@ -288,6 +354,10 @@ export function startPortfolioMutationListener(): () => void {
       mutatedDuringHydration = true;
       return;
     }
+    if (!hasHydratedThisSession) {
+      mutatedBeforeHydration = true;
+      return;
+    }
     schedulePush();
   });
 }
@@ -321,10 +391,13 @@ export function startMultiTabSyncListeners(): () => void {
         elapsed >= VISIBILITY_HYDRATE_STALE_MS &&
         isAuthenticated &&
         !isHydratingFromCloud.current &&
-        !isPushing.current &&
-        debounceTimer === null
+        !isPushing.current
       ) {
-        void hydrateNow();
+        if (hasPendingCloudWrites()) {
+          void flushPendingPushThenHydrate();
+        } else {
+          void hydrateNow();
+        }
       }
     }
   };
@@ -353,6 +426,8 @@ export function __resetAutoCloudSyncForTests() {
   isPushing.current = false;
   pendingRepush = false;
   hasHydratedThisSession = false;
+  mutatedDuringHydration = false;
+  mutatedBeforeHydration = false;
   lastFailedOp = null;
   pendingDirtySlices.clear();
   for (const key of Object.keys(pendingExplicitDeletes) as CloudCollectionTable[]) {
