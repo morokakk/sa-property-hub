@@ -1558,6 +1558,22 @@ export type Database = {
         }
         Returns: Json
       }
+      manager_create_commission_invoice: {
+        Args: {
+          p_property_id: string
+          p_billing_month: string
+          p_notes?: string | null
+        }
+        Returns: Json
+      }
+      owner_update_commission_invoice_status: {
+        Args: {
+          p_invoice_id: string
+          p_new_status: string
+          p_payment_reference?: string | null
+        }
+        Returns: Json
+      }
       respond_to_property_mandate: {
         Args: {
           p_mandate_id: string

@@ -292,3 +292,68 @@ export interface ManagedRentalProperty {
   mandate: PropertyMandate;
   statementIssuerProfile: StatementIssuerProfile;
 }
+
+export interface CommissionInvoiceIssuerSnapshot {
+  entityName: string;
+  tradingAs?: string | null;
+  registrationOrId?: string | null;
+  contactNumber?: string | null;
+  email?: string | null;
+  physicalAddress?: string | null;
+  bankName?: string | null;
+  accountHolder?: string | null;
+  accountNumber?: string | null;
+  accountType?: string | null;
+  branchCode?: string | null;
+  swiftCode?: string | null;
+  remittanceInstructions?: string | null;
+}
+
+export interface CommissionInvoiceMetadata {
+  invoiceNumber: string;
+  billingMonth: string; // YYYY-MM
+  propertyTitle?: string | null;
+  propertyAddress?: string | null;
+  collectedRentZAR: number;
+  commissionPercent: number;
+  vatApplicable: boolean;
+  collectionModel: MandateCollectionModel;
+  commissionExclVatZAR: number;
+  vatAmountZAR: number;
+  totalCommissionInclVatZAR: number;
+  netDisbursementToOwnerZAR: number;
+  settlementDirection: 'deducted_from_trust' | 'invoice_owner';
+  managerEmail?: string | null;
+  notes?: string | null;
+  paymentReference?: string | null;
+  acknowledgedAt?: string | null;
+  settledAt?: string | null;
+  issuerSnapshot?: CommissionInvoiceIssuerSnapshot | null;
+}
+
+export interface CommissionInvoiceItem {
+  id: string;
+  mandateId: string;
+  ownerUserId: string;
+  propertyId: string;
+  actorUserId: string;
+  title: string;
+  body: string | null;
+  status: MandateActivityStatus; // 'open' | 'acknowledged' | 'resolved'
+  metadata: CommissionInvoiceMetadata;
+  createdAt: string;
+}
+
+export interface CreateCommissionInvoiceInput {
+  propertyId: string;
+  billingMonth: string; // YYYY-MM
+  notes?: string;
+  accessToken?: string;
+}
+
+export interface UpdateCommissionInvoiceStatusInput {
+  invoiceId: string;
+  status: 'acknowledged' | 'resolved';
+  paymentReference?: string;
+  accessToken?: string;
+}
