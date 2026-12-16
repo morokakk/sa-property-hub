@@ -5,7 +5,7 @@ import type { ManagedRentalProperty } from '@/types/mandates';
 import { toManagedDisplayProperty } from '@/lib/mandates/toManagedDisplayProperty';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { formatZAR } from '@/lib/formatters';
-import { Building2, Coins, Users, AlertCircle, Wrench } from 'lucide-react';
+import { Building2, Banknote, Users, AlertCircle, Wrench } from 'lucide-react';
 
 export interface ManagedRentalSummaryKpisProps {
   properties: ManagedRentalProperty[];
@@ -92,7 +92,7 @@ export function ManagedRentalSummaryKpis({ properties }: ManagedRentalSummaryKpi
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
         <div className="flex items-center justify-between text-slate-500 mb-1.5">
           <span className="text-[11px] font-semibold uppercase tracking-wider">Gross Rent Roll</span>
-          <Coins className="w-4 h-4 text-emerald-600 shrink-0" />
+          <Banknote className="w-4 h-4 text-slate-400 shrink-0" />
         </div>
         <div className="text-xl font-extrabold text-emerald-700 tabular-nums tracking-tight">
           {formatZAR(stats.grossRentRollZAR)}
@@ -119,9 +119,7 @@ export function ManagedRentalSummaryKpis({ properties }: ManagedRentalSummaryKpi
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
         <div className="flex items-center justify-between text-slate-500 mb-1.5">
           <span className="text-[11px] font-semibold uppercase tracking-wider">Total Arrears</span>
-          <AlertCircle
-            className={`w-4 h-4 shrink-0 ${stats.totalArrearsZAR > 0 ? 'text-rose-500' : 'text-emerald-600'}`}
-          />
+          <AlertCircle className="w-4 h-4 text-slate-400 shrink-0" />
         </div>
         <div
           className={`text-xl font-extrabold tabular-nums tracking-tight ${
@@ -139,9 +137,7 @@ export function ManagedRentalSummaryKpis({ properties }: ManagedRentalSummaryKpi
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs col-span-2 lg:col-span-1">
         <div className="flex items-center justify-between text-slate-500 mb-1.5">
           <span className="text-[11px] font-semibold uppercase tracking-wider">Open Maintenance</span>
-          <Wrench
-            className={`w-4 h-4 shrink-0 ${stats.openMaintenanceCount > 0 ? 'text-amber-600' : 'text-slate-400'}`}
-          />
+          <Wrench className="w-4 h-4 text-slate-400 shrink-0" />
         </div>
         <div
           className={`text-xl font-extrabold tabular-nums tracking-tight ${
