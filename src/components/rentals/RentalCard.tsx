@@ -319,7 +319,7 @@ function RentalCard({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <UserCheck className="w-3.5 h-3.5" />
+            <UserCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
             <span>Lease & Costs</span>
           </button>
 
@@ -329,11 +329,11 @@ function RentalCard({
             onClick={() => setActiveTab('payments')}
             className={`flex-1 py-1.5 px-2 rounded-md transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeTab === 'payments'
-                ? 'bg-white text-emerald-800 shadow-2xs font-bold'
+                ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <CreditCard className="w-3.5 h-3.5 text-emerald-600" />
+            <CreditCard className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
             <span>Payments & Arrears</span>
             {arrearsInfo.totalArrearsZAR > 0 && (
               <span
@@ -348,11 +348,11 @@ function RentalCard({
             onClick={() => setActiveTab('coc')}
             className={`flex-1 py-1.5 px-2 rounded-md transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeTab === 'coc'
-                ? 'bg-white text-emerald-800 shadow-2xs'
+                ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
             <span>Compliance</span>
           </button>
 
@@ -366,7 +366,7 @@ function RentalCard({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Cloud className="w-4 h-4 text-slate-500 shrink-0" strokeWidth={1.75} />
+            <Cloud className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
             <span>Cloud Vault</span>
           </button>
           )}

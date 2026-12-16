@@ -8,7 +8,7 @@ import {
   TrendingUp,
   TrendingDown,
   Scale,
-  Receipt,
+  Banknote,
   FileCheck2,
   Info,
   AlertCircle,
@@ -179,7 +179,7 @@ export default function ActualVsBudgetKpiStrip({
               title="SARS Code 4210 — Gross rental income received year-to-date"
             >
               <span className="font-semibold uppercase tracking-wider">Rent Collected (YTD)</span>
-              <Receipt className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <Banknote className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             </div>
             <div className="text-lg font-black text-slate-900 tabular-nums">
               {formatZAR(effectiveActualRent)}

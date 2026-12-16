@@ -7,7 +7,7 @@ import {
   ExternalLink,
   FileSpreadsheet,
   FileCheck,
-  Receipt,
+  ReceiptText,
   ScrollText,
   Plus,
   Pencil,
@@ -155,7 +155,7 @@ export default function CloudDriveLinkVault({
       key: 'ratesBillUrl',
       label: 'Municipal Rates & Levies',
       sub: 'City Council & BC Statement Link',
-      icon: Receipt,
+      icon: ReceiptText,
     },
     {
       key: 'titleDeedUrl',
@@ -244,21 +244,11 @@ export default function CloudDriveLinkVault({
               className="flex flex-col justify-between h-full p-3.5 rounded-xl border border-slate-200 bg-white text-xs"
             >
               <div>
-                <div className="flex items-start justify-between gap-2 mb-1 min-w-0">
-                  <div className="flex items-start gap-2 min-w-0 flex-1">
-                    <Icon className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" strokeWidth={1.75} />
-                    <span className="text-xs font-bold text-slate-900 leading-snug" title={label}>
-                      {label}
-                    </span>
-                  </div>
-                  {provider?.shortLabel && (
-                    <span
-                      className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200"
-                      title={`Stored on ${provider.name}`}
-                    >
-                      {provider.shortLabel}
-                    </span>
-                  )}
+                <div className="flex items-start gap-2 mb-1 min-w-0">
+                  <Icon className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" strokeWidth={1.75} />
+                  <span className="text-xs font-bold text-slate-900 leading-snug" title={label}>
+                    {label}
+                  </span>
                 </div>
                 <p className="text-[11px] text-slate-500 truncate mb-2.5" title={sub}>{sub}</p>
               </div>
@@ -354,7 +344,7 @@ export default function CloudDriveLinkVault({
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline truncate min-w-0"
                         title={`Open ${label} (${provider?.name || 'Link'})`}
                       >
-                        <span className="truncate">Open Link</span>
+                        <span className="truncate">{provider?.shortLabel || 'Open'}</span>
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                       </a>
                     );
