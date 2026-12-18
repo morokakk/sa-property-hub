@@ -104,6 +104,8 @@ export function mapMandateRow(
     expiresAt,
     revokedAt: (row.revoked_at ?? row.revokedAt ?? null) as string | null,
     inviteToken: (row.invite_token ?? row.inviteToken ?? null) as string | null,
+    propertyTitle: asOptionalString(row.property_title ?? row.propertyTitle),
+    propertyCity: asOptionalString(row.property_city ?? row.propertyCity),
     createdAt: String(row.created_at ?? row.createdAt ?? ''),
     updatedAt: String(row.updated_at ?? row.updatedAt ?? ''),
   };

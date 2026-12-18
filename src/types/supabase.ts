@@ -1534,6 +1534,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      get_incoming_mandates_with_property: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_public_mandate_invite_preview: {
         Args: { p_token: string }
         Returns: Json

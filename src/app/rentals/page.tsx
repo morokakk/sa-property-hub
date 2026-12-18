@@ -848,8 +848,19 @@ export default function RentalPortfolioPage() {
                       key={invite.id}
                       className="bg-white rounded-lg border border-amber-200/80 p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
                     >
-                      <div className="space-y-0.5">
-                        <div className="font-bold text-slate-900">
+                      <div className="space-y-0.5 min-w-0">
+                        <div
+                          data-testid={`pending-invite-property-title-${invite.id}`}
+                          className="font-bold text-slate-900 truncate"
+                        >
+                          {invite.propertyTitle || 'Rental Property'}
+                          {invite.propertyCity && (
+                            <span className="font-medium text-slate-500">
+                              {' '}• {invite.propertyCity}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-700">
                           {invite.accessLevel === 'full_agent'
                             ? 'Full Managing Agent'
                             : 'Operations Manager'}{' '}
@@ -1097,35 +1108,35 @@ export default function RentalPortfolioPage() {
         {viewTab === 'active' && isSelectMode && (
           <div
             data-testid="rentals-bulk-action-bar"
-            className="bg-slate-900 text-white rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-md"
+            className="bg-slate-900 text-white rounded-xl px-4 py-2.5 flex flex-col gap-2.5 shadow-md"
           >
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-bold tabular-nums">{selectedPropertyIds.length} selected</span>
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedPropertyIds(groupFilteredActiveRentals.map((p) => p.id))
-                }
-                className="text-slate-300 hover:text-white underline font-medium cursor-pointer"
-              >
-                Select All
-              </button>
-              {selectedPropertyIds.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-bold tabular-nums">{selectedPropertyIds.length} selected</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedPropertyIds([]);
-                    setIsAssignGroupOpen(false);
-                  }}
+                  onClick={() =>
+                    setSelectedPropertyIds(groupFilteredActiveRentals.map((p) => p.id))
+                  }
                   className="text-slate-300 hover:text-white underline font-medium cursor-pointer"
                 >
-                  Clear
+                  Select All
                 </button>
-              )}
-            </div>
+                {selectedPropertyIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPropertyIds([]);
+                      setIsAssignGroupOpen(false);
+                    }}
+                    className="text-slate-300 hover:text-white underline font-medium cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   data-testid="bulk-assign-group-btn"
@@ -1137,75 +1148,75 @@ export default function RentalPortfolioPage() {
                   <span>Assign Group</span>
                 </button>
 
-                {isAssignGroupOpen && selectedPropertyIds.length > 0 && (
-                  <div
-                    data-testid="bulk-assign-group-popover"
-                    className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] bg-white text-slate-900 rounded-xl border border-slate-200 shadow-xl p-3 space-y-2.5 z-30"
+                {isAuthenticated && (
+                  <button
+                    type="button"
+                    data-testid="bulk-delegate-btn"
+                    disabled={selectedPropertyIds.length === 0}
+                    onClick={() => {
+                      const selectedProps = activeRentals.filter((p) =>
+                        selectedPropertyIds.includes(p.id)
+                      );
+                      openDelegateForProperties(selectedProps, 'Selected Portfolio');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    <div className="text-[11px] font-bold text-slate-700">
-                      Assign {selectedPropertyIds.length}{' '}
-                      {selectedPropertyIds.length === 1 ? 'property' : 'properties'} to group
-                    </div>
-                    {existingGroups.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {existingGroups.map((grp) => (
-                          <button
-                            key={grp}
-                            type="button"
-                            onClick={() => handleApplyGroupAssignment(grp)}
-                            className="px-2 py-1 rounded-md bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-200 border border-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                          >
-                            {grp}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={assignGroupInput}
-                        onChange={(e) => setAssignGroupInput(e.target.value)}
-                        placeholder="New group name..."
-                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
-                      />
-                      <button
-                        type="button"
-                        disabled={!normalizePortfolioGroupName(assignGroupInput)}
-                        onClick={() => handleApplyGroupAssignment(assignGroupInput)}
-                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                      >
-                        Apply
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleApplyGroupAssignment(undefined)}
-                      className="w-full text-center px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                    >
-                      Remove from Group
-                    </button>
-                  </div>
+                    <Users className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Bulk Delegate</span>
+                  </button>
                 )}
               </div>
+            </div>
 
-              {isAuthenticated && (
+            {isAssignGroupOpen && selectedPropertyIds.length > 0 && (
+              <div
+                data-testid="bulk-assign-group-popover"
+                className="w-full sm:max-w-md sm:ml-auto bg-white text-slate-900 rounded-xl border border-slate-200 p-3 space-y-2.5"
+              >
+                <div className="text-[11px] font-bold text-slate-700">
+                  Assign {selectedPropertyIds.length}{' '}
+                  {selectedPropertyIds.length === 1 ? 'property' : 'properties'} to group
+                </div>
+                {existingGroups.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {existingGroups.map((grp) => (
+                      <button
+                        key={grp}
+                        type="button"
+                        onClick={() => handleApplyGroupAssignment(grp)}
+                        className="px-2 py-1 rounded-md bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-200 border border-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                      >
+                        {grp}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={assignGroupInput}
+                    onChange={(e) => setAssignGroupInput(e.target.value)}
+                    placeholder="New group name..."
+                    className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                  />
+                  <button
+                    type="button"
+                    disabled={!normalizePortfolioGroupName(assignGroupInput)}
+                    onClick={() => handleApplyGroupAssignment(assignGroupInput)}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    Apply
+                  </button>
+                </div>
                 <button
                   type="button"
-                  data-testid="bulk-delegate-btn"
-                  disabled={selectedPropertyIds.length === 0}
-                  onClick={() => {
-                    const selectedProps = activeRentals.filter((p) =>
-                      selectedPropertyIds.includes(p.id)
-                    );
-                    openDelegateForProperties(selectedProps, 'Selected Portfolio');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  onClick={() => handleApplyGroupAssignment(undefined)}
+                  className="w-full text-center px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                 >
-                  <Users className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  <span>Bulk Delegate</span>
+                  Remove from Group
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
         {viewTab === 'active' ? (

@@ -727,9 +727,28 @@ export async function listIncomingMandates(
   if (!auth.user || !auth.supabase) {
     return { success: false, mandates: [], error: auth.error || 'Authentication required.' };
   }
-  const { user, supabase } = auth;
+  const { user, supabase, isServiceRole } = auth;
   const userEmail = (user.email || '').trim().toLowerCase();
+  const today = getTodayIsoDate();
 
+  // Preferred path: POPIA-safe SECURITY DEFINER RPC joining only title & city.
+  // Works with user JWT regardless of whether SUPABASE_SERVICE_ROLE_KEY is set.
+  const userClient = getUserScopedSupabaseClient(accessToken);
+  if (userClient && typeof (userClient as any).rpc === 'function') {
+    const rpcRes = await (userClient as any).rpc('get_incoming_mandates_with_property');
+    if (rpcRes && !rpcRes.error && Array.isArray(rpcRes.data)) {
+      const dedup = new Map<string, PropertyMandate>();
+      for (const row of rpcRes.data) {
+        const mapped = mapMandateRow(row, today);
+        if (!dedup.has(mapped.id)) {
+          dedup.set(mapped.id, mapped);
+        }
+      }
+      return { success: true, mandates: Array.from(dedup.values()) };
+    }
+  }
+
+  // Fallback path (legacy environments / unit-test mocks without RPC stubbed)
   const [byUserRes, byEmailRes] = await Promise.all([
     supabase
       .from('property_mandates')
@@ -753,7 +772,6 @@ export async function listIncomingMandates(
     return { success: false, mandates: [], error: byEmailRes.error.message };
   }
 
-  const today = getTodayIsoDate();
   const dedup = new Map<string, PropertyMandate>();
   for (const row of [...(byUserRes.data || []), ...(byEmailRes.data || [])]) {
     const mapped = mapMandateRow(row, today);
@@ -762,7 +780,40 @@ export async function listIncomingMandates(
     }
   }
 
-  return { success: true, mandates: Array.from(dedup.values()) };
+  const mandates = Array.from(dedup.values());
+
+  // Best-effort service-role enrichment of POPIA-safe title/city when RPC is unavailable
+  if (isServiceRole && mandates.length > 0) {
+    const propIds = Array.from(new Set(mandates.map((m) => m.propertyId).filter(Boolean)));
+    if (propIds.length > 0) {
+      try {
+        const propQuery: any = supabase
+          .from('properties')
+          .select('user_id, id, title, city');
+        if (typeof propQuery?.in === 'function') {
+          const { data: propRows } = await propQuery.in('id', propIds);
+          const metaByKey = new Map<string, { title?: string; city?: string }>();
+          for (const p of propRows || []) {
+            metaByKey.set(`${String(p.user_id)}:${String(p.id)}`, {
+              title: typeof p.title === 'string' && p.title.trim() ? p.title.trim() : undefined,
+              city: typeof p.city === 'string' && p.city.trim() ? p.city.trim() : undefined,
+            });
+          }
+          for (const m of mandates) {
+            const meta = metaByKey.get(`${m.ownerUserId}:${m.propertyId}`);
+            if (meta) {
+              if (!m.propertyTitle && meta.title) m.propertyTitle = meta.title;
+              if (!m.propertyCity && meta.city) m.propertyCity = meta.city;
+            }
+          }
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+  }
+
+  return { success: true, mandates };
 }
 
 export async function respondToMandateInvite(

@@ -79,6 +79,8 @@ export interface DelegatePropertyModalProps {
   initialPropertyIds?: string[];
   allOwnerRentals?: RentalProperty[];
   bulkHeaderLabel?: string;
+  initialManagerEmail?: string;
+  initialCollectionModel?: MandateCollectionModel;
   onClose: () => void;
   onShowToast?: (message: string) => void;
   initialConfirmUpgradeId?: string | null;
@@ -98,6 +100,8 @@ export function DelegatePropertyModal({
   initialPropertyIds,
   allOwnerRentals,
   bulkHeaderLabel,
+  initialManagerEmail = '',
+  initialCollectionModel = 'owner_direct',
   onClose,
   onShowToast,
   initialConfirmUpgradeId = null,
@@ -130,9 +134,9 @@ export function DelegatePropertyModal({
   );
 
   const initialDefaults = getInitialMandateCommissionDefaults(property);
-  const [managerEmail, setManagerEmail] = useState('');
+  const [managerEmail, setManagerEmail] = useState(initialManagerEmail);
   const [accessLevel, setAccessLevel] = useState<MandateAccessLevel>('ops_manager');
-  const [collectionModel, setCollectionModel] = useState<MandateCollectionModel>('owner_direct');
+  const [collectionModel, setCollectionModel] = useState<MandateCollectionModel>(initialCollectionModel);
   const [commissionBasis, setCommissionBasis] = useState<MandateCommissionBasis>('collected_rent');
   const [commissionPercent, setCommissionPercent] = useState<number>(initialDefaults.commissionPercent);
   const [fixedMonthlyFeeZAR, setFixedMonthlyFeeZAR] = useState<string>('');
@@ -214,7 +218,151 @@ export function DelegatePropertyModal({
     return ownerMandates.filter((m) => m.propertyId === activeSingleProperty.id);
   }, [ownerMandates, activeSingleProperty]);
 
+  // Index active/pending mandates per property for conflict visibility & reuse
+  const activePendingMandatesByPropId = useMemo(() => {
+    const map = new Map<string, PropertyMandate[]>();
+    for (const m of ownerMandates) {
+      if (m.status !== 'active' && m.status !== 'pending') continue;
+      const existing = map.get(m.propertyId);
+      if (existing) {
+        existing.push(m);
+      } else {
+        map.set(m.propertyId, [m]);
+      }
+    }
+    return map;
+  }, [ownerMandates]);
+
+  const ownerRentalById = useMemo(() => {
+    const map = new Map<string, RentalProperty>();
+    for (const r of ownerRentalPool) {
+      map.set(r.id, r);
+    }
+    return map;
+  }, [ownerRentalPool]);
+
+  // Distinct existing managers across selected properties (shown when mixing delegated + undelegated)
+  const existingManagerPrompt = useMemo(() => {
+    if (selectedPropertyIds.length <= 1) return null;
+    const delegatedPropNames: string[] = [];
+    const byEmail = new Map<
+      string,
+      { mandate: PropertyMandate; remainingCount: number }
+    >();
+    let undelegatedCount = 0;
+
+    for (const pid of selectedPropertyIds) {
+      const list = activePendingMandatesByPropId.get(pid) || [];
+      if (list.length === 0) {
+        undelegatedCount += 1;
+      } else {
+        const title = ownerRentalById.get(pid)?.title || pid;
+        delegatedPropNames.push(title);
+        for (const m of list) {
+          const emailKey = m.managerEmail.trim().toLowerCase();
+          if (emailKey && !byEmail.has(emailKey)) {
+            byEmail.set(emailKey, { mandate: m, remainingCount: 0 });
+          }
+        }
+      }
+    }
+
+    if (byEmail.size === 0 || undelegatedCount === 0) return null;
+
+    // For each distinct existing manager, count selected properties they are NOT yet delegated on
+    const suggestions = Array.from(byEmail.values())
+      .map(({ mandate }) => {
+        const emailKey = mandate.managerEmail.trim().toLowerCase();
+        const remainingCount = selectedPropertyIds.filter((pid) => {
+          const list = activePendingMandatesByPropId.get(pid) || [];
+          return !list.some((m) => m.managerEmail.trim().toLowerCase() === emailKey);
+        }).length;
+        return { mandate, remainingCount };
+      })
+      .filter((s) => s.remainingCount > 0)
+      .slice(0, 3);
+
+    if (suggestions.length === 0) return null;
+
+    const firstExisting = suggestions[0].mandate;
+    const firstRoleLabel =
+      firstExisting.accessLevel === 'full_agent' ? 'Full Managing Agent' : 'Operations Manager';
+
+    return {
+      delegatedPropNames,
+      firstEmail: firstExisting.managerEmail,
+      firstRoleLabel,
+      suggestions,
+    };
+  }, [selectedPropertyIds, activePendingMandatesByPropId, ownerRentalById]);
+
+  // Live non-overwrite conflict summary mirroring bulkCreatePropertyMandates dual constraints
+  const liveConflictSummary = useMemo(() => {
+    const emailKey = managerEmail.trim().toLowerCase();
+    const checkEmail = emailKey.length > 0;
+    const checkAgencyTrust = collectionModel === 'agency_trust';
+
+    if (selectedPropertyIds.length === 0 || (!checkEmail && !checkAgencyTrust)) {
+      return {
+        conflictingProps: [] as Array<{ id: string; title: string; reason: 'same_email' | 'agency_trust' }>,
+        eligibleCount: selectedPropertyIds.length,
+        isAllConflicted: false,
+        allSameEmail: false,
+      };
+    }
+
+    const conflictingProps: Array<{
+      id: string;
+      title: string;
+      reason: 'same_email' | 'agency_trust';
+    }> = [];
+
+    for (const pid of selectedPropertyIds) {
+      const list = activePendingMandatesByPropId.get(pid) || [];
+      const hasSameEmail =
+        checkEmail && list.some((m) => m.managerEmail.trim().toLowerCase() === emailKey);
+      const hasAgencyTrust =
+        checkAgencyTrust && list.some((m) => m.collectionModel === 'agency_trust');
+
+      if (hasSameEmail) {
+        conflictingProps.push({
+          id: pid,
+          title: ownerRentalById.get(pid)?.title || pid,
+          reason: 'same_email',
+        });
+      } else if (hasAgencyTrust) {
+        conflictingProps.push({
+          id: pid,
+          title: ownerRentalById.get(pid)?.title || pid,
+          reason: 'agency_trust',
+        });
+      }
+    }
+
+    const eligibleCount = Math.max(0, selectedPropertyIds.length - conflictingProps.length);
+    const isAllConflicted = conflictingProps.length > 0 && eligibleCount === 0;
+    const allSameEmail =
+      conflictingProps.length > 0 &&
+      conflictingProps.every((c) => c.reason === 'same_email');
+
+    return { conflictingProps, eligibleCount, isAllConflicted, allSameEmail };
+  }, [managerEmail, collectionModel, selectedPropertyIds, activePendingMandatesByPropId, ownerRentalById]);
+
   if (!isOpen || !property) return null;
+
+  const applyExistingManagerTerms = (m: PropertyMandate) => {
+    setManagerEmail(m.managerEmail);
+    setAccessLevel(m.accessLevel);
+    setCollectionModel(m.collectionModel);
+    setCommissionBasis(m.commissionBasis);
+    setCommissionPercent(m.commissionPercent);
+    setFixedMonthlyFeeZAR(
+      m.fixedMonthlyFeeZAR !== null && m.fixedMonthlyFeeZAR !== undefined
+        ? String(m.fixedMonthlyFeeZAR)
+        : ''
+    );
+    setVatApplicable(m.vatApplicable);
+  };
 
   const togglePropertyId = (id: string) => {
     setSelectedPropertyIds((prev) =>
@@ -964,31 +1112,53 @@ export function DelegatePropertyModal({
                       {ownerRentalPool.map((r) => {
                         const checked = selectedPropertyIds.includes(r.id);
                         const grp = normalizePortfolioGroupName(r.portfolioGroup);
+                        const propMandates = activePendingMandatesByPropId.get(r.id) || [];
                         return (
                           <label
                             key={r.id}
-                            className="flex items-center justify-between gap-2 px-2.5 py-2 hover:bg-slate-50 cursor-pointer"
+                            className="flex flex-col gap-1 px-2.5 py-2 hover:bg-slate-50 cursor-pointer"
                           >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => togglePropertyId(r.id)}
-                                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 shrink-0"
-                              />
-                              <div className="min-w-0">
-                                <div className="text-[11px] font-semibold text-slate-800 truncate">
-                                  {r.title}
-                                </div>
-                                <div className="text-[10px] text-slate-500 truncate">
-                                  {r.city}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => togglePropertyId(r.id)}
+                                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 shrink-0"
+                                />
+                                <div className="min-w-0">
+                                  <div className="text-[11px] font-semibold text-slate-800 truncate">
+                                    {r.title}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 truncate">
+                                    {r.city}
+                                  </div>
                                 </div>
                               </div>
+                              {grp && (
+                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                                  {grp}
+                                </span>
+                              )}
                             </div>
-                            {grp && (
-                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
-                                {grp}
-                              </span>
+                            {propMandates.length > 0 && (
+                              <div className="flex flex-wrap gap-1 pl-6">
+                                {propMandates.map((pm) => {
+                                  const statusPrefix =
+                                    pm.status === 'active' ? 'Active' : 'Pending';
+                                  const roleShort =
+                                    pm.accessLevel === 'full_agent' ? 'Full Agent' : 'Ops';
+                                  return (
+                                    <span
+                                      key={pm.id}
+                                      data-testid={`delegate-row-mandate-badge-${r.id}`}
+                                      className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 truncate max-w-full"
+                                    >
+                                      {statusPrefix}: {pm.managerEmail} • {roleShort}
+                                    </span>
+                                  );
+                                })}
+                              </div>
                             )}
                           </label>
                         );
@@ -996,6 +1166,51 @@ export function DelegatePropertyModal({
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Smart "Match Existing Group Manager" Card */}
+            {existingManagerPrompt && (
+              <div
+                data-testid="match-existing-manager-card"
+                className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2"
+              >
+                <p className="text-[11px] text-slate-700 leading-snug">
+                  <strong className="text-slate-900">
+                    {existingManagerPrompt.delegatedPropNames.join(', ')}
+                  </strong>{' '}
+                  {existingManagerPrompt.delegatedPropNames.length === 1 ? 'is' : 'are'} already
+                  delegated to{' '}
+                  <strong className="text-slate-900">{existingManagerPrompt.firstEmail}</strong> (
+                  {existingManagerPrompt.firstRoleLabel}). Existing mandates will not be
+                  overwritten.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {existingManagerPrompt.suggestions.map((suggestion, idx) => {
+                    const roleLabel =
+                      suggestion.mandate.accessLevel === 'full_agent'
+                        ? 'Full Agent'
+                        : 'Ops Manager';
+                    return (
+                      <button
+                        key={suggestion.mandate.managerEmail}
+                        type="button"
+                        data-testid={
+                          idx === 0
+                            ? 'reuse-existing-manager-btn'
+                            : `reuse-existing-manager-btn-${idx}`
+                        }
+                        onClick={() => applyExistingManagerTerms(suggestion.mandate)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-300 text-[11px] font-semibold text-slate-800 hover:text-emerald-900 cursor-pointer transition-colors"
+                      >
+                        <span>
+                          Use {suggestion.mandate.managerEmail} ({roleLabel}) for remaining (
+                          {suggestion.remainingCount})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -1178,6 +1393,31 @@ export function DelegatePropertyModal({
               <strong className="text-slate-700">WhatsApp</strong> from the pending mandate above.
             </p>
 
+            {/* Live Non-Overwrite Skip Summary / Conflict Blocking */}
+            {liveConflictSummary.conflictingProps.length > 0 && (
+              liveConflictSummary.isAllConflicted ? (
+                <div
+                  data-testid="delegate-all-conflicted-notice"
+                  className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-900 leading-snug"
+                >
+                  {liveConflictSummary.allSameEmail
+                    ? 'All selected properties are already delegated to this manager.'
+                    : 'All selected properties already have an active or pending Agency Trust collector.'}
+                </div>
+              ) : (
+                <div
+                  data-testid="delegate-conflict-summary"
+                  className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-[11px] text-amber-950 leading-snug"
+                >
+                  <strong>{liveConflictSummary.conflictingProps.length}</strong> already delegated (
+                  {liveConflictSummary.conflictingProps.map((c) => c.title).join(', ')}) will keep
+                  their current access and be skipped. Invites will be sent for the remaining{' '}
+                  <strong>{liveConflictSummary.eligibleCount}</strong>{' '}
+                  {liveConflictSummary.eligibleCount === 1 ? 'property' : 'properties'}.
+                </div>
+              )
+            )}
+
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -1189,13 +1429,20 @@ export function DelegatePropertyModal({
               <button
                 type="submit"
                 data-testid="delegate-submit-btn"
-                disabled={isSubmitting || selectedPropertyIds.length === 0}
+                disabled={
+                  isSubmitting ||
+                  selectedPropertyIds.length === 0 ||
+                  liveConflictSummary.isAllConflicted
+                }
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs"
               >
                 {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>
                   {selectedPropertyIds.length > 1
-                    ? `Send Bulk Invite (${selectedPropertyIds.length} Properties)`
+                    ? liveConflictSummary.conflictingProps.length > 0 &&
+                      !liveConflictSummary.isAllConflicted
+                      ? `Send Bulk Invite (${liveConflictSummary.eligibleCount} Remaining)`
+                      : `Send Bulk Invite (${selectedPropertyIds.length} Properties)`
                     : 'Send Mandate Invite'}
                 </span>
               </button>

@@ -6,12 +6,14 @@ import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
 import { mapRentals } from '@/lib/db/migrateToCloud';
 import { unmapRentals } from '@/lib/db/hydrateFromCloud';
-import { bulkCreatePropertyMandates } from '@/app/actions/propertyMandates';
+import { bulkCreatePropertyMandates, listIncomingMandates } from '@/app/actions/propertyMandates';
 import { DelegatePropertyModal } from '../modals/DelegatePropertyModal';
 import RentalPortfolioPage from '@/app/rentals/page';
 import type { RentalProperty } from '@/types';
+import type { PropertyMandate } from '@/types/mandates';
 
 const mockGetUser = vi.fn();
+const mockRpc = vi.fn();
 const mockResendSend = vi.fn();
 const mockPropertiesRows = vi.fn();
 const mockExistingMandatesRows = vi.fn();
@@ -30,6 +32,7 @@ vi.mock('@supabase/supabase-js', () => ({
     auth: {
       getUser: (...args: any[]) => mockGetUser(...args),
     },
+    rpc: (...args: any[]) => mockRpc(...args),
     from: (table: string) => {
       if (table === 'properties') {
         const builder: any = {
@@ -299,5 +302,134 @@ describe('Property Manager Phase 4 — Portfolio Groups & Bulk Delegation', () =
     expect(groupedHtml).toContain('Ungrouped (1)');
     expect(groupedHtml).toContain('data-testid="delegate-group-btn-Sandton Cluster"');
     expect(groupedHtml).toContain('Delegate Group');
+  });
+
+  it('DelegatePropertyModal shows per-row delegation pills, 1-click reuse prompt (up to 3 managers), and live non-overwrite conflict notes', () => {
+    const p1 = makeRental('p-1', 'Sandton 1', 'Sandton Cluster');
+    const p2 = makeRental('p-2', 'Sandton 2', 'Sandton Cluster');
+    const p3 = makeRental('p-3', 'Sandton 3', 'Sandton Cluster');
+    const p4 = makeRental('p-4', 'Sandton 4', 'Sandton Cluster');
+    const p5 = makeRental('p-5', 'Sandton 5', 'Sandton Cluster');
+
+    const baseMandate = (overrides: Partial<PropertyMandate>): PropertyMandate => ({
+      id: 'm-1',
+      ownerUserId: 'owner-p4',
+      propertyId: 'p-1',
+      managerUserId: 'mgr-1',
+      managerEmail: 'morokakk@outlook.com',
+      accessLevel: 'full_agent',
+      status: 'active',
+      collectionModel: 'agency_trust',
+      commissionBasis: 'collected_rent',
+      commissionPercent: 8,
+      fixedMonthlyFeeZAR: null,
+      vatApplicable: true,
+      startsAt: '2026-12-01',
+      expiresAt: '2027-12-31',
+      revokedAt: null,
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+      ...overrides,
+    });
+
+    useManagedRentalsStore.setState({
+      ownerMandates: [
+        baseMandate({ id: 'm-1', propertyId: 'p-1', managerEmail: 'mgr1@agency.co.za', status: 'active', accessLevel: 'full_agent', collectionModel: 'agency_trust' }),
+        baseMandate({ id: 'm-2', propertyId: 'p-2', managerEmail: 'mgr2@agency.co.za', status: 'pending', accessLevel: 'ops_manager', collectionModel: 'owner_direct' }),
+        baseMandate({ id: 'm-3', propertyId: 'p-3', managerEmail: 'mgr3@agency.co.za', status: 'active', accessLevel: 'ops_manager', collectionModel: 'owner_direct' }),
+        baseMandate({ id: 'm-4', propertyId: 'p-4', managerEmail: 'mgr4@agency.co.za', status: 'active', accessLevel: 'ops_manager', collectionModel: 'owner_direct' }),
+      ],
+    });
+
+    // Mixed selection: 4 delegated + 1 undelegated -> badges + up to 3 reuse buttons
+    const mixedHtml = renderToStaticMarkup(
+      <DelegatePropertyModal
+        isOpen={true}
+        property={p1}
+        initialPropertyIds={['p-1', 'p-2', 'p-3', 'p-4', 'p-5']}
+        allOwnerRentals={[p1, p2, p3, p4, p5]}
+        initialManagerEmail="mgr1@agency.co.za"
+        onClose={() => {}}
+      />
+    );
+    expect(mixedHtml).toContain('data-testid="delegate-row-mandate-badge-p-1"');
+    expect(mixedHtml).toContain('Active: mgr1@agency.co.za • Full Agent');
+    expect(mixedHtml).toContain('Pending: mgr2@agency.co.za • Ops');
+    expect(mixedHtml).toContain('data-testid="match-existing-manager-card"');
+    expect(mixedHtml).toContain('data-testid="reuse-existing-manager-btn"');
+    expect(mixedHtml).toContain('data-testid="reuse-existing-manager-btn-1"');
+    expect(mixedHtml).toContain('data-testid="reuse-existing-manager-btn-2"');
+    expect(mixedHtml).not.toContain('data-testid="reuse-existing-manager-btn-3"');
+    expect(mixedHtml).toContain('data-testid="delegate-conflict-summary"');
+    expect(mixedHtml).toContain('Sandton 1');
+    expect(mixedHtml).toContain('Send Bulk Invite (4 Remaining)');
+
+    // All selected already delegated to same email -> disabled submit + clear message
+    const allSameEmailHtml = renderToStaticMarkup(
+      <DelegatePropertyModal
+        isOpen={true}
+        property={p1}
+        initialPropertyIds={['p-1']}
+        allOwnerRentals={[p1, p2]}
+        initialManagerEmail="mgr1@agency.co.za"
+        onClose={() => {}}
+      />
+    );
+    expect(allSameEmailHtml).toContain('data-testid="delegate-all-conflicted-notice"');
+    expect(allSameEmailHtml).toContain('All selected properties are already delegated to this manager.');
+    expect(allSameEmailHtml).toMatch(/data-testid="delegate-submit-btn"[^>]*disabled=""/);
+
+    // Agency Trust conflict with a different collector -> blocked with explicit notice
+    const agencyTrustConflictHtml = renderToStaticMarkup(
+      <DelegatePropertyModal
+        isOpen={true}
+        property={p1}
+        initialPropertyIds={['p-1']}
+        allOwnerRentals={[p1, p2]}
+        initialManagerEmail="brandnew@agency.co.za"
+        initialCollectionModel="agency_trust"
+        onClose={() => {}}
+      />
+    );
+    expect(agencyTrustConflictHtml).toContain('data-testid="delegate-all-conflicted-notice"');
+    expect(agencyTrustConflictHtml).toContain(
+      'All selected properties already have an active or pending Agency Trust collector.'
+    );
+  });
+
+  it('listIncomingMandates maps POPIA-safe propertyTitle and propertyCity from RPC', async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: [
+        {
+          id: 'mandate-inc-1',
+          owner_user_id: 'owner-1',
+          property_id: 'p-1',
+          manager_user_id: null,
+          manager_email: 'agent@agency.co.za',
+          access_level: 'full_agent',
+          status: 'pending',
+          collection_model: 'agency_trust',
+          commission_basis: 'collected_rent',
+          commission_percent: 8,
+          fixed_monthly_fee_zar: null,
+          vat_applicable: true,
+          starts_at: '2026-12-18',
+          expires_at: '2027-12-31',
+          revoked_at: null,
+          invite_token: 'tok-inc-1',
+          created_at: '2026-12-18T10:00:00Z',
+          updated_at: '2026-12-18T10:00:00Z',
+          property_title: 'Sandton View 401',
+          property_city: 'Sandton',
+        },
+      ],
+      error: null,
+    });
+
+    const res = await listIncomingMandates('tok-phase4');
+    expect(mockRpc).toHaveBeenCalledWith('get_incoming_mandates_with_property');
+    expect(res.success).toBe(true);
+    expect(res.mandates[0].propertyTitle).toBe('Sandton View 401');
+    expect(res.mandates[0].propertyCity).toBe('Sandton');
   });
 });

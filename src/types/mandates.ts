@@ -39,6 +39,8 @@ export interface PropertyMandate {
   expiresAt: string; // YYYY-MM-DD
   revokedAt: string | null;
   inviteToken?: string | null;
+  propertyTitle?: string;
+  propertyCity?: string;
   createdAt: string;
   updatedAt: string;
 }
