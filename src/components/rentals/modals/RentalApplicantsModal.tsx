@@ -561,8 +561,8 @@ export function RentalApplicantsModal({
       {/* Header */}
       <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-2 rounded-xl bg-indigo-100 text-indigo-700 shrink-0">
-            <Users className="w-5 h-5" />
+          <div className="p-2 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+            <Users className="w-5 h-5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
             <h2 id={headingId} className="font-bold text-sm text-slate-900 truncate">
@@ -615,11 +615,11 @@ export function RentalApplicantsModal({
         {/* 5-Second Open-Day Quick Capture */}
         <form
           onSubmit={handleQuickAdd}
-          className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-3"
+          className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3"
         >
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <span className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
-              <Plus className="w-3.5 h-3.5 text-indigo-600" />
+            <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+              <Plus className="w-3.5 h-3.5 text-slate-500" strokeWidth={1.75} />
               <span>Open-Day Quick Capture</span>
             </span>
             {hasBudgetInput && (
@@ -667,7 +667,7 @@ export function RentalApplicantsModal({
                   setFullName(e.target.value);
                   if (formError) setFormError(null);
                 }}
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-hidden focus:ring-1 focus:ring-indigo-600"
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
               />
             </div>
 
@@ -694,7 +694,7 @@ export function RentalApplicantsModal({
                   setPhone(e.target.value);
                   if (formError) setFormError(null);
                 }}
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-hidden focus:ring-1 focus:ring-indigo-600"
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
               />
             </div>
 
@@ -720,7 +720,7 @@ export function RentalApplicantsModal({
                   setMonthlyBudgetInput(e.target.value);
                   if (formError) setFormError(null);
                 }}
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold focus:outline-hidden focus:ring-1 focus:ring-indigo-600"
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold tabular-nums focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
               />
             </div>
 
@@ -736,7 +736,7 @@ export function RentalApplicantsModal({
                 name="unitName"
                 value={targetUnitName}
                 onChange={(e) => setTargetUnitName(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-hidden focus:ring-1 focus:ring-indigo-600"
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white tabular-nums focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
               >
                 {leases.length > 1 && (
                   <option value="Any / Waitlist">Any / Waitlist</option>
@@ -747,7 +747,7 @@ export function RentalApplicantsModal({
                   leases.map((l) => (
                     <option key={l.id} value={l.unitName || 'Main Unit'}>
                       {l.unitName || 'Main Unit'} ({l.status} •{' '}
-                      {formatZAR(l.monthlyRentZAR)}/m)
+                      {formatZAR(l.monthlyRentZAR)}/mo)
                     </option>
                   ))
                 )}
@@ -761,7 +761,7 @@ export function RentalApplicantsModal({
               aria-expanded={showOptional}
               aria-controls={optionalPanelId}
               onClick={() => setShowOptional((prev) => !prev)}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:text-indigo-900 cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
             >
               {showOptional ? (
                 <ChevronUp className="w-3.5 h-3.5" />
@@ -774,7 +774,7 @@ export function RentalApplicantsModal({
             <button
               type="submit"
               disabled={isSubmittingManaged}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold rounded-lg shadow-2xs transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold rounded-lg shadow-2xs transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
               {isSubmittingManaged ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -794,7 +794,7 @@ export function RentalApplicantsModal({
           {showOptional && (
             <div
               id={optionalPanelId}
-              className="pt-2.5 border-t border-indigo-200/70 grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+              className="pt-2.5 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-2.5"
             >
               <div>
                 <label
@@ -812,7 +812,7 @@ export function RentalApplicantsModal({
                   placeholder="e.g. 32000"
                   value={statedNetIncomeInput}
                   onChange={(e) => setStatedNetIncomeInput(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white tabular-nums focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
                 />
               </div>
 
@@ -829,7 +829,7 @@ export function RentalApplicantsModal({
                   type="date"
                   value={desiredMoveInDate}
                   onChange={(e) => setDesiredMoveInDate(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white tabular-nums focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
                 />
               </div>
 
@@ -871,7 +871,7 @@ export function RentalApplicantsModal({
                   placeholder="e.g. Viewed Saturday open day, works in Sandton, has 1 small pet."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white tabular-nums focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
                 />
               </div>
             </div>
@@ -993,10 +993,10 @@ export function RentalApplicantsModal({
                   data-sensitive="true"
                   className="p-3.5 rounded-xl border border-slate-200 bg-white shadow-2xs space-y-2.5"
                 >
-                  {/* Card Top Row */}
-                  <div className="flex items-start justify-between gap-2 flex-wrap">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                  {/* Card Header & Details */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
                         <strong className="text-sm text-slate-900">
                           {applicant.fullName}
                         </strong>
@@ -1011,7 +1011,7 @@ export function RentalApplicantsModal({
                           {applicant.unitName}
                         </span>
                         {applicant.source && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                             {applicant.source}
                           </span>
                         )}
@@ -1039,57 +1039,15 @@ export function RentalApplicantsModal({
                               <span>Manager Recommended</span>
                             </span>
                           )}
+                        {applicant.vettingScorecard &&
+                          !applicant.vettingScorecard.isPendingInputs && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 tabular-nums">
+                              {applicant.vettingScorecard.riskGrade} •{' '}
+                              {applicant.vettingScorecard.compositeScore}/100
+                            </span>
+                          )}
                       </div>
 
-                      <div className="flex items-center gap-3 flex-wrap text-[11px] text-slate-600">
-                        <a
-                          href={`tel:${applicant.phone.replace(/\s+/g, '')}`}
-                          className="inline-flex items-center gap-1 text-slate-700 hover:text-indigo-700 font-medium"
-                        >
-                          <Phone className="w-3 h-3 text-slate-400" />
-                          <span>{applicant.phone}</span>
-                        </a>
-                        <span>
-                          Budget:{' '}
-                          <strong className="text-slate-900">
-                            {formatZAR(applicant.monthlyBudgetZAR)}/m
-                          </strong>
-                        </span>
-                        {match ? (
-                          renderMatchBadge(match)
-                        ) : (
-                          <span className="text-[10px] font-semibold text-slate-600">
-                            Fits {waitlistOpenCount} open unit(s)
-                          </span>
-                        )}
-                        {applicant.statedNetIncomeZAR && (
-                          <span>
-                            Stated Net:{' '}
-                            <strong className="text-slate-800">
-                              {formatZAR(applicant.statedNetIncomeZAR)}/m
-                            </strong>
-                          </span>
-                        )}
-                        {applicant.desiredMoveInDate && (
-                          <span>Move-In: {formatDate(applicant.desiredMoveInDate)}</span>
-                        )}
-                      </div>
-
-                      {applicant.notes && (
-                        <p className="text-[11px] text-slate-500 italic bg-slate-50 px-2 py-1 rounded border border-slate-100">
-                          {applicant.notes}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {applicant.vettingScorecard &&
-                        !applicant.vettingScorecard.isPendingInputs && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
-                            {applicant.vettingScorecard.riskGrade} •{' '}
-                            {applicant.vettingScorecard.compositeScore}/100
-                          </span>
-                        )}
                       {!isManagedMode && (
                         <button
                           type="button"
@@ -1098,12 +1056,52 @@ export function RentalApplicantsModal({
                           }
                           aria-label={`Remove applicant ${applicant.fullName}`}
                           title="Delete applicant"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          className="p-1.5 -mr-1 -mt-0.5 shrink-0 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                         </button>
                       )}
                     </div>
+
+                    <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px] text-slate-600">
+                      <a
+                        href={`tel:${applicant.phone.replace(/\s+/g, '')}`}
+                        className="inline-flex items-center gap-1 text-slate-700 hover:text-emerald-700 font-medium"
+                      >
+                        <Phone className="w-3 h-3 text-slate-400" strokeWidth={1.75} />
+                        <span>{applicant.phone}</span>
+                      </a>
+                      <span>
+                        Budget:{' '}
+                        <strong className="text-slate-900 tabular-nums">
+                          {formatZAR(applicant.monthlyBudgetZAR)}/mo
+                        </strong>
+                      </span>
+                      {match ? (
+                        renderMatchBadge(match)
+                      ) : (
+                        <span className="text-[10px] font-semibold text-slate-600">
+                          Fits {waitlistOpenCount} open unit(s)
+                        </span>
+                      )}
+                      {applicant.statedNetIncomeZAR && (
+                        <span>
+                          Stated Net:{' '}
+                          <strong className="text-slate-800 tabular-nums">
+                            {formatZAR(applicant.statedNetIncomeZAR)}/mo
+                          </strong>
+                        </span>
+                      )}
+                      {applicant.desiredMoveInDate && (
+                        <span>Move-In: {formatDate(applicant.desiredMoveInDate)}</span>
+                      )}
+                    </div>
+
+                    {applicant.notes && (
+                      <p className="text-[11px] text-slate-500 italic bg-slate-50 px-2 py-1 rounded border border-slate-100">
+                        {applicant.notes}
+                      </p>
+                    )}
                   </div>
 
                   {/* Stage Switcher + Action Strip */}
@@ -1176,9 +1174,9 @@ export function RentalApplicantsModal({
                         onClick={() =>
                           setVettingApplicantId(isVettingOpen ? null : applicant.id)
                         }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
                       >
-                        <Scale className="w-3 h-3" />
+                        <Scale className="w-3 h-3 text-slate-500" strokeWidth={1.75} />
                         <span>Vet Applicant</span>
                       </button>
 
@@ -1401,7 +1399,7 @@ export function RentalApplicantsModal({
                             {candidateOpenLeases.map((l) => (
                               <option key={l.id} value={l.id}>
                                 {l.unitName} ({l.status} •{' '}
-                                {formatZAR(l.monthlyRentZAR)}/m)
+                                {formatZAR(l.monthlyRentZAR)}/mo)
                               </option>
                             ))}
                           </select>
@@ -1457,7 +1455,7 @@ export function RentalApplicantsModal({
                             onChange={(e) =>
                               setPlacingRent(Math.max(0, Number(e.target.value) || 0))
                             }
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white font-bold"
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white font-bold tabular-nums focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
                           />
                         </div>
                         <div>
@@ -1476,7 +1474,7 @@ export function RentalApplicantsModal({
                             onChange={(e) =>
                               setPlacingDeposit(Math.max(0, Number(e.target.value) || 0))
                             }
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white tabular-nums focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
                           />
                         </div>
                       </div>
