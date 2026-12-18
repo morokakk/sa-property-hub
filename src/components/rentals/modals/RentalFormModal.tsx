@@ -17,6 +17,7 @@ import { formatZAR } from '@/lib/formatters';
 import { Building2, Calendar, ChevronDown, ChevronUp, AlertTriangle, ArrowRight, Cloud, Plus, ShieldCheck, X, Landmark } from 'lucide-react';
 import { calculateMonthlyBondRepayment } from '@/lib/calculations/propertyMetrics';
 import { calculateAgencyCommission, reconcilePropertyStatus } from '@/lib/calculations/rentals';
+import { extractPortfolioGroups, normalizePortfolioGroupName } from '@/lib/calculations/portfolioGroups';
 import { ZONING_PRESETS } from '@/lib/calculations/zoning';
 import {
   MUNICIPAL_ZONING_CODES,
@@ -272,10 +273,16 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
   onSubmit: propOnSubmit,
 }) => {
   const investorProfile = usePortfolioStore((s) => s.investorProfile);
+  const allRentals = usePortfolioStore((s) => s.rentals);
+  const existingPortfolioGroups = React.useMemo(
+    () => extractPortfolioGroups(allRentals),
+    [allRentals]
+  );
 
   // Fallback internal state if not controlled by props
   const [localTitle, setLocalTitle] = useState('');
   const [localAddress, setLocalAddress] = useState('');
+  const [localPortfolioGroup, setLocalPortfolioGroup] = useState('');
   const [localCity, setLocalCity] = useState('Johannesburg CBD & Maboneng');
   const [localProvince, setLocalProvince] = useState<Province>('Gauteng');
   const [localPropertyType, setLocalPropertyType] = useState<PropertyTitleType>(
@@ -342,6 +349,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
       if (editingProperty) {
         setLocalTitle(editingProperty.title);
         setLocalAddress(editingProperty.address);
+        setLocalPortfolioGroup(editingProperty.portfolioGroup || '');
         setLocalCity(editingProperty.city);
         setLocalProvince(editingProperty.province || 'Gauteng');
         setLocalPropertyType(editingProperty.propertyType);
@@ -421,6 +429,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
       } else {
         setLocalTitle('');
         setLocalAddress('');
+        setLocalPortfolioGroup('');
         setLocalCity('Johannesburg CBD & Maboneng');
         setLocalProvince('Gauteng');
         setLocalPropertyType('Sectional Title Apartment');
@@ -759,6 +768,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
       address: address || `${city} Property`,
       city,
       province,
+      portfolioGroup: normalizePortfolioGroupName(localPortfolioGroup),
       status: reconciledStatus,
       cocChecklist: editingProperty?.cocChecklist || getNodeComplianceProfile(city, province).defaultCertificates,
       zoningProfile: finalZoningProfile,
@@ -926,6 +936,34 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                   onChange={(e) => setAddress(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
                 />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="rental-portfolio-group-input"
+                  className="block font-semibold text-slate-700 mb-1"
+                >
+                  Portfolio Group <span className="font-normal text-slate-400">(Optional)</span>
+                </label>
+                <input
+                  id="rental-portfolio-group-input"
+                  data-testid="rental-portfolio-group-input"
+                  type="text"
+                  name="portfolioGroup"
+                  list="rental-portfolio-group-suggestions"
+                  autoComplete="off"
+                  placeholder="e.g. Sandton Cluster or Tembisa Units"
+                  value={localPortfolioGroup}
+                  onChange={(e) => setLocalPortfolioGroup(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                />
+                {existingPortfolioGroups.length > 0 && (
+                  <datalist id="rental-portfolio-group-suggestions">
+                    {existingPortfolioGroups.map((grp) => (
+                      <option key={grp} value={grp} />
+                    ))}
+                  </datalist>
+                )}
               </div>
 
               {/* Selected Investment Node Profile & Regional Compliance Strip */}

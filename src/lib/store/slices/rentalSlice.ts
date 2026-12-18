@@ -83,8 +83,10 @@ export const createRentalSlice: StateCreator<
   rentals: INITIAL_RENTALS,
 
   addRental: (rental) => {
+    const normalizedGroup = rental.portfolioGroup?.replace(/\s+/g, ' ').trim() || undefined;
     const rentalWithTokens: RentalProperty = {
       ...rental,
+      portfolioGroup: normalizedGroup,
       leases: ensureLeaseTokens(rental.leases),
     };
     return set((state) => ({
@@ -319,6 +321,10 @@ export const createRentalSlice: StateCreator<
         if (updates.leases !== undefined) {
           const existingLeaseIds = new Set((r.leases || []).map((l) => l.id));
           reconciledUpdates.leases = ensureLeaseTokens(updates.leases, existingLeaseIds);
+        }
+        if ('portfolioGroup' in updates) {
+          reconciledUpdates.portfolioGroup =
+            updates.portfolioGroup?.replace(/\s+/g, ' ').trim() || undefined;
         }
         if (updates.arrearsOpeningBalanceZAR !== undefined) {
           reconciledUpdates.arrearsOpeningBalanceZAR = Math.max(0, updates.arrearsOpeningBalanceZAR);
@@ -818,6 +824,20 @@ export const createRentalSlice: StateCreator<
         tasks,
       };
     }),
+
+  setRentalsPortfolioGroup: (propertyIds, groupName) => {
+    const idSet = new Set(
+      (propertyIds || []).map((id) => (typeof id === 'string' ? id.trim() : '')).filter(Boolean)
+    );
+    if (idSet.size === 0) return;
+    const normalized =
+      typeof groupName === 'string' ? groupName.replace(/\s+/g, ' ').trim() || undefined : undefined;
+    set((state) => ({
+      rentals: state.rentals.map((r) =>
+        idSet.has(r.id) ? { ...r, portfolioGroup: normalized } : r
+      ),
+    }));
+  },
 
   syncRentalReminders: (propertyId) => {
     const rental = get().rentals.find((r) => r.id === propertyId);

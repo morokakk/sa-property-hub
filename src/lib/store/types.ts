@@ -49,6 +49,7 @@ export interface RentalSliceActions {
     varianceCount: number;
   };
   updateRental: (id: string, updates: Partial<RentalProperty>) => void;
+  setRentalsPortfolioGroup: (propertyIds: string[], groupName: string | undefined) => void;
   deleteRental: (id: string) => void;
   addMaintenanceLog: (rentalId: string, log: Omit<RentalProperty['maintenanceHistory'][0], 'id'>) => void;
   updateMaintenanceLog: (

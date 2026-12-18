@@ -37,7 +37,11 @@ export interface UseRentalPortfolioReturn {
 }
 
 export function useRentalPortfolio(): UseRentalPortfolioReturn {
-  const rentals = usePortfolioStore((state) => state.rentals);
+  const storeRentals = usePortfolioStore((state) => state.rentals);
+  const rentals =
+    typeof window === 'undefined'
+      ? usePortfolioStore.getState().rentals
+      : storeRentals;
   const investorProfile = usePortfolioStore((state) => state.investorProfile);
   const rentalForecastView = usePortfolioStore((state) => state.rentalForecastView);
   const setRentalForecastView = usePortfolioStore((state) => state.setRentalForecastView);
@@ -167,6 +171,7 @@ export function useRentalPortfolio(): UseRentalPortfolioReturn {
           address: payload.address || `${payload.city || 'Johannesburg'} Property`,
           city: payload.city || 'Johannesburg',
           province: payload.province,
+          portfolioGroup: payload.portfolioGroup?.replace(/\s+/g, ' ').trim() || undefined,
           propertyType: payload.propertyType || 'Sectional Title Apartment',
           source: payload.source,
           numberOfUnits: payload.numberOfUnits,

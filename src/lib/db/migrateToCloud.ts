@@ -344,6 +344,7 @@ export function mapRentals(rentals: RentalProperty[] = [], userId: string): Prop
     address: r.address || '',
     city: r.city || 'Johannesburg',
     province: r.province || null,
+    portfolio_group: r.portfolioGroup?.replace(/\s+/g, ' ').trim() || null,
     property_type: r.propertyType || null,
     source: r.source || null,
     number_of_units: toNullableInteger(r.numberOfUnits) ?? 1,

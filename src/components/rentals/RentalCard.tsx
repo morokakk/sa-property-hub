@@ -75,6 +75,9 @@ export interface RentalCardProps {
   onOpenDelegate?: (property: RentalProperty) => void;
   onOpenNotifyOwner?: (property: RentalProperty) => void;
   onOpenCommissionInvoice?: () => void;
+  selectable?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (propertyId: string) => void;
 }
 
 function RentalCard({
@@ -112,6 +115,9 @@ function RentalCard({
   onOpenDelegate,
   onOpenNotifyOwner,
   onOpenCommissionInvoice,
+  selectable = false,
+  isSelected = false,
+  onToggleSelect,
 }: RentalCardProps) {
   const isOwner = accessMode === 'owner';
   const showVaultTab = isOwner || Boolean(property.driveVault?.ratesBillUrl);
@@ -172,7 +178,11 @@ function RentalCard({
     <div
       data-testid={`rental-card-${property.id}`}
       data-sensitive="true"
-      className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs flex flex-col justify-between"
+      className={`bg-white rounded-xl border overflow-hidden shadow-xs flex flex-col justify-between transition-shadow ${
+        isOwner && isSelected
+          ? 'border-emerald-400 ring-2 ring-emerald-500/50'
+          : 'border-slate-200'
+      }`}
     >
       <div>
         {/* Card Header */}
@@ -183,6 +193,9 @@ function RentalCard({
           postTaxCashflowZAR={taxCalculation.postTaxCashflowZAR}
           accessMode={accessMode}
           mandateMeta={mandateMeta}
+          selectable={selectable}
+          isSelected={isSelected}
+          onToggleSelect={onToggleSelect}
           onOpenEdit={() => onOpenEdit(property)}
           onOpenExit={() => onOpenExit(property)}
           onOpenAuditHistory={() => onOpenAuditHistory(property)}

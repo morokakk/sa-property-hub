@@ -10,11 +10,16 @@ import type {
 } from '@/types/mandates';
 import { supabase } from '@/lib/supabaseClient';
 import {
+  bulkCreatePropertyMandates,
   createPropertyMandate,
   resendPropertyMandateInvite,
   updateOrRevokeMandate,
   updatePropertyMandateAccessLevel,
 } from '@/app/actions/propertyMandates';
+import {
+  extractPortfolioGroups,
+  normalizePortfolioGroupName,
+} from '@/lib/calculations/portfolioGroups';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { migrateToCloud } from '@/lib/db/migrateToCloud';
@@ -37,6 +42,9 @@ import {
   Mail,
   ArrowUpRight,
   ArrowDownRight,
+  ChevronDown,
+  ChevronUp,
+  Folder,
 } from 'lucide-react';
 
 export const UPGRADE_ROLE_GUARDRAIL_COPY =
@@ -68,6 +76,9 @@ export function getInitialMandateCommissionDefaults(property: RentalProperty | n
 export interface DelegatePropertyModalProps {
   isOpen: boolean;
   property: RentalProperty | null;
+  initialPropertyIds?: string[];
+  allOwnerRentals?: RentalProperty[];
+  bulkHeaderLabel?: string;
   onClose: () => void;
   onShowToast?: (message: string) => void;
   initialConfirmUpgradeId?: string | null;
@@ -84,6 +95,9 @@ function getDefaultExpiryDate(baseIso?: string): string {
 export function DelegatePropertyModal({
   isOpen,
   property,
+  initialPropertyIds,
+  allOwnerRentals,
+  bulkHeaderLabel,
   onClose,
   onShowToast,
   initialConfirmUpgradeId = null,
@@ -94,6 +108,26 @@ export function DelegatePropertyModal({
       ? useManagedRentalsStore.getState().ownerMandates
       : storeOwnerMandates;
   const fetchOwnerMandates = useManagedRentalsStore((s) => s.fetchOwnerMandates);
+
+  const ownerRentalPool = useMemo(() => {
+    if (allOwnerRentals && allOwnerRentals.length > 0) {
+      return allOwnerRentals.filter((r) => r.status !== 'Sold');
+    }
+    return property ? [property] : [];
+  }, [allOwnerRentals, property]);
+
+  const computeInitialSelectedIds = (): string[] => {
+    if (initialPropertyIds && initialPropertyIds.length > 0) {
+      return Array.from(new Set(initialPropertyIds.map((id) => id.trim()).filter(Boolean)));
+    }
+    return property ? [property.id] : [];
+  };
+
+  const initialSelectedKey = (initialPropertyIds || []).join(',');
+  const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>(computeInitialSelectedIds);
+  const [isPropertyPickerExpanded, setIsPropertyPickerExpanded] = useState<boolean>(
+    () => (initialPropertyIds?.length || 0) > 1
+  );
 
   const initialDefaults = getInitialMandateCommissionDefaults(property);
   const [managerEmail, setManagerEmail] = useState('');
@@ -126,7 +160,16 @@ export function DelegatePropertyModal({
 
   useEffect(() => {
     if (!isOpen || !property) return;
-    const defaults = getInitialMandateCommissionDefaults(property);
+    const nextIds =
+      initialPropertyIds && initialPropertyIds.length > 0
+        ? Array.from(new Set(initialPropertyIds.map((id) => id.trim()).filter(Boolean)))
+        : [property.id];
+    setSelectedPropertyIds(nextIds);
+    setIsPropertyPickerExpanded(nextIds.length > 1 || Boolean(bulkHeaderLabel));
+
+    const firstSelectedProp =
+      ownerRentalPool.find((r) => r.id === nextIds[0]) || property;
+    const defaults = getInitialMandateCommissionDefaults(firstSelectedProp);
     setCommissionPercent(defaults.commissionPercent);
     setVatApplicable(defaults.vatApplicable);
     setPrefilledFromProperty(defaults.prefilledFromProperty);
@@ -153,14 +196,41 @@ export function DelegatePropertyModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, property, fetchOwnerMandates]);
+  }, [isOpen, property, initialSelectedKey, bulkHeaderLabel, fetchOwnerMandates]);
+
+  const availableGroups = useMemo(
+    () => extractPortfolioGroups(ownerRentalPool),
+    [ownerRentalPool]
+  );
+
+  const activeSingleProperty = useMemo(() => {
+    if (selectedPropertyIds.length !== 1) return null;
+    const targetId = selectedPropertyIds[0];
+    return ownerRentalPool.find((r) => r.id === targetId) || property;
+  }, [selectedPropertyIds, ownerRentalPool, property]);
 
   const propertyMandates = useMemo(() => {
-    if (!property) return [];
-    return ownerMandates.filter((m) => m.propertyId === property.id);
-  }, [ownerMandates, property]);
+    if (!activeSingleProperty) return [];
+    return ownerMandates.filter((m) => m.propertyId === activeSingleProperty.id);
+  }, [ownerMandates, activeSingleProperty]);
 
   if (!isOpen || !property) return null;
+
+  const togglePropertyId = (id: string) => {
+    setSelectedPropertyIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const selectGroupProperties = (groupName: string) => {
+    const folded = groupName.toLowerCase();
+    const matchingIds = ownerRentalPool
+      .filter((r) => normalizePortfolioGroupName(r.portfolioGroup)?.toLowerCase() === folded)
+      .map((r) => r.id);
+    if (matchingIds.length === 0) return;
+    setSelectedPropertyIds((prev) => Array.from(new Set([...prev, ...matchingIds])));
+    setIsPropertyPickerExpanded(true);
+  };
 
   const getAccessToken = async (): Promise<string | null> => {
     const { data } = await supabase.auth.getSession();
@@ -171,6 +241,11 @@ export function DelegatePropertyModal({
     e.preventDefault();
     setErrorMessage(null);
     setNeedsCloudSync(false);
+
+    if (selectedPropertyIds.length === 0) {
+      setErrorMessage('Select at least one property to delegate.');
+      return;
+    }
 
     const trimmedEmail = managerEmail.trim().toLowerCase();
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
@@ -186,13 +261,81 @@ export function DelegatePropertyModal({
         return;
       }
 
-      // Auto-flush any pending cloud sync before creating a mandate FK row
+      // Auto-flush any pending cloud sync before creating mandate FK rows
       if (useCloudSyncStore.getState().status === 'syncing') {
         await pushNow();
       }
 
+      const appOrigin = typeof window !== 'undefined' ? window.location.origin : undefined;
+
+      if (selectedPropertyIds.length > 1) {
+        const res = await bulkCreatePropertyMandates(token, {
+          propertyIds: selectedPropertyIds,
+          managerEmail: trimmedEmail,
+          accessLevel,
+          collectionModel,
+          commissionBasis,
+          commissionPercent: commissionBasis === 'fixed_fee' ? 0 : commissionPercent,
+          fixedMonthlyFeeZAR:
+            commissionBasis === 'fixed_fee' ? Number(fixedMonthlyFeeZAR || 0) : null,
+          vatApplicable,
+          expiresAt,
+          appOrigin,
+        });
+
+        if (!res.success) {
+          const errText = res.error || 'Failed to send bulk mandate invitations.';
+          setErrorMessage(errText);
+          if (
+            res.needsCloudSync ||
+            errText.toLowerCase().includes('sync first') ||
+            errText.toLowerCase().includes('not found in your cloud portfolio')
+          ) {
+            setNeedsCloudSync(true);
+          }
+          return;
+        }
+
+        await fetchOwnerMandates(token);
+        const createdCount = res.createdMandates.length;
+        const skippedCount = res.skippedPropertyIds.length;
+        const missingCount = res.failedCount || 0;
+
+        if (missingCount > 0) {
+          setNeedsCloudSync(true);
+          setErrorMessage(
+            `${missingCount} selected ${
+              missingCount === 1 ? 'property was' : 'properties were'
+            } not yet synced to your cloud portfolio. Sync now to delegate ${
+              missingCount === 1 ? 'it' : 'them'
+            }.`
+          );
+        }
+
+        if (createdCount > 0) {
+          setManagerEmail('');
+        }
+
+        const parts: string[] = [];
+        if (createdCount > 0) {
+          parts.push(`Delegated ${createdCount} ${createdCount === 1 ? 'property' : 'properties'}`);
+        } else {
+          parts.push('No new mandates created');
+        }
+        if (skippedCount > 0) {
+          parts.push(`${skippedCount} already active skipped`);
+        }
+        if (missingCount > 0) {
+          parts.push(`${missingCount} not synced`);
+        }
+        onShowToast?.(parts.join(' · '));
+        return;
+      }
+
+      // Single-property path (uses selectedPropertyIds[0], NOT hardcoded property.id)
+      const targetPropertyId = selectedPropertyIds[0];
       const res = await createPropertyMandate(token, {
-        propertyId: property.id,
+        propertyId: targetPropertyId,
         managerEmail: trimmedEmail,
         accessLevel,
         collectionModel,
@@ -202,7 +345,7 @@ export function DelegatePropertyModal({
           commissionBasis === 'fixed_fee' ? Number(fixedMonthlyFeeZAR || 0) : null,
         vatApplicable,
         expiresAt,
-        appOrigin: typeof window !== 'undefined' ? window.location.origin : undefined,
+        appOrigin,
       });
 
       if (!res.success) {
@@ -438,7 +581,11 @@ export function DelegatePropertyModal({
               <span>Manage Access / Delegate</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {property.title} • {property.address}
+              {selectedPropertyIds.length > 1
+                ? `${bulkHeaderLabel ? `${bulkHeaderLabel} • ` : ''}${selectedPropertyIds.length} properties selected`
+                : activeSingleProperty
+                  ? `${activeSingleProperty.title} • ${activeSingleProperty.address}`
+                  : `${property.title} • ${property.address}`}
             </p>
           </div>
           <button
@@ -480,7 +627,8 @@ export function DelegatePropertyModal({
             </div>
           )}
 
-          {/* Existing Mandates List */}
+          {/* Existing Mandates List (shown only in single-property view) */}
+          {selectedPropertyIds.length === 1 && (
           <div className="space-y-2.5">
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Current &amp; Past Mandates ({propertyMandates.length})
@@ -702,13 +850,154 @@ export function DelegatePropertyModal({
               </div>
             )}
           </div>
+          )}
 
           {/* Invite Manager Form */}
-          <form onSubmit={handleInviteSubmit} className="space-y-3.5 pt-4 border-t border-slate-200">
+          <form
+            onSubmit={handleInviteSubmit}
+            className={`space-y-3.5 ${selectedPropertyIds.length === 1 ? 'pt-4 border-t border-slate-200' : ''}`}
+          >
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
               <UserPlus className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Invite Property Manager</span>
+              <span>
+                {selectedPropertyIds.length > 1
+                  ? 'Bulk Delegate Properties'
+                  : 'Invite Property Manager'}
+              </span>
             </h3>
+
+            {/* Multi-Property Selection Picker */}
+            {ownerRentalPool.length >= 2 && (
+              <div
+                data-testid="delegate-properties-picker"
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold text-slate-800">
+                    Properties Included ({selectedPropertyIds.length} selected)
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="delegate-toggle-property-picker"
+                    onClick={() => setIsPropertyPickerExpanded((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                  >
+                    {isPropertyPickerExpanded ? (
+                      <>
+                        <span>Hide list</span>
+                        <ChevronUp className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </>
+                    ) : (
+                      <>
+                        <span>
+                          {selectedPropertyIds.length === 1
+                            ? 'Add more properties'
+                            : 'Edit selection'}
+                        </span>
+                        <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {!isPropertyPickerExpanded ? (
+                  <p className="text-[11px] text-slate-500">
+                    {selectedPropertyIds.length === 0
+                      ? 'No properties selected.'
+                      : `${selectedPropertyIds.length} ${
+                          selectedPropertyIds.length === 1 ? 'property' : 'properties'
+                        } selected${
+                          selectedPropertyIds.length === 1 && activeSingleProperty
+                            ? ` (${activeSingleProperty.title})`
+                            : ''
+                        }`}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {availableGroups.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {availableGroups.map((group) => {
+                          const count = ownerRentalPool.filter(
+                            (r) =>
+                              normalizePortfolioGroupName(r.portfolioGroup)?.toLowerCase() ===
+                              group.toLowerCase()
+                          ).length;
+                          return (
+                            <button
+                              key={group}
+                              type="button"
+                              data-testid={`delegate-quick-group-${group}`}
+                              onClick={() => selectGroupProperties(group)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white hover:bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-700 cursor-pointer transition-colors"
+                            >
+                              <Folder className="w-2.5 h-2.5 text-slate-400" strokeWidth={1.75} />
+                              <span>
+                                + {group} ({count})
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between text-[10px] text-slate-500">
+                      <span>Select active properties to delegate</span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPropertyIds(ownerRentalPool.map((r) => r.id))}
+                          className="font-semibold text-slate-700 hover:text-emerald-700 cursor-pointer"
+                        >
+                          Select All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPropertyIds([])}
+                          className="font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                      {ownerRentalPool.map((r) => {
+                        const checked = selectedPropertyIds.includes(r.id);
+                        const grp = normalizePortfolioGroupName(r.portfolioGroup);
+                        return (
+                          <label
+                            key={r.id}
+                            className="flex items-center justify-between gap-2 px-2.5 py-2 hover:bg-slate-50 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => togglePropertyId(r.id)}
+                                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-semibold text-slate-800 truncate">
+                                  {r.title}
+                                </div>
+                                <div className="text-[10px] text-slate-500 truncate">
+                                  {r.city}
+                                </div>
+                              </div>
+                            </div>
+                            {grp && (
+                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                                {grp}
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div>
               <label
@@ -899,11 +1188,16 @@ export function DelegatePropertyModal({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer disabled:opacity-60 shadow-2xs"
+                data-testid="delegate-submit-btn"
+                disabled={isSubmitting || selectedPropertyIds.length === 0}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs"
               >
                 {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Send Mandate Invite</span>
+                <span>
+                  {selectedPropertyIds.length > 1
+                    ? `Send Bulk Invite (${selectedPropertyIds.length} Properties)`
+                    : 'Send Mandate Invite'}
+                </span>
               </button>
             </div>
           </form>

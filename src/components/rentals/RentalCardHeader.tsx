@@ -40,6 +40,9 @@ export interface RentalCardHeaderProps {
   onOpenMaintenance: () => void;
   onOpenMeterModal: () => void;
   onDeleteProperty: () => void;
+  selectable?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (propertyId: string) => void;
 }
 
 export function renderAgencyContactLinks(contact: string) {
@@ -93,6 +96,9 @@ export function RentalCardHeader({
   accessMode = 'owner',
   mandateMeta,
   onOpenAuditHistory,
+  selectable = false,
+  isSelected = false,
+  onToggleSelect,
 }: RentalCardHeaderProps) {
   const isOwner = accessMode === 'owner';
   const arrearsInfo = calculatePropertyArrears(property);
@@ -231,11 +237,23 @@ export function RentalCardHeader({
       {/* Property Header */}
       <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col gap-1.5">
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <h3 className="font-bold text-sm text-slate-900 truncate">{property.title}</h3>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
-              {property.address}, {property.city}
-            </p>
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            {isOwner && selectable && onToggleSelect && (
+              <input
+                type="checkbox"
+                data-testid={`select-rental-checkbox-${property.id}`}
+                aria-label={`Select ${property.title}`}
+                checked={isSelected}
+                onChange={() => onToggleSelect(property.id)}
+                className="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <h3 className="font-bold text-sm text-slate-900 truncate">{property.title}</h3>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">
+                {property.address}, {property.city}
+              </p>
+            </div>
           </div>
           <span
             className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap ${

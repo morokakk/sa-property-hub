@@ -934,6 +934,7 @@ export type Database = {
           number_of_units: number | null
           outstanding_bond_balance_zar: number | null
           payment_records: Json | null
+          portfolio_group: string | null
           prepaid_vendor_name: string | null
           primary_funder_contact: string | null
           primary_funder_name: string | null
@@ -1011,6 +1012,7 @@ export type Database = {
           number_of_units?: number | null
           outstanding_bond_balance_zar?: number | null
           payment_records?: Json | null
+          portfolio_group?: string | null
           prepaid_vendor_name?: string | null
           primary_funder_contact?: string | null
           primary_funder_name?: string | null
@@ -1088,6 +1090,7 @@ export type Database = {
           number_of_units?: number | null
           outstanding_bond_balance_zar?: number | null
           payment_records?: Json | null
+          portfolio_group?: string | null
           prepaid_vendor_name?: string | null
           primary_funder_contact?: string | null
           primary_funder_name?: string | null

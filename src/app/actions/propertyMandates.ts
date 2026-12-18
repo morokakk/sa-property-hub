@@ -4,6 +4,8 @@ import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import type {
+  BulkCreatePropertyMandatesInput,
+  BulkCreatePropertyMandatesResult,
   CreatePropertyMandateInput,
   ManagedRentalProperty,
   MandateAccessLevel,
@@ -19,7 +21,10 @@ import {
   mapMandateRow,
   projectManagedRentalProperty,
 } from '@/lib/mandates/projectManagedRentalProperty';
-import { generateMandateInviteEmailHtml } from '@/lib/email/mandateInviteEmailTemplate';
+import {
+  generateBulkMandateInviteEmailHtml,
+  generateMandateInviteEmailHtml,
+} from '@/lib/email/mandateInviteEmailTemplate';
 
 const VALID_ACCESS_LEVELS = new Set<MandateAccessLevel>(['ops_manager', 'full_agent']);
 const VALID_COLLECTION_MODELS = new Set<MandateCollectionModel>(['owner_direct', 'agency_trust']);
@@ -371,6 +376,317 @@ export async function createPropertyMandate(
     inviteUrl,
     emailSent: emailResult.emailSent,
     emailError: emailResult.emailError,
+  };
+}
+
+export async function bulkCreatePropertyMandates(
+  accessToken: string,
+  input: BulkCreatePropertyMandatesInput
+): Promise<BulkCreatePropertyMandatesResult> {
+  const emptyFail = (
+    error: string,
+    extra?: Partial<BulkCreatePropertyMandatesResult>
+  ): BulkCreatePropertyMandatesResult => ({
+    success: false,
+    createdMandates: [],
+    skippedPropertyIds: [],
+    skippedPropertyNames: [],
+    failedCount: 0,
+    error,
+    ...extra,
+  });
+
+  const auth = await verifyAuthenticatedUser(accessToken);
+  if (!auth.user || !auth.supabase) {
+    return emptyFail(auth.error || 'Authentication required.');
+  }
+  const { user, supabase } = auth;
+
+  const uniquePropertyIds = Array.from(
+    new Set(
+      (Array.isArray(input?.propertyIds) ? input.propertyIds : [])
+        .map((id) => (typeof id === 'string' ? id.trim() : ''))
+        .filter((id) => id.length > 0)
+    )
+  );
+  if (uniquePropertyIds.length === 0) {
+    return emptyFail('Select at least one property to delegate.');
+  }
+  if (uniquePropertyIds.length > 50) {
+    return emptyFail('Bulk delegation is limited to 50 properties per batch.');
+  }
+
+  const normalizedEmail =
+    typeof input?.managerEmail === 'string' ? input.managerEmail.trim().toLowerCase() : '';
+  if (!normalizedEmail || !EMAIL_RE.test(normalizedEmail)) {
+    return emptyFail('A valid manager email address is required.');
+  }
+
+  const ownerEmail = (user.email || '').trim().toLowerCase();
+  if (ownerEmail && normalizedEmail === ownerEmail) {
+    return emptyFail('You cannot delegate properties to your own account.');
+  }
+
+  if (!VALID_ACCESS_LEVELS.has(input.accessLevel)) {
+    return emptyFail('Invalid access level.');
+  }
+
+  const collectionModel: MandateCollectionModel = input.collectionModel ?? 'owner_direct';
+  if (!VALID_COLLECTION_MODELS.has(collectionModel)) {
+    return emptyFail('Invalid collection model.');
+  }
+
+  const commissionBasis: MandateCommissionBasis = input.commissionBasis ?? 'collected_rent';
+  if (!VALID_COMMISSION_BASES.has(commissionBasis)) {
+    return emptyFail('Invalid commission basis.');
+  }
+
+  const commissionPercent = input.commissionPercent ?? 8;
+  if (
+    typeof commissionPercent !== 'number' ||
+    Number.isNaN(commissionPercent) ||
+    commissionPercent < 0 ||
+    commissionPercent > 50
+  ) {
+    return emptyFail('Commission percentage must be between 0% and 50%.');
+  }
+
+  const fixedMonthlyFeeZAR =
+    input.fixedMonthlyFeeZAR === undefined || input.fixedMonthlyFeeZAR === null
+      ? null
+      : Number(input.fixedMonthlyFeeZAR);
+  if (fixedMonthlyFeeZAR !== null && (Number.isNaN(fixedMonthlyFeeZAR) || fixedMonthlyFeeZAR < 0)) {
+    return emptyFail('Fixed monthly fee must be zero or positive.');
+  }
+
+  const today = getTodayIsoDate();
+  const expiresAt = typeof input.expiresAt === 'string' ? input.expiresAt.trim() : '';
+  if (!ISO_DATE_RE.test(expiresAt) || expiresAt < today) {
+    return emptyFail('Mandate expiry date must be today or in the future (YYYY-MM-DD).');
+  }
+
+  const startsAt =
+    typeof input.startsAt === 'string' && ISO_DATE_RE.test(input.startsAt.trim())
+      ? input.startsAt.trim()
+      : today;
+
+  // Verify owned properties in cloud
+  const { data: ownedRows, error: propErr } = await supabase
+    .from('properties')
+    .select('id, title, city')
+    .eq('user_id', user.id)
+    .in('id', uniquePropertyIds);
+
+  if (propErr) {
+    return emptyFail(propErr.message || 'Failed to verify properties in your cloud portfolio.');
+  }
+
+  const ownedById = new Map<string, { id: string; title: string; city: string }>();
+  for (const row of ownedRows || []) {
+    ownedById.set(String(row.id), {
+      id: String(row.id),
+      title: String(row.title || 'Rental Property'),
+      city: String(row.city || 'South Africa'),
+    });
+  }
+
+  if (ownedById.size === 0) {
+    return emptyFail(
+      'Selected properties were not found in your cloud portfolio. Sync first before delegating.',
+      { needsCloudSync: true, failedCount: uniquePropertyIds.length, missingPropertyIds: uniquePropertyIds }
+    );
+  }
+
+  // Track partially unsynced property IDs (Guardrail #3)
+  const missingPropertyIds = uniquePropertyIds.filter((id) => !ownedById.has(id));
+  const ownedIds = Array.from(ownedById.keys());
+
+  // Pre-check BOTH partial unique indexes so duplicates never fail the batch with 23505
+  const { data: existingMandates, error: existingErr } = await supabase
+    .from('property_mandates')
+    .select('property_id, manager_email, collection_model, status')
+    .eq('owner_user_id', user.id)
+    .in('property_id', ownedIds)
+    .in('status', ['pending', 'active']);
+
+  if (existingErr) {
+    return emptyFail(existingErr.message || 'Failed to check existing mandates.');
+  }
+
+  const alreadyHasManagerSet = new Set<string>();
+  const alreadyHasAgencyTrustSet = new Set<string>();
+  for (const m of existingMandates || []) {
+    const pid = String(m.property_id);
+    if (String(m.manager_email || '').trim().toLowerCase() === normalizedEmail) {
+      alreadyHasManagerSet.add(pid);
+    }
+    if (m.collection_model === 'agency_trust') {
+      alreadyHasAgencyTrustSet.add(pid);
+    }
+  }
+
+  const eligibleProps: Array<{ id: string; title: string; city: string; inviteToken: string }> = [];
+  const skippedPropertyIds: string[] = [];
+  const skippedPropertyNames: string[] = [];
+
+  for (const pid of ownedIds) {
+    const prop = ownedById.get(pid)!;
+    const dupManager = alreadyHasManagerSet.has(pid);
+    const dupAgencyTrust = collectionModel === 'agency_trust' && alreadyHasAgencyTrustSet.has(pid);
+    if (dupManager || dupAgencyTrust) {
+      skippedPropertyIds.push(pid);
+      skippedPropertyNames.push(prop.title);
+      continue;
+    }
+    eligibleProps.push({
+      ...prop,
+      inviteToken: crypto.randomBytes(24).toString('hex'),
+    });
+  }
+
+  let createdMandates: PropertyMandate[] = [];
+  let failedCount = missingPropertyIds.length;
+  const createdEmailItems: Array<{ title: string; city: string; inviteUrl: string }> = [];
+
+  if (eligibleProps.length > 0) {
+    const rowsToInsert = eligibleProps.map((p) => ({
+      owner_user_id: user.id,
+      property_id: p.id,
+      manager_email: normalizedEmail,
+      access_level: input.accessLevel,
+      status: 'pending',
+      collection_model: collectionModel,
+      commission_basis: commissionBasis,
+      commission_percent: commissionPercent,
+      fixed_monthly_fee_zar: fixedMonthlyFeeZAR,
+      vat_applicable: input.vatApplicable ?? true,
+      starts_at: startsAt,
+      expires_at: expiresAt,
+      invite_token: p.inviteToken,
+    }));
+
+    const { data: insertedRows, error: insertErr } = await supabase
+      .from('property_mandates')
+      .insert(rowsToInsert)
+      .select('*');
+
+    if (insertErr || !insertedRows) {
+      return {
+        success: false,
+        createdMandates: [],
+        skippedPropertyIds,
+        skippedPropertyNames,
+        missingPropertyIds,
+        failedCount: failedCount + eligibleProps.length,
+        error: insertErr?.message || 'Failed to create bulk property mandates.',
+      };
+    }
+
+    createdMandates = insertedRows.map((row: Record<string, any>) => mapMandateRow(row));
+    const propById = new Map(eligibleProps.map((p) => [p.id, p]));
+
+    for (const mandate of createdMandates) {
+      const prop = propById.get(mandate.propertyId);
+      const token = mandate.inviteToken || prop?.inviteToken || '';
+      if (token) {
+        createdEmailItems.push({
+          title: prop?.title || 'Rental Property',
+          city: prop?.city || 'South Africa',
+          inviteUrl: buildInviteUrl(token, input.appOrigin),
+        });
+      }
+      await logMandateAudit(supabase, {
+        mandateId: mandate.id,
+        ownerUserId: user.id,
+        propertyId: mandate.propertyId,
+        actorUserId: user.id,
+        category: 'mandate_created',
+        title: `Bulk mandate invite created for ${normalizedEmail}`,
+        payload: {
+          accessLevel: mandate.accessLevel,
+          collectionModel: mandate.collectionModel,
+          expiresAt: mandate.expiresAt,
+          bulkBatchSize: createdMandates.length,
+        },
+      });
+    }
+  }
+
+  // Send ONE consolidated email listing all newly delegated properties
+  let emailSent: boolean | undefined;
+  let emailError: string | undefined;
+
+  if (createdEmailItems.length > 0) {
+    const rateKey = `bulk:${user.id}:${normalizedEmail}`;
+    if (!checkInviteEmailRateLimit(rateKey)) {
+      emailSent = false;
+      emailError = 'Rate limit reached: maximum 3 bulk invite emails per hour for this manager.';
+    } else {
+      const apiKey = process.env.RESEND_API_KEY?.trim();
+      if (!apiKey) {
+        emailSent = false;
+        emailError = 'Email service is not configured on this server. Share the invite links manually.';
+      } else {
+        let ownerEntityName = 'Property Owner';
+        try {
+          const { data: ownerProfile } = await supabase
+            .from('profiles')
+            .select('entity_name')
+            .eq('user_id', user.id)
+            .maybeSingle();
+          if (ownerProfile?.entity_name && String(ownerProfile.entity_name).trim().length > 0) {
+            ownerEntityName = String(ownerProfile.entity_name).trim();
+          }
+        } catch {
+          // Non-blocking fallback
+        }
+
+        const fromEmail = process.env.RESEND_FROM_EMAIL?.trim() || 'onboarding@resend.dev';
+        try {
+          const resend = new Resend(apiKey);
+          const html = generateBulkMandateInviteEmailHtml({
+            ownerEntityName,
+            properties: createdEmailItems,
+            accessLevel: input.accessLevel,
+            collectionModel,
+            expiresAt,
+            primaryUrl: createdEmailItems[0].inviteUrl,
+          });
+
+          const { error: sendErr } = await resend.emails.send({
+            from: fromEmail,
+            to: [normalizedEmail],
+            subject:
+              createdEmailItems.length === 1
+                ? `Property Management Mandate Invitation — ${createdEmailItems[0].title}`
+                : `Property Management Mandate Invitations — ${createdEmailItems.length} Properties`,
+            html,
+          });
+
+          if (sendErr) {
+            emailSent = false;
+            emailError = sendErr.message || 'Failed to send consolidated invite email.';
+          } else {
+            emailSent = true;
+          }
+        } catch (err: unknown) {
+          emailSent = false;
+          emailError = err instanceof Error ? err.message : 'Unexpected email dispatch error.';
+        }
+      }
+    }
+  }
+
+  return {
+    success: true,
+    createdMandates,
+    skippedPropertyIds,
+    skippedPropertyNames,
+    missingPropertyIds,
+    failedCount,
+    emailSent,
+    emailError,
+    needsCloudSync: missingPropertyIds.length > 0,
   };
 }
 

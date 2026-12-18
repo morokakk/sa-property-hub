@@ -57,6 +57,33 @@ export interface CreatePropertyMandateInput {
   appOrigin?: string;
 }
 
+export interface BulkCreatePropertyMandatesInput {
+  propertyIds: string[];
+  managerEmail: string;
+  accessLevel: MandateAccessLevel;
+  collectionModel?: MandateCollectionModel;
+  commissionBasis?: MandateCommissionBasis;
+  commissionPercent?: number;
+  fixedMonthlyFeeZAR?: number | null;
+  vatApplicable?: boolean;
+  startsAt?: string;
+  expiresAt: string;
+  appOrigin?: string;
+}
+
+export interface BulkCreatePropertyMandatesResult {
+  success: boolean;
+  createdMandates: PropertyMandate[];
+  skippedPropertyIds: string[];
+  skippedPropertyNames: string[];
+  missingPropertyIds?: string[];
+  failedCount: number;
+  emailSent?: boolean;
+  emailError?: string;
+  needsCloudSync?: boolean;
+  error?: string;
+}
+
 export interface PublicMandateInvitePreview {
   mandateId: string;
   status: MandateStatus;

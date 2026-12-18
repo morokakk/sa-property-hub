@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Building2, Archive, FileSpreadsheet, Plus, Search, LayoutGrid, List, X } from 'lucide-react';
+import { Building2, Archive, FileSpreadsheet, Plus, Search, LayoutGrid, List, X, CheckSquare } from 'lucide-react';
 
 export interface RentalViewTabsProps {
   id?: string;
@@ -13,6 +13,9 @@ export interface RentalViewTabsProps {
   onSelectTab?: (tab: 'active' | 'archive') => void;
   viewMode?: 'cards' | 'ledger';
   onViewModeChange?: (mode: 'cards' | 'ledger') => void;
+  canSelect?: boolean;
+  isSelectMode?: boolean;
+  onToggleSelectMode?: () => void;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
   onOpenAddRental?: () => void;
@@ -30,6 +33,9 @@ export function RentalViewTabs({
   onSelectTab,
   viewMode = 'cards',
   onViewModeChange,
+  canSelect = false,
+  isSelectMode = false,
+  onToggleSelectMode,
   searchQuery = '',
   onSearchChange,
   onOpenAddRental,
@@ -98,6 +104,23 @@ export function RentalViewTabs({
                 </button>
               )}
             </div>
+          )}
+
+          {canSelect && viewTab === 'active' && onToggleSelectMode && (
+            <button
+              type="button"
+              data-testid="rentals-select-mode-btn"
+              aria-pressed={isSelectMode}
+              onClick={onToggleSelectMode}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer shrink-0 self-start sm:self-auto ${
+                isSelectMode
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 shadow-2xs'
+              }`}
+            >
+              <CheckSquare className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              <span>{isSelectMode ? 'Done' : 'Select'}</span>
+            </button>
           )}
 
           {onViewModeChange && (

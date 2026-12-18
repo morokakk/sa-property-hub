@@ -758,6 +758,7 @@ export interface RentalProperty {
   address: string;
   city: string;
   province?: Province;
+  portfolioGroup?: string;
   propertyType: PropertyTitleType;
   source?: DealSource;
   numberOfUnits?: number; // e.g. 1 or multi-unit block

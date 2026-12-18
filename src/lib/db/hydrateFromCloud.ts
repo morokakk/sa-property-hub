@@ -155,6 +155,7 @@ export function unmapRentals(rows: Database['public']['Tables']['properties']['R
     address: r.address,
     city: r.city,
     province: (r.province as any) || undefined,
+    portfolioGroup: r.portfolio_group?.replace(/\s+/g, ' ').trim() || undefined,
     propertyType: (r.property_type as any) || 'Sectional Title Apartment',
     source: (r.source as any) || undefined,
     numberOfUnits: toNullableNum(r.number_of_units) ?? 1,
