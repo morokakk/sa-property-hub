@@ -491,6 +491,36 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             href: '/rentals#rentals-portfolio',
             ctaLabel: 'View rental statements',
           },
+          {
+            id: 'rentals-groups-delegation',
+            title: 'Portfolio Groups & Manager Delegation',
+            summary:
+              'Organise properties into collapsible folders and delegate single units or entire groups to an Operations Manager or Full Managing Agent.',
+            howTo: [
+              'Tag a property with an optional Portfolio Group (e.g. Sandton Cluster) when editing, or tap Select on /rentals to batch-assign a group and view collapsible folders.',
+              'Open Manage Access / Delegate on a property card or click Delegate Group on a folder header to invite a manager as an Operations Manager (day-to-day ops) or Full Managing Agent (includes commission billing).',
+              'Reuse an existing group manager in one click for remaining properties — already-delegated properties are flagged and safely skipped without overwriting active access.',
+            ],
+            proTip:
+              'Delegate access with an expiry date and choose Owner Direct or Agency Trust rent collection. Bond balances, equity, purchase prices, and personal tax figures always stay hidden from managers.',
+            href: '/rentals',
+            ctaLabel: 'Organise and delegate rentals',
+          },
+          {
+            id: 'rentals-manager-approvals-commission',
+            title: 'Manager Approvals, Applicants & Commission',
+            summary:
+              'Review manager-vetted tenant leads, respond to escalations, and approve or settle monthly ZAR + VAT agency commission invoices.',
+            howTo: [
+              'Open Manager Activity on /rentals whenever the badge lights up to review escalations, applicant recommendations, and submitted commission invoices.',
+              'Open Applicants on a delegated property to spot Logged by Manager and Manager Recommended leads — final tenant placement and lease sign-off always remain owner-only.',
+              'Under Commission Invoices, inspect the printable SARS-compliant Tax Invoice, approve it, and mark it Paid with your EFT payment reference.',
+            ],
+            proTip:
+              'Commission invoices lock in the agency details and 15% VAT breakdown at issue time, distinguishing Collected Rent (Owner Direct EFT) from Net Disbursement (Agency Trust deductions).',
+            href: '/rentals',
+            ctaLabel: 'Review manager activity',
+          },
         ],
       },
     ],

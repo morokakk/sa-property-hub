@@ -48,13 +48,13 @@ describe('Get Started content integrity', () => {
     expect(financeText).toMatch(/commission/i);
   });
 
-  it('gives every module a one-line purpose and 3–4 key features', () => {
+  it('gives every module a one-line purpose and 3–6 key features', () => {
     for (const stage of GET_STARTED_STAGES) {
       for (const mod of stage.modules) {
         expect(mod.purpose.trim().length).toBeGreaterThan(10);
         expect(mod.purpose).not.toContain('\n');
         expect(mod.features.length).toBeGreaterThanOrEqual(3);
-        expect(mod.features.length).toBeLessThanOrEqual(4);
+        expect(mod.features.length).toBeLessThanOrEqual(6);
       }
     }
   });
@@ -139,6 +139,34 @@ describe('Get Started content integrity', () => {
       .join(' ');
     expect(rentalsText).toContain('Applicants / Waitlist');
     expect(rentalsText).toContain('Place Tenant');
+  });
+
+  it('documents Portfolio Groups, Manager Delegation, Approvals, and Commission Invoices without vendor jargon', () => {
+    const rentalsMod = GET_STARTED_STAGES[3].modules.find((m) => m.id === 'rentals');
+    expect(rentalsMod).toBeDefined();
+    const byId = new Map(rentalsMod!.features.map((f) => [f.id, f]));
+
+    const groupsCard = byId.get('rentals-groups-delegation');
+    const approvalsCard = byId.get('rentals-manager-approvals-commission');
+    expect(groupsCard).toBeDefined();
+    expect(approvalsCard).toBeDefined();
+
+    const combined = [
+      groupsCard!.title,
+      groupsCard!.summary,
+      ...groupsCard!.howTo,
+      groupsCard!.proTip,
+      approvalsCard!.title,
+      approvalsCard!.summary,
+      ...approvalsCard!.howTo,
+      approvalsCard!.proTip,
+    ].join(' ');
+
+    expect(combined).toContain('Portfolio Group');
+    expect(combined).toContain('Delegate Group');
+    expect(combined).toContain('Manager Activity');
+    expect(combined).toContain('Commission Invoices');
+    expect(combined).not.toMatch(/\b(Supabase|Zustand|Resend)\b/i);
   });
 
   it('uses plain-spoken terminology and omits internal spec/vendor jargon across the guide', () => {
