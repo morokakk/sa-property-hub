@@ -1558,6 +1558,14 @@ export type Database = {
         }
         Returns: Json
       }
+      manager_upsert_applicant: {
+        Args: {
+          p_property_id: string
+          p_applicant: Json
+          p_notify_owner?: boolean
+        }
+        Returns: Json
+      }
       manager_create_commission_invoice: {
         Args: {
           p_property_id: string

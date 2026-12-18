@@ -3,6 +3,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import type {
+  RentalApplicant,
+  RentalApplicantStatus,
+} from '@/types';
+import type {
   CreateOwnerEscalationInput,
   ManagerEscalationCategory,
   ManagerMaintenanceInput,
@@ -398,4 +402,128 @@ export async function listManagerSentEscalations(input: {
 
   const items = (data || []).map((row: Record<string, any>) => mapNotificationRow(row));
   return { success: true, items };
+}
+
+const VALID_MANAGER_APPLICANT_STATUSES = new Set<RentalApplicantStatus>([
+  'Viewing',
+  'Applied',
+  'Vetted',
+  'Declined',
+]);
+
+export async function managerUpsertApplicant(input: {
+  propertyId: string;
+  applicant: Partial<RentalApplicant> & {
+    fullName: string;
+    phone: string;
+    unitName: string;
+    monthlyBudgetZAR: number;
+    status?: RentalApplicantStatus;
+  };
+  notifyOwner?: boolean;
+  accessToken?: string;
+}): Promise<{
+  success: boolean;
+  applicant?: RentalApplicant;
+  notificationId?: string;
+  error?: string;
+}> {
+  const auth = await authenticate(input?.accessToken);
+  if (!auth.user || !auth.supabase) {
+    return { success: false, error: auth.error || 'Authentication required.' };
+  }
+
+  const propertyId = typeof input?.propertyId === 'string' ? input.propertyId.trim() : '';
+  if (!propertyId) {
+    return { success: false, error: 'Property ID is required.' };
+  }
+
+  const appl = input?.applicant;
+  if (!appl || typeof appl !== 'object') {
+    return { success: false, error: 'Applicant payload is required.' };
+  }
+
+  const fullName = typeof appl.fullName === 'string' ? appl.fullName.trim() : '';
+  const phone = typeof appl.phone === 'string' ? appl.phone.trim() : '';
+  const unitName = typeof appl.unitName === 'string' ? appl.unitName.trim() : '';
+  const monthlyBudgetZAR = Number(appl.monthlyBudgetZAR);
+  const status = (appl.status || 'Viewing') as RentalApplicantStatus;
+
+  if (!fullName || !phone || !unitName) {
+    return { success: false, error: 'Applicant full name, phone, and unit are required.' };
+  }
+  if (!Number.isFinite(monthlyBudgetZAR) || monthlyBudgetZAR < 0) {
+    return { success: false, error: 'Monthly budget must be a valid non-negative number.' };
+  }
+  if (!VALID_MANAGER_APPLICANT_STATUSES.has(status)) {
+    return {
+      success: false,
+      error: 'Managers may only set applicant status to Viewing, Applied, Vetted, or Declined.',
+    };
+  }
+
+  const sanitizedApplicant: Record<string, unknown> = {
+    fullName,
+    phone,
+    unitName,
+    monthlyBudgetZAR: Math.round(monthlyBudgetZAR),
+    status,
+  };
+
+  if (typeof appl.id === 'string' && appl.id.trim().length > 0) {
+    sanitizedApplicant.id = appl.id.trim();
+  }
+  if (typeof appl.source === 'string' && appl.source.trim().length > 0) {
+    sanitizedApplicant.source = appl.source.trim();
+  }
+  if (typeof appl.desiredMoveInDate === 'string' && appl.desiredMoveInDate.trim().length > 0) {
+    sanitizedApplicant.desiredMoveInDate = appl.desiredMoveInDate.trim();
+  }
+  if (
+    appl.statedNetIncomeZAR !== undefined &&
+    appl.statedNetIncomeZAR !== null &&
+    Number.isFinite(Number(appl.statedNetIncomeZAR)) &&
+    Number(appl.statedNetIncomeZAR) >= 0
+  ) {
+    sanitizedApplicant.statedNetIncomeZAR = Math.round(Number(appl.statedNetIncomeZAR));
+  }
+  if (typeof appl.notes === 'string' && appl.notes.trim().length > 0) {
+    sanitizedApplicant.notes = appl.notes.trim();
+  }
+  if (appl.vettingScorecard && typeof appl.vettingScorecard === 'object' && !Array.isArray(appl.vettingScorecard)) {
+    sanitizedApplicant.vettingScorecard = appl.vettingScorecard;
+  }
+  if (
+    appl.recommendedDepositZAR !== undefined &&
+    appl.recommendedDepositZAR !== null &&
+    Number.isFinite(Number(appl.recommendedDepositZAR)) &&
+    Number(appl.recommendedDepositZAR) >= 0
+  ) {
+    sanitizedApplicant.recommendedDepositZAR = Math.round(Number(appl.recommendedDepositZAR));
+  }
+
+  const { data, error } = await auth.supabase.rpc('manager_upsert_applicant', {
+    p_property_id: propertyId,
+    p_applicant: sanitizedApplicant as any,
+    p_notify_owner: Boolean(input.notifyOwner),
+  });
+
+  if (error) {
+    return {
+      success: false,
+      error: friendlyRpcError(error.message, 'Failed to save applicant.'),
+    };
+  }
+
+  const obj = asObject(data);
+  const saved = asObject(obj?.applicant);
+  if (!saved) {
+    return { success: false, error: 'Invalid response received while saving applicant.' };
+  }
+
+  return {
+    success: true,
+    applicant: saved as unknown as RentalApplicant,
+    notificationId: typeof obj?.notificationId === 'string' ? obj.notificationId : undefined,
+  };
 }

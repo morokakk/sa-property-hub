@@ -1,7 +1,7 @@
 'use client';
 
 import { create } from 'zustand';
-import type { MaintenanceLog, MeterReading, TenantPaymentRecord } from '@/types';
+import type { MaintenanceLog, MeterReading, RentalApplicant, TenantPaymentRecord } from '@/types';
 import type {
   CommissionInvoiceItem,
   ManagedRentalProperty,
@@ -62,6 +62,7 @@ export interface ManagedRentalsStoreState {
   appendManagedMaintenanceLog: (propertyId: string, log: MaintenanceLog) => void;
   appendManagedMeterReading: (propertyId: string, reading: MeterReading) => void;
   appendManagedPaymentRecord: (propertyId: string, payment: TenantPaymentRecord) => void;
+  upsertManagedApplicant: (propertyId: string, applicant: RentalApplicant) => void;
   resetManagedPortfolio: () => void;
 }
 
@@ -309,6 +310,24 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
         return {
           ...prop,
           paymentRecords: [...existing, payment],
+        };
+      }),
+    }));
+  },
+
+  upsertManagedApplicant: (propertyId: string, applicant: RentalApplicant) => {
+    set((state) => ({
+      managedRentals: state.managedRentals.map((prop) => {
+        if (prop.id !== propertyId) return prop;
+        const existing = prop.applicants || [];
+        const idx = existing.findIndex((item) => item.id === applicant.id);
+        const nextApplicants =
+          idx >= 0
+            ? existing.map((item, i) => (i === idx ? applicant : item))
+            : [applicant, ...existing];
+        return {
+          ...prop,
+          applicants: nextApplicants,
         };
       }),
     }));

@@ -209,7 +209,7 @@ function RentalCard({
                     )} (${noticeLease.noticeReason || 'Moving Out'})`}
               </span>
             </span>
-            {isOwner && (
+            {(onOpenApplicantsModal || (isOwner && onOpenNoticeModal)) && (
             <div className="flex items-center gap-1.5 shrink-0">
               {onOpenApplicantsModal && (
                 <button
@@ -226,7 +226,7 @@ function RentalCard({
                   <span>Applicants ({totalApplicants})</span>
                 </button>
               )}
-              {onOpenNoticeModal && (
+              {isOwner && onOpenNoticeModal && (
                 <button
                   type="button"
                   onClick={() => onOpenNoticeModal(property, noticeLease.id)}
@@ -259,7 +259,7 @@ function RentalCard({
                   : 'Vacant Unit'}
               </span>
             </span>
-            {isOwner && onOpenApplicantsModal && (
+            {onOpenApplicantsModal && (
               <button
                 type="button"
                 onClick={() =>
@@ -492,6 +492,18 @@ function RentalCard({
                 <FileText className="w-3 h-3 text-slate-500 shrink-0" strokeWidth={1.75} />
                 <span>Statements ({property.utilityStatements?.length || 0})</span>
               </button>
+              {onOpenApplicantsModal && (
+                <button
+                  type="button"
+                  data-testid={`managed-applicants-btn-${property.id}`}
+                  onClick={() => onOpenApplicantsModal(property)}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-2 py-1 rounded-md border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                  title="Capture, vet, and submit rental applicants for owner approval"
+                >
+                  <Users className="w-3 h-3 text-slate-500 shrink-0" strokeWidth={1.75} />
+                  <span>Applicants ({totalApplicants})</span>
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">

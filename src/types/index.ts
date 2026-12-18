@@ -651,6 +651,10 @@ export interface RentalApplicant {
   notes?: string;
   vettingScorecard?: TenantVettingScorecard;
   recommendedDepositZAR?: number;
+  loggedByManager?: boolean;
+  loggedByManagerName?: string;
+  loggedByUserId?: string;
+  submittedForOwnerApprovalAt?: string;
   createdAt: string;
   updatedAt?: string;
 }

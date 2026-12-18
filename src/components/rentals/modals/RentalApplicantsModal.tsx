@@ -26,10 +26,13 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Loader2,
   MessageCircle,
   Phone,
   Plus,
   Scale,
+  Send,
+  ShieldCheck,
   Trash2,
   UserCheck,
   Users,
@@ -148,9 +151,23 @@ function resolveUnitMonthlyRent(
   return property.monthlyGrossRentZAR || 0;
 }
 
+export type ManagedApplicantUpsertPayload = Partial<RentalApplicant> & {
+  fullName: string;
+  phone: string;
+  unitName: string;
+  monthlyBudgetZAR: number;
+  status: RentalApplicantStatus;
+};
+
 export interface RentalApplicantsModalProps {
   isOpen: boolean;
   property: RentalProperty | null;
+  propertyOverride?: RentalProperty | null;
+  accessMode?: 'owner' | 'ops_manager' | 'full_agent';
+  onManagedUpsertApplicant?: (
+    applicant: ManagedApplicantUpsertPayload,
+    notifyOwner?: boolean
+  ) => Promise<{ success: boolean; applicant?: RentalApplicant; error?: string }>;
   initialUnitFilter?: string | null;
   onClose: () => void;
   onShowToast?: (message: string) => void;
@@ -164,6 +181,9 @@ export interface RentalApplicantsModalProps {
 export function RentalApplicantsModal({
   isOpen,
   property,
+  propertyOverride,
+  accessMode = 'owner',
+  onManagedUpsertApplicant,
   initialUnitFilter,
   onClose,
   onShowToast,
@@ -174,8 +194,12 @@ export function RentalApplicantsModal({
   const optionalPanelId = `${uid}-optional-panel`;
   const dialogRef = useRef<HTMLDialogElement>(null);
 
+  const isManagedMode = accessMode === 'ops_manager' || accessMode === 'full_agent';
+
   const liveProperty = usePortfolioStore((s) =>
-    property ? s.rentals.find((r) => r.id === property.id) : undefined
+    !isManagedMode && property
+      ? s.rentals.find((r) => r.id === property.id)
+      : undefined
   );
   const addRentalApplicant = usePortfolioStore((s) => s.addRentalApplicant);
   const updateRentalApplicant = usePortfolioStore((s) => s.updateRentalApplicant);
@@ -184,7 +208,9 @@ export function RentalApplicantsModal({
     (s) => s.onboardApplicantToVacantUnit
   );
 
-  const activeProperty = liveProperty || property;
+  const activeProperty = isManagedMode
+    ? propertyOverride ?? property
+    : liveProperty || property;
   const leases = useMemo(() => activeProperty?.leases || [], [activeProperty]);
   const applicants = useMemo(
     () => activeProperty?.applicants || [],
@@ -214,6 +240,14 @@ export function RentalApplicantsModal({
   const [vettingApplicantId, setVettingApplicantId] = useState<string | null>(null);
   const [copiedApplicantId, setCopiedApplicantId] = useState<string | null>(null);
 
+  // Managed mode async & buffered vetting states (prevents keystroke RPC spam)
+  const [isSubmittingManaged, setIsSubmittingManaged] = useState(false);
+  const [busyApplicantId, setBusyApplicantId] = useState<string | null>(null);
+  const [managedError, setManagedError] = useState<string | null>(null);
+  const [draftVettingByApplicantId, setDraftVettingByApplicantId] = useState<
+    Record<string, TenantVettingScorecard>
+  >({});
+
   // Inline "Place Tenant" confirmation state (for Vacant units)
   const [placingApplicantId, setPlacingApplicantId] = useState<string | null>(null);
   const [placingLeaseId, setPlacingLeaseId] = useState<string>('');
@@ -231,6 +265,8 @@ export function RentalApplicantsModal({
     setVettingApplicantId(null);
     setPlacingApplicantId(null);
     setFormError(null);
+    setManagedError(null);
+    setDraftVettingByApplicantId({});
   }, [isOpen, activeProperty?.id, initialUnitFilter]);
 
   useEffect(() => {
@@ -316,7 +352,46 @@ export function RentalApplicantsModal({
       ? countOpenUnitsWithinBudget(parsedBudget, leases)
       : 0;
 
-  const handleQuickAdd = (e: React.FormEvent) => {
+  const clearDraftVetting = (applicantId: string) => {
+    setDraftVettingByApplicantId((prev) => {
+      if (!(applicantId in prev)) return prev;
+      const next = { ...prev };
+      delete next[applicantId];
+      return next;
+    });
+  };
+
+  const runManagedUpsert = async (
+    applicantId: string,
+    payload: ManagedApplicantUpsertPayload,
+    notifyOwner = false,
+    successMessage?: string,
+    clearDraftOnSuccess = false
+  ) => {
+    if (!onManagedUpsertApplicant) {
+      setManagedError('Managed applicant updates are currently unavailable.');
+      return;
+    }
+    setBusyApplicantId(applicantId);
+    setManagedError(null);
+    try {
+      const res = await onManagedUpsertApplicant(payload, notifyOwner);
+      if (!res.success) {
+        setManagedError(res.error || 'Failed to save applicant update.');
+        return;
+      }
+      if (clearDraftOnSuccess) {
+        clearDraftVetting(applicantId);
+      }
+      if (successMessage) {
+        onShowToast?.(successMessage);
+      }
+    } finally {
+      setBusyApplicantId(null);
+    }
+  };
+
+  const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = fullName.trim();
     const trimmedPhone = phone.trim();
@@ -328,12 +403,12 @@ export function RentalApplicantsModal({
     }
 
     const parsedIncome = Number(statedNetIncomeInput);
-    addRentalApplicant(activeProperty.id, {
+    const payload = {
       unitName: targetUnitName || 'Main Unit',
       fullName: trimmedName,
       phone: trimmedPhone,
       monthlyBudgetZAR: Math.round(budget),
-      status: 'Viewing',
+      status: 'Viewing' as RentalApplicantStatus,
       source,
       desiredMoveInDate: desiredMoveInDate || undefined,
       statedNetIncomeZAR:
@@ -341,7 +416,28 @@ export function RentalApplicantsModal({
           ? Math.round(parsedIncome)
           : undefined,
       notes: notes.trim() || undefined,
-    });
+    };
+
+    if (isManagedMode) {
+      if (!onManagedUpsertApplicant) {
+        setFormError('Managed applicant updates are currently unavailable.');
+        return;
+      }
+      setIsSubmittingManaged(true);
+      setFormError(null);
+      setManagedError(null);
+      try {
+        const res = await onManagedUpsertApplicant(payload, false);
+        if (!res.success) {
+          setFormError(res.error || 'Failed to add applicant.');
+          return;
+        }
+      } finally {
+        setIsSubmittingManaged(false);
+      }
+    } else {
+      addRentalApplicant(activeProperty.id, payload);
+    }
 
     setFullName('');
     setPhone('');
@@ -487,8 +583,35 @@ export function RentalApplicantsModal({
         </button>
       </div>
 
+      {/* Managed Mode Owner-Only Placement Notice */}
+      {isManagedMode && (
+        <div
+          data-testid="managed-applicants-owner-only-notice"
+          className="px-5 py-2 bg-slate-100 border-b border-slate-200 flex items-center gap-2 text-[11px] font-medium text-slate-700 shrink-0"
+        >
+          <ShieldCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" strokeWidth={1.75} />
+          <span>Final tenant placement &amp; lease execution is owner-only.</span>
+        </div>
+      )}
+
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        {isManagedMode && managedError && (
+          <div
+            role="alert"
+            className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-semibold text-rose-700 flex items-center justify-between gap-2"
+          >
+            <span>{managedError}</span>
+            <button
+              type="button"
+              onClick={() => setManagedError(null)}
+              className="text-rose-500 hover:text-rose-800 cursor-pointer"
+              aria-label="Dismiss error"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
         {/* 5-Second Open-Day Quick Capture */}
         <form
           onSubmit={handleQuickAdd}
@@ -650,10 +773,15 @@ export function RentalApplicantsModal({
 
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-2xs transition-colors cursor-pointer"
+              disabled={isSubmittingManaged}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold rounded-lg shadow-2xs transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Lead</span>
+              {isSubmittingManaged ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Plus className="w-3.5 h-3.5" />
+              )}
+              <span>{isSubmittingManaged ? 'Saving...' : 'Add Lead'}</span>
             </button>
           </div>
 
@@ -828,6 +956,9 @@ export function RentalApplicantsModal({
 
               const isVettingOpen = vettingApplicantId === applicant.id;
               const isPlacingOpen = placingApplicantId === applicant.id;
+              const isBusy = busyApplicantId === applicant.id;
+              const isPlaced = (applicant.status as string) === 'Placed';
+              const draftVetting = draftVettingByApplicantId[applicant.id];
 
               const whatsappActionLabel =
                 applicant.status === 'Vetted'
@@ -836,6 +967,14 @@ export function RentalApplicantsModal({
                   ? 'Polite Decline'
                   : 'Request Docs';
 
+              const showWhatsAppButton =
+                !isManagedMode || applicant.status !== 'Vetted';
+
+              const canSubmitForOwnerApproval =
+                isManagedMode &&
+                (applicant.status === 'Applied' || applicant.status === 'Vetted') &&
+                !isPlaced;
+
               const vettingInitialScorecard =
                 applicant.vettingScorecard ??
                 (applicant.statedNetIncomeZAR
@@ -843,6 +982,10 @@ export function RentalApplicantsModal({
                       verifiedNetMonthlyIncomeZAR: applicant.statedNetIncomeZAR,
                     } as TenantVettingScorecard)
                   : undefined);
+
+              const displayedVettingScorecard = isManagedMode
+                ? draftVetting ?? vettingInitialScorecard
+                : vettingInitialScorecard;
 
               return (
                 <div
@@ -872,6 +1015,30 @@ export function RentalApplicantsModal({
                             {applicant.source}
                           </span>
                         )}
+                        {applicant.loggedByManager && (
+                          <span
+                            data-testid="applicant-logged-by-manager-badge"
+                            title={
+                              applicant.loggedByManagerName
+                                ? `Logged by ${applicant.loggedByManagerName}`
+                                : 'Logged by Property Manager'
+                            }
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+                          >
+                            Logged by Manager
+                          </span>
+                        )}
+                        {!isManagedMode &&
+                          applicant.submittedForOwnerApprovalAt &&
+                          !isPlaced && (
+                            <span
+                              data-testid="owner-manager-recommended-badge"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200"
+                            >
+                              <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                              <span>Manager Recommended</span>
+                            </span>
+                          )}
                       </div>
 
                       <div className="flex items-center gap-3 flex-wrap text-[11px] text-slate-600">
@@ -923,17 +1090,19 @@ export function RentalApplicantsModal({
                             {applicant.vettingScorecard.compositeScore}/100
                           </span>
                         )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          deleteRentalApplicant(activeProperty.id, applicant.id)
-                        }
-                        aria-label={`Remove applicant ${applicant.fullName}`}
-                        title="Delete applicant"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {!isManagedMode && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            deleteRentalApplicant(activeProperty.id, applicant.id)
+                          }
+                          aria-label={`Remove applicant ${applicant.fullName}`}
+                          title="Delete applicant"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -947,12 +1116,28 @@ export function RentalApplicantsModal({
                           <button
                             key={stage}
                             type="button"
-                            onClick={() =>
-                              updateRentalApplicant(activeProperty.id, applicant.id, {
-                                status: stage,
-                              })
-                            }
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                            disabled={isManagedMode && (isBusy || isPlaced)}
+                            onClick={() => {
+                              if (isManagedMode) {
+                                if (isCurrent || isPlaced) return;
+                                void runManagedUpsert(
+                                  applicant.id,
+                                  {
+                                    ...applicant,
+                                    ...(draftVetting ? { vettingScorecard: draftVetting } : {}),
+                                    status: stage,
+                                  },
+                                  false,
+                                  `Updated ${applicant.fullName} to ${stage}`,
+                                  Boolean(draftVetting)
+                                );
+                              } else {
+                                updateRentalApplicant(activeProperty.id, applicant.id, {
+                                  status: stage,
+                                });
+                              }
+                            }}
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                               isCurrent
                                 ? 'bg-slate-900 text-white border-slate-900'
                                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -966,22 +1151,24 @@ export function RentalApplicantsModal({
 
                     {/* Contextual Actions */}
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenWhatsApp(applicant)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors cursor-pointer"
-                      >
-                        {copiedApplicantId === applicant.id ? (
-                          <Check className="w-3 h-3" />
-                        ) : (
-                          <MessageCircle className="w-3 h-3" />
-                        )}
-                        <span>
-                          {copiedApplicantId === applicant.id
-                            ? 'Copied & Opening...'
-                            : whatsappActionLabel}
-                        </span>
-                      </button>
+                      {showWhatsAppButton && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenWhatsApp(applicant)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors cursor-pointer"
+                        >
+                          {copiedApplicantId === applicant.id ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <MessageCircle className="w-3 h-3" />
+                          )}
+                          <span>
+                            {copiedApplicantId === applicant.id
+                              ? 'Copied & Opening...'
+                              : whatsappActionLabel}
+                          </span>
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -995,7 +1182,45 @@ export function RentalApplicantsModal({
                         <span>Vet Applicant</span>
                       </button>
 
-                      {applicant.status !== 'Declined' &&
+                      {canSubmitForOwnerApproval &&
+                        (applicant.submittedForOwnerApprovalAt ? (
+                          <span
+                            data-testid="applicant-sent-to-owner-pill"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                          >
+                            <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                            <span>Sent to Owner</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid="submit-applicant-owner-approval-btn"
+                            disabled={isBusy}
+                            onClick={() => {
+                              void runManagedUpsert(
+                                applicant.id,
+                                {
+                                  ...applicant,
+                                  ...(draftVetting ? { vettingScorecard: draftVetting } : {}),
+                                },
+                                true,
+                                `Submitted ${applicant.fullName} for owner approval`,
+                                Boolean(draftVetting)
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-2xs transition-colors cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Send className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                            )}
+                            <span>Submit for Owner Approval</span>
+                          </button>
+                        ))}
+
+                      {!isManagedMode &&
+                        applicant.status !== 'Declined' &&
                         selectedPlacementLease &&
                         (selectedPlacementLease.status === 'Vacant' ? (
                           <button
@@ -1039,12 +1264,19 @@ export function RentalApplicantsModal({
 
                   {/* Inline Vetting Accordion */}
                   {isVettingOpen && (
-                    <div className="pt-2">
+                    <div className="pt-2 space-y-2">
                       <TenantVettingDrawer
-                        scorecard={vettingInitialScorecard}
+                        scorecard={displayedVettingScorecard}
                         monthlyRentZAR={targetRent}
                         defaultExpanded={true}
                         onUpdateScorecard={(scorecard) => {
+                          if (isManagedMode) {
+                            setDraftVettingByApplicantId((prev) => ({
+                              ...prev,
+                              [applicant.id]: scorecard,
+                            }));
+                            return;
+                          }
                           const shouldAdvance =
                             scorecard.popiaConsentRecorded &&
                             !scorecard.isPendingInputs &&
@@ -1056,6 +1288,28 @@ export function RentalApplicantsModal({
                           });
                         }}
                         onApplyDeposit={(depositZAR) => {
+                          if (isManagedMode) {
+                            const scorecardToSave = draftVetting ?? applicant.vettingScorecard;
+                            const shouldAdvance =
+                              scorecardToSave &&
+                              scorecardToSave.popiaConsentRecorded &&
+                              !scorecardToSave.isPendingInputs &&
+                              (applicant.status === 'Viewing' ||
+                                applicant.status === 'Applied');
+                            void runManagedUpsert(
+                              applicant.id,
+                              {
+                                ...applicant,
+                                ...(scorecardToSave ? { vettingScorecard: scorecardToSave } : {}),
+                                recommendedDepositZAR: depositZAR,
+                                ...(shouldAdvance ? { status: 'Vetted' as const } : {}),
+                              },
+                              false,
+                              `Saved recommended deposit (${formatZAR(depositZAR)})`,
+                              Boolean(draftVetting)
+                            );
+                            return;
+                          }
                           updateRentalApplicant(activeProperty.id, applicant.id, {
                             recommendedDepositZAR: depositZAR,
                           });
@@ -1064,11 +1318,48 @@ export function RentalApplicantsModal({
                           );
                         }}
                       />
+                      {isManagedMode && (
+                        <div className="flex items-center justify-between flex-wrap gap-2 px-1">
+                          <span className="text-[10px] text-slate-500">
+                            {draftVetting
+                              ? 'Unsaved vetting changes — click Save Vetting to record them.'
+                              : 'Edit vetting inputs above, then save once to avoid extra sync calls.'}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid="save-managed-vetting-btn"
+                            disabled={!draftVetting || isBusy || isPlaced}
+                            onClick={() => {
+                              if (!draftVetting) return;
+                              const shouldAdvance =
+                                draftVetting.popiaConsentRecorded &&
+                                !draftVetting.isPendingInputs &&
+                                (applicant.status === 'Viewing' ||
+                                  applicant.status === 'Applied');
+                              void runManagedUpsert(
+                                applicant.id,
+                                {
+                                  ...applicant,
+                                  vettingScorecard: draftVetting,
+                                  ...(shouldAdvance ? { status: 'Vetted' as const } : {}),
+                                },
+                                false,
+                                `Saved vetting scorecard for ${applicant.fullName}`,
+                                true
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white shadow-2xs transition-colors cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            {isBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                            <span>Save Vetting</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 
                   {/* Inline Vacant Unit Placement Confirmation */}
-                  {isPlacingOpen && selectedPlacementLease && (
+                  {!isManagedMode && isPlacingOpen && selectedPlacementLease && (
                     <form
                       onSubmit={(e) => handleConfirmVacantPlacement(e, applicant)}
                       className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-2.5"

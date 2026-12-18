@@ -14,6 +14,8 @@ import dynamic from 'next/dynamic';
 import type { ValidationErrorItem } from '@/lib/import/excelImport';
 import type {
   RentalProperty,
+  RentalApplicant,
+  RentalApplicantStatus,
   MaintenanceLog,
   MeterReading,
   TenantPaymentRecord,
@@ -30,6 +32,7 @@ import {
   managerLogMaintenance,
   managerLogMeterReading,
   managerRecordPayment,
+  managerUpsertApplicant,
 } from '@/app/actions/managedPropertyWrites';
 import { supabase } from '@/lib/supabaseClient';
 
@@ -114,6 +117,10 @@ export default function RentalPortfolioPage() {
   const [managedMeterPropId, setManagedMeterPropId] = useState<string | null>(null);
   const [managedStatementPropId, setManagedStatementPropId] = useState<string | null>(null);
   const [managedNotifyPropId, setManagedNotifyPropId] = useState<string | null>(null);
+  const [managedApplicantsTarget, setManagedApplicantsTarget] = useState<{
+    propertyId: string;
+    initialUnitFilter?: string;
+  } | null>(null);
   const [commissionInvoicePropId, setCommissionInvoicePropId] = useState<string | null>(null);
   const [printingInvoice, setPrintingInvoice] = useState<CommissionInvoiceItem | null>(null);
   const [managedPaymentTarget, setManagedPaymentTarget] = useState<{
@@ -161,6 +168,7 @@ export default function RentalPortfolioPage() {
   const appendManagedMaintenanceLog = useManagedRentalsStore((s) => s.appendManagedMaintenanceLog);
   const appendManagedMeterReading = useManagedRentalsStore((s) => s.appendManagedMeterReading);
   const appendManagedPaymentRecord = useManagedRentalsStore((s) => s.appendManagedPaymentRecord);
+  const upsertManagedApplicant = useManagedRentalsStore((s) => s.upsertManagedApplicant);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -171,6 +179,7 @@ export default function RentalPortfolioPage() {
       setManagedMeterPropId(null);
       setManagedStatementPropId(null);
       setManagedNotifyPropId(null);
+      setManagedApplicantsTarget(null);
       setCommissionInvoicePropId(null);
       setPrintingInvoice(null);
       setManagedPaymentTarget(null);
@@ -254,6 +263,14 @@ export default function RentalPortfolioPage() {
         ? managedRentals.find((p) => p.id === managedNotifyPropId) || null
         : null,
     [managedNotifyPropId, managedRentals]
+  );
+
+  const activeManagedApplicantsProp = useMemo(
+    () =>
+      managedApplicantsTarget
+        ? managedRentals.find((p) => p.id === managedApplicantsTarget.propertyId) || null
+        : null,
+    [managedApplicantsTarget, managedRentals]
   );
 
   const activeManagedPaymentProp = useMemo(
@@ -392,6 +409,34 @@ export default function RentalPortfolioPage() {
       createdAt: new Date().toISOString(),
       allocations: [{ periodMonth: month, amountZAR: amountDue }],
     });
+  };
+
+  const handleManagedUpsertApplicant = async (
+    propertyId: string,
+    applicant: Partial<RentalApplicant> & {
+      fullName: string;
+      phone: string;
+      unitName: string;
+      monthlyBudgetZAR: number;
+      status: RentalApplicantStatus;
+    },
+    notifyOwner = false
+  ): Promise<{ success: boolean; applicant?: RentalApplicant; error?: string }> => {
+    const token = await getAccessToken();
+    if (!token) {
+      return { success: false, error: 'Session expired. Please sign in again.' };
+    }
+    const res = await managerUpsertApplicant({
+      propertyId,
+      applicant,
+      notifyOwner,
+      accessToken: token,
+    });
+    if (!res.success || !res.applicant) {
+      return { success: false, error: res.error || 'Failed to save applicant.' };
+    }
+    upsertManagedApplicant(propertyId, res.applicant);
+    return { success: true, applicant: res.applicant };
   };
 
   useEffect(() => {
@@ -822,6 +867,12 @@ export default function RentalPortfolioPage() {
                           onOpenMaintenance={(prop) => setManagedMaintenancePropId(prop.id)}
                           onOpenMeterModal={(propId) => setManagedMeterPropId(propId)}
                           onOpenStatementModal={(propId) => setManagedStatementPropId(propId)}
+                          onOpenApplicantsModal={(prop, unitFilter) =>
+                            setManagedApplicantsTarget({
+                              propertyId: prop.id,
+                              initialUnitFilter: unitFilter,
+                            })
+                          }
                           onOpenNotifyOwner={(prop) => setManagedNotifyPropId(prop.id)}
                           onOpenCommissionInvoice={
                             isFullAgent
@@ -1341,6 +1392,29 @@ export default function RentalPortfolioPage() {
             property={activeManagedNotifyProp}
             onClose={() => setManagedNotifyPropId(null)}
             onSuccess={showToast}
+          />
+          <RentalApplicantsModal
+            isOpen={Boolean(activeManagedApplicantsProp)}
+            property={null}
+            propertyOverride={
+              activeManagedApplicantsProp
+                ? toManagedDisplayProperty(activeManagedApplicantsProp)
+                : null
+            }
+            accessMode={activeManagedApplicantsProp?.mandate.accessLevel}
+            initialUnitFilter={managedApplicantsTarget?.initialUnitFilter}
+            onClose={() => setManagedApplicantsTarget(null)}
+            onShowToast={showToast}
+            onHandOffToNoticeModal={noop}
+            onManagedUpsertApplicant={(applicant, notifyOwner) =>
+              activeManagedApplicantsProp
+                ? handleManagedUpsertApplicant(
+                    activeManagedApplicantsProp.id,
+                    applicant,
+                    notifyOwner
+                  )
+                : Promise.resolve({ success: false, error: 'Property not found.' })
+            }
           />
           {activeManagedCommissionProp?.mandate.accessLevel === 'full_agent' && (
             <CommissionInvoiceModal
