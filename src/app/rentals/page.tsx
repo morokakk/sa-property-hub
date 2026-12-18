@@ -18,6 +18,7 @@ import type {
   MeterReading,
   TenantPaymentRecord,
 } from '@/types';
+import type { CommissionInvoiceItem } from '@/types/mandates';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { calculateGrossYield, calculateDisposalMetrics } from '@/lib/calculations/rentals';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
@@ -58,6 +59,14 @@ const NotifyOwnerModal = dynamic(
 );
 const OwnerMandateActivityDrawer = dynamic(
   () => import('@/components/mandates/OwnerMandateActivityDrawer').then((m) => m.OwnerMandateActivityDrawer),
+  { ssr: false }
+);
+const CommissionInvoiceModal = dynamic(
+  () => import('@/components/mandates/CommissionInvoiceModal').then((m) => m.CommissionInvoiceModal),
+  { ssr: false }
+);
+const CommissionInvoicePrintModal = dynamic(
+  () => import('@/components/mandates/CommissionInvoicePrintModal').then((m) => m.CommissionInvoicePrintModal),
   { ssr: false }
 );
 import { Sparkles, Plus, CheckCircle2, Building2, Archive, Loader2, Check, X, Pencil, RotateCcw, Store, Search, ShieldCheck, Bell } from 'lucide-react';
@@ -105,6 +114,8 @@ export default function RentalPortfolioPage() {
   const [managedMeterPropId, setManagedMeterPropId] = useState<string | null>(null);
   const [managedStatementPropId, setManagedStatementPropId] = useState<string | null>(null);
   const [managedNotifyPropId, setManagedNotifyPropId] = useState<string | null>(null);
+  const [commissionInvoicePropId, setCommissionInvoicePropId] = useState<string | null>(null);
+  const [printingInvoice, setPrintingInvoice] = useState<CommissionInvoiceItem | null>(null);
   const [managedPaymentTarget, setManagedPaymentTarget] = useState<{
     propertyId: string;
     initialMonth?: string;
@@ -123,6 +134,7 @@ export default function RentalPortfolioPage() {
   const incomingMandates = useManagedRentalsStore((s) => s.incomingMandates);
   const storeOwnerMandates = useManagedRentalsStore((s) => s.ownerMandates);
   const storeOwnerActivity = useManagedRentalsStore((s) => s.ownerActivity);
+  const storeOwnerInvoices = useManagedRentalsStore((s) => s.ownerCommissionInvoices);
   const storeUnreadEscalationCount = useManagedRentalsStore((s) => s.unreadEscalationCount);
   const ownerMandates =
     typeof window === 'undefined'
@@ -132,6 +144,10 @@ export default function RentalPortfolioPage() {
     typeof window === 'undefined'
       ? useManagedRentalsStore.getState().ownerActivity
       : storeOwnerActivity;
+  const ownerCommissionInvoices =
+    typeof window === 'undefined'
+      ? useManagedRentalsStore.getState().ownerCommissionInvoices
+      : storeOwnerInvoices;
   const unreadEscalationCount =
     typeof window === 'undefined'
       ? useManagedRentalsStore.getState().unreadEscalationCount
@@ -139,6 +155,9 @@ export default function RentalPortfolioPage() {
   const fetchManagedPortfolio = useManagedRentalsStore((s) => s.fetchManagedPortfolio);
   const fetchOwnerMandates = useManagedRentalsStore((s) => s.fetchOwnerMandates);
   const fetchOwnerActivity = useManagedRentalsStore((s) => s.fetchOwnerActivity);
+  const fetchManagerCommissionInvoices = useManagedRentalsStore(
+    (s) => s.fetchManagerCommissionInvoices
+  );
   const appendManagedMaintenanceLog = useManagedRentalsStore((s) => s.appendManagedMaintenanceLog);
   const appendManagedMeterReading = useManagedRentalsStore((s) => s.appendManagedMeterReading);
   const appendManagedPaymentRecord = useManagedRentalsStore((s) => s.appendManagedPaymentRecord);
@@ -152,6 +171,8 @@ export default function RentalPortfolioPage() {
       setManagedMeterPropId(null);
       setManagedStatementPropId(null);
       setManagedNotifyPropId(null);
+      setCommissionInvoicePropId(null);
+      setPrintingInvoice(null);
       setManagedPaymentTarget(null);
       return;
     }
@@ -164,6 +185,7 @@ export default function RentalPortfolioPage() {
         if (!token || cancelled) return;
         await Promise.all([
           fetchManagedPortfolio(token),
+          fetchManagerCommissionInvoices(token),
           fetchOwnerMandates(token),
           fetchOwnerActivity(token),
         ]);
@@ -174,7 +196,13 @@ export default function RentalPortfolioPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, fetchManagedPortfolio, fetchOwnerMandates, fetchOwnerActivity]);
+  }, [
+    isAuthenticated,
+    fetchManagedPortfolio,
+    fetchManagerCommissionInvoices,
+    fetchOwnerMandates,
+    fetchOwnerActivity,
+  ]);
 
   const pendingIncomingMandates = useMemo(
     () => incomingMandates.filter((m) => m.status === 'pending'),
@@ -185,7 +213,16 @@ export default function RentalPortfolioPage() {
     isAuthenticated && (managedRentals.length > 0 || pendingIncomingMandates.length > 0);
 
   const showOwnerManagerActivity =
-    isAuthenticated && (ownerMandates.length > 0 || ownerActivity.length > 0);
+    isAuthenticated &&
+    (ownerMandates.length > 0 || ownerActivity.length > 0 || ownerCommissionInvoices.length > 0);
+
+  const activeManagedCommissionProp = useMemo(
+    () =>
+      commissionInvoicePropId
+        ? managedRentals.find((p) => p.id === commissionInvoicePropId) || null
+        : null,
+    [commissionInvoicePropId, managedRentals]
+  );
 
   const activeManagedMaintenanceProp = useMemo(
     () =>
@@ -786,6 +823,11 @@ export default function RentalPortfolioPage() {
                           onOpenMeterModal={(propId) => setManagedMeterPropId(propId)}
                           onOpenStatementModal={(propId) => setManagedStatementPropId(propId)}
                           onOpenNotifyOwner={(prop) => setManagedNotifyPropId(prop.id)}
+                          onOpenCommissionInvoice={
+                            isFullAgent
+                              ? () => setCommissionInvoicePropId(managedProp.id)
+                              : undefined
+                          }
                           onOpenPmtCalculator={noop}
                           onOpenLogPayment={
                             isFullAgent
@@ -1227,6 +1269,7 @@ export default function RentalPortfolioPage() {
           onClose={() => setIsOwnerActivityOpen(false)}
           rentals={rentals}
           onShowToast={showToast}
+          onViewInvoice={(inv) => setPrintingInvoice(inv)}
         />
       )}
       </>
@@ -1299,8 +1342,23 @@ export default function RentalPortfolioPage() {
             onClose={() => setManagedNotifyPropId(null)}
             onSuccess={showToast}
           />
+          {activeManagedCommissionProp?.mandate.accessLevel === 'full_agent' && (
+            <CommissionInvoiceModal
+              isOpen={Boolean(activeManagedCommissionProp)}
+              property={activeManagedCommissionProp}
+              onClose={() => setCommissionInvoicePropId(null)}
+              onViewInvoice={(inv) => setPrintingInvoice(inv)}
+              onShowToast={showToast}
+            />
+          )}
         </>
       )}
+      <CommissionInvoicePrintModal
+        invoice={printingInvoice}
+        isOpen={Boolean(printingInvoice)}
+        onClose={() => setPrintingInvoice(null)}
+        onShowToast={showToast}
+      />
       {directPdf.isProcessing && (
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white text-xs px-4 py-3 rounded-xl shadow-2xl border border-purple-500/30 flex items-center gap-3 animate-in fade-in">
           <Loader2 className="w-4 h-4 text-purple-400 animate-spin shrink-0" />

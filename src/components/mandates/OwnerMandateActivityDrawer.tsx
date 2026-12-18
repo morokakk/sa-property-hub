@@ -10,13 +10,20 @@ import {
   Activity,
   Loader2,
   Building2,
+  Printer,
+  ReceiptText,
 } from 'lucide-react';
 import type { RentalProperty } from '@/types';
-import type { MandateNotificationItem } from '@/types/mandates';
+import type { CommissionInvoiceItem, MandateNotificationItem } from '@/types/mandates';
+import { updateCommissionInvoiceStatus } from '@/app/actions/commissionInvoices';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { supabase } from '@/lib/supabaseClient';
 import { formatZAR, formatDate } from '@/lib/formatters';
 import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
+import {
+  formatBillingMonthLabel,
+  getCommissionStatusMeta,
+} from './CommissionInvoicePrintModal';
 
 const CATEGORY_LABELS: Record<string, string> = {
   maintenance_approval: 'Maintenance Approval',
@@ -51,6 +58,9 @@ export interface OwnerMandateActivityDrawerProps {
   onClose: () => void;
   rentals: RentalProperty[];
   onShowToast?: (message: string) => void;
+  onViewInvoice?: (invoice: CommissionInvoiceItem) => void;
+  initialTab?: 'escalations' | 'invoices' | 'all';
+  initialPayInvoiceId?: string | null;
 }
 
 export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProps> = ({
@@ -58,13 +68,21 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
   onClose,
   rentals,
   onShowToast,
+  onViewInvoice,
+  initialTab = 'escalations',
+  initialPayInvoiceId = null,
 }) => {
   const storeOwnerActivity = useManagedRentalsStore((s) => s.ownerActivity);
+  const storeOwnerInvoices = useManagedRentalsStore((s) => s.ownerCommissionInvoices);
   const storeUnreadCount = useManagedRentalsStore((s) => s.unreadEscalationCount);
   const ownerActivity =
     typeof window === 'undefined'
       ? useManagedRentalsStore.getState().ownerActivity
       : storeOwnerActivity;
+  const ownerCommissionInvoices =
+    typeof window === 'undefined'
+      ? useManagedRentalsStore.getState().ownerCommissionInvoices
+      : storeOwnerInvoices;
   const unreadEscalationCount =
     typeof window === 'undefined'
       ? useManagedRentalsStore.getState().unreadEscalationCount
@@ -72,10 +90,17 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
   const isLoadingActivity = useManagedRentalsStore((s) => s.isLoadingActivity);
   const fetchOwnerActivity = useManagedRentalsStore((s) => s.fetchOwnerActivity);
   const acknowledgeOwnerAlerts = useManagedRentalsStore((s) => s.acknowledgeOwnerAlerts);
+  const updateOwnerInvoiceStatusLocally = useManagedRentalsStore(
+    (s) => s.updateOwnerInvoiceStatusLocally
+  );
 
-  const [filterTab, setFilterTab] = useState<'escalations' | 'all'>('escalations');
+  const [filterTab, setFilterTab] = useState<'escalations' | 'invoices' | 'all'>(initialTab);
   const [acknowledgingId, setAcknowledgingId] = useState<string | null>(null);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
+  const [approvingInvoiceId, setApprovingInvoiceId] = useState<string | null>(null);
+  const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(initialPayInvoiceId);
+  const [paymentRefInput, setPaymentRefInput] = useState('');
+  const [confirmingPayId, setConfirmingPayId] = useState<string | null>(null);
 
   // Refresh activity when drawer opens so new escalations appear without hard page refresh
   useEffect(() => {
@@ -107,13 +132,18 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
     return map;
   }, [rentals]);
 
+  const invoiceById = useMemo(() => {
+    const map = new Map<string, CommissionInvoiceItem>();
+    for (const inv of ownerCommissionInvoices) {
+      map.set(inv.id, inv);
+    }
+    return map;
+  }, [ownerCommissionInvoices]);
+
   const escalations = useMemo(
     () => ownerActivity.filter((item) => item.kind === 'owner_alert'),
     [ownerActivity]
   );
-
-  const displayedItems: MandateNotificationItem[] =
-    filterTab === 'escalations' ? escalations : ownerActivity;
 
   const openEscalationIds = useMemo(
     () =>
@@ -122,6 +152,235 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
         .map((item) => item.id),
     [ownerActivity]
   );
+
+  const openInvoiceCount = useMemo(
+    () => ownerCommissionInvoices.filter((inv) => inv.status === 'open').length,
+    [ownerCommissionInvoices]
+  );
+
+  const displayedItems: MandateNotificationItem[] =
+    filterTab === 'escalations' ? escalations : ownerActivity;
+
+  const handleApproveInvoice = async (invoice: CommissionInvoiceItem) => {
+    setApprovingInvoiceId(invoice.id);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) {
+        onShowToast?.('Please sign in again to approve invoices.');
+        return;
+      }
+      const res = await updateCommissionInvoiceStatus({
+        invoiceId: invoice.id,
+        status: 'acknowledged',
+        accessToken: token,
+      });
+      if (!res.success || !res.invoice) {
+        onShowToast?.(res.error || 'Failed to approve commission invoice.');
+        return;
+      }
+      updateOwnerInvoiceStatusLocally(res.invoice);
+      onShowToast?.(`${res.invoice.metadata.invoiceNumber} approved.`);
+    } finally {
+      setApprovingInvoiceId(null);
+    }
+  };
+
+  const handleConfirmPaidInvoice = async (invoice: CommissionInvoiceItem) => {
+    setConfirmingPayId(invoice.id);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) {
+        onShowToast?.('Please sign in again to mark invoices as paid.');
+        return;
+      }
+      const res = await updateCommissionInvoiceStatus({
+        invoiceId: invoice.id,
+        status: 'resolved',
+        paymentReference: paymentRefInput.trim() || undefined,
+        accessToken: token,
+      });
+      if (!res.success || !res.invoice) {
+        onShowToast?.(res.error || 'Failed to mark commission invoice as paid.');
+        return;
+      }
+      updateOwnerInvoiceStatusLocally(res.invoice);
+      setPayingInvoiceId(null);
+      setPaymentRefInput('');
+      onShowToast?.(`${res.invoice.metadata.invoiceNumber} marked as paid.`);
+    } finally {
+      setConfirmingPayId(null);
+    }
+  };
+
+  const renderCommissionInvoiceCard = (invoice: CommissionInvoiceItem) => {
+    const m = invoice.metadata;
+    const statusMeta = getCommissionStatusMeta(invoice.status);
+    const propertyTitle =
+      m.propertyTitle || propertyTitleMap.get(invoice.propertyId) || 'Delegated Property';
+    const isPayingThis = payingInvoiceId === invoice.id;
+    const isBusyApprove = approvingInvoiceId === invoice.id;
+    const isBusyPay = confirmingPayId === invoice.id;
+
+    return (
+      <div
+        key={invoice.id}
+        data-testid={`owner-invoice-item-${invoice.id}`}
+        className={`p-3.5 rounded-xl border text-xs space-y-2.5 transition-colors ${
+          invoice.status === 'open'
+            ? 'bg-amber-50/60 border-amber-200'
+            : 'bg-white border-slate-200'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-mono font-bold text-slate-900 text-xs">
+                {m.invoiceNumber || invoice.title}
+              </span>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  m.settlementDirection === 'deducted_from_trust'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {m.settlementDirection === 'deducted_from_trust'
+                  ? 'Deducted from Trust'
+                  : 'Invoice Owner (EFT)'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 mt-0.5 flex-wrap">
+              <Building2 className="w-3 h-3 text-slate-400 shrink-0" strokeWidth={1.75} />
+              <span className="font-semibold truncate">{propertyTitle}</span>
+              <span>•</span>
+              <span>{formatBillingMonthLabel(m.billingMonth)}</span>
+            </div>
+          </div>
+
+          <span
+            data-testid={`owner-invoice-status-${invoice.id}`}
+            className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${statusMeta.classes}`}
+          >
+            {statusMeta.icon === 'check' ? (
+              <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+            ) : (
+              <Clock className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+            )}
+            {statusMeta.label}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 text-[11px] pt-2 border-t border-slate-200/70">
+          <div>
+            <span className="text-slate-500 block">Commission Incl. VAT</span>
+            <strong className="font-mono text-slate-900 tabular-nums">
+              {formatZAR(m.totalCommissionInclVatZAR, { includeDecimals: true })}
+            </strong>
+          </div>
+          <div className="text-right">
+            <span className="text-slate-500 block">Net Disbursement</span>
+            <strong className="font-mono text-emerald-700 tabular-nums">
+              {formatZAR(m.netDisbursementToOwnerZAR, { includeDecimals: true })}
+            </strong>
+          </div>
+        </div>
+
+        {m.paymentReference && (
+          <div className="text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 font-medium">
+            {`Payment Ref: `}
+            <strong className="font-mono">{m.paymentReference}</strong>
+          </div>
+        )}
+
+        {isPayingThis && (
+          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+            <label
+              htmlFor={`invoice-pay-ref-${invoice.id}`}
+              className="block text-[10px] font-bold uppercase tracking-wider text-slate-600"
+            >
+              EFT / Payment Reference (Optional)
+            </label>
+            <input
+              id={`invoice-pay-ref-${invoice.id}`}
+              data-testid={`invoice-pay-ref-input-${invoice.id}`}
+              type="text"
+              autoComplete="off"
+              value={paymentRefInput}
+              onChange={(e) => setPaymentRefInput(e.target.value)}
+              placeholder="e.g. EFT-202612"
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+            />
+            <div className="flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setPayingInvoiceId(null);
+                  setPaymentRefInput('');
+                }}
+                disabled={isBusyPay}
+                className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-[11px] font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid={`confirm-paid-invoice-btn-${invoice.id}`}
+                disabled={isBusyPay}
+                onClick={() => handleConfirmPaidInvoice(invoice)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-semibold cursor-pointer"
+              >
+                <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                <span>{isBusyPay ? 'Saving...' : 'Confirm Paid'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 flex-wrap">
+          <button
+            type="button"
+            data-testid={`view-owner-invoice-btn-${invoice.id}`}
+            onClick={() => onViewInvoice?.(invoice)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-semibold text-[11px] cursor-pointer"
+          >
+            <Printer className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+            <span>View / Print</span>
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            {invoice.status === 'open' && (
+              <button
+                type="button"
+                data-testid={`approve-invoice-btn-${invoice.id}`}
+                disabled={isBusyApprove}
+                onClick={() => handleApproveInvoice(invoice)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-semibold text-[11px] cursor-pointer"
+              >
+                <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                <span>{isBusyApprove ? 'Approving...' : 'Approve'}</span>
+              </button>
+            )}
+            {(invoice.status === 'open' || invoice.status === 'acknowledged') && !isPayingThis && (
+              <button
+                type="button"
+                data-testid={`mark-paid-invoice-btn-${invoice.id}`}
+                onClick={() => {
+                  setPayingInvoiceId(invoice.id);
+                  setPaymentRefInput('');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] cursor-pointer"
+              >
+                <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                <span>Mark Paid</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   const handleAcknowledge = async (id: string) => {
     setAcknowledgingId(id);
@@ -196,8 +455,8 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
               </h3>
               <p className="text-[11px] text-slate-500">
                 {unreadEscalationCount > 0
-                  ? `${unreadEscalationCount} open escalation${unreadEscalationCount === 1 ? '' : 's'} awaiting review`
-                  : 'All manager escalations acknowledged'}
+                  ? `${unreadEscalationCount} open item${unreadEscalationCount === 1 ? '' : 's'} awaiting review`
+                  : 'All escalations and invoices up to date'}
               </p>
             </div>
           </div>
@@ -212,23 +471,40 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
           </button>
         </div>
 
-        {/* Filter Bar & Mark All Read */}
+        {/* Filter Bar & Mark All Read (escalations only — invoices require explicit approval) */}
         <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-          <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 border border-slate-200">
+          <div className="flex flex-wrap items-center p-1 rounded-lg bg-slate-100 border border-slate-200 gap-0.5">
             <button
               type="button"
               data-testid="activity-filter-escalations"
               onClick={() => setFilterTab('escalations')}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                 filterTab === 'escalations'
                   ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <span>Escalations ({escalations.length})</span>
-              {unreadEscalationCount > 0 && (
+              {openEscalationIds.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
-                  {unreadEscalationCount}
+                  {openEscalationIds.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              data-testid="owner-activity-tab-invoices"
+              onClick={() => setFilterTab('invoices')}
+              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                filterTab === 'invoices'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>Commission Invoices ({ownerCommissionInvoices.length})</span>
+              {openInvoiceCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                  {openInvoiceCount}
                 </span>
               )}
             </button>
@@ -236,7 +512,7 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
               type="button"
               data-testid="activity-filter-all"
               onClick={() => setFilterTab('all')}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 filterTab === 'all'
                   ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -246,7 +522,7 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
             </button>
           </div>
 
-          {unreadEscalationCount > 0 && (
+          {openEscalationIds.length > 0 && filterTab !== 'invoices' && (
             <button
               type="button"
               data-testid="activity-mark-all-read-btn"
@@ -262,7 +538,26 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
 
         {/* Feed Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-3">
-          {isLoadingActivity && ownerActivity.length === 0 ? (
+          {filterTab === 'invoices' ? (
+            isLoadingActivity && ownerCommissionInvoices.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
+                <Loader2 className="w-5 h-5 animate-spin text-slate-400" strokeWidth={1.75} />
+                <span>Loading commission invoices...</span>
+              </div>
+            ) : ownerCommissionInvoices.length === 0 ? (
+              <div className="py-12 text-center space-y-2">
+                <ReceiptText className="w-7 h-7 text-slate-300 mx-auto" strokeWidth={1.75} />
+                <p className="text-xs font-semibold text-slate-600">
+                  No commission invoices received yet.
+                </p>
+                <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
+                  When a Full Managing Agent issues a monthly commission or tax invoice, it appears here for approval and payment.
+                </p>
+              </div>
+            ) : (
+              ownerCommissionInvoices.map((inv) => renderCommissionInvoiceCard(inv))
+            )
+          ) : isLoadingActivity && ownerActivity.length === 0 ? (
             <div className="py-12 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
               <Loader2 className="w-5 h-5 animate-spin text-slate-400" strokeWidth={1.75} />
               <span>Loading manager activity...</span>
@@ -281,6 +576,14 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
             </div>
           ) : (
             displayedItems.map((item) => {
+              // Guardrail 3: resolve commission_invoice rows against full typed ownerCommissionInvoices by id
+              if (item.kind === 'commission_invoice') {
+                const fullInvoice = invoiceById.get(item.id);
+                if (fullInvoice) {
+                  return renderCommissionInvoiceCard(fullInvoice);
+                }
+              }
+
               const isEscalation = item.kind === 'owner_alert';
               const isOpenAlert = isEscalation && item.status === 'open';
               const propertyTitle = propertyTitleMap.get(item.propertyId) || 'Delegated Property';

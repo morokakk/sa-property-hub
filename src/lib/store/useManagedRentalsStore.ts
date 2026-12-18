@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import type { MaintenanceLog, MeterReading, TenantPaymentRecord } from '@/types';
 import type {
+  CommissionInvoiceItem,
   ManagedRentalProperty,
   MandateNotificationItem,
   PropertyMandate,
@@ -16,11 +17,26 @@ import {
   listOwnerMandateActivity,
   markMandateNotificationsRead,
 } from '@/app/actions/managedPropertyWrites';
+import { listCommissionInvoices } from '@/app/actions/commissionInvoices';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { syncMandateExpiryTasks } from '@/lib/store/utils/taskSync';
 
-function countUnreadEscalations(items: MandateNotificationItem[]): number {
-  return items.filter((item) => item.kind === 'owner_alert' && item.status === 'open').length;
+function countUnreadOwnerItems(
+  activity: MandateNotificationItem[],
+  invoices: CommissionInvoiceItem[]
+): number {
+  const openIds = new Set<string>();
+  for (const item of activity) {
+    if ((item.kind === 'owner_alert' || item.kind === 'commission_invoice') && item.status === 'open') {
+      openIds.add(item.id);
+    }
+  }
+  for (const inv of invoices) {
+    if (inv.status === 'open') {
+      openIds.add(inv.id);
+    }
+  }
+  return openIds.size;
 }
 
 export interface ManagedRentalsStoreState {
@@ -28,14 +44,20 @@ export interface ManagedRentalsStoreState {
   incomingMandates: PropertyMandate[];
   ownerMandates: PropertyMandate[];
   ownerActivity: MandateNotificationItem[];
+  managerCommissionInvoices: CommissionInvoiceItem[];
+  ownerCommissionInvoices: CommissionInvoiceItem[];
   unreadEscalationCount: number;
   isLoading: boolean;
   isLoadingActivity: boolean;
+  isLoadingInvoices: boolean;
   error: string | null;
   lastFetchedAt: string | null;
   fetchManagedPortfolio: (accessToken: string) => Promise<void>;
   fetchOwnerMandates: (accessToken: string, propertyId?: string) => Promise<void>;
   fetchOwnerActivity: (accessToken: string) => Promise<void>;
+  fetchManagerCommissionInvoices: (accessToken: string) => Promise<void>;
+  prependManagerCommissionInvoice: (invoice: CommissionInvoiceItem) => void;
+  updateOwnerInvoiceStatusLocally: (updated: CommissionInvoiceItem) => void;
   acknowledgeOwnerAlerts: (ids: string[], accessToken: string) => Promise<{ success: boolean; error?: string }>;
   appendManagedMaintenanceLog: (propertyId: string, log: MaintenanceLog) => void;
   appendManagedMeterReading: (propertyId: string, reading: MeterReading) => void;
@@ -48,9 +70,12 @@ const INITIAL_MANAGED_STATE = {
   incomingMandates: [] as PropertyMandate[],
   ownerMandates: [] as PropertyMandate[],
   ownerActivity: [] as MandateNotificationItem[],
+  managerCommissionInvoices: [] as CommissionInvoiceItem[],
+  ownerCommissionInvoices: [] as CommissionInvoiceItem[],
   unreadEscalationCount: 0,
   isLoading: false,
   isLoadingActivity: false,
+  isLoadingInvoices: false,
   error: null as string | null,
   lastFetchedAt: null as string | null,
 };
@@ -137,19 +162,29 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
   fetchOwnerActivity: async (accessToken: string) => {
     set({ isLoadingActivity: true });
     try {
-      const res = await listOwnerMandateActivity(accessToken);
-      if (!res.success) {
-        set({
+      const [activityRes, invoicesRes] = await Promise.all([
+        listOwnerMandateActivity(accessToken),
+        listCommissionInvoices({ role: 'owner', accessToken }),
+      ]);
+
+      const nextError = !activityRes.success
+        ? activityRes.error || 'Failed to load manager activity.'
+        : !invoicesRes.success
+          ? invoicesRes.error || 'Failed to load commission invoices.'
+          : null;
+
+      set((state) => {
+        const nextActivity = activityRes.success ? activityRes.items || [] : state.ownerActivity;
+        const nextInvoices = invoicesRes.success
+          ? invoicesRes.invoices || []
+          : state.ownerCommissionInvoices;
+        return {
+          ownerActivity: nextActivity,
+          ownerCommissionInvoices: nextInvoices,
+          unreadEscalationCount: countUnreadOwnerItems(nextActivity, nextInvoices),
           isLoadingActivity: false,
-          error: res.error || 'Failed to load manager activity.',
-        });
-        return;
-      }
-      const items = res.items || [];
-      set({
-        ownerActivity: items,
-        unreadEscalationCount: countUnreadEscalations(items),
-        isLoadingActivity: false,
+          error: nextError ?? state.error,
+        };
       });
     } catch (err: any) {
       set({
@@ -157,6 +192,57 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
         error: err?.message || 'Failed to load manager activity.',
       });
     }
+  },
+
+  fetchManagerCommissionInvoices: async (accessToken: string) => {
+    set({ isLoadingInvoices: true });
+    try {
+      const res = await listCommissionInvoices({ role: 'manager', accessToken });
+      if (!res.success) {
+        set({
+          isLoadingInvoices: false,
+          error: res.error || 'Failed to load commission invoices.',
+        });
+        return;
+      }
+      set({
+        managerCommissionInvoices: res.invoices || [],
+        isLoadingInvoices: false,
+      });
+    } catch (err: any) {
+      set({
+        isLoadingInvoices: false,
+        error: err?.message || 'Failed to load commission invoices.',
+      });
+    }
+  },
+
+  prependManagerCommissionInvoice: (invoice: CommissionInvoiceItem) => {
+    set((state) => ({
+      managerCommissionInvoices: [
+        invoice,
+        ...state.managerCommissionInvoices.filter((item) => item.id !== invoice.id),
+      ],
+    }));
+  },
+
+  updateOwnerInvoiceStatusLocally: (updated: CommissionInvoiceItem) => {
+    set((state) => {
+      const hasInvoice = state.ownerCommissionInvoices.some((inv) => inv.id === updated.id);
+      const nextInvoices = hasInvoice
+        ? state.ownerCommissionInvoices.map((inv) => (inv.id === updated.id ? updated : inv))
+        : [updated, ...state.ownerCommissionInvoices];
+      const nextActivity = state.ownerActivity.map((item) =>
+        item.kind === 'commission_invoice' && item.id === updated.id
+          ? { ...item, status: updated.status }
+          : item
+      );
+      return {
+        ownerCommissionInvoices: nextInvoices,
+        ownerActivity: nextActivity,
+        unreadEscalationCount: countUnreadOwnerItems(nextActivity, nextInvoices),
+      };
+    });
   },
 
   acknowledgeOwnerAlerts: async (ids: string[], accessToken: string) => {
@@ -171,11 +257,13 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
       const idSet = new Set(cleanIds);
       set((state) => {
         const nextActivity = state.ownerActivity.map((item) =>
-          idSet.has(item.id) ? { ...item, status: 'acknowledged' as const } : item
+          idSet.has(item.id) && item.kind === 'owner_alert'
+            ? { ...item, status: 'acknowledged' as const }
+            : item
         );
         return {
           ownerActivity: nextActivity,
-          unreadEscalationCount: countUnreadEscalations(nextActivity),
+          unreadEscalationCount: countUnreadOwnerItems(nextActivity, state.ownerCommissionInvoices),
         };
       });
       return { success: true };

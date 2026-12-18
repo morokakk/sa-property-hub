@@ -38,6 +38,12 @@ vi.mock('@/app/actions/propertyMandates', () => ({
   respondToMandateInvite: vi.fn().mockResolvedValue({ success: true }),
 }));
 
+vi.mock('@/app/actions/commissionInvoices', () => ({
+  createCommissionInvoice: vi.fn(),
+  listCommissionInvoices: vi.fn().mockResolvedValue({ success: true, invoices: [] }),
+  updateCommissionInvoiceStatus: vi.fn(),
+}));
+
 vi.mock('@/lib/supabaseClient', () => ({
   supabase: {
     auth: {

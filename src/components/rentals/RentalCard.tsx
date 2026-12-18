@@ -31,6 +31,7 @@ import {
   UserPlus,
   ListTodo,
   Bell,
+  ReceiptText,
 } from 'lucide-react';
 
 export interface RentalCardProps {
@@ -73,6 +74,7 @@ export interface RentalCardProps {
   canDelegate?: boolean;
   onOpenDelegate?: (property: RentalProperty) => void;
   onOpenNotifyOwner?: (property: RentalProperty) => void;
+  onOpenCommissionInvoice?: () => void;
 }
 
 function RentalCard({
@@ -109,6 +111,7 @@ function RentalCard({
   canDelegate = false,
   onOpenDelegate,
   onOpenNotifyOwner,
+  onOpenCommissionInvoice,
 }: RentalCardProps) {
   const isOwner = accessMode === 'owner';
   const showVaultTab = isOwner || Boolean(property.driveVault?.ratesBillUrl);
@@ -491,18 +494,32 @@ function RentalCard({
               </button>
             </div>
 
-            {onOpenNotifyOwner && (
-              <button
-                type="button"
-                data-testid={`notify-owner-btn-${property.id}`}
-                onClick={() => onOpenNotifyOwner(property)}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-md border border-amber-200 transition-colors cursor-pointer whitespace-nowrap"
-                title="Escalate a repair quote, arrears notice, or lease update to the property owner"
-              >
-                <Bell className="w-3 h-3 text-amber-700 shrink-0" strokeWidth={1.75} />
-                <span>Notify Owner</span>
-              </button>
-            )}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {accessMode === 'full_agent' && onOpenCommissionInvoice && (
+                <button
+                  type="button"
+                  data-testid="managed-commission-invoice-btn"
+                  onClick={onOpenCommissionInvoice}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                  title="Generate or view monthly commission and tax invoices"
+                >
+                  <ReceiptText className="w-3 h-3 text-slate-500 shrink-0" strokeWidth={1.75} />
+                  <span>Commission Invoice</span>
+                </button>
+              )}
+              {onOpenNotifyOwner && (
+                <button
+                  type="button"
+                  data-testid={`notify-owner-btn-${property.id}`}
+                  onClick={() => onOpenNotifyOwner(property)}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-md border border-amber-200 transition-colors cursor-pointer whitespace-nowrap"
+                  title="Escalate a repair quote, arrears notice, or lease update to the property owner"
+                >
+                  <Bell className="w-3 h-3 text-amber-700 shrink-0" strokeWidth={1.75} />
+                  <span>Notify Owner</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
