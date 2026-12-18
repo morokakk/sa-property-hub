@@ -2,6 +2,8 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
+  BulkCreateCommissionInvoicesInput,
+  BulkCreateCommissionInvoicesResult,
   CommissionInvoiceIssuerSnapshot,
   CommissionInvoiceItem,
   CommissionInvoiceMetadata,
@@ -128,6 +130,16 @@ function mapCommissionInvoiceRow(row: Record<string, any>): CommissionInvoiceIte
   };
 }
 
+import { MAX_BULK_COMMISSION_BATCH } from '@/lib/calculations/agencyCommission';
+
+function isSkippableBulkCommissionError(message: string | undefined, code: string | undefined): boolean {
+  const msg = (message || '').trim();
+  if (code === '23505' || /already exists/i.test(msg)) return true;
+  if (/no collected rent/i.test(msg)) return true;
+  if (/commission_percent must be greater than zero/i.test(msg)) return true;
+  return false;
+}
+
 export async function createCommissionInvoice(
   input: CreateCommissionInvoiceInput
 ): Promise<{ success: boolean; invoice?: CommissionInvoiceItem; error?: string }> {
@@ -239,4 +251,123 @@ export async function updateCommissionInvoiceStatus(
     return { success: false, error: 'Unexpected empty response updating invoice status.' };
   }
   return { success: true, invoice: mapCommissionInvoiceRow(row) };
+}
+
+export async function bulkCreateCommissionInvoices(
+  input: BulkCreateCommissionInvoicesInput
+): Promise<BulkCreateCommissionInvoicesResult> {
+  const billingMonth = typeof input?.billingMonth === 'string' ? input.billingMonth.trim() : '';
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(billingMonth)) {
+    return {
+      success: false,
+      createdInvoices: [],
+      skippedPropertyIds: [],
+      failedItems: [],
+      error: 'Billing month must be in YYYY-MM format.',
+    };
+  }
+
+  const rawIds = Array.isArray(input?.propertyIds) ? input.propertyIds : [];
+  const uniquePropertyIds = Array.from(
+    new Set(
+      rawIds
+        .map((id) => (typeof id === 'string' ? id.trim() : ''))
+        .filter(Boolean)
+    )
+  );
+
+  if (uniquePropertyIds.length === 0) {
+    return {
+      success: false,
+      createdInvoices: [],
+      skippedPropertyIds: [],
+      failedItems: [],
+      error: 'Select at least one property to issue commission invoices.',
+    };
+  }
+
+  if (uniquePropertyIds.length > MAX_BULK_COMMISSION_BATCH) {
+    return {
+      success: false,
+      createdInvoices: [],
+      skippedPropertyIds: [],
+      failedItems: [],
+      error: `Bulk commission batch is limited to ${MAX_BULK_COMMISSION_BATCH} properties at a time.`,
+    };
+  }
+
+  const auth = await authenticate(input?.accessToken);
+  if (!auth.user || !auth.supabase) {
+    return {
+      success: false,
+      createdInvoices: [],
+      skippedPropertyIds: [],
+      failedItems: [],
+      error: auth.error || 'Authentication required.',
+    };
+  }
+
+  const notes = typeof input.notes === 'string' && input.notes.trim() ? input.notes.trim() : null;
+  const createdInvoices: CommissionInvoiceItem[] = [];
+  const skippedPropertyIds: string[] = [];
+  const failedItems: Array<{ propertyId: string; error: string }> = [];
+
+  for (const propertyId of uniquePropertyIds) {
+    try {
+      const { data, error } = await auth.supabase.rpc('manager_create_commission_invoice', {
+        p_property_id: propertyId,
+        p_billing_month: billingMonth,
+        p_notes: notes,
+      });
+
+      if (error) {
+        const errCode = (error as { code?: string }).code;
+        if (isSkippableBulkCommissionError(error.message, errCode)) {
+          skippedPropertyIds.push(propertyId);
+        } else {
+          failedItems.push({
+            propertyId,
+            error: friendlyCommissionError(
+              error.message,
+              errCode,
+              'Failed to create commission invoice.'
+            ),
+          });
+        }
+        continue;
+      }
+
+      const row = asObject(data);
+      if (!row) {
+        failedItems.push({
+          propertyId,
+          error: 'Unexpected empty response from commission invoice RPC.',
+        });
+        continue;
+      }
+
+      createdInvoices.push(mapCommissionInvoiceRow(row));
+    } catch (err: unknown) {
+      failedItems.push({
+        propertyId,
+        error: err instanceof Error ? err.message : 'Unexpected error issuing commission invoice.',
+      });
+    }
+  }
+
+  const success =
+    createdInvoices.length > 0 || (failedItems.length === 0 && skippedPropertyIds.length > 0);
+
+  return {
+    success,
+    createdInvoices,
+    skippedPropertyIds,
+    failedItems,
+    ...(success
+      ? {}
+      : {
+          error:
+            failedItems[0]?.error || 'No commission invoices could be issued for the selected batch.',
+        }),
+  };
 }

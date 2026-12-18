@@ -74,11 +74,15 @@ const CommissionInvoiceModal = dynamic(
   () => import('@/components/mandates/CommissionInvoiceModal').then((m) => m.CommissionInvoiceModal),
   { ssr: false }
 );
+const BulkCommissionInvoiceModal = dynamic(
+  () => import('@/components/mandates/BulkCommissionInvoiceModal').then((m) => m.BulkCommissionInvoiceModal),
+  { ssr: false }
+);
 const CommissionInvoicePrintModal = dynamic(
   () => import('@/components/mandates/CommissionInvoicePrintModal').then((m) => m.CommissionInvoicePrintModal),
   { ssr: false }
 );
-import { Sparkles, Plus, CheckCircle2, Building2, Archive, Loader2, Check, X, Pencil, RotateCcw, Store, Search, ShieldCheck, Bell, Folder, ChevronDown, ChevronRight, Users } from 'lucide-react';
+import { Sparkles, Plus, CheckCircle2, Building2, Archive, Loader2, Check, X, Pencil, RotateCcw, Store, Search, ShieldCheck, Bell, Folder, ChevronDown, ChevronRight, Users, ReceiptText } from 'lucide-react';
 import { usePortfolioStore, countMissingRentalReminders } from '@/lib/store/usePortfolioStore';
 import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
 import { formatDateParts } from '@/lib/calculations/recurrence';
@@ -139,6 +143,7 @@ export default function RentalPortfolioPage() {
     initialUnitFilter?: string;
   } | null>(null);
   const [commissionInvoicePropId, setCommissionInvoicePropId] = useState<string | null>(null);
+  const [isBulkCommissionOpen, setIsBulkCommissionOpen] = useState(false);
   const [printingInvoice, setPrintingInvoice] = useState<CommissionInvoiceItem | null>(null);
   const [managedPaymentTarget, setManagedPaymentTarget] = useState<{
     propertyId: string;
@@ -155,8 +160,16 @@ export default function RentalPortfolioPage() {
     typeof window === 'undefined'
       ? useCloudSyncStore.getState().isAuthenticated
       : storeIsAuthenticated;
-  const managedRentals = useManagedRentalsStore((s) => s.managedRentals);
-  const incomingMandates = useManagedRentalsStore((s) => s.incomingMandates);
+  const storeManagedRentals = useManagedRentalsStore((s) => s.managedRentals);
+  const storeIncomingMandates = useManagedRentalsStore((s) => s.incomingMandates);
+  const managedRentals =
+    typeof window === 'undefined'
+      ? useManagedRentalsStore.getState().managedRentals
+      : storeManagedRentals;
+  const incomingMandates =
+    typeof window === 'undefined'
+      ? useManagedRentalsStore.getState().incomingMandates
+      : storeIncomingMandates;
   const storeOwnerMandates = useManagedRentalsStore((s) => s.ownerMandates);
   const storeOwnerActivity = useManagedRentalsStore((s) => s.ownerActivity);
   const storeOwnerInvoices = useManagedRentalsStore((s) => s.ownerCommissionInvoices);
@@ -199,6 +212,7 @@ export default function RentalPortfolioPage() {
       setManagedNotifyPropId(null);
       setManagedApplicantsTarget(null);
       setCommissionInvoicePropId(null);
+      setIsBulkCommissionOpen(false);
       setPrintingInvoice(null);
       setManagedPaymentTarget(null);
       return;
@@ -474,6 +488,14 @@ export default function RentalPortfolioPage() {
     }
     return map;
   }, [ownerMandates]);
+
+  const fullAgentManagedCount = useMemo(
+    () =>
+      managedRentals.filter(
+        (prop) => prop.mandate.accessLevel === 'full_agent' && prop.mandate.status === 'active'
+      ).length,
+    [managedRentals]
+  );
 
   const distinctManagedOwners = useMemo(() => {
     const map = new Map<string, string>();
@@ -939,15 +961,28 @@ export default function RentalPortfolioPage() {
                     <div />
                   )}
 
-                  <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={managedSearchQuery}
-                      onChange={(e) => setManagedSearchQuery(e.target.value)}
-                      placeholder="Search managed properties..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-                    />
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+                    <div className="relative w-full sm:w-64">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={managedSearchQuery}
+                        onChange={(e) => setManagedSearchQuery(e.target.value)}
+                        placeholder="Search managed properties..."
+                        className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                    {fullAgentManagedCount >= 2 && (
+                      <button
+                        type="button"
+                        data-testid="managed-bulk-commission-btn"
+                        onClick={() => setIsBulkCommissionOpen(true)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-xs text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <ReceiptText className="w-4 h-4 text-slate-600 shrink-0" strokeWidth={1.75} />
+                        Bulk Commission
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1817,6 +1852,15 @@ export default function RentalPortfolioPage() {
               isOpen={Boolean(activeManagedCommissionProp)}
               property={activeManagedCommissionProp}
               onClose={() => setCommissionInvoicePropId(null)}
+              onViewInvoice={(inv) => setPrintingInvoice(inv)}
+              onShowToast={showToast}
+            />
+          )}
+          {fullAgentManagedCount >= 2 && (
+            <BulkCommissionInvoiceModal
+              isOpen={isBulkCommissionOpen}
+              onClose={() => setIsBulkCommissionOpen(false)}
+              managedRentals={managedRentals}
               onViewInvoice={(inv) => setPrintingInvoice(inv)}
               onShowToast={showToast}
             />

@@ -57,6 +57,7 @@ export interface ManagedRentalsStoreState {
   fetchOwnerActivity: (accessToken: string) => Promise<void>;
   fetchManagerCommissionInvoices: (accessToken: string) => Promise<void>;
   prependManagerCommissionInvoice: (invoice: CommissionInvoiceItem) => void;
+  prependManagerCommissionInvoices: (invoices: CommissionInvoiceItem[]) => void;
   updateOwnerInvoiceStatusLocally: (updated: CommissionInvoiceItem) => void;
   acknowledgeOwnerAlerts: (ids: string[], accessToken: string) => Promise<{ success: boolean; error?: string }>;
   appendManagedMaintenanceLog: (propertyId: string, log: MaintenanceLog) => void;
@@ -223,6 +224,17 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
       managerCommissionInvoices: [
         invoice,
         ...state.managerCommissionInvoices.filter((item) => item.id !== invoice.id),
+      ],
+    }));
+  },
+
+  prependManagerCommissionInvoices: (invoices: CommissionInvoiceItem[]) => {
+    if (!Array.isArray(invoices) || invoices.length === 0) return;
+    const incomingIds = new Set(invoices.map((item) => item.id));
+    set((state) => ({
+      managerCommissionInvoices: [
+        ...invoices,
+        ...state.managerCommissionInvoices.filter((item) => !incomingIds.has(item.id)),
       ],
     }));
   },

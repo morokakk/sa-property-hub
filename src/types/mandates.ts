@@ -386,3 +386,18 @@ export interface UpdateCommissionInvoiceStatusInput {
   paymentReference?: string;
   accessToken?: string;
 }
+
+export interface BulkCreateCommissionInvoicesInput {
+  propertyIds: string[];
+  billingMonth: string; // YYYY-MM
+  notes?: string;
+  accessToken?: string;
+}
+
+export interface BulkCreateCommissionInvoicesResult {
+  success: boolean;
+  createdInvoices: CommissionInvoiceItem[];
+  skippedPropertyIds: string[];
+  failedItems: Array<{ propertyId: string; error: string }>;
+  error?: string;
+}
