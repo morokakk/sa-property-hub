@@ -329,7 +329,7 @@ describe('Property Manager Phase 3B — Commission Invoicing UI & Owner Approve/
     expect(zeroRentHtml).toContain('data-testid="commission-guard-zero-rent"');
     expect(zeroRentHtml).toContain('No rent payments are logged');
 
-    // 4. Issued Invoices tab renders Awaiting Approval, Approved, and Paid status pills
+    // 4. Issued Invoices tab renders Awaiting Approval, Approved, Paid status pills & conditional labels
     useManagedRentalsStore.setState({
       managerCommissionInvoices: [
         sampleVatInvoice,
@@ -350,15 +350,37 @@ describe('Property Manager Phase 3B — Commission Invoicing UI & Owner Approve/
     expect(issuedHtml).toContain('Awaiting Approval');
     expect(issuedHtml).toContain('Approved');
     expect(issuedHtml).toContain('Paid');
+    expect(issuedHtml).toContain('Net Disbursement');
+    expect(issuedHtml).toContain('Collected Rent');
     expect(issuedHtml).toContain('EFT-9912');
     expect(issuedHtml).toContain('View / Print');
+
+    // 5. owner_direct live preview uses Collected Rent instead of Net Disbursement to Owner
+    const ownerDirectProp: ManagedRentalProperty = {
+      ...sampleFullAgentProp,
+      mandate: { ...fullAgentMandate, collectionModel: 'owner_direct' },
+    };
+    const ownerDirectPreviewHtml = renderToStaticMarkup(
+      <CommissionInvoiceModal
+        isOpen
+        property={ownerDirectProp}
+        onClose={noop}
+        onViewInvoice={noop}
+        initialBillingMonth="2026-12"
+      />
+    );
+    expect(ownerDirectPreviewHtml).toContain('Invoice Owner (EFT)');
+    expect(ownerDirectPreviewHtml).not.toContain('Net Disbursement to Owner');
+    expect(ownerDirectPreviewHtml).toContain('data-testid="commission-preview-net"');
   });
 
-  it('CommissionInvoicePrintModal stacks at z-[60], displays TAX INVOICE vs COMMISSION INVOICE, immutable snapshot, and omits empty bank fields', () => {
+  it('CommissionInvoicePrintModal stacks at z-[60], displays clean Issued By heading, TAX INVOICE vs COMMISSION INVOICE, and omits empty bank fields', () => {
     const vatPrintHtml = renderToStaticMarkup(
       <CommissionInvoicePrintModal invoice={sampleVatInvoice} isOpen onClose={noop} />
     );
     expect(vatPrintHtml).toContain('z-[60]');
+    expect(vatPrintHtml).toContain('Issued By');
+    expect(vatPrintHtml).not.toContain('Immutable Snapshot');
     expect(vatPrintHtml).toContain('TAX INVOICE');
     expect(vatPrintHtml).toContain('INV-202612-8957');
     expect(vatPrintHtml).toContain('Apex Letting (Pty) Ltd');
@@ -378,11 +400,16 @@ describe('Property Manager Phase 3B — Commission Invoicing UI & Owner Approve/
     expect(nonVatPrintHtml).toContain('Payable by Property Owner via EFT');
     expect(nonVatPrintHtml).toContain('EFT-9912');
 
-    // WhatsApp summary contains zero emojis and accurate ZAR amounts
-    const waText = formatCommissionInvoiceWhatsApp(sampleVatInvoice);
-    expect(waText).toContain('*TAX INVOICE — INV-202612-8957*');
-    expect(waText).toContain('VAT (15%)');
-    expect(waText).toContain('Apex Letting (Pty) Ltd');
+    // WhatsApp summary includes Net Disbursement only for agency_trust, omits it for owner_direct
+    const waTrustText = formatCommissionInvoiceWhatsApp(sampleVatInvoice);
+    expect(waTrustText).toContain('*TAX INVOICE — INV-202612-8957*');
+    expect(waTrustText).toContain('VAT (15%)');
+    expect(waTrustText).toContain('Net Disbursement to Owner');
+    expect(waTrustText).toContain('Apex Letting (Pty) Ltd');
+
+    const waDirectText = formatCommissionInvoiceWhatsApp(sampleNonVatInvoice);
+    expect(waDirectText).toContain('Collected Rent:');
+    expect(waDirectText).not.toContain('Net Disbursement to Owner');
   });
 
   it('OwnerMandateActivityDrawer renders Commission Invoices tab, resolves invoice cards in All Activity, and isolates state from usePortfolioStore', async () => {
@@ -421,14 +448,14 @@ describe('Property Manager Phase 3B — Commission Invoicing UI & Owner Approve/
     });
     mockListCommissionInvoices.mockResolvedValueOnce({
       success: true,
-      invoices: [sampleVatInvoice],
+      invoices: [sampleVatInvoice, sampleNonVatInvoice],
     });
 
     await useManagedRentalsStore.getState().fetchOwnerActivity('tok-owner');
     // Unread badge counts both open escalation AND open commission invoice (deduped by id)
     expect(useManagedRentalsStore.getState().unreadEscalationCount).toBe(2);
 
-    // 1. Commission Invoices tab renders Approve, Mark Paid, and View / Print
+    // 1. Commission Invoices tab renders Approve, Mark Paid, View / Print, Net Disbursement (trust) & Collected Rent (owner_direct)
     const invoicesTabHtml = renderToStaticMarkup(
       <OwnerMandateActivityDrawer
         isOpen
@@ -439,7 +466,9 @@ describe('Property Manager Phase 3B — Commission Invoicing UI & Owner Approve/
       />
     );
     expect(invoicesTabHtml).toContain('data-testid="owner-activity-tab-invoices"');
-    expect(invoicesTabHtml).toContain('Commission Invoices (1)');
+    expect(invoicesTabHtml).toContain('Commission Invoices (2)');
+    expect(invoicesTabHtml).toContain('Net Disbursement');
+    expect(invoicesTabHtml).toContain('Collected Rent');
     expect(invoicesTabHtml).toContain(`data-testid="approve-invoice-btn-${sampleVatInvoice.id}"`);
     expect(invoicesTabHtml).toContain(`data-testid="invoice-pay-ref-input-${sampleVatInvoice.id}"`);
     expect(invoicesTabHtml).toContain(`data-testid="confirm-paid-invoice-btn-${sampleVatInvoice.id}"`);

@@ -280,9 +280,18 @@ export const OwnerMandateActivityDrawer: React.FC<OwnerMandateActivityDrawerProp
             </strong>
           </div>
           <div className="text-right">
-            <span className="text-slate-500 block">Net Disbursement</span>
+            <span className="text-slate-500 block">
+              {m.settlementDirection === 'deducted_from_trust'
+                ? 'Net Disbursement'
+                : 'Collected Rent'}
+            </span>
             <strong className="font-mono text-emerald-700 tabular-nums">
-              {formatZAR(m.netDisbursementToOwnerZAR, { includeDecimals: true })}
+              {formatZAR(
+                m.settlementDirection === 'deducted_from_trust'
+                  ? m.netDisbursementToOwnerZAR
+                  : m.collectedRentZAR,
+                { includeDecimals: true }
+              )}
             </strong>
           </div>
         </div>
