@@ -39,7 +39,7 @@ export function ManagedRentalSummaryKpis({ properties }: ManagedRentalSummaryKpi
       }
 
       const arrears = calculatePropertyArrears(toManagedDisplayProperty(prop));
-      totalArrearsZAR += arrears.totalArrearsZAR || 0;
+      totalArrearsZAR += Math.max(0, arrears.totalArrearsZAR || 0);
 
       for (const item of prop.maintenanceHistory || []) {
         if (item.status !== 'Resolved') {

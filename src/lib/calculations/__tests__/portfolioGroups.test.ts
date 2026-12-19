@@ -185,4 +185,25 @@ describe('portfolioGroups pure helper', () => {
     expect(ungroupedBucket.isUngrouped).toBe(true);
     expect(ungroupedBucket.propertyCount).toBe(1);
   });
+
+  it('never nets prepayment credits against real arrears across properties in the same group (P1-3)', () => {
+    const creditProp = makeRental({
+      id: 'credit-prop',
+      portfolioGroup: 'Cluster A',
+      leases: [],
+      monthlyGrossRentZAR: 0,
+      arrearsOpeningBalanceZAR: -15000,
+    });
+    const arrearsProp = makeRental({
+      id: 'arrears-prop',
+      portfolioGroup: 'Cluster A',
+      leases: [],
+      monthlyGrossRentZAR: 0,
+      arrearsOpeningBalanceZAR: 15000,
+    });
+
+    const buckets = groupRentalsByPortfolio([creditProp, arrearsProp]);
+    expect(buckets).toHaveLength(1);
+    expect(buckets[0].totalArrearsZAR).toBe(15000);
+  });
 });

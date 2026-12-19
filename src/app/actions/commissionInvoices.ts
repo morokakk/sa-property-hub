@@ -231,7 +231,7 @@ export async function listCommissionInvoices(input: {
 
   const { data, error } = await query
     .order('created_at', { ascending: false })
-    .limit(50);
+    .limit(250);
 
   if (error) {
     return {

@@ -11,6 +11,7 @@ import {
 } from '../hydrateFromCloud';
 import { supabase } from '@/lib/supabaseClient';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import * as migrateModule from '../migrateToCloud';
 
 // Mock supabase client
@@ -762,6 +763,13 @@ describe('hydrateFromCloud Execution Engine', () => {
       });
 
       // Brand-new account with 0 cloud rows signs in without prior SIGNED_OUT
+      useManagedRentalsStore.setState({
+        managedRentals: [{ id: 'stale-mgr-prop' } as any],
+        ownerActivity: [{ id: 'stale-alert' } as any],
+        ownerCommissionInvoices: [{ id: 'stale-owner-inv' } as any],
+        managerCommissionInvoices: [{ id: 'stale-mgr-inv' } as any],
+      });
+
       (supabase.auth.getUser as any).mockResolvedValue({
         data: { user: { id: 'user-brand-new-empty', email: 'newuser@example.com' } },
         error: null,
@@ -781,10 +789,64 @@ describe('hydrateFromCloud Execution Engine', () => {
       expect(
         usePortfolioStore.getState().rentals.some((r) => r.id === 'prior-user-private-rental')
       ).toBe(false);
+      // Managed portfolio store must also be cleared cleanly (P1-1)
+      expect(useManagedRentalsStore.getState().managedRentals).toEqual([]);
+      expect(useManagedRentalsStore.getState().ownerActivity).toEqual([]);
+      expect(useManagedRentalsStore.getState().ownerCommissionInvoices).toEqual([]);
+      expect(useManagedRentalsStore.getState().managerCommissionInvoices).toEqual([]);
       // Feedback log cleared and last_sync_user_id updated to the new user
       expect(storageMap.has('sa_prop_hub_feedback_log')).toBe(false);
       expect(storageMap.has('cloud_sync_completed')).toBe(false);
       expect(storageMap.get('last_sync_user_id')).toBe('user-brand-new-empty');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('clears useManagedRentalsStore on populated-cloud cross-user switch without prior SIGNED_OUT (P1-1)', async () => {
+    const storageMap = new Map<string, string>([['last_sync_user_id', 'user-prior-owner']]);
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn((k: string) => storageMap.get(k) ?? null),
+      setItem: vi.fn((k: string, v: string) => {
+        storageMap.set(k, v);
+      }),
+      removeItem: vi.fn((k: string) => {
+        storageMap.delete(k);
+      }),
+    });
+
+    try {
+      useManagedRentalsStore.setState({
+        managedRentals: [{ id: 'prior-managed-prop' } as any],
+        ownerActivity: [{ id: 'prior-owner-alert' } as any],
+        ownerCommissionInvoices: [{ id: 'prior-owner-inv' } as any],
+        managerCommissionInvoices: [{ id: 'prior-mgr-inv' } as any],
+      });
+
+      (supabase.auth.getUser as any).mockResolvedValue({
+        data: { user: { id: 'user-second-account', email: 'second@example.com' } },
+        error: null,
+      });
+
+      (supabase.from as any).mockImplementation((table: string) => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({
+            data:
+              table === 'profiles'
+                ? [{ id: 'user-second-account', user_id: 'user-second-account', entity_name: 'Second Co' }]
+                : [],
+            error: null,
+          }),
+        }),
+      }));
+
+      const res = await hydrateFromCloud();
+      expect(res.success).toBe(true);
+      expect(res.hydrated).toBe(true);
+      expect(useManagedRentalsStore.getState().managedRentals).toEqual([]);
+      expect(useManagedRentalsStore.getState().ownerActivity).toEqual([]);
+      expect(useManagedRentalsStore.getState().ownerCommissionInvoices).toEqual([]);
+      expect(useManagedRentalsStore.getState().managerCommissionInvoices).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
     }

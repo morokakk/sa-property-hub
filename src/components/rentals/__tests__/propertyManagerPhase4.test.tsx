@@ -8,9 +8,10 @@ import { mapRentals } from '@/lib/db/migrateToCloud';
 import { unmapRentals } from '@/lib/db/hydrateFromCloud';
 import { bulkCreatePropertyMandates, listIncomingMandates } from '@/app/actions/propertyMandates';
 import { DelegatePropertyModal } from '../modals/DelegatePropertyModal';
+import { ManagedRentalSummaryKpis } from '../ManagedRentalSummaryKpis';
 import RentalPortfolioPage from '@/app/rentals/page';
 import type { RentalProperty } from '@/types';
-import type { PropertyMandate } from '@/types/mandates';
+import type { ManagedRentalProperty, PropertyMandate } from '@/types/mandates';
 
 const mockGetUser = vi.fn();
 const mockRpc = vi.fn();
@@ -442,5 +443,64 @@ describe('Property Manager Phase 4 — Portfolio Groups & Bulk Delegation', () =
     expect(res.success).toBe(true);
     expect(res.mandates[0].propertyTitle).toBe('Sandton View 401');
     expect(res.mandates[0].propertyCity).toBe('Sandton');
+  });
+
+  it('ManagedRentalSummaryKpis never nets a -R 15,000 prepayment against +R 15,000 arrears (P1-3)', () => {
+    const baseMandate = (id: string, propId: string): PropertyMandate => ({
+      id,
+      ownerUserId: 'owner-1',
+      propertyId: propId,
+      managerUserId: 'mgr-1',
+      managerEmail: 'mgr@agency.co.za',
+      accessLevel: 'full_agent',
+      status: 'active',
+      collectionModel: 'agency_trust',
+      commissionBasis: 'collected_rent',
+      commissionPercent: 8,
+      fixedMonthlyFeeZAR: null,
+      vatApplicable: true,
+      startsAt: '2026-01-01',
+      expiresAt: '2027-12-31',
+      revokedAt: null,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
+
+    const baseManaged = (id: string, openingBalance: number): ManagedRentalProperty => ({
+      id,
+      title: `Managed ${id}`,
+      address: '1 Main Rd',
+      city: 'Sandton',
+      propertyType: 'Sectional Title Apartment',
+      leases: [],
+      archivedLeases: [],
+      applicants: [],
+      monthlyGrossRentZAR: 0,
+      paymentRecords: [],
+      arrearsWriteOffs: [],
+      arrearsOpeningBalanceZAR: openingBalance,
+      unpaidUtilityArrearsZAR: 0,
+      maintenanceHistory: [],
+      status: 'Occupied',
+      utilityStatements: [],
+      meterReadings: [],
+      meterRegistry: [],
+      mandate: baseMandate(`m-${id}`, id),
+      statementIssuerProfile: {
+        collectionModel: 'agency_trust',
+        entityName: 'Owner 1',
+        attributionLabel: 'Owner 1',
+      },
+    });
+
+    const html = renderToStaticMarkup(
+      <ManagedRentalSummaryKpis
+        properties={[baseManaged('p-credit', -15000), baseManaged('p-arrears', 15000)]}
+      />
+    );
+
+    expect(html).toContain('Outstanding tenant balances');
+    expect(html).not.toContain('All managed units up to date');
+    expect(html).toMatch(/15[\s\u00a0,]000/);
   });
 });

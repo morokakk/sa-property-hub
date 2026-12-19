@@ -241,6 +241,8 @@ export function isStockDemoState(state?: PortfolioMigrationPayload | null): bool
       r.purchasePriceZAR !== orig.purchasePriceZAR ||
       r.monthlyGrossRentZAR !== orig.monthlyGrossRentZAR ||
       r.outstandingBondBalanceZAR !== orig.outstandingBondBalanceZAR ||
+      (r.portfolioGroup?.replace(/\s+/g, ' ').trim() || '') !==
+        (orig.portfolioGroup?.replace(/\s+/g, ' ').trim() || '') ||
       JSON.stringify(r.zoningProfile) !== JSON.stringify(orig.zoningProfile) ||
       JSON.stringify(r.applicants || []) !== JSON.stringify(orig.applicants || [])
     );

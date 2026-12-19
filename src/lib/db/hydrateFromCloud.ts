@@ -21,6 +21,7 @@ import {
   PortfolioStateSnapshot,
 } from './mergePortfolioState';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { migrateToCloud } from './migrateToCloud';
 import { migrateNegativeArrearsToRental } from '@/lib/calculations/arrears';
 import {
@@ -807,6 +808,7 @@ export async function hydrateFromCloud(options?: {
             `hydrateFromCloud: Session switch detected (previous sync: ${lastSyncUserId}, current: ${user.id}) with empty cloud portfolio. Purging prior user's local state.`
           );
           resetKnownHydratedManagerIds();
+          useManagedRentalsStore.getState().resetManagedPortfolio();
           isApplyingCloudSnapshot.current = true;
           try {
             usePortfolioStore.getState().resetToDemoData();
@@ -865,6 +867,7 @@ export async function hydrateFromCloud(options?: {
           `hydrateFromCloud: Session switch detected (previous sync: ${lastSyncUserId}, current: ${user.id}). Discarding stale local state to prevent cross-account contamination.`
         );
         resetKnownHydratedManagerIds();
+        useManagedRentalsStore.getState().resetManagedPortfolio();
         mergedState = cloudSnapshot;
         hasNewLocalItems = false;
       } else {

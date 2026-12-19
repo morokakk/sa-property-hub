@@ -62,6 +62,7 @@ let hasHydratedThisSession = false;
 let pendingRepush = false;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let lastFailedOp: 'hydrate' | 'push' | null = null;
+let activeSessionUserId: string | null = null;
 
 function setSync(patch: Partial<CloudSyncState>) {
   useCloudSyncStore.setState(patch);
@@ -318,6 +319,7 @@ export function markSignedOut() {
   hasHydratedThisSession = false;
   mutatedBeforeHydration = false;
   lastFailedOp = null;
+  activeSessionUserId = null;
   pendingDirtySlices.clear();
   resetKnownHydratedManagerIds();
   useManagedRentalsStore.getState().resetManagedPortfolio();
@@ -431,6 +433,7 @@ export function __resetAutoCloudSyncForTests() {
   mutatedDuringHydration = false;
   mutatedBeforeHydration = false;
   lastFailedOp = null;
+  activeSessionUserId = null;
   pendingDirtySlices.clear();
   resetKnownHydratedManagerIds();
   for (const key of Object.keys(pendingExplicitDeletes) as CloudCollectionTable[]) {
@@ -491,6 +494,23 @@ export function useAutoCloudSync() {
       }
 
       if (session?.user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+        let lastSyncUserId: string | null = null;
+        if (typeof localStorage !== 'undefined') {
+          try {
+            lastSyncUserId = localStorage.getItem('last_sync_user_id');
+          } catch {
+            // Non-blocking
+          }
+        }
+        if (
+          (activeSessionUserId && activeSessionUserId !== session.user.id) ||
+          (lastSyncUserId && lastSyncUserId !== session.user.id)
+        ) {
+          useManagedRentalsStore.getState().resetManagedPortfolio();
+          resetKnownHydratedManagerIds();
+        }
+        activeSessionUserId = session.user.id;
+
         identifyAnalyticsUser(session.user.id);
         syncAnalyticsStorageMode('cloud_synced');
 

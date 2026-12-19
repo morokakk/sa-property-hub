@@ -168,6 +168,7 @@ describe('commissionInvoices Server Actions (Phase 3A)', () => {
     expect(mockFromCalls[0].calls).toContainEqual({ op: 'eq', args: ['kind', 'commission_invoice'] });
     expect(mockFromCalls[0].calls).toContainEqual({ op: 'eq', args: ['owner_user_id', 'owner-1'] });
     expect(mockFromCalls[0].calls).toContainEqual({ op: 'eq', args: ['property_id', 'prop-8957'] });
+    expect(mockFromCalls[0].calls).toContainEqual({ op: 'limit', args: [250] });
 
     mockGetUser.mockResolvedValueOnce({ data: { user: MANAGER }, error: null });
     const mgrRes = await listCommissionInvoices({
@@ -176,6 +177,7 @@ describe('commissionInvoices Server Actions (Phase 3A)', () => {
     });
     expect(mgrRes.success).toBe(true);
     expect(mockFromCalls[1].calls).toContainEqual({ op: 'eq', args: ['actor_user_id', 'manager-1'] });
+    expect(mockFromCalls[1].calls).toContainEqual({ op: 'limit', args: [250] });
   });
 
   it('updateCommissionInvoiceStatus validates status locally and calls owner_update_commission_invoice_status', async () => {

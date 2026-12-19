@@ -990,6 +990,36 @@ describe('migrateToCloud Execution Engine', () => {
           investorProfile: INITIAL_INVESTOR_PROFILE,
         })
       ).toBe(false);
+
+      // User assigns a portfolioGroup to a stock demo rental -> should NOT be considered unmodified demo data (P1-5)
+      expect(
+        isStockDemoState({
+          rentals: [
+            {
+              ...INITIAL_RENTALS[0],
+              portfolioGroup: 'Sandton Cluster',
+            },
+            ...INITIAL_RENTALS.slice(1),
+          ],
+          flips: INITIAL_FLIPS,
+          investorProfile: INITIAL_INVESTOR_PROFILE,
+        })
+      ).toBe(false);
+
+      // Blank/whitespace-only portfolioGroup still counts as unmodified demo data
+      expect(
+        isStockDemoState({
+          rentals: [
+            {
+              ...INITIAL_RENTALS[0],
+              portfolioGroup: '   ',
+            },
+            ...INITIAL_RENTALS.slice(1),
+          ],
+          flips: INITIAL_FLIPS,
+          investorProfile: INITIAL_INVESTOR_PROFILE,
+        })
+      ).toBe(true);
     });
 
     it('blocks upload and returns CLOUD_PORTFOLIO_EXISTS if state is demo data and cloud records exist', async () => {

@@ -88,7 +88,7 @@ export function groupRentalsByPortfolio(rentals: RentalProperty[] = []): Portfol
     for (const prop of properties) {
       totalUnits += Math.max(1, prop.leases?.length || prop.numberOfUnits || 1);
       totalMonthlyRentZAR += calculateRentalCashflow(prop).totalGrossIncomeZAR;
-      totalArrearsZAR += calculatePropertyArrears(prop).totalArrearsZAR;
+      totalArrearsZAR += Math.max(0, calculatePropertyArrears(prop).totalArrearsZAR);
     }
 
     return {
