@@ -1160,7 +1160,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                       </div>
                       <div className="text-right">
                         <strong className="text-rose-600 font-bold text-sm block">
-                          - {formatZAR(calculateAgencyCommission(monthlyGrossRent, agencyCommissionPercent, agencyVatApplicable, agencyName).monthlyAgentFeeZAR)}/m
+                          - {formatZAR(calculateAgencyCommission(monthlyGrossRent, agencyCommissionPercent, agencyVatApplicable, agencyName).monthlyAgentFeeZAR)}/mo
                         </strong>
                         <span className="text-[10px] text-slate-500">Deducted from gross rent</span>
                       </div>
@@ -1279,7 +1279,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                     <div className="flex items-center justify-between mb-1 gap-1">
                       <label className="block font-semibold text-slate-700 truncate">Annual Building Insurance</label>
                       <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">
-                        R {Math.round(annualBuildingInsurance / 12).toLocaleString()}/m
+                        R {Math.round(annualBuildingInsurance / 12).toLocaleString()}/mo
                       </span>
                     </div>
                     <input
@@ -1298,7 +1298,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                   <div>
                     <div className="flex items-center justify-between mb-1 gap-1">
                       <label className="block font-semibold text-slate-700 truncate">Body Corporate Levies</label>
-                      <span className="text-[10px] font-medium text-slate-500 shrink-0">{formatZAR(monthlyLevies)}/m</span>
+                      <span className="text-[10px] font-medium text-slate-500 shrink-0">{formatZAR(monthlyLevies)}/mo</span>
                     </div>
                     <input
                       type="number"
@@ -1317,7 +1317,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                 <div>
                   <div className="flex items-center justify-between mb-1 gap-1">
                     <label className="block font-semibold text-slate-700 truncate">Rates & Taxes</label>
-                    <span className="text-[10px] font-medium text-slate-500 shrink-0">{formatZAR(monthlyRates)}/m</span>
+                    <span className="text-[10px] font-medium text-slate-500 shrink-0">{formatZAR(monthlyRates)}/mo</span>
                   </div>
                   <input
                     type="number"
@@ -1367,7 +1367,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1 text-xs truncate">
-                      Bond Debit Order (ZAR/m)
+                      Bond Debit Order (ZAR/mo)
                     </label>
                     <input
                       type="number"
@@ -1396,7 +1396,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                         title={`Auto-calculate ${localLoanTermYears || 20}-year bond at ${editingProperty?.bondInterestRatePercent || 11.75}%`}
                       >
                         <span>
-                          Auto-PMT ({localLoanTermYears}y: {formatZAR(calculateMonthlyBondRepayment(bondBalance, editingProperty?.bondInterestRatePercent || 11.75, localLoanTermYears || 20))}/m)
+                          Auto-PMT ({localLoanTermYears}y: {formatZAR(calculateMonthlyBondRepayment(bondBalance, editingProperty?.bondInterestRatePercent || 11.75, localLoanTermYears || 20))}/mo)
                         </span>
                       </button>
                     )}
@@ -2637,7 +2637,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
           <div className="shrink-0 sticky bottom-0 z-20 bg-white/95 backdrop-blur border-t border-slate-200 px-6 py-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-slate-800 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
-                Gross Rent: <strong className="text-emerald-700 font-bold">{formatZAR(monthlyGrossRent)}/m</strong> • Units: <strong className="text-slate-900 font-bold">{formLeases.length}</strong>
+                Gross Rent: <strong className="text-emerald-700 font-bold">{formatZAR(monthlyGrossRent)}/mo</strong> • Units: <strong className="text-slate-900 font-bold">{formLeases.length}</strong>
               </span>
             </div>
             <div className="flex items-center gap-2">

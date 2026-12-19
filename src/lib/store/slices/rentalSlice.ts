@@ -19,6 +19,7 @@ import {
 } from '../utils/taskSync';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { reconcilePropertyStatus, calculateAgencyCommission } from '@/lib/calculations/rentals';
+import { reevaluateTenantScorecard } from '@/lib/calculations/vettingEngine';
 import { omitDealOverride } from '@/lib/proposalCopy';
 
 function computeActiveGrossRentZAR(leases: Lease[]): number {
@@ -788,7 +789,9 @@ export const createRentalSlice: StateCreator<
           annualEscalationPercent:
             params.annualEscalationPercent ?? targetLease.annualEscalationPercent ?? 7.0,
           status: 'Occupied',
-          vettingScorecard: applicant.vettingScorecard,
+          vettingScorecard: applicant.vettingScorecard
+            ? reevaluateTenantScorecard(params.monthlyRentZAR, applicant.vettingScorecard)
+            : undefined,
           inspectionRecord: undefined,
           statementToken: mintStatementToken(),
         };

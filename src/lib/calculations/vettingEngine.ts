@@ -1,6 +1,7 @@
 import {
   TenantRiskGrade,
   DepositMultiplier,
+  TenantVettingScorecard,
   TenantVettingScorecardInputs,
   TenantVettingScorecardOutputs,
 } from '@/types';
@@ -171,4 +172,43 @@ export function calculateRecommendedDeposit(
 ): number {
   if (multiplier <= 0) return 0;
   return Math.round(Math.max(0, monthlyRentZAR) * multiplier);
+}
+
+/**
+ * Returns true when a tenant vetting scorecard has POPIA consent recorded,
+ * completed inputs, and at least one bureau or income metric entered.
+ */
+export function isTenantScorecardVetted(
+  scorecard?: TenantVettingScorecard | null
+): boolean {
+  return Boolean(
+    scorecard?.popiaConsentRecorded &&
+      !scorecard.isPendingInputs &&
+      ((scorecard.bureauCreditScore || 0) > 0 ||
+        (scorecard.verifiedNetMonthlyIncomeZAR || 0) > 0)
+  );
+}
+
+/**
+ * Re-evaluates a stored vetting scorecard against a target monthly rent so
+ * affordability ratios, composite score, grade, and deposit multiplier stay current.
+ */
+export function reevaluateTenantScorecard(
+  monthlyRentZAR: number,
+  scorecard: TenantVettingScorecard
+): TenantVettingScorecard {
+  const inputs: TenantVettingScorecardInputs = {
+    assessmentDate: scorecard.assessmentDate,
+    popiaConsentRecorded: Boolean(scorecard.popiaConsentRecorded),
+    bureauCreditScore: scorecard.bureauCreditScore ?? 0,
+    verifiedNetMonthlyIncomeZAR: scorecard.verifiedNetMonthlyIncomeZAR ?? 0,
+    monthlyCpaDebtCommitmentsZAR: scorecard.monthlyCpaDebtCommitmentsZAR ?? 0,
+    hasOpenJudgmentsOrDefaults: Boolean(scorecard.hasOpenJudgmentsOrDefaults),
+    unpaidDebitOrderCount: scorecard.unpaidDebitOrderCount ?? 0,
+  };
+  const outputs = calculateTenantVetting(monthlyRentZAR, inputs);
+  return {
+    ...inputs,
+    ...outputs,
+  };
 }

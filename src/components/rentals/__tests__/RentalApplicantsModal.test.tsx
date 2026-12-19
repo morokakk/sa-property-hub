@@ -8,8 +8,32 @@ import {
 } from '../modals/RentalApplicantsModal';
 import { TenantVettingDrawer } from '../modals/TenantVettingDrawer';
 import RentalCard from '../RentalCard';
-import { RentalProperty } from '@/types';
+import { RentalProperty, TenantVettingScorecard } from '@/types';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { calculateTenantVetting } from '@/lib/calculations/vettingEngine';
+
+const makeScorecard = (
+  monthlyRentZAR: number,
+  overrides: Partial<{
+    bureauCreditScore: number;
+    verifiedNetMonthlyIncomeZAR: number;
+    monthlyCpaDebtCommitmentsZAR: number;
+    hasOpenJudgmentsOrDefaults: boolean;
+    unpaidDebitOrderCount: number;
+    popiaConsentRecorded: boolean;
+  }> = {}
+): TenantVettingScorecard => {
+  const inputs = {
+    assessmentDate: '2026-12-19',
+    popiaConsentRecorded: overrides.popiaConsentRecorded ?? true,
+    bureauCreditScore: overrides.bureauCreditScore ?? 750,
+    verifiedNetMonthlyIncomeZAR: overrides.verifiedNetMonthlyIncomeZAR ?? 40_000,
+    monthlyCpaDebtCommitmentsZAR: overrides.monthlyCpaDebtCommitmentsZAR ?? 2_000,
+    hasOpenJudgmentsOrDefaults: overrides.hasOpenJudgmentsOrDefaults ?? false,
+    unpaidDebitOrderCount: overrides.unpaidDebitOrderCount ?? 0,
+  };
+  return { ...inputs, ...calculateTenantVetting(monthlyRentZAR, inputs) };
+};
 
 const makeProperty = (overrides: Partial<RentalProperty> = {}): RentalProperty => ({
   id: 'prop-ui-1',
@@ -241,5 +265,240 @@ describe('RentalApplicantsModal, TenantVettingDrawer & RentalCard Turnover UI', 
     expect(cleanOccupiedHtml).not.toContain('Waitlist Lead');
     expect(cleanOccupiedHtml).not.toContain('Log Lead');
     expect(cleanOccupiedHtml).not.toContain('Vacant Unit');
+  });
+
+  it('shows Amber Unvetted / Risk Pending banner and inline TenantVettingDrawer in Place Tenant flow', () => {
+    const prop = makeProperty();
+    usePortfolioStore.setState({ rentals: [prop] });
+
+    const htmlClosed = renderToString(
+      <RentalApplicantsModal
+        isOpen={true}
+        property={prop}
+        initialPlacingApplicantId="app-ui-1"
+        onClose={vi.fn()}
+        onHandOffToNoticeModal={vi.fn()}
+      />
+    ).replace(/<!-- -->/g, '');
+
+    expect(htmlClosed).toContain('data-testid="placement-vetting-status"');
+    expect(htmlClosed).toContain('data-testid="placement-unvetted-banner"');
+    expect(htmlClosed).toContain('Unvetted / Risk Pending');
+    expect(htmlClosed).toContain('Run Pre-Lease Vetting');
+    expect(htmlClosed).not.toContain('Mandatory POPIA Consent');
+
+    const htmlExpanded = renderToString(
+      <RentalApplicantsModal
+        isOpen={true}
+        property={prop}
+        initialPlacingApplicantId="app-ui-1"
+        initialPlacingVettingOpen={true}
+        onClose={vi.fn()}
+        onHandOffToNoticeModal={vi.fn()}
+      />
+    ).replace(/<!-- -->/g, '');
+
+    expect(htmlExpanded).toContain('Hide Scorecard');
+    expect(htmlExpanded).toContain('Mandatory POPIA Consent');
+  });
+
+  it('renders vetted Grade A/B/C/D badges, Apply Recommended Deposit CTA, and risk warnings in Place Tenant', () => {
+    // Grade A with stale recommendedDepositZAR so Apply Recommended Deposit renders
+    const gradeAProp = makeProperty({
+      applicants: [
+        {
+          id: 'app-grade-a',
+          unitName: 'Unit 1',
+          fullName: 'Sipho Nkosi',
+          phone: '082 111 2222',
+          monthlyBudgetZAR: 9_000,
+          status: 'Vetted',
+          recommendedDepositZAR: 12_000, // differs from 1.0x * 8,000 = 8,000
+          vettingScorecard: makeScorecard(8_000, {
+            bureauCreditScore: 760,
+            verifiedNetMonthlyIncomeZAR: 40_000,
+            monthlyCpaDebtCommitmentsZAR: 2_000,
+          }),
+          createdAt: '2026-12-19T09:00:00Z',
+        },
+      ],
+    });
+    usePortfolioStore.setState({ rentals: [gradeAProp] });
+    const gradeAHtml = renderToString(
+      <RentalApplicantsModal
+        isOpen={true}
+        property={gradeAProp}
+        initialPlacingApplicantId="app-grade-a"
+        onClose={vi.fn()}
+        onHandOffToNoticeModal={vi.fn()}
+      />
+    ).replace(/<!-- -->/g, '');
+
+    expect(gradeAHtml).toContain('data-testid="placement-vetting-grade-pill"');
+    expect(gradeAHtml).toContain('Grade A');
+    expect(gradeAHtml).toContain('100/100');
+    expect(gradeAHtml).toContain('Bureau 760');
+    expect(gradeAHtml).toContain('1.0×');
+    expect(gradeAHtml).toContain('View / Edit Scorecard');
+    expect(gradeAHtml).toContain('data-testid="placement-apply-recommended-deposit-btn"');
+    expect(gradeAHtml).toContain('Apply Recommended Deposit');
+    expect(gradeAHtml).not.toContain('placement-grade-c-warning');
+    expect(gradeAHtml).not.toContain('placement-grade-d-warning');
+
+    // Grade B uses Slate (zero blue-)
+    // Bureau 680 (20) + RTI 30.8% (18) + DTI 38.5% (20) + Clean (10) + 0 unpaid (10) = 78
+    const gradeBScorecard = makeScorecard(8_000, {
+      bureauCreditScore: 680,
+      verifiedNetMonthlyIncomeZAR: 26_000,
+      monthlyCpaDebtCommitmentsZAR: 2_000,
+    });
+    expect(gradeBScorecard.riskGrade).toBe('Grade B (Moderate Risk)');
+    const gradeBProp = makeProperty({
+      applicants: [
+        {
+          id: 'app-grade-b',
+          unitName: 'Unit 1',
+          fullName: 'Bongiwe Zulu',
+          phone: '082 222 3333',
+          monthlyBudgetZAR: 9_000,
+          status: 'Vetted',
+          vettingScorecard: gradeBScorecard,
+          createdAt: '2026-12-19T09:00:00Z',
+        },
+      ],
+    });
+    usePortfolioStore.setState({ rentals: [gradeBProp] });
+    const gradeBHtml = renderToString(
+      <RentalApplicantsModal
+        isOpen={true}
+        property={gradeBProp}
+        initialPlacingApplicantId="app-grade-b"
+        initialPlacingVettingOpen={true}
+        onClose={vi.fn()}
+        onHandOffToNoticeModal={vi.fn()}
+      />
+    ).replace(/<!-- -->/g, '');
+    expect(gradeBHtml).toContain('Grade B');
+    expect(gradeBHtml).toContain('bg-slate-100');
+    expect(gradeBHtml).not.toContain('blue-');
+    expect(gradeBHtml).not.toContain('indigo-');
+
+    // Grade C warning
+    const gradeCScorecard = makeScorecard(8_000, {
+      bureauCreditScore: 610,
+      verifiedNetMonthlyIncomeZAR: 26_000,
+      monthlyCpaDebtCommitmentsZAR: 5_000,
+      unpaidDebitOrderCount: 1,
+    });
+    expect(gradeCScorecard.riskGrade).toBe('Grade C (High Risk)');
+    const gradeCProp = makeProperty({
+      applicants: [
+        {
+          id: 'app-grade-c',
+          unitName: 'Unit 1',
+          fullName: 'Dumisani Ndlovu',
+          phone: '082 333 4444',
+          monthlyBudgetZAR: 8_500,
+          status: 'Vetted',
+          vettingScorecard: gradeCScorecard,
+          createdAt: '2026-12-19T09:00:00Z',
+        },
+      ],
+    });
+    usePortfolioStore.setState({ rentals: [gradeCProp] });
+    const gradeCHtml = renderToString(
+      <RentalApplicantsModal
+        isOpen={true}
+        property={gradeCProp}
+        initialPlacingApplicantId="app-grade-c"
+        onClose={vi.fn()}
+        onHandOffToNoticeModal={vi.fn()}
+      />
+    ).replace(/<!-- -->/g, '');
+    expect(gradeCHtml).toContain('data-testid="placement-grade-c-warning"');
+    expect(gradeCHtml).toContain('Deed of Suretyship / guarantor recommended');
+
+    // Grade D warning (no Apply Recommended Deposit CTA)
+    const gradeDScorecard = makeScorecard(8_000, {
+      bureauCreditScore: 480,
+      verifiedNetMonthlyIncomeZAR: 30_000,
+      hasOpenJudgmentsOrDefaults: true,
+    });
+    expect(gradeDScorecard.riskGrade).toBe('Grade D (Decline)');
+    const gradeDProp = makeProperty({
+      applicants: [
+        {
+          id: 'app-grade-d',
+          unitName: 'Unit 1',
+          fullName: 'Risk Lead',
+          phone: '082 444 5555',
+          monthlyBudgetZAR: 8_000,
+          status: 'Vetted',
+          vettingScorecard: gradeDScorecard,
+          createdAt: '2026-12-19T09:00:00Z',
+        },
+      ],
+    });
+    usePortfolioStore.setState({ rentals: [gradeDProp] });
+    const gradeDHtml = renderToString(
+      <RentalApplicantsModal
+        isOpen={true}
+        property={gradeDProp}
+        initialPlacingApplicantId="app-grade-d"
+        onClose={vi.fn()}
+        onHandOffToNoticeModal={vi.fn()}
+      />
+    ).replace(/<!-- -->/g, '');
+    expect(gradeDHtml).toContain('data-testid="placement-grade-d-warning"');
+    expect(gradeDHtml).toContain('PIE Act underwriting');
+    expect(gradeDHtml).not.toContain('data-testid="placement-apply-recommended-deposit-btn"');
+  });
+
+  it('keeps TenantVettingDrawer strictly on 4-tone palette (zero indigo- or blue-) across unvetted and Grade B states', () => {
+    const unvettedHtml = renderToString(
+      <TenantVettingDrawer
+        monthlyRentZAR={10_000}
+        onUpdateScorecard={vi.fn()}
+        onApplyDeposit={vi.fn()}
+        defaultExpanded={true}
+      />
+    );
+    expect(unvettedHtml).not.toContain('indigo-');
+    expect(unvettedHtml).not.toContain('blue-');
+    expect(unvettedHtml).toContain('bg-emerald-600');
+
+    const gradeBHtml = renderToString(
+      <TenantVettingDrawer
+        scorecard={makeScorecard(10_000, {
+          bureauCreditScore: 680,
+          verifiedNetMonthlyIncomeZAR: 32_000,
+          monthlyCpaDebtCommitmentsZAR: 6_000,
+        })}
+        monthlyRentZAR={10_000}
+        onUpdateScorecard={vi.fn()}
+        onApplyDeposit={vi.fn()}
+        defaultExpanded={true}
+      />
+    );
+    expect(gradeBHtml).not.toContain('indigo-');
+    expect(gradeBHtml).not.toContain('blue-');
+  });
+
+  it('preserves owner-only placement boundary in managed full_agent mode', () => {
+    const prop = makeProperty();
+    const managedHtml = renderToString(
+      <RentalApplicantsModal
+        isOpen={true}
+        property={null}
+        propertyOverride={prop}
+        accessMode="full_agent"
+        initialPlacingApplicantId="app-ui-1"
+        onClose={vi.fn()}
+        onHandOffToNoticeModal={vi.fn()}
+      />
+    ).replace(/<!-- -->/g, '');
+
+    expect(managedHtml).not.toContain('Place Tenant');
+    expect(managedHtml).not.toContain('data-testid="placement-vetting-status"');
   });
 });

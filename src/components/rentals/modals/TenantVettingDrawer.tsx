@@ -8,6 +8,7 @@ import {
 import {
   calculateTenantVetting,
   calculateRecommendedDeposit,
+  isTenantScorecardVetted,
 } from '@/lib/calculations/vettingEngine';
 import { formatZAR } from '@/lib/formatters';
 import {
@@ -78,10 +79,10 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
   };
 
   const isPopiaChecked = currentInputs.popiaConsentRecorded;
-  const isVetted =
-    isPopiaChecked &&
-    !evaluation.isPendingInputs &&
-    (currentInputs.bureauCreditScore > 0 || currentInputs.verifiedNetMonthlyIncomeZAR > 0);
+  const isVetted = isTenantScorecardVetted({
+    ...currentInputs,
+    ...evaluation,
+  });
 
   const recommendedDepositAmount = calculateRecommendedDeposit(
     monthlyRentZAR,
@@ -105,7 +106,7 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
         aria-expanded={isOpen}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <div className="p-1 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 shrink-0">
+          <div className="p-1 rounded bg-slate-100 border border-slate-200 text-slate-700 shrink-0">
             <Scale className="w-3.5 h-3.5" />
           </div>
           <div className="truncate">
@@ -133,8 +134,8 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
               Grade A (Low Risk) • 1.0× Deposit
             </span>
           ) : evaluation.riskGrade === 'Grade B (Moderate Risk)' ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-              <Info className="w-3 h-3 text-blue-600" />
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+              <Info className="w-3 h-3 text-slate-600" />
               Grade B (Moderate Risk) • 1.5× Deposit
             </span>
           ) : evaluation.riskGrade === 'Grade C (High Risk)' ? (
@@ -173,7 +174,7 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
                 type="checkbox"
                 checked={isPopiaChecked}
                 onChange={(e) => handleInputChange('popiaConsentRecorded', e.target.checked)}
-                className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 accent-emerald-600 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
               />
               <div className="text-[10px] text-slate-700 leading-tight">
                 <span className="font-bold text-slate-900">
@@ -341,11 +342,11 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
                     Rent-to-Income
                   </span>
                   <span
-                    className={`text-[9px] font-bold px-1 rounded ${
+                    className={`text-[9px] font-bold px-1 rounded tabular-nums ${
                       evaluation.rentToIncomePercent <= 28
                         ? 'bg-emerald-100 text-emerald-800'
                         : evaluation.rentToIncomePercent <= 33
-                        ? 'bg-blue-100 text-blue-800'
+                        ? 'bg-slate-200 text-slate-800'
                         : evaluation.rentToIncomePercent <= 39
                         ? 'bg-amber-100 text-amber-800'
                         : 'bg-rose-100 text-rose-800'
@@ -354,7 +355,7 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
                     {evaluation.rentToIncomePoints}/25 pts
                   </span>
                 </div>
-                <div className="text-sm font-bold text-slate-800">
+                <div className="text-sm font-bold text-slate-800 tabular-nums">
                   {currentInputs.verifiedNetMonthlyIncomeZAR > 0
                     ? `${evaluation.rentToIncomePercent}%`
                     : 'N/A'}
@@ -369,11 +370,11 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
                     Total DTI
                   </span>
                   <span
-                    className={`text-[9px] font-bold px-1 rounded ${
+                    className={`text-[9px] font-bold px-1 rounded tabular-nums ${
                       evaluation.totalDebtToIncomePercent <= 45
                         ? 'bg-emerald-100 text-emerald-800'
                         : evaluation.totalDebtToIncomePercent <= 55
-                        ? 'bg-blue-100 text-blue-800'
+                        ? 'bg-slate-200 text-slate-800'
                         : evaluation.totalDebtToIncomePercent <= 65
                         ? 'bg-amber-100 text-amber-800'
                         : 'bg-rose-100 text-rose-800'
@@ -382,7 +383,7 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
                     {evaluation.debtToIncomePoints}/20 pts
                   </span>
                 </div>
-                <div className="text-sm font-bold text-slate-800">
+                <div className="text-sm font-bold text-slate-800 tabular-nums">
                   {currentInputs.verifiedNetMonthlyIncomeZAR > 0
                     ? `${evaluation.totalDebtToIncomePercent}%`
                     : 'N/A'}
@@ -398,7 +399,7 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
                   </span>
                   <span className="text-[9px] font-bold text-slate-600">/ 100 pts</span>
                 </div>
-                <div className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                <div className="text-sm font-bold text-slate-800 flex items-center gap-1.5 tabular-nums">
                   <span>{evaluation.compositeScore}</span>
                   <div className="grow h-1.5 bg-slate-200 rounded-full overflow-hidden">
                     <div
@@ -406,7 +407,7 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
                         evaluation.compositeScore >= 85
                           ? 'bg-emerald-500'
                           : evaluation.compositeScore >= 70
-                          ? 'bg-blue-500'
+                          ? 'bg-slate-600'
                           : evaluation.compositeScore >= 55
                           ? 'bg-amber-500'
                           : 'bg-rose-500'
@@ -429,7 +430,7 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
                   ) : evaluation.riskGrade === 'Grade A (Low Risk)' ? (
                     <span className="text-emerald-700">Grade A (1.0×)</span>
                   ) : evaluation.riskGrade === 'Grade B (Moderate Risk)' ? (
-                    <span className="text-blue-700">Grade B (1.5×)</span>
+                    <span className="text-slate-700">Grade B (1.5×)</span>
                   ) : evaluation.riskGrade === 'Grade C (High Risk)' ? (
                     <span className="text-amber-700">Grade C (2.0×)</span>
                   ) : (
@@ -471,7 +472,7 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
                 <span>Grade C Conditional Acceptance — High Eviction Risk Under PIE Act</span>
               </div>
               <p className="text-[10px] text-amber-700">
-                To mitigate tenancy default risk, a <strong>2.0× monthly deposit ({formatZAR(monthlyRentZAR * 2)})</strong> and a <strong>Parent / Corporate Guarantor with a signed Deed of Suretyship</strong> are mandatory before issuing the lease contract.
+                To mitigate tenancy default risk, a <strong>2.0× monthly deposit ({formatZAR(calculateRecommendedDeposit(monthlyRentZAR, 2.0))})</strong> and a <strong>Parent / Corporate Guarantor with a signed Deed of Suretyship</strong> are mandatory before issuing the lease contract.
               </p>
             </div>
           )}
@@ -487,10 +488,10 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
               ) : (
                 <span>
                   Calculated Deposit Requirement:{' '}
-                  <strong className="text-slate-800">
+                  <strong className="text-slate-800 tabular-nums">
                     {formatZAR(recommendedDepositAmount)}
                   </strong>{' '}
-                  ({evaluation.recommendedDepositMultiplier}× monthly rent of {formatZAR(monthlyRentZAR)})
+                  (<span className="tabular-nums">{evaluation.recommendedDepositMultiplier}×</span> monthly rent of <span className="tabular-nums">{formatZAR(monthlyRentZAR)}</span>)
                 </span>
               )}
             </div>
@@ -505,7 +506,7 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
                   recommendedDepositAmount <= 0
                 }
                 onClick={() => onApplyDeposit(recommendedDepositAmount)}
-                className="px-3 py-1.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs shrink-0 flex items-center justify-center gap-1.5"
+                className="px-3 py-1.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs shrink-0 flex items-center justify-center gap-1.5 tabular-nums"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Apply Recommended Deposit ({formatZAR(recommendedDepositAmount)})

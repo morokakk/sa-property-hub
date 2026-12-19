@@ -18,6 +18,11 @@ import {
   formatApplicantDocsRequestForWhatsApp,
 } from '@/lib/whatsappFormatter';
 import { TenantVettingDrawer } from './TenantVettingDrawer';
+import {
+  calculateRecommendedDeposit,
+  isTenantScorecardVetted,
+  reevaluateTenantScorecard,
+} from '@/lib/calculations/vettingEngine';
 import type { NoticeReplacementPrefill } from '@/hooks/rentals/useRentalModalState';
 import {
   AlertTriangle,
@@ -26,12 +31,14 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Info,
   Loader2,
   MessageCircle,
   Phone,
   Plus,
   Scale,
   Send,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   UserCheck,
@@ -159,6 +166,45 @@ export type ManagedApplicantUpsertPayload = Partial<RentalApplicant> & {
   status: RentalApplicantStatus;
 };
 
+function resolveInitialPlacementState(
+  property: RentalProperty | null | undefined,
+  applicantId?: string | null
+) {
+  if (!property || !applicantId) return null;
+  const applicant = (property.applicants || []).find((a) => a.id === applicantId);
+  if (!applicant) return null;
+  const openLeases = (property.leases || []).filter(
+    (l) => l.status === 'Vacant' || l.status === 'Notice Given'
+  );
+  const directVacant =
+    applicant.unitName === 'Any / Waitlist'
+      ? openLeases.find((l) => l.status === 'Vacant')
+      : openLeases.find(
+          (l) => l.unitName === applicant.unitName && l.status === 'Vacant'
+        );
+  if (!directVacant) return null;
+  const todayIso = new Date().toISOString().split('T')[0];
+  const startDefault = applicant.desiredMoveInDate || todayIso;
+  const rent = directVacant.monthlyRentZAR || 0;
+  const liveScorecard = applicant.vettingScorecard
+    ? reevaluateTenantScorecard(rent, applicant.vettingScorecard)
+    : undefined;
+  const vettedRecommended =
+    isTenantScorecardVetted(liveScorecard) && liveScorecard
+      ? calculateRecommendedDeposit(rent, liveScorecard.recommendedDepositMultiplier)
+      : 0;
+  return {
+    applicantId: applicant.id,
+    leaseId: directVacant.id,
+    startDate: startDefault,
+    endDate: addOneYear(startDefault),
+    rent,
+    deposit:
+      applicant.recommendedDepositZAR ??
+      (vettedRecommended > 0 ? vettedRecommended : rent),
+  };
+}
+
 export interface RentalApplicantsModalProps {
   isOpen: boolean;
   property: RentalProperty | null;
@@ -169,6 +215,8 @@ export interface RentalApplicantsModalProps {
     notifyOwner?: boolean
   ) => Promise<{ success: boolean; applicant?: RentalApplicant; error?: string }>;
   initialUnitFilter?: string | null;
+  initialPlacingApplicantId?: string | null;
+  initialPlacingVettingOpen?: boolean;
   onClose: () => void;
   onShowToast?: (message: string) => void;
   onHandOffToNoticeModal: (
@@ -185,6 +233,8 @@ export function RentalApplicantsModal({
   accessMode = 'owner',
   onManagedUpsertApplicant,
   initialUnitFilter,
+  initialPlacingApplicantId,
+  initialPlacingVettingOpen = false,
   onClose,
   onShowToast,
   onHandOffToNoticeModal,
@@ -249,12 +299,30 @@ export function RentalApplicantsModal({
   >({});
 
   // Inline "Place Tenant" confirmation state (for Vacant units)
-  const [placingApplicantId, setPlacingApplicantId] = useState<string | null>(null);
-  const [placingLeaseId, setPlacingLeaseId] = useState<string>('');
-  const [placingStartDate, setPlacingStartDate] = useState<string>('');
-  const [placingEndDate, setPlacingEndDate] = useState<string>('');
-  const [placingRent, setPlacingRent] = useState<number>(0);
-  const [placingDeposit, setPlacingDeposit] = useState<number>(0);
+  const initialPlacement = !isManagedMode
+    ? resolveInitialPlacementState(activeProperty, initialPlacingApplicantId)
+    : null;
+  const [placingApplicantId, setPlacingApplicantId] = useState<string | null>(
+    initialPlacement?.applicantId ?? null
+  );
+  const [placingLeaseId, setPlacingLeaseId] = useState<string>(
+    initialPlacement?.leaseId ?? ''
+  );
+  const [placingStartDate, setPlacingStartDate] = useState<string>(
+    initialPlacement?.startDate ?? ''
+  );
+  const [placingEndDate, setPlacingEndDate] = useState<string>(
+    initialPlacement?.endDate ?? ''
+  );
+  const [placingRent, setPlacingRent] = useState<number>(
+    initialPlacement?.rent ?? 0
+  );
+  const [placingDeposit, setPlacingDeposit] = useState<number>(
+    initialPlacement?.deposit ?? 0
+  );
+  const [isPlacingVettingOpen, setIsPlacingVettingOpen] = useState<boolean>(
+    Boolean(initialPlacement && initialPlacingVettingOpen)
+  );
   const [declineCompeting, setDeclineCompeting] = useState<boolean>(true);
 
   useEffect(() => {
@@ -263,11 +331,32 @@ export function RentalApplicantsModal({
     setUnitFilter(initialUnitFilter || null);
     setStageFilter('All');
     setVettingApplicantId(null);
-    setPlacingApplicantId(null);
+    const nextPlacement = !isManagedMode
+      ? resolveInitialPlacementState(activeProperty, initialPlacingApplicantId)
+      : null;
+    if (nextPlacement) {
+      setPlacingApplicantId(nextPlacement.applicantId);
+      setPlacingLeaseId(nextPlacement.leaseId);
+      setPlacingStartDate(nextPlacement.startDate);
+      setPlacingEndDate(nextPlacement.endDate);
+      setPlacingRent(nextPlacement.rent);
+      setPlacingDeposit(nextPlacement.deposit);
+      setIsPlacingVettingOpen(Boolean(initialPlacingVettingOpen));
+    } else {
+      setPlacingApplicantId(null);
+      setIsPlacingVettingOpen(false);
+    }
     setFormError(null);
     setManagedError(null);
     setDraftVettingByApplicantId({});
-  }, [isOpen, activeProperty?.id, initialUnitFilter]);
+  }, [
+    isOpen,
+    activeProperty?.id,
+    initialUnitFilter,
+    initialPlacingApplicantId,
+    initialPlacingVettingOpen,
+    isManagedMode,
+  ]);
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -496,13 +585,23 @@ export function RentalApplicantsModal({
   const startPlaceTenant = (applicant: RentalApplicant, targetLease: Lease) => {
     const todayIso = new Date().toISOString().split('T')[0];
     const startDefault = applicant.desiredMoveInDate || todayIso;
+    const rent = targetLease.monthlyRentZAR || 0;
+    const liveScorecard = applicant.vettingScorecard
+      ? reevaluateTenantScorecard(rent, applicant.vettingScorecard)
+      : undefined;
+    const vettedRecommended =
+      isTenantScorecardVetted(liveScorecard) && liveScorecard
+        ? calculateRecommendedDeposit(rent, liveScorecard.recommendedDepositMultiplier)
+        : 0;
+    setVettingApplicantId(null);
+    setIsPlacingVettingOpen(false);
     setPlacingApplicantId(applicant.id);
     setPlacingLeaseId(targetLease.id);
     setPlacingStartDate(startDefault);
     setPlacingEndDate(addOneYear(startDefault));
-    setPlacingRent(targetLease.monthlyRentZAR || 0);
+    setPlacingRent(rent);
     setPlacingDeposit(
-      applicant.recommendedDepositZAR ?? (targetLease.monthlyRentZAR || 0)
+      applicant.recommendedDepositZAR ?? (vettedRecommended > 0 ? vettedRecommended : rent)
     );
     setDeclineCompeting(true);
   };
@@ -987,6 +1086,35 @@ export function RentalApplicantsModal({
                 ? draftVetting ?? vettingInitialScorecard
                 : vettingInitialScorecard;
 
+              const livePlacementScorecard =
+                !isManagedMode && isPlacingOpen && applicant.vettingScorecard
+                  ? reevaluateTenantScorecard(placingRent, applicant.vettingScorecard)
+                  : undefined;
+              const isPlacementVetted = isTenantScorecardVetted(livePlacementScorecard);
+              const liveRecommendedDepositZAR =
+                isPlacementVetted && livePlacementScorecard
+                  ? calculateRecommendedDeposit(
+                      placingRent,
+                      livePlacementScorecard.recommendedDepositMultiplier
+                    )
+                  : 0;
+              const placementGradeBadgeClass =
+                livePlacementScorecard?.riskGrade === 'Grade A (Low Risk)'
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : livePlacementScorecard?.riskGrade === 'Grade B (Moderate Risk)'
+                  ? 'bg-slate-100 text-slate-800 border-slate-200'
+                  : livePlacementScorecard?.riskGrade === 'Grade C (High Risk)'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-rose-50 text-rose-800 border-rose-200';
+              const placementGradeShortLabel =
+                livePlacementScorecard?.riskGrade === 'Grade A (Low Risk)'
+                  ? 'Grade A'
+                  : livePlacementScorecard?.riskGrade === 'Grade B (Moderate Risk)'
+                  ? 'Grade B'
+                  : livePlacementScorecard?.riskGrade === 'Grade C (High Risk)'
+                  ? 'Grade C'
+                  : 'Grade D';
+
               return (
                 <div
                   key={applicant.id}
@@ -1403,6 +1531,172 @@ export function RentalApplicantsModal({
                               </option>
                             ))}
                           </select>
+                        )}
+                      </div>
+
+                      {/* Pre-Lease Credit & Vetting Status Strip */}
+                      <div
+                        data-testid="placement-vetting-status"
+                        className={`rounded-lg border p-2.5 space-y-2 ${
+                          isPlacementVetted && livePlacementScorecard
+                            ? 'bg-white border-slate-200'
+                            : 'bg-amber-50 border-amber-200'
+                        }`}
+                      >
+                        {isPlacementVetted && livePlacementScorecard ? (
+                          <>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0 text-[11px] text-slate-700">
+                                <span
+                                  data-testid="placement-vetting-grade-pill"
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${placementGradeBadgeClass}`}
+                                >
+                                  {livePlacementScorecard.riskGrade === 'Grade A (Low Risk)' ? (
+                                    <ShieldCheck className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                                  ) : livePlacementScorecard.riskGrade === 'Grade B (Moderate Risk)' ? (
+                                    <Info className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                                  ) : livePlacementScorecard.riskGrade === 'Grade C (High Risk)' ? (
+                                    <ShieldAlert className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                                  ) : (
+                                    <XCircle className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                                  )}
+                                  <span>{placementGradeShortLabel}</span>
+                                </span>
+                                <span className="font-bold text-slate-900 tabular-nums">
+                                  {livePlacementScorecard.compositeScore}/100
+                                </span>
+                                {livePlacementScorecard.bureauCreditScore > 0 && (
+                                  <span className="text-slate-600 tabular-nums">
+                                    • Bureau {livePlacementScorecard.bureauCreditScore}
+                                  </span>
+                                )}
+                                {livePlacementScorecard.recommendedDepositMultiplier > 0 && (
+                                  <span className="text-slate-600 tabular-nums">
+                                    • {livePlacementScorecard.recommendedDepositMultiplier.toFixed(1)}× •{' '}
+                                    {formatZAR(liveRecommendedDepositZAR)}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                {liveRecommendedDepositZAR > 0 &&
+                                  liveRecommendedDepositZAR !== placingDeposit && (
+                                    <button
+                                      type="button"
+                                      data-testid="placement-apply-recommended-deposit-btn"
+                                      onClick={() => {
+                                        setPlacingDeposit(liveRecommendedDepositZAR);
+                                        updateRentalApplicant(activeProperty.id, applicant.id, {
+                                          recommendedDepositZAR: liveRecommendedDepositZAR,
+                                        });
+                                        onShowToast?.(
+                                          `Applied recommended deposit (${formatZAR(
+                                            liveRecommendedDepositZAR
+                                          )})`
+                                        );
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer tabular-nums"
+                                    >
+                                      <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                                      <span>
+                                        Apply Recommended Deposit ({formatZAR(liveRecommendedDepositZAR)})
+                                      </span>
+                                    </button>
+                                  )}
+                                <button
+                                  type="button"
+                                  data-testid="placement-toggle-vetting-btn"
+                                  aria-expanded={isPlacingVettingOpen}
+                                  onClick={() => setIsPlacingVettingOpen((prev) => !prev)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+                                >
+                                  <Scale className="w-3 h-3 text-slate-500 shrink-0" strokeWidth={1.75} />
+                                  <span>
+                                    {isPlacingVettingOpen ? 'Hide Scorecard' : 'View / Edit Scorecard'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+
+                            {livePlacementScorecard.riskGrade === 'Grade C (High Risk)' && (
+                              <div
+                                data-testid="placement-grade-c-warning"
+                                className="flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-semibold text-amber-800"
+                              >
+                                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" strokeWidth={1.75} />
+                                <span>High risk: Deed of Suretyship / guarantor recommended.</span>
+                              </div>
+                            )}
+
+                            {livePlacementScorecard.riskGrade === 'Grade D (Decline)' && (
+                              <div
+                                data-testid="placement-grade-d-warning"
+                                className="flex items-start gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-semibold text-rose-800"
+                              >
+                                <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" strokeWidth={1.75} />
+                                <span>Critical risk / Decline recommended under PIE Act underwriting.</span>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <div
+                            data-testid="placement-unvetted-banner"
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                          >
+                            <div className="space-y-0.5 min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                  <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" strokeWidth={1.75} />
+                                  <span>Unvetted / Risk Pending</span>
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-amber-900 leading-snug">
+                                No pre-lease credit or affordability scorecard recorded yet. Run vetting now or continue to confirm placement.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              data-testid="placement-toggle-vetting-btn"
+                              aria-expanded={isPlacingVettingOpen}
+                              onClick={() => setIsPlacingVettingOpen((prev) => !prev)}
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100/70 text-amber-900 border border-amber-300 transition-colors cursor-pointer shrink-0"
+                            >
+                              <Scale className="w-3 h-3 text-amber-700 shrink-0" strokeWidth={1.75} />
+                              <span>
+                                {isPlacingVettingOpen ? 'Hide Scorecard' : 'Run Pre-Lease Vetting'}
+                              </span>
+                            </button>
+                          </div>
+                        )}
+
+                        {isPlacingVettingOpen && (
+                          <div className="pt-1">
+                            <TenantVettingDrawer
+                              scorecard={livePlacementScorecard ?? vettingInitialScorecard}
+                              monthlyRentZAR={placingRent}
+                              defaultExpanded={true}
+                              onUpdateScorecard={(scorecard) => {
+                                const shouldAdvance =
+                                  scorecard.popiaConsentRecorded &&
+                                  !scorecard.isPendingInputs &&
+                                  (applicant.status === 'Viewing' ||
+                                    applicant.status === 'Applied');
+                                updateRentalApplicant(activeProperty.id, applicant.id, {
+                                  vettingScorecard: scorecard,
+                                  ...(shouldAdvance ? { status: 'Vetted' } : {}),
+                                });
+                              }}
+                              onApplyDeposit={(depositZAR) => {
+                                setPlacingDeposit(depositZAR);
+                                updateRentalApplicant(activeProperty.id, applicant.id, {
+                                  recommendedDepositZAR: depositZAR,
+                                });
+                                onShowToast?.(
+                                  `Applied recommended deposit (${formatZAR(depositZAR)})`
+                                );
+                              }}
+                            />
+                          </div>
                         )}
                       </div>
 
