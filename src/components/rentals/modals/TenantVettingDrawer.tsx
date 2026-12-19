@@ -94,7 +94,7 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
       {/* Expand / Collapse Header */}
       <div
         onClick={() => setIsOpen(!isOpen)}
-        className="px-3 py-2.5 bg-slate-50 hover:bg-slate-100/80 cursor-pointer flex items-center justify-between transition-colors border-b border-slate-200/60"
+        className="px-3 py-2.5 bg-slate-50 hover:bg-slate-100/80 cursor-pointer flex items-start sm:items-center justify-between gap-2 transition-colors border-b border-slate-200/60"
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
@@ -105,51 +105,55 @@ export const TenantVettingDrawer: React.FC<TenantVettingDrawerProps> = ({
         }}
         aria-expanded={isOpen}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="p-1 rounded bg-slate-100 border border-slate-200 text-slate-700 shrink-0">
-            <Scale className="w-3.5 h-3.5" />
-          </div>
-          <div className="truncate">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold text-slate-800 tracking-tight">
-                Pre-Lease Tenant Vetting & PIE Act Risk Assessment
-              </span>
+        <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
+          <div className="flex items-start sm:items-center gap-2 min-w-0">
+            <div className="p-1 rounded bg-slate-100 border border-slate-200 text-slate-700 shrink-0 mt-0.5 sm:mt-0">
+              <Scale className="w-3.5 h-3.5" />
             </div>
-            <p className="text-[9px] text-slate-500 truncate">
-              National Credit Act & Prevention of Illegal Eviction risk modeling
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="block text-[11px] font-bold text-slate-800 tracking-tight leading-snug">
+                  Pre-Lease Tenant Vetting &amp; PIE Act Risk Assessment
+                </span>
+              </div>
+              <p className="text-[9px] text-slate-500 leading-snug">
+                National Credit Act &amp; Prevention of Illegal Eviction risk modeling
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center shrink-0 pl-7 sm:pl-0">
+            {/* Header Status Badge */}
+            {!isVetted ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                <AlertTriangle className="w-3 h-3 text-amber-500" />
+                Unvetted / Risk Pending
+              </span>
+            ) : evaluation.riskGrade === 'Grade A (Low Risk)' ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                Grade A (Low Risk) • 1.0× Deposit
+              </span>
+            ) : evaluation.riskGrade === 'Grade B (Moderate Risk)' ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                <Info className="w-3 h-3 text-slate-600" />
+                Grade B (Moderate Risk) • 1.5× Deposit
+              </span>
+            ) : evaluation.riskGrade === 'Grade C (High Risk)' ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                <ShieldAlert className="w-3 h-3 text-amber-600" />
+                Grade C (High Risk) • 2.0× Deposit
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                <XCircle className="w-3 h-3 text-rose-600" />
+                Grade D (Decline) • High Default Risk
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Header Status Badge */}
-          {!isVetted ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-              <AlertTriangle className="w-3 h-3 text-amber-500" />
-              Unvetted / Risk Pending
-            </span>
-          ) : evaluation.riskGrade === 'Grade A (Low Risk)' ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <ShieldCheck className="w-3 h-3 text-emerald-600" />
-              Grade A (Low Risk) • 1.0× Deposit
-            </span>
-          ) : evaluation.riskGrade === 'Grade B (Moderate Risk)' ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-              <Info className="w-3 h-3 text-slate-600" />
-              Grade B (Moderate Risk) • 1.5× Deposit
-            </span>
-          ) : evaluation.riskGrade === 'Grade C (High Risk)' ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-              <ShieldAlert className="w-3 h-3 text-amber-600" />
-              Grade C (High Risk) • 2.0× Deposit
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-              <XCircle className="w-3 h-3 text-rose-600" />
-              Grade D (Decline) • High Default Risk
-            </span>
-          )}
-
+        <div className="shrink-0 mt-0.5 sm:mt-0">
           {isOpen ? (
             <ChevronUp className="w-4 h-4 text-slate-500" />
           ) : (

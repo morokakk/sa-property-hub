@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import {
   Lease,
   RentalApplicant,
@@ -18,6 +18,8 @@ import {
   formatApplicantDocsRequestForWhatsApp,
 } from '@/lib/whatsappFormatter';
 import { TenantVettingDrawer } from './TenantVettingDrawer';
+import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
+import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import {
   calculateRecommendedDeposit,
   isTenantScorecardVetted,
@@ -242,7 +244,6 @@ export function RentalApplicantsModal({
   const uid = useId();
   const headingId = `${uid}-heading`;
   const optionalPanelId = `${uid}-optional-panel`;
-  const dialogRef = useRef<HTMLDialogElement>(null);
 
   const isManagedMode = accessMode === 'ops_manager' || accessMode === 'full_agent';
 
@@ -358,48 +359,24 @@ export function RentalApplicantsModal({
     isManagedMode,
   ]);
 
+  const isDismissDisabled = isSubmittingManaged || Boolean(busyApplicantId);
+  const backdropDismiss = useModalBackdropDismiss(onClose, isDismissDisabled);
+  const { sheetStyle, dragHandleProps } = useBottomSheetDragToDismiss({
+    onClose,
+    disabled: isDismissDisabled,
+  });
+
   useEffect(() => {
-    const el = dialogRef.current;
-    if (!el || !isOpen) return;
-
-    if (typeof el.showModal === 'function' && !el.open) {
-      try {
-        el.showModal();
-      } catch {
-        // Ignore if already open or unsupported in SSR/JSDOM
+    if (!isOpen || isDismissDisabled || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
       }
-    }
-
-    if (
-      typeof HTMLDialogElement !== 'undefined' &&
-      !('closedBy' in HTMLDialogElement.prototype)
-    ) {
-      const isOutside = (e: PointerEvent) => {
-        const r = el.getBoundingClientRect();
-        return (
-          e.clientX < r.left ||
-          e.clientX > r.right ||
-          e.clientY < r.top ||
-          e.clientY > r.bottom
-        );
-      };
-      let pressedOutside = false;
-      const onPointerDown = (e: PointerEvent) => {
-        pressedOutside = isOutside(e);
-      };
-      const onPointerUp = (e: PointerEvent) => {
-        if (pressedOutside && isOutside(e)) {
-          el.close();
-        }
-      };
-      el.addEventListener('pointerdown', onPointerDown);
-      el.addEventListener('pointerup', onPointerUp);
-      return () => {
-        el.removeEventListener('pointerdown', onPointerDown);
-        el.removeEventListener('pointerup', onPointerUp);
-      };
-    }
-  }, [isOpen]);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isDismissDisabled, onClose]);
 
   const unitScopedApplicants = useMemo(() => {
     if (!unitFilter) return applicants;
@@ -650,51 +627,73 @@ export function RentalApplicantsModal({
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={headingId}
-      onClose={onClose}
-      {...({ closedby: 'any' } as any)}
-      className="open:flex m-auto max-w-3xl w-[calc(100%-1.5rem)] max-h-[90vh] flex-col rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-900/60 backdrop:backdrop-blur-xs overflow-hidden text-slate-900"
+    <div
+      data-testid="rental-applicants-modal"
+      {...backdropDismiss}
+      className={`fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150 ${
+        isDismissDisabled ? 'cursor-wait' : 'cursor-pointer'
+      }`}
     >
-      {/* Header */}
-      <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-2 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-            <Users className="w-5 h-5" strokeWidth={1.75} />
-          </div>
-          <div className="min-w-0">
-            <h2 id={headingId} className="font-bold text-sm text-slate-900 truncate">
-              Open-Day Applicants & Waitlist ({applicants.length})
-            </h2>
-            <p className="text-[11px] text-slate-500 truncate">
-              {activeProperty.title} • {activeProperty.status}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close applicants modal"
-          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Managed Mode Owner-Only Placement Notice */}
-      {isManagedMode && (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={sheetStyle}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+        className="w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[90vh] rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white shadow-2xl flex flex-col overflow-hidden text-slate-900 cursor-default"
+      >
+        {/* Mobile Grab Handle */}
         <div
-          data-testid="managed-applicants-owner-only-notice"
-          className="px-5 py-2 bg-slate-100 border-b border-slate-200 flex items-center gap-2 text-[11px] font-medium text-slate-700 shrink-0"
+          aria-hidden="true"
+          data-testid="bottom-sheet-handle"
+          {...dragHandleProps}
+          className="sm:hidden w-full flex justify-center touch-none select-none cursor-grab active:cursor-grabbing shrink-0"
         >
-          <ShieldCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" strokeWidth={1.75} />
-          <span>Final tenant placement &amp; lease execution is owner-only.</span>
+          <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto mt-2.5 mb-1" />
         </div>
-      )}
 
-      {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        {/* Header */}
+        <div
+          {...dragHandleProps}
+          className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0 touch-none sm:touch-auto select-none sm:select-auto"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+              <Users className="w-5 h-5" strokeWidth={1.75} />
+            </div>
+            <div className="min-w-0">
+              <h2 id={headingId} className="font-bold text-sm text-slate-900 truncate">
+                Open-Day Applicants & Waitlist ({applicants.length})
+              </h2>
+              <p className="text-[11px] text-slate-500 truncate">
+                {activeProperty.title} • {activeProperty.status}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isDismissDisabled}
+            aria-label="Close applicants modal"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Managed Mode Owner-Only Placement Notice */}
+        {isManagedMode && (
+          <div
+            data-testid="managed-applicants-owner-only-notice"
+            className="px-5 py-2 bg-slate-100 border-b border-slate-200 flex items-center gap-2 text-[11px] font-medium text-slate-700 shrink-0"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" strokeWidth={1.75} />
+            <span>Final tenant placement &amp; lease execution is owner-only.</span>
+          </div>
+        )}
+
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto px-5 pt-5 pb-[env(safe-area-inset-bottom)] space-y-4">
         {isManagedMode && managedError && (
           <div
             role="alert"
@@ -1807,8 +1806,10 @@ export function RentalApplicantsModal({
             })}
           </div>
         )}
+        <div className="h-4 shrink-0" aria-hidden="true" />
       </div>
-    </dialog>
+      </div>
+    </div>
   );
 }
 
