@@ -43,7 +43,7 @@ vi.mock('@supabase/supabase-js', () => ({
         return builder;
       }
       if (table === 'property_mandates') {
-        let mode: 'select' | 'insert' = 'select';
+        let mode: 'select' | 'insert' | 'update' = 'select';
         let insertedPayload: any[] = [];
         const builder: any = {
           select: () => {
@@ -54,12 +54,23 @@ vi.mock('@supabase/supabase-js', () => ({
           },
           eq: () => builder,
           in: () => builder,
+          lt: () => builder,
+          gte: () => builder,
+          update: () => {
+            mode = 'update';
+            return builder;
+          },
           insert: (rows: any[]) => {
             mode = 'insert';
             insertedPayload = rows;
             return builder;
           },
-          then: (resolve: (v: any) => any) => Promise.resolve(mockExistingMandatesRows()).then(resolve),
+          then: (resolve: (v: any) => any) => {
+            if (mode === 'update') {
+              return Promise.resolve({ data: [], error: null }).then(resolve);
+            }
+            return Promise.resolve(mockExistingMandatesRows()).then(resolve);
+          },
         };
         return builder;
       }

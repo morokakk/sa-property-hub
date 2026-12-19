@@ -3,6 +3,7 @@ import {
   managerLogMaintenance,
   managerLogMeterReading,
   managerRecordPayment,
+  managerUpsertApplicant,
   createOwnerEscalation,
   listOwnerMandateActivity,
   markMandateNotificationsRead,
@@ -440,5 +441,127 @@ describe('managedPropertyWrites server actions (Phase 2A)', () => {
     expect(q.calls).toContainEqual({ op: 'eq', args: ['kind', 'owner_alert'] });
     expect(q.calls).toContainEqual({ op: 'eq', args: ['actor_user_id', 'manager-1'] });
     expect(q.calls).toContainEqual({ op: 'limit', args: [10] });
+  });
+
+  it('rejects untrusted appOrigin in createOwnerEscalation email links (P0-3)', async () => {
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.VERCEL_URL;
+    process.env.RESEND_API_KEY = 're_test_safe';
+    mockRpc.mockResolvedValueOnce({
+      data: {
+        notification: {
+          id: 'notif-safe',
+          mandateId: 'mandate-1',
+          ownerUserId: 'owner-1',
+          propertyId: 'prop-1',
+          actorUserId: 'manager-1',
+          kind: 'owner_alert',
+          category: 'general',
+          title: 'Check roof',
+          body: 'Tile slipped',
+          payload: {},
+          status: 'open',
+          createdAt: '2026-12-19T00:00:00Z',
+        },
+        ownerEmail: 'owner@example.co.za',
+        ownerEntityName: 'Owner',
+        propertyTitle: 'Homp',
+        managerEmail: 'agent@agency.co.za',
+      },
+      error: null,
+    });
+    mockResendSend.mockResolvedValueOnce({ data: { id: 'mail-safe' }, error: null });
+
+    const res = await createOwnerEscalation({
+      mandateId: 'mandate-1',
+      propertyId: 'prop-1',
+      category: 'general',
+      title: 'Check roof',
+      message: 'Tile slipped',
+      appOrigin: 'https://evil-phishing.example',
+      accessToken: 'tok-mgr',
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.emailSent).toBe(true);
+    const html = mockResendSend.mock.calls[0][0].html;
+    expect(html).toContain('https://moremelaproperties.co.za/rentals');
+    expect(html).not.toContain('evil-phishing.example');
+  });
+
+  it('forwards mandateId as p_mandate_id across all manager write RPCs and scopes sent escalations (P0-2)', async () => {
+    mockRpc.mockResolvedValueOnce({ data: { id: 'maint-1' }, error: null });
+    await managerLogMaintenance({
+      propertyId: 'rental-1',
+      mandateId: 'mandate-owner-a',
+      issueDescription: 'Fix tap',
+      accessToken: 'tok-mgr',
+    });
+    expect(mockRpc).toHaveBeenLastCalledWith(
+      'manager_add_maintenance_log',
+      expect.objectContaining({ p_property_id: 'rental-1', p_mandate_id: 'mandate-owner-a' })
+    );
+
+    mockRpc.mockResolvedValueOnce({ data: { id: 'meter-1' }, error: null });
+    await managerLogMeterReading({
+      propertyId: 'rental-1',
+      mandateId: 'mandate-owner-b',
+      utilityType: 'water',
+      readingValue: 42,
+      accessToken: 'tok-mgr',
+    });
+    expect(mockRpc).toHaveBeenLastCalledWith(
+      'manager_add_meter_reading',
+      expect.objectContaining({ p_property_id: 'rental-1', p_mandate_id: 'mandate-owner-b' })
+    );
+
+    mockRpc.mockResolvedValueOnce({ data: { id: 'pay-1' }, error: null });
+    await managerRecordPayment({
+      propertyId: 'rental-1',
+      mandateId: 'mandate-owner-a',
+      leaseId: 'lease-a',
+      amountReceivedZAR: 1000,
+      accessToken: 'tok-mgr',
+    });
+    expect(mockRpc).toHaveBeenLastCalledWith(
+      'manager_record_tenant_payment',
+      expect.objectContaining({ p_property_id: 'rental-1', p_mandate_id: 'mandate-owner-a' })
+    );
+
+    mockRpc.mockResolvedValueOnce({
+      data: { applicant: { id: 'appl-1', fullName: 'Lerato', phone: '082', unitName: 'Unit 1', monthlyBudgetZAR: 9000, status: 'Viewing' } },
+      error: null,
+    });
+    await managerUpsertApplicant({
+      propertyId: 'rental-1',
+      mandateId: 'mandate-owner-b',
+      applicant: { fullName: 'Lerato', phone: '082', unitName: 'Unit 1', monthlyBudgetZAR: 9000, status: 'Viewing' },
+      accessToken: 'tok-mgr',
+    });
+    expect(mockRpc).toHaveBeenLastCalledWith(
+      'manager_upsert_applicant',
+      expect.objectContaining({ p_property_id: 'rental-1', p_mandate_id: 'mandate-owner-b' })
+    );
+
+    await listManagerSentEscalations({
+      propertyId: 'rental-1',
+      mandateId: 'mandate-owner-a',
+      accessToken: 'tok-mgr',
+    });
+    const lastQuery = mockFromCalls[mockFromCalls.length - 1];
+    expect(lastQuery.calls).toContainEqual({ op: 'eq', args: ['mandate_id', 'mandate-owner-a'] });
+
+    // SQLSTATE 21000 ambiguity maps to friendly message
+    mockRpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: '21000', message: 'Ambiguous property_id: multiple active mandates match this property.' },
+    });
+    const ambiguous = await managerLogMaintenance({
+      propertyId: 'rental-1',
+      issueDescription: 'No mandateId',
+      accessToken: 'tok-mgr',
+    });
+    expect(ambiguous.success).toBe(false);
+    expect(ambiguous.error).toContain('Multiple active mandates');
   });
 });

@@ -216,6 +216,7 @@ export interface MandateNotificationItem {
 
 export interface ManagerMaintenanceInput {
   propertyId: string;
+  mandateId?: string;
   issueDescription: string;
   category?: 'Plumbing' | 'Electrical' | 'Appliance' | 'Structural' | 'General Wear';
   contractorName?: string;
@@ -228,6 +229,7 @@ export interface ManagerMaintenanceInput {
 
 export interface ManagerMeterReadingInput {
   propertyId: string;
+  mandateId?: string;
   utilityType: 'electricity' | 'water';
   readingValue: number;
   date?: string;
@@ -242,6 +244,7 @@ export interface ManagerMeterReadingInput {
 
 export interface ManagerPaymentInput {
   propertyId: string;
+  mandateId?: string;
   leaseId: string;
   amountReceivedZAR: number;
   periodMonth?: string;
@@ -343,6 +346,9 @@ export interface CommissionInvoiceMetadata {
   billingMonth: string; // YYYY-MM
   propertyTitle?: string | null;
   propertyAddress?: string | null;
+  commissionBasis?: MandateCommissionBasis;
+  fixedMonthlyFeeZAR?: number | null;
+  commissionBaseZAR?: number;
   collectedRentZAR: number;
   commissionPercent: number;
   vatApplicable: boolean;
@@ -375,6 +381,7 @@ export interface CommissionInvoiceItem {
 
 export interface CreateCommissionInvoiceInput {
   propertyId: string;
+  mandateId?: string;
   billingMonth: string; // YYYY-MM
   notes?: string;
   accessToken?: string;
@@ -387,8 +394,14 @@ export interface UpdateCommissionInvoiceStatusInput {
   accessToken?: string;
 }
 
+export interface BulkCommissionInvoiceTarget {
+  propertyId: string;
+  mandateId?: string;
+}
+
 export interface BulkCreateCommissionInvoicesInput {
-  propertyIds: string[];
+  propertyIds?: string[];
+  targets?: BulkCommissionInvoiceTarget[];
   billingMonth: string; // YYYY-MM
   notes?: string;
   accessToken?: string;
@@ -398,6 +411,7 @@ export interface BulkCreateCommissionInvoicesResult {
   success: boolean;
   createdInvoices: CommissionInvoiceItem[];
   skippedPropertyIds: string[];
-  failedItems: Array<{ propertyId: string; error: string }>;
+  skippedMandateIds?: string[];
+  failedItems: Array<{ propertyId: string; mandateId?: string; error: string }>;
   error?: string;
 }

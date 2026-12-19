@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   createPropertyMandate,
+  bulkCreatePropertyMandates,
   listOwnerMandates,
   listIncomingMandates,
   respondToMandateInvite,
@@ -33,21 +34,29 @@ let mockMandatesTable: Array<Record<string, any>> = [];
 let mockAuditInserts: Array<Record<string, any>> = [];
 
 function createMockQueryBuilder(table: string) {
-  const filters: Array<{ col: string; val: unknown }> = [];
-  let pendingInsert: Record<string, any> | null = null;
+  const filters: Array<{ op: 'eq' | 'in' | 'lt' | 'gte'; col: string; val: unknown }> = [];
+  let pendingInsert: Record<string, any> | Array<Record<string, any>> | null = null;
   let pendingUpdate: Record<string, any> | null = null;
   let singleMode: 'single' | 'maybeSingle' | null = null;
 
+  const matchesFilters = (row: Record<string, any>) =>
+    filters.every((f) => {
+      const cell = row[f.col];
+      if (f.op === 'eq') return cell === f.val;
+      if (f.op === 'in') return Array.isArray(f.val) && f.val.includes(cell);
+      if (f.op === 'lt') return String(cell ?? '') < String(f.val ?? '');
+      if (f.op === 'gte') return String(cell ?? '') >= String(f.val ?? '');
+      return true;
+    });
+
   const execute = () => {
     if (table === 'mandate_activity_and_notifications' && pendingInsert) {
-      mockAuditInserts.push(pendingInsert);
+      mockAuditInserts.push(pendingInsert as Record<string, any>);
       return Promise.resolve({ data: pendingInsert, error: null });
     }
 
     if (table === 'properties') {
-      const rows = mockPropertiesTable.filter((row) =>
-        filters.every((f) => (row as any)[f.col] === f.val)
-      );
+      const rows = mockPropertiesTable.filter((row) => matchesFilters(row));
       if (singleMode === 'maybeSingle') {
         return Promise.resolve({ data: rows[0] ?? null, error: null });
       }
@@ -56,6 +65,21 @@ function createMockQueryBuilder(table: string) {
 
     if (table === 'property_mandates') {
       if (pendingInsert) {
+        if (Array.isArray(pendingInsert)) {
+          const createdRows = pendingInsert.map((item) => {
+            const created = {
+              id: `mandate-${mockMandatesTable.length + 1}`,
+              created_at: '2026-12-15T08:00:00Z',
+              updated_at: '2026-12-15T08:00:00Z',
+              revoked_at: null,
+              manager_user_id: null,
+              ...item,
+            };
+            mockMandatesTable.push(created);
+            return created;
+          });
+          return Promise.resolve({ data: createdRows, error: null });
+        }
         const created = {
           id: `mandate-${mockMandatesTable.length + 1}`,
           created_at: '2026-12-15T08:00:00Z',
@@ -69,22 +93,29 @@ function createMockQueryBuilder(table: string) {
       }
 
       if (pendingUpdate) {
-        const matchIdx = mockMandatesTable.findIndex((row) =>
-          filters.every((f) => row[f.col] === f.val)
-        );
-        if (matchIdx === -1) {
-          return Promise.resolve({ data: null, error: { message: 'Not found' } });
+        const updatedRows: Array<Record<string, any>> = [];
+        for (let i = 0; i < mockMandatesTable.length; i += 1) {
+          if (matchesFilters(mockMandatesTable[i])) {
+            mockMandatesTable[i] = {
+              ...mockMandatesTable[i],
+              ...pendingUpdate,
+            };
+            updatedRows.push(mockMandatesTable[i]);
+          }
         }
-        mockMandatesTable[matchIdx] = {
-          ...mockMandatesTable[matchIdx],
-          ...pendingUpdate,
-        };
-        return Promise.resolve({ data: mockMandatesTable[matchIdx], error: null });
+        if (singleMode === 'single') {
+          if (updatedRows.length === 0) {
+            return Promise.resolve({ data: null, error: { message: 'Not found' } });
+          }
+          return Promise.resolve({ data: updatedRows[0], error: null });
+        }
+        if (singleMode === 'maybeSingle') {
+          return Promise.resolve({ data: updatedRows[0] ?? null, error: null });
+        }
+        return Promise.resolve({ data: updatedRows, error: null });
       }
 
-      const rows = mockMandatesTable.filter((row) =>
-        filters.every((f) => row[f.col] === f.val)
-      );
+      const rows = mockMandatesTable.filter((row) => matchesFilters(row));
       if (singleMode === 'maybeSingle') {
         return Promise.resolve({ data: rows[0] ?? null, error: null });
       }
@@ -104,7 +135,7 @@ function createMockQueryBuilder(table: string) {
     select() {
       return builder;
     },
-    insert(payload: Record<string, any>) {
+    insert(payload: Record<string, any> | Array<Record<string, any>>) {
       pendingInsert = payload;
       return builder;
     },
@@ -113,7 +144,19 @@ function createMockQueryBuilder(table: string) {
       return builder;
     },
     eq(col: string, val: unknown) {
-      filters.push({ col, val });
+      filters.push({ op: 'eq', col, val });
+      return builder;
+    },
+    in(col: string, val: unknown[]) {
+      filters.push({ op: 'in', col, val });
+      return builder;
+    },
+    lt(col: string, val: unknown) {
+      filters.push({ op: 'lt', col, val });
+      return builder;
+    },
+    gte(col: string, val: unknown) {
+      filters.push({ op: 'gte', col, val });
       return builder;
     },
     order() {
@@ -850,5 +893,128 @@ describe('propertyMandates Server Actions & Redaction', () => {
       accessToken: 'tok-mgr-1',
     });
     expect(nonOwnerRes.success).toBe(false);
+  });
+
+  it('rejects untrusted appOrigin values across invite and resend flows (P0-3)', async () => {
+    const prevKey = process.env.RESEND_API_KEY;
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+    const prevVercelUrl = process.env.VERCEL_URL;
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.VERCEL_URL;
+    process.env.RESEND_API_KEY = 're_test_key_phish';
+
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'owner-1', email: 'owner@example.co.za' } },
+      error: null,
+    });
+    mockResendSend.mockResolvedValue({ data: { id: 'email-safe' }, error: null });
+
+    const created = await createPropertyMandate('tok-owner-1', {
+      propertyId: 'prop-1',
+      managerEmail: 'safe@agency.co.za',
+      accessLevel: 'full_agent',
+      expiresAt: '2027-12-31',
+      appOrigin: 'https://evil-phishing.example',
+    });
+
+    expect(created.success).toBe(true);
+    expect(created.inviteUrl).toMatch(/^https:\/\/moremelaproperties\.co\.za\/invite\//);
+    expect(created.inviteUrl).not.toContain('evil-phishing.example');
+    expect(mockResendSend.mock.calls[0][0].html).toContain('https://moremelaproperties.co.za/invite/');
+    expect(mockResendSend.mock.calls[0][0].html).not.toContain('evil-phishing.example');
+
+    const resent = await resendPropertyMandateInvite(
+      'tok-owner-1',
+      created.mandate!.id,
+      'https://moremelaproperties.co.za.evil.com'
+    );
+    expect(resent.success).toBe(true);
+    expect(mockResendSend.mock.calls[1][0].html).toContain('https://moremelaproperties.co.za/invite/');
+    expect(mockResendSend.mock.calls[1][0].html).not.toContain('evil.com');
+
+    if (prevKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = prevKey;
+    if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl;
+    if (prevVercelUrl === undefined) delete process.env.VERCEL_URL;
+    else process.env.VERCEL_URL = prevVercelUrl;
+  });
+
+  it('auto-expires past-due agency_trust mandates before uniqueness checks in create & bulkCreate (P0-6)', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'owner-1', email: 'owner@example.co.za' } },
+      error: null,
+    });
+
+    // Seed an active agency_trust mandate whose expires_at is in the past
+    mockMandatesTable.push({
+      id: 'mandate-expired-trust',
+      owner_user_id: 'owner-1',
+      property_id: 'prop-1',
+      manager_user_id: 'old-agent-1',
+      manager_email: 'old@agency.co.za',
+      access_level: 'full_agent',
+      status: 'active',
+      collection_model: 'agency_trust',
+      commission_basis: 'collected_rent',
+      commission_percent: 8,
+      fixed_monthly_fee_zar: null,
+      vat_applicable: true,
+      starts_at: '2024-01-01',
+      expires_at: '2025-01-01',
+      revoked_at: null,
+      invite_token: 'tok-old-trust',
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    });
+
+    // 1. Single createPropertyMandate expires past-due row before inserting new agency_trust mandate
+    const singleRes = await createPropertyMandate('tok-owner-1', {
+      propertyId: 'prop-1',
+      managerEmail: 'new@agency.co.za',
+      accessLevel: 'full_agent',
+      collectionModel: 'agency_trust',
+      commissionPercent: 8,
+      expiresAt: '2028-01-01',
+    });
+    expect(singleRes.success).toBe(true);
+    expect(mockMandatesTable.find((m) => m.id === 'mandate-expired-trust')?.status).toBe('expired');
+    expect(singleRes.mandate?.managerEmail).toBe('new@agency.co.za');
+
+    // 2. Bulk createPropertyMandates also auto-expires past-due rows & never skips eligible properties
+    mockMandatesTable = [
+      {
+        id: 'mandate-expired-trust-bulk',
+        owner_user_id: 'owner-1',
+        property_id: 'prop-1',
+        manager_user_id: 'old-agent-2',
+        manager_email: 'old2@agency.co.za',
+        access_level: 'full_agent',
+        status: 'pending',
+        collection_model: 'agency_trust',
+        commission_basis: 'collected_rent',
+        commission_percent: 8,
+        fixed_monthly_fee_zar: null,
+        vat_applicable: true,
+        starts_at: '2024-01-01',
+        expires_at: '2025-06-01',
+        revoked_at: null,
+        invite_token: 'tok-old-bulk',
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-01T00:00:00Z',
+      },
+    ];
+    const bulkRes = await bulkCreatePropertyMandates('tok-owner-1', {
+      propertyIds: ['prop-1'],
+      managerEmail: 'replacement@agency.co.za',
+      accessLevel: 'full_agent',
+      collectionModel: 'agency_trust',
+      commissionPercent: 8,
+      expiresAt: '2028-01-01',
+    });
+    expect(bulkRes.success).toBe(true);
+    expect(bulkRes.createdMandates).toHaveLength(1);
+    expect(bulkRes.skippedPropertyIds).toEqual([]);
+    expect(mockMandatesTable.find((m) => m.id === 'mandate-expired-trust-bulk')?.status).toBe('expired');
   });
 });

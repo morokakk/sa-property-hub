@@ -32,6 +32,139 @@ import {
   INITIAL_SUPPLIERS,
   INITIAL_INVESTOR_PROFILE,
 } from '@/lib/store/initialData';
+import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import {
+  getKnownHydratedManagerIds,
+  isApplyingCloudSnapshot,
+  isManagerAuthoredEntry,
+  recordKnownHydratedManagerIds,
+} from './cloudSyncState';
+
+export type PropertyManagerJsonbRow = Partial<
+  Pick<
+    PropertyInsert,
+    'id' | 'payment_records' | 'maintenance_history' | 'meter_readings' | 'applicants'
+  >
+>;
+
+export interface MergeManagerJsonbResult<T extends PropertyManagerJsonbRow> {
+  mergedRow: T;
+  newlyMergedIds: string[];
+  didMerge: boolean;
+  mergedFields: {
+    payment_records: unknown[];
+    maintenance_history: unknown[];
+    meter_readings: unknown[];
+    applicants: unknown[];
+  };
+}
+
+const MANAGER_JSONB_COLUMNS = [
+  'payment_records',
+  'maintenance_history',
+  'meter_readings',
+  'applicants',
+] as const;
+
+/**
+ * Pure helper preserving concurrent manager-authored JSONB entries during owner auto-sync pushes
+ * without resurrecting manager entries the owner intentionally deleted (P0-4).
+ *
+ * Cloud items are union-preserved iff:
+ * 1. They are tagged `loggedByRole === 'manager'` or `loggedByManager === true`.
+ * 2. They have a non-empty string `id` missing from `localRow`.
+ * 3. Their `id` is NOT in `knownHydratedManagerIds` (i.e. they were not previously hydrated and then deleted by the owner).
+ */
+export function mergeManagerAuthoredJsonbEntries<T extends PropertyManagerJsonbRow>(
+  localRow: T,
+  cloudRow: PropertyManagerJsonbRow | null | undefined,
+  knownHydratedManagerIds: ReadonlySet<string>
+): MergeManagerJsonbResult<T> {
+  const mergedFields: MergeManagerJsonbResult<T>['mergedFields'] = {
+    payment_records: Array.isArray(localRow.payment_records) ? [...localRow.payment_records] : [],
+    maintenance_history: Array.isArray(localRow.maintenance_history)
+      ? [...localRow.maintenance_history]
+      : [],
+    meter_readings: Array.isArray(localRow.meter_readings) ? [...localRow.meter_readings] : [],
+    applicants: Array.isArray(localRow.applicants) ? [...localRow.applicants] : [],
+  };
+
+  if (!cloudRow) {
+    return {
+      mergedRow: localRow,
+      newlyMergedIds: [],
+      didMerge: false,
+      mergedFields,
+    };
+  }
+
+  let didMerge = false;
+  const newlyMergedIds: string[] = [];
+
+  for (const col of MANAGER_JSONB_COLUMNS) {
+    const cloudArr = Array.isArray(cloudRow[col]) ? (cloudRow[col] as unknown[]) : [];
+    if (cloudArr.length === 0) continue;
+
+    const localArr = mergedFields[col];
+    const seenIds = new Set<string>();
+    for (const item of localArr) {
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        const id = (item as Record<string, unknown>).id;
+        if (typeof id === 'string' && id.trim().length > 0) {
+          seenIds.add(id.trim());
+        }
+      }
+    }
+
+    const toPreserve: unknown[] = [];
+    for (const item of cloudArr) {
+      if (!isManagerAuthoredEntry(item)) continue;
+      const rawId = (item as Record<string, unknown>).id;
+      if (typeof rawId !== 'string') continue;
+      const id = rawId.trim();
+      if (!id || seenIds.has(id) || knownHydratedManagerIds.has(id)) continue;
+      seenIds.add(id);
+      toPreserve.push(item);
+      newlyMergedIds.push(id);
+    }
+
+    if (toPreserve.length > 0) {
+      mergedFields[col] = [...localArr, ...toPreserve];
+      didMerge = true;
+    }
+  }
+
+  return {
+    mergedRow: didMerge ? { ...localRow, ...mergedFields } : localRow,
+    newlyMergedIds,
+    didMerge,
+    mergedFields,
+  };
+}
+
+function appendMissingEntriesById<T>(localArr: T[] | undefined, mergedArr: unknown[]): T[] {
+  const base = Array.isArray(localArr) ? localArr : [];
+  const existingIds = new Set<string>();
+  for (const item of base) {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const id = (item as Record<string, unknown>).id;
+      if (typeof id === 'string' && id.trim().length > 0) {
+        existingIds.add(id.trim());
+      }
+    }
+  }
+  const missing: T[] = [];
+  for (const item of mergedArr) {
+    if (!isManagerAuthoredEntry(item)) continue;
+    const rawId = (item as Record<string, unknown>).id;
+    if (typeof rawId !== 'string') continue;
+    const id = rawId.trim();
+    if (!id || existingIds.has(id)) continue;
+    existingIds.add(id);
+    missing.push(item as T);
+  }
+  return missing.length > 0 ? [...base, ...missing] : base;
+}
 
 export function isStockDemoState(state?: PortfolioMigrationPayload | null): boolean {
   if (!state) return false;
@@ -1024,13 +1157,89 @@ export async function migrateToCloud(options?: {
       counts.profile = 1;
     }
 
-    // Step 4.2: Properties (Rentals)
+    // Step 4.2: Properties (Rentals) — preserve concurrent manager-authored JSONB writes (P0-4)
     if (shouldSyncRentals && propertyRows.length > 0) {
+      const propertyIds = propertyRows.map((p) => p.id);
+      const cloudRowsById = new Map<string, PropertyManagerJsonbRow>();
+      try {
+        const propsTable = supabase.from('properties') as any;
+        if (propsTable && typeof propsTable.select === 'function') {
+          const selectBuilder = propsTable.select(
+            'id, payment_records, maintenance_history, meter_readings, applicants'
+          );
+          const eqBuilder =
+            selectBuilder && typeof selectBuilder.eq === 'function'
+              ? selectBuilder.eq('user_id', userId)
+              : null;
+          if (eqBuilder && typeof eqBuilder.in === 'function') {
+            const { data: existingPropRows, error: fetchErr } = await eqBuilder.in('id', propertyIds);
+            if (!fetchErr && Array.isArray(existingPropRows)) {
+              for (const cloudRow of existingPropRows) {
+                if (cloudRow?.id) {
+                  cloudRowsById.set(String(cloudRow.id), cloudRow as PropertyManagerJsonbRow);
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-blocking fallback for minimal mocks or transient read errors
+      }
+
+      const knownManagerIds = getKnownHydratedManagerIds();
+      const mergedByPropId = new Map<string, MergeManagerJsonbResult<PropertyInsert>['mergedFields']>();
+      const allNewlyMergedIds: string[] = [];
+
+      const rowsToUpsert = propertyRows.map((row) => {
+        const rowId = typeof row.id === 'string' ? row.id : '';
+        const result = mergeManagerAuthoredJsonbEntries(
+          row,
+          rowId ? cloudRowsById.get(rowId) : undefined,
+          knownManagerIds
+        );
+        if (result.didMerge && rowId) {
+          mergedByPropId.set(rowId, result.mergedFields);
+          allNewlyMergedIds.push(...result.newlyMergedIds);
+        }
+        return result.mergedRow;
+      });
+
       const { error: propError } = await supabase
         .from('properties')
-        .upsert(propertyRows, { onConflict: 'user_id,id' });
+        .upsert(rowsToUpsert, { onConflict: 'user_id,id' });
       if (propError) throw new Error(`Rentals sync failed: ${propError.message}`);
-      counts.properties = propertyRows.length;
+      counts.properties = rowsToUpsert.length;
+
+      if (mergedByPropId.size > 0) {
+        recordKnownHydratedManagerIds(allNewlyMergedIds);
+        isApplyingCloudSnapshot.current = true;
+        try {
+          usePortfolioStore.setState((prev) => ({
+            rentals: (prev.rentals || []).map((rental) => {
+              const fields = mergedByPropId.get(rental.id);
+              if (!fields) return rental;
+              return {
+                ...rental,
+                paymentRecords: appendMissingEntriesById(
+                  rental.paymentRecords,
+                  fields.payment_records
+                ),
+                maintenanceHistory: appendMissingEntriesById(
+                  rental.maintenanceHistory,
+                  fields.maintenance_history
+                ),
+                meterReadings: appendMissingEntriesById(
+                  rental.meterReadings,
+                  fields.meter_readings
+                ),
+                applicants: appendMissingEntriesById(rental.applicants, fields.applicants),
+              };
+            }),
+          }));
+        } finally {
+          isApplyingCloudSnapshot.current = false;
+        }
+      }
     }
 
     // Step 4.3: Funding sources

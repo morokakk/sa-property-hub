@@ -60,10 +60,10 @@ export interface ManagedRentalsStoreState {
   prependManagerCommissionInvoices: (invoices: CommissionInvoiceItem[]) => void;
   updateOwnerInvoiceStatusLocally: (updated: CommissionInvoiceItem) => void;
   acknowledgeOwnerAlerts: (ids: string[], accessToken: string) => Promise<{ success: boolean; error?: string }>;
-  appendManagedMaintenanceLog: (propertyId: string, log: MaintenanceLog) => void;
-  appendManagedMeterReading: (propertyId: string, reading: MeterReading) => void;
-  appendManagedPaymentRecord: (propertyId: string, payment: TenantPaymentRecord) => void;
-  upsertManagedApplicant: (propertyId: string, applicant: RentalApplicant) => void;
+  appendManagedMaintenanceLog: (propertyId: string, log: MaintenanceLog, mandateId?: string) => void;
+  appendManagedMeterReading: (propertyId: string, reading: MeterReading, mandateId?: string) => void;
+  appendManagedPaymentRecord: (propertyId: string, payment: TenantPaymentRecord, mandateId?: string) => void;
+  upsertManagedApplicant: (propertyId: string, applicant: RentalApplicant, mandateId?: string) => void;
   resetManagedPortfolio: () => void;
 }
 
@@ -285,10 +285,11 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
     }
   },
 
-  appendManagedMaintenanceLog: (propertyId: string, log: MaintenanceLog) => {
+  appendManagedMaintenanceLog: (propertyId: string, log: MaintenanceLog, mandateId?: string) => {
     set((state) => ({
       managedRentals: state.managedRentals.map((prop) => {
-        if (prop.id !== propertyId) return prop;
+        const matches = mandateId ? prop.mandate.id === mandateId : prop.id === propertyId;
+        if (!matches) return prop;
         const existing = prop.maintenanceHistory || [];
         if (existing.some((item) => item.id === log.id)) return prop;
         return {
@@ -299,10 +300,11 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
     }));
   },
 
-  appendManagedMeterReading: (propertyId: string, reading: MeterReading) => {
+  appendManagedMeterReading: (propertyId: string, reading: MeterReading, mandateId?: string) => {
     set((state) => ({
       managedRentals: state.managedRentals.map((prop) => {
-        if (prop.id !== propertyId) return prop;
+        const matches = mandateId ? prop.mandate.id === mandateId : prop.id === propertyId;
+        if (!matches) return prop;
         const existing = prop.meterReadings || [];
         if (existing.some((item) => item.id === reading.id)) return prop;
         return {
@@ -313,10 +315,11 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
     }));
   },
 
-  appendManagedPaymentRecord: (propertyId: string, payment: TenantPaymentRecord) => {
+  appendManagedPaymentRecord: (propertyId: string, payment: TenantPaymentRecord, mandateId?: string) => {
     set((state) => ({
       managedRentals: state.managedRentals.map((prop) => {
-        if (prop.id !== propertyId) return prop;
+        const matches = mandateId ? prop.mandate.id === mandateId : prop.id === propertyId;
+        if (!matches) return prop;
         const existing = prop.paymentRecords || [];
         if (existing.some((item) => item.id === payment.id)) return prop;
         return {
@@ -327,10 +330,11 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
     }));
   },
 
-  upsertManagedApplicant: (propertyId: string, applicant: RentalApplicant) => {
+  upsertManagedApplicant: (propertyId: string, applicant: RentalApplicant, mandateId?: string) => {
     set((state) => ({
       managedRentals: state.managedRentals.map((prop) => {
-        if (prop.id !== propertyId) return prop;
+        const matches = mandateId ? prop.mandate.id === mandateId : prop.id === propertyId;
+        if (!matches) return prop;
         const existing = prop.applicants || [];
         const idx = existing.findIndex((item) => item.id === applicant.id);
         const nextApplicants =

@@ -23,6 +23,13 @@ import {
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { migrateToCloud } from './migrateToCloud';
 import { migrateNegativeArrearsToRental } from '@/lib/calculations/arrears';
+import {
+  isApplyingCloudSnapshot,
+  recordHydratedManagerEntriesFromRentals,
+  resetKnownHydratedManagerIds,
+} from './cloudSyncState';
+
+export { isApplyingCloudSnapshot };
 
 export interface HydrationResult {
   success: boolean;
@@ -702,8 +709,6 @@ export function unmapSuppliers(
   }));
 }
 
-export const isApplyingCloudSnapshot = { current: false };
-
 let activeHydrationPromise: Promise<HydrationResult> | null = null;
 
 export async function hydrateFromCloud(options?: {
@@ -801,6 +806,7 @@ export async function hydrateFromCloud(options?: {
           console.warn(
             `hydrateFromCloud: Session switch detected (previous sync: ${lastSyncUserId}, current: ${user.id}) with empty cloud portfolio. Purging prior user's local state.`
           );
+          resetKnownHydratedManagerIds();
           isApplyingCloudSnapshot.current = true;
           try {
             usePortfolioStore.getState().resetToDemoData();
@@ -858,6 +864,7 @@ export async function hydrateFromCloud(options?: {
         console.warn(
           `hydrateFromCloud: Session switch detected (previous sync: ${lastSyncUserId}, current: ${user.id}). Discarding stale local state to prevent cross-account contamination.`
         );
+        resetKnownHydratedManagerIds();
         mergedState = cloudSnapshot;
         hasNewLocalItems = false;
       } else {
@@ -877,6 +884,8 @@ export async function hydrateFromCloud(options?: {
       isApplyingCloudSnapshot.current = true;
       try {
         usePortfolioStore.getState().hydrateFromCloudState(mergedState);
+        resetKnownHydratedManagerIds();
+        recordHydratedManagerEntriesFromRentals(cloudSnapshot.rentals);
       } finally {
         isApplyingCloudSnapshot.current = false;
       }

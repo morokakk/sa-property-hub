@@ -78,12 +78,12 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
     });
     return initialRows
       .filter((r) => r.eligibility === 'eligible')
-      .map((r) => r.propertyId);
+      .map((r) => r.mandateId);
   });
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [failedItems, setFailedItems] = useState<Array<{ propertyId: string; error: string }>>([]);
+  const [failedItems, setFailedItems] = useState<Array<{ propertyId: string; mandateId?: string; error: string }>>([]);
   const [lastBatchMessage, setLastBatchMessage] = useState<string | null>(null);
 
   const prevMonthRef = useRef(billingMonth);
@@ -100,14 +100,17 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
   );
 
   const eligibleIds = useMemo(
-    () => previewRows.filter((r) => r.eligibility === 'eligible').map((r) => r.propertyId),
+    () => previewRows.filter((r) => r.eligibility === 'eligible').map((r) => r.mandateId),
     [previewRows]
   );
 
-  const propertyTitleMap = useMemo(() => {
+  const rowTitleMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const row of previewRows) {
-      map.set(row.propertyId, row.propertyTitle);
+      map.set(row.mandateId, row.propertyTitle);
+      if (!map.has(row.propertyId)) {
+        map.set(row.propertyId, row.propertyTitle);
+      }
     }
     return map;
   }, [previewRows]);
@@ -159,7 +162,7 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
     setSelectedIds(
       initialRows
         .filter((r) => r.eligibility === 'eligible')
-        .map((r) => r.propertyId)
+        .map((r) => r.mandateId)
     );
 
     let cancelled = false;
@@ -204,9 +207,9 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
   const canSubmit = !isSubmitting && !isInvalidMonth && !exceedsBatchCap && summary.selectedCount > 0;
   const selectedSet = new Set(selectedIds);
 
-  const toggleProperty = (propertyId: string) => {
+  const toggleRow = (mandateId: string) => {
     setSelectedIds((prev) =>
-      prev.includes(propertyId) ? prev.filter((id) => id !== propertyId) : [...prev, propertyId]
+      prev.includes(mandateId) ? prev.filter((id) => id !== mandateId) : [...prev, mandateId]
     );
   };
 
@@ -229,11 +232,11 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
     e.preventDefault();
     if (!canSubmit) return;
 
-    const targetIds = previewRows
-      .filter((r) => r.eligibility === 'eligible' && selectedSet.has(r.propertyId))
-      .map((r) => r.propertyId);
+    const targets = previewRows
+      .filter((r) => r.eligibility === 'eligible' && selectedSet.has(r.mandateId))
+      .map((r) => ({ propertyId: r.propertyId, mandateId: r.mandateId }));
 
-    if (targetIds.length === 0) return;
+    if (targets.length === 0) return;
 
     setError(null);
     setFailedItems([]);
@@ -249,7 +252,8 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
       }
 
       const res = await bulkCreateCommissionInvoices({
-        propertyIds: targetIds,
+        propertyIds: targets.map((t) => t.propertyId),
+        targets,
         billingMonth,
         notes: notes.trim() || undefined,
         accessToken,
@@ -259,11 +263,17 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
         prependManagerCommissionInvoices(res.createdInvoices);
       }
 
-      const processedSet = new Set([
-        ...res.createdInvoices.map((inv) => inv.propertyId),
-        ...res.skippedPropertyIds,
+      const processedMandateSet = new Set([
+        ...res.createdInvoices.map((inv) => inv.mandateId).filter(Boolean),
+        ...(res.skippedMandateIds || []),
       ]);
-      setSelectedIds((prev) => prev.filter((id) => !processedSet.has(id)));
+      const processedLegacyPropSet = new Set([
+        ...res.createdInvoices.filter((inv) => !inv.mandateId).map((inv) => inv.propertyId),
+        ...(res.skippedMandateIds && res.skippedMandateIds.length > 0 ? [] : res.skippedPropertyIds),
+      ]);
+      setSelectedIds((prev) =>
+        prev.filter((id) => !processedMandateSet.has(id) && !processedLegacyPropSet.has(id))
+      );
 
       if (res.failedItems.length > 0) {
         setFailedItems(res.failedItems);
@@ -304,14 +314,27 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
 
   const renderRow = (row: BulkCommissionPreviewRow) => {
     const isEligible = row.eligibility === 'eligible';
-    const isChecked = isEligible && selectedSet.has(row.propertyId);
-    const feeLabel = row.vatApplicable
-      ? `Fee (${row.commissionPercent}% + VAT)`
-      : `Fee (${row.commissionPercent}%)`;
+    const isChecked = isEligible && selectedSet.has(row.mandateId);
+    const feeLabel =
+      row.commissionBasis === 'fixed_fee'
+        ? row.vatApplicable
+          ? 'Fixed Fee (+ VAT)'
+          : 'Fixed Fee'
+        : row.commissionBasis === 'contractual_rent'
+          ? row.vatApplicable
+            ? `Fee (${row.commissionPercent}% contractual + VAT)`
+            : `Fee (${row.commissionPercent}% contractual)`
+          : row.vatApplicable
+            ? `Fee (${row.commissionPercent}% + VAT)`
+            : `Fee (${row.commissionPercent}%)`;
+    const baseRentLabel =
+      row.commissionBasis === 'contractual_rent'
+        ? `Contractual: ${formatZAR(row.commissionBaseZAR, { includeDecimals: true })}`
+        : `Collected: ${formatZAR(row.collectedRentZAR, { includeDecimals: true })}`;
 
     return (
       <div
-        key={row.propertyId}
+        key={row.mandateId}
         data-testid={`bulk-commission-row-${row.propertyId}`}
         className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl border transition-colors ${
           isEligible
@@ -326,7 +349,7 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
             type="checkbox"
             checked={isChecked}
             disabled={!isEligible || isSubmitting}
-            onChange={() => toggleProperty(row.propertyId)}
+            onChange={() => toggleRow(row.mandateId)}
             aria-label={`Select ${row.propertyTitle} for commission invoice`}
             className="mt-0.5 w-4 h-4 rounded border-slate-300 accent-emerald-600 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 shrink-0"
           />
@@ -354,7 +377,14 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
             </div>
 
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 tabular-nums">
-              <span>{`Collected: ${formatZAR(row.collectedRentZAR, { includeDecimals: true })}`}</span>
+              <span>{baseRentLabel}</span>
+              {row.commissionBasis === 'contractual_rent' &&
+                row.collectionModel === 'agency_trust' && (
+                  <>
+                    <span className="text-slate-300">•</span>
+                    <span>{`Collected: ${formatZAR(row.collectedRentZAR, { includeDecimals: true })}`}</span>
+                  </>
+                )}
               <span className="text-slate-300">•</span>
               <span>
                 {`${feeLabel}: `}
@@ -388,12 +418,12 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
           )}
           {row.eligibility === 'zero_rent' && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
-              R 0 collected
+              {row.commissionBasis === 'contractual_rent' ? 'R 0 contractual rent' : 'R 0 collected'}
             </span>
           )}
           {row.eligibility === 'zero_commission' && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
-              0% commission
+              {row.commissionBasis === 'fixed_fee' ? 'R 0 fixed fee' : '0% commission'}
             </span>
           )}
         </div>
@@ -537,9 +567,11 @@ export const BulkCommissionInvoiceModal: React.FC<BulkCommissionInvoiceModalProp
                 </div>
                 <ul className="list-disc pl-5 space-y-0.5 text-[11px]">
                   {failedItems.map((item) => (
-                    <li key={item.propertyId}>
+                    <li key={item.mandateId || item.propertyId}>
                       <span className="font-semibold">
-                        {propertyTitleMap.get(item.propertyId) || item.propertyId}:
+                        {(item.mandateId && rowTitleMap.get(item.mandateId)) ||
+                          rowTitleMap.get(item.propertyId) ||
+                          item.propertyId}:
                       </span>{' '}
                       {item.error}
                     </li>

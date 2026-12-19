@@ -61,6 +61,16 @@ export function formatCommissionInvoiceWhatsApp(invoice: CommissionInvoiceItem):
   const statusLabel = getCommissionStatusMeta(invoice.status).label;
   const propertyLabel = m.propertyTitle || invoice.propertyId;
   const periodLabel = formatBillingMonthLabel(m.billingMonth);
+  const isFixedFee = m.commissionBasis === 'fixed_fee';
+  const isContractualRent = m.commissionBasis === 'contractual_rent';
+  const baseLineLabel = isContractualRent
+    ? `Contractual Rent: ${formatZAR(m.commissionBaseZAR ?? m.collectedRentZAR, { includeDecimals: true })}`
+    : `Collected Rent: ${formatZAR(m.collectedRentZAR, { includeDecimals: true })}`;
+  const commissionLineLabel = isFixedFee
+    ? `Management Commission (Fixed Monthly Fee): ${formatZAR(m.commissionExclVatZAR, { includeDecimals: true })}`
+    : isContractualRent
+      ? `Management Commission (${m.commissionPercent}% of Contractual Rent): ${formatZAR(m.commissionExclVatZAR, { includeDecimals: true })}`
+      : `Management Commission (${m.commissionPercent}%): ${formatZAR(m.commissionExclVatZAR, { includeDecimals: true })}`;
   const lines: string[] = [
     `*${heading} — ${m.invoiceNumber}*`,
     `Status: ${statusLabel}`,
@@ -68,8 +78,8 @@ export function formatCommissionInvoiceWhatsApp(invoice: CommissionInvoiceItem):
     ...(m.propertyAddress ? [`Address: ${m.propertyAddress}`] : []),
     `Billing Period: ${periodLabel} (${m.billingMonth})`,
     '',
-    `Collected Rent: ${formatZAR(m.collectedRentZAR, { includeDecimals: true })}`,
-    `Management Commission (${m.commissionPercent}%): ${formatZAR(m.commissionExclVatZAR, { includeDecimals: true })}`,
+    ...(isFixedFee ? [] : [baseLineLabel]),
+    commissionLineLabel,
     m.vatApplicable
       ? `VAT (15%): ${formatZAR(m.vatAmountZAR, { includeDecimals: true })}`
       : 'VAT: Not Applicable (Non-VAT Vendor)',
@@ -349,20 +359,35 @@ export const CommissionInvoicePrintModal: React.FC<CommissionInvoicePrintModalPr
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                <tr>
-                  <td className="py-2.5 px-4 text-slate-600">
-                    Collected Rent for {periodLabel}
-                    <span className="block text-[10px] text-slate-400">
-                      Basis for management commission calculation
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-4 text-right font-mono font-semibold text-slate-800 tabular-nums whitespace-nowrap">
-                    {formatZAR(m.collectedRentZAR, { includeDecimals: true })}
-                  </td>
-                </tr>
+                {m.commissionBasis !== 'fixed_fee' && (
+                  <tr>
+                    <td className="py-2.5 px-4 text-slate-600">
+                      {m.commissionBasis === 'contractual_rent'
+                        ? `Contractual Rent for ${periodLabel}`
+                        : `Collected Rent for ${periodLabel}`}
+                      <span className="block text-[10px] text-slate-400">
+                        {m.commissionBasis === 'contractual_rent'
+                          ? 'Active lease rent basis for management commission calculation'
+                          : 'Basis for management commission calculation'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-mono font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                      {formatZAR(
+                        m.commissionBasis === 'contractual_rent'
+                          ? (m.commissionBaseZAR ?? m.collectedRentZAR)
+                          : m.collectedRentZAR,
+                        { includeDecimals: true }
+                      )}
+                    </td>
+                  </tr>
+                )}
                 <tr>
                   <td className="py-2.5 px-4 font-semibold text-slate-900">
-                    {`Agency Management Commission (${m.commissionPercent}%)`}
+                    {m.commissionBasis === 'fixed_fee'
+                      ? 'Agency Management Commission (Fixed Monthly Fee)'
+                      : m.commissionBasis === 'contractual_rent'
+                        ? `Agency Management Commission (${m.commissionPercent}% of Contractual Rent)`
+                        : `Agency Management Commission (${m.commissionPercent}%)`}
                   </td>
                   <td className="py-2.5 px-4 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                     {formatZAR(m.commissionExclVatZAR, { includeDecimals: true })}

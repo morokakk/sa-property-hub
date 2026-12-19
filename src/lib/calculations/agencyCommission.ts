@@ -2,6 +2,7 @@ import type {
   CommissionInvoiceItem,
   ManagedRentalProperty,
   MandateCollectionModel,
+  MandateCommissionBasis,
   PropertyMandate,
 } from '@/types/mandates';
 
@@ -15,9 +16,15 @@ export interface AgencyCommissionInput {
   commissionPercent: number;
   vatApplicable: boolean;
   collectionModel: MandateCollectionModel;
+  commissionBasis?: MandateCommissionBasis;
+  contractualRentZAR?: number;
+  fixedMonthlyFeeZAR?: number | null;
 }
 
 export interface AgencyCommissionResult {
+  commissionBasis: MandateCommissionBasis;
+  fixedMonthlyFeeZAR: number | null;
+  commissionBaseZAR: number;
   collectedRentZAR: number;
   commissionPercent: number;
   vatApplicable: boolean;
@@ -39,18 +46,41 @@ function clampNonNegative(value: number): number {
   return Math.max(0, value);
 }
 
+function resolveCommissionBasis(basis?: MandateCommissionBasis | string | null): MandateCommissionBasis {
+  if (basis === 'fixed_fee' || basis === 'contractual_rent') return basis;
+  return 'collected_rent';
+}
+
 /**
  * Pure South African property management commission & VAT calculator (ZAR).
  * Uses standard 15% SA VAT (`SA_VAT_RATE = 0.15`) and 2-decimal ZAR rounding.
+ * Matches server-side `public.manager_create_commission_invoice` across
+ * `collected_rent`, `contractual_rent`, and `fixed_fee` mandates.
  */
 export function calculateAgencyCommission(input: AgencyCommissionInput): AgencyCommissionResult {
+  const commissionBasis = resolveCommissionBasis(input.commissionBasis);
   const collectedRentZAR = round2(clampNonNegative(input.collectedRentZAR));
   const commissionPercent = clampNonNegative(input.commissionPercent);
   const vatApplicable = Boolean(input.vatApplicable);
   const collectionModel: MandateCollectionModel =
     input.collectionModel === 'agency_trust' ? 'agency_trust' : 'owner_direct';
 
-  const commissionExclVatZAR = round2(collectedRentZAR * (commissionPercent / 100));
+  let fixedMonthlyFeeZAR: number | null = null;
+  let commissionBaseZAR = collectedRentZAR;
+  let commissionExclVatZAR = 0;
+
+  if (commissionBasis === 'fixed_fee') {
+    fixedMonthlyFeeZAR = round2(clampNonNegative(Number(input.fixedMonthlyFeeZAR ?? 0)));
+    commissionBaseZAR = fixedMonthlyFeeZAR;
+    commissionExclVatZAR = fixedMonthlyFeeZAR;
+  } else if (commissionBasis === 'contractual_rent') {
+    commissionBaseZAR = round2(clampNonNegative(Number(input.contractualRentZAR ?? 0)));
+    commissionExclVatZAR = round2(commissionBaseZAR * (commissionPercent / 100));
+  } else {
+    commissionBaseZAR = collectedRentZAR;
+    commissionExclVatZAR = round2(collectedRentZAR * (commissionPercent / 100));
+  }
+
   const vatAmountZAR = vatApplicable ? round2(commissionExclVatZAR * SA_VAT_RATE) : 0;
   const totalCommissionInclVatZAR = round2(commissionExclVatZAR + vatAmountZAR);
   const netDisbursementToOwnerZAR =
@@ -61,6 +91,9 @@ export function calculateAgencyCommission(input: AgencyCommissionInput): AgencyC
     collectionModel === 'agency_trust' ? 'deducted_from_trust' : 'invoice_owner';
 
   return {
+    commissionBasis,
+    fixedMonthlyFeeZAR,
+    commissionBaseZAR,
     collectedRentZAR,
     commissionPercent,
     vatApplicable,
@@ -71,6 +104,35 @@ export function calculateAgencyCommission(input: AgencyCommissionInput): AgencyC
     netDisbursementToOwnerZAR,
     settlementDirection,
   };
+}
+
+/**
+ * Sums positive `monthlyRentZAR` across active (non-vacant) leases.
+ * Falls back to `fallbackMonthlyGrossRentZAR` when no active lease sum is positive.
+ * Matches server-side `public.manager_create_commission_invoice`.
+ */
+export function sumContractualRentForProperty(
+  leases:
+    | ReadonlyArray<{ monthlyRentZAR?: number | null; status?: string | null }>
+    | null
+    | undefined,
+  fallbackMonthlyGrossRentZAR?: number | null
+): number {
+  let leaseTotal = 0;
+  if (Array.isArray(leases)) {
+    for (const lease of leases) {
+      if (!lease) continue;
+      if (String(lease.status || '').trim().toLowerCase() === 'vacant') continue;
+      const rent = Number(lease.monthlyRentZAR);
+      if (Number.isFinite(rent) && rent > 0) {
+        leaseTotal += rent;
+      }
+    }
+  }
+  if (leaseTotal > 0) {
+    return round2(leaseTotal);
+  }
+  return round2(clampNonNegative(Number(fallbackMonthlyGrossRentZAR ?? 0)));
 }
 
 /**
@@ -122,6 +184,9 @@ export interface BulkCommissionPreviewRow {
   ownerLabel: string;
   mandateId: string;
   collectionModel: MandateCollectionModel;
+  commissionBasis: MandateCommissionBasis;
+  fixedMonthlyFeeZAR: number | null;
+  commissionBaseZAR: number;
   commissionPercent: number;
   vatApplicable: boolean;
   collectedRentZAR: number;
@@ -195,11 +260,16 @@ export function buildBulkCommissionPreviewRows(input: {
     }
   }
 
+  const invoiceByMandateId = new Map<string, CommissionInvoiceItem>();
   const invoiceByPropId = new Map<string, CommissionInvoiceItem>();
   if (billingMonth && Array.isArray(input.existingInvoices)) {
     for (const inv of input.existingInvoices) {
       if (!inv || inv.metadata?.billingMonth !== billingMonth) continue;
-      if (!invoiceByPropId.has(inv.propertyId)) {
+      if (inv.mandateId) {
+        if (!invoiceByMandateId.has(inv.mandateId)) {
+          invoiceByMandateId.set(inv.mandateId, inv);
+        }
+      } else if (!invoiceByPropId.has(inv.propertyId)) {
         invoiceByPropId.set(inv.propertyId, inv);
       }
     }
@@ -211,18 +281,40 @@ export function buildBulkCommissionPreviewRows(input: {
     const mandate = incomingById.get(prop.mandate.id) || prop.mandate;
     if (mandate.accessLevel !== 'full_agent' || mandate.status !== 'active') continue;
 
+    const commissionBasis = resolveCommissionBasis(mandate.commissionBasis);
     const collectedRentZAR = sumCollectedRentForPeriod(prop.paymentRecords, billingMonth);
+    const contractualRentZAR = sumContractualRentForProperty(prop.leases, prop.monthlyGrossRentZAR);
     const calc = calculateAgencyCommission({
       collectedRentZAR,
+      contractualRentZAR,
+      commissionBasis,
       commissionPercent: mandate.commissionPercent || 0,
+      fixedMonthlyFeeZAR: mandate.fixedMonthlyFeeZAR,
       vatApplicable: Boolean(mandate.vatApplicable),
       collectionModel: mandate.collectionModel,
     });
 
-    const existingInvoice = invoiceByPropId.get(prop.id) || null;
+    const existingInvoice =
+      invoiceByMandateId.get(mandate.id) || invoiceByPropId.get(prop.id) || null;
     let eligibility: BulkCommissionRowEligibility;
     if (existingInvoice) {
       eligibility = 'already_invoiced';
+    } else if (commissionBasis === 'fixed_fee') {
+      if ((mandate.fixedMonthlyFeeZAR || 0) <= 0) {
+        eligibility = 'zero_commission';
+      } else if (mandate.collectionModel === 'agency_trust' && collectedRentZAR <= 0) {
+        eligibility = 'zero_rent';
+      } else {
+        eligibility = 'eligible';
+      }
+    } else if (commissionBasis === 'contractual_rent') {
+      if ((mandate.commissionPercent || 0) <= 0) {
+        eligibility = 'zero_commission';
+      } else if (contractualRentZAR <= 0) {
+        eligibility = 'zero_rent';
+      } else {
+        eligibility = 'eligible';
+      }
     } else if (collectedRentZAR <= 0) {
       eligibility = 'zero_rent';
     } else if ((mandate.commissionPercent || 0) <= 0) {
@@ -239,6 +331,9 @@ export function buildBulkCommissionPreviewRows(input: {
       ownerLabel: resolveManagedOwnerLabel(prop),
       mandateId: mandate.id,
       collectionModel: calc.collectionModel,
+      commissionBasis: calc.commissionBasis,
+      fixedMonthlyFeeZAR: calc.fixedMonthlyFeeZAR,
+      commissionBaseZAR: calc.commissionBaseZAR,
       commissionPercent: calc.commissionPercent,
       vatApplicable: calc.vatApplicable,
       collectedRentZAR: calc.collectedRentZAR,
@@ -261,13 +356,13 @@ export function buildBulkCommissionPreviewRows(input: {
 }
 
 /**
- * Aggregates ZAR totals strictly across eligible rows whose `propertyId` is selected.
+ * Aggregates ZAR totals strictly across eligible rows whose `mandateId` (or legacy `propertyId`) is selected.
  */
 export function summarizeBulkCommissionBatch(
   rows: ReadonlyArray<BulkCommissionPreviewRow>,
-  selectedPropertyIds: ReadonlyArray<string>
+  selectedIds: ReadonlyArray<string>
 ): BulkCommissionBatchSummary {
-  const selectedSet = new Set(selectedPropertyIds || []);
+  const selectedSet = new Set(selectedIds || []);
   let selectedCount = 0;
   let eligibleCount = 0;
   let totalCollectedRentZAR = 0;
@@ -281,7 +376,7 @@ export function summarizeBulkCommissionBatch(
   for (const row of rows || []) {
     if (row.eligibility !== 'eligible') continue;
     eligibleCount += 1;
-    if (!selectedSet.has(row.propertyId)) continue;
+    if (!selectedSet.has(row.mandateId) && !selectedSet.has(row.propertyId)) continue;
 
     selectedCount += 1;
     totalCollectedRentZAR += row.collectedRentZAR;

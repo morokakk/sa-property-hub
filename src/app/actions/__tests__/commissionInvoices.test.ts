@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   createCommissionInvoice,
+  bulkCreateCommissionInvoices,
   listCommissionInvoices,
   updateCommissionInvoiceStatus,
 } from '../commissionInvoices';
@@ -215,6 +216,56 @@ describe('commissionInvoices Server Actions (Phase 3A)', () => {
       p_invoice_id: 'inv-uuid-1',
       p_new_status: 'resolved',
       p_payment_reference: 'EFT-9912',
+    });
+  });
+
+  it('forwards p_mandate_id on single & bulk commission invoices for multi-owner shared propertyIds (P0-2)', async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: { ...sampleInvoiceRow, mandate_id: 'mandate-a', property_id: 'rental-1' },
+      error: null,
+    });
+    const singleRes = await createCommissionInvoice({
+      propertyId: 'rental-1',
+      mandateId: 'mandate-a',
+      billingMonth: '2026-12',
+      accessToken: 'tok-mgr',
+    });
+    expect(singleRes.success).toBe(true);
+    expect(mockRpc).toHaveBeenLastCalledWith('manager_create_commission_invoice', {
+      p_property_id: 'rental-1',
+      p_billing_month: '2026-12',
+      p_notes: null,
+      p_mandate_id: 'mandate-a',
+    });
+
+    mockRpc.mockImplementation(async (_name: string, args: { p_property_id: string; p_mandate_id?: string }) => ({
+      data: {
+        ...sampleInvoiceRow,
+        id: `inv-${args.p_mandate_id}`,
+        mandate_id: args.p_mandate_id,
+        property_id: args.p_property_id,
+      },
+      error: null,
+    }));
+
+    const bulkRes = await bulkCreateCommissionInvoices({
+      targets: [
+        { propertyId: 'rental-1', mandateId: 'mandate-a' },
+        { propertyId: 'rental-1', mandateId: 'mandate-b' },
+        { propertyId: 'rental-1', mandateId: 'mandate-a' }, // duplicate mandate deduped
+      ],
+      billingMonth: '2026-12',
+      accessToken: 'tok-mgr',
+    });
+
+    expect(bulkRes.success).toBe(true);
+    expect(bulkRes.createdInvoices).toHaveLength(2);
+    expect(bulkRes.createdInvoices.map((i) => i.mandateId)).toEqual(['mandate-a', 'mandate-b']);
+    expect(mockRpc).toHaveBeenCalledWith('manager_create_commission_invoice', {
+      p_property_id: 'rental-1',
+      p_billing_month: '2026-12',
+      p_notes: null,
+      p_mandate_id: 'mandate-b',
     });
   });
 });

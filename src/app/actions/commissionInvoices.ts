@@ -58,6 +58,9 @@ function toFiniteNumber(val: unknown): number {
 
 function friendlyCommissionError(message: string | undefined, code: string | undefined, fallback: string): string {
   const msg = (message || '').trim();
+  if (code === '21000' || /ambiguous property_id/i.test(msg)) {
+    return 'Multiple active mandates match this property. Please refresh and try again.';
+  }
   if (code === '23505' || /already exists/i.test(msg)) {
     return msg || 'A commission invoice has already been issued for this billing month.';
   }
@@ -91,11 +94,31 @@ function mapCommissionInvoiceRow(row: Record<string, any>): CommissionInvoiceIte
   const collectionModel: MandateCollectionModel =
     rawPayload.collectionModel === 'agency_trust' ? 'agency_trust' : 'owner_direct';
 
+  const commissionBasis =
+    rawPayload.commissionBasis === 'fixed_fee' || rawPayload.commissionBasis === 'contractual_rent'
+      ? rawPayload.commissionBasis
+      : rawPayload.commissionBasis === 'collected_rent'
+        ? 'collected_rent'
+        : undefined;
+
+  const fixedMonthlyFeeZAR =
+    rawPayload.fixedMonthlyFeeZAR === null || rawPayload.fixedMonthlyFeeZAR === undefined
+      ? null
+      : toFiniteNumber(rawPayload.fixedMonthlyFeeZAR);
+
+  const commissionBaseZAR =
+    rawPayload.commissionBaseZAR === null || rawPayload.commissionBaseZAR === undefined
+      ? undefined
+      : toFiniteNumber(rawPayload.commissionBaseZAR);
+
   const metadata: CommissionInvoiceMetadata = {
     invoiceNumber: String(rawPayload.invoiceNumber || ''),
     billingMonth: String(rawPayload.billingMonth || ''),
     propertyTitle: (rawPayload.propertyTitle ?? null) as string | null,
     propertyAddress: (rawPayload.propertyAddress ?? null) as string | null,
+    ...(commissionBasis ? { commissionBasis } : {}),
+    ...(fixedMonthlyFeeZAR !== null ? { fixedMonthlyFeeZAR } : {}),
+    ...(commissionBaseZAR !== undefined ? { commissionBaseZAR } : {}),
     collectedRentZAR: toFiniteNumber(rawPayload.collectedRentZAR),
     commissionPercent: toFiniteNumber(rawPayload.commissionPercent),
     vatApplicable: Boolean(rawPayload.vatApplicable),
@@ -136,7 +159,9 @@ function isSkippableBulkCommissionError(message: string | undefined, code: strin
   const msg = (message || '').trim();
   if (code === '23505' || /already exists/i.test(msg)) return true;
   if (/no collected rent/i.test(msg)) return true;
+  if (/no contractual rent/i.test(msg)) return true;
   if (/commission_percent must be greater than zero/i.test(msg)) return true;
+  if (/fixed_monthly_fee_zar must be greater than zero/i.test(msg)) return true;
   return false;
 }
 
@@ -157,10 +182,16 @@ export async function createCommissionInvoice(
     return { success: false, error: 'Billing month must be in YYYY-MM format.' };
   }
 
+  const mandateId =
+    typeof input?.mandateId === 'string' && input.mandateId.trim()
+      ? input.mandateId.trim()
+      : undefined;
+
   const { data, error } = await auth.supabase.rpc('manager_create_commission_invoice', {
     p_property_id: propertyId,
     p_billing_month: billingMonth,
     p_notes: typeof input.notes === 'string' && input.notes.trim() ? input.notes.trim() : null,
+    ...(mandateId ? { p_mandate_id: mandateId } : {}),
   });
 
   if (error) {
@@ -262,35 +293,57 @@ export async function bulkCreateCommissionInvoices(
       success: false,
       createdInvoices: [],
       skippedPropertyIds: [],
+      skippedMandateIds: [],
       failedItems: [],
       error: 'Billing month must be in YYYY-MM format.',
     };
   }
 
-  const rawIds = Array.isArray(input?.propertyIds) ? input.propertyIds : [];
-  const uniquePropertyIds = Array.from(
-    new Set(
-      rawIds
-        .map((id) => (typeof id === 'string' ? id.trim() : ''))
-        .filter(Boolean)
-    )
-  );
+  const normalizedTargets: Array<{ propertyId: string; mandateId?: string }> = [];
+  const seenKeys = new Set<string>();
 
-  if (uniquePropertyIds.length === 0) {
+  if (Array.isArray(input?.targets) && input.targets.length > 0) {
+    for (const raw of input.targets) {
+      const propertyId = typeof raw?.propertyId === 'string' ? raw.propertyId.trim() : '';
+      if (!propertyId) continue;
+      const mandateId =
+        typeof raw?.mandateId === 'string' && raw.mandateId.trim()
+          ? raw.mandateId.trim()
+          : undefined;
+      const dedupeKey = mandateId ? `mandate:${mandateId}` : `prop:${propertyId}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+      normalizedTargets.push(mandateId ? { propertyId, mandateId } : { propertyId });
+    }
+  } else {
+    const rawIds = Array.isArray(input?.propertyIds) ? input.propertyIds : [];
+    for (const rawId of rawIds) {
+      const propertyId = typeof rawId === 'string' ? rawId.trim() : '';
+      if (!propertyId) continue;
+      const dedupeKey = `prop:${propertyId}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+      normalizedTargets.push({ propertyId });
+    }
+  }
+
+  if (normalizedTargets.length === 0) {
     return {
       success: false,
       createdInvoices: [],
       skippedPropertyIds: [],
+      skippedMandateIds: [],
       failedItems: [],
       error: 'Select at least one property to issue commission invoices.',
     };
   }
 
-  if (uniquePropertyIds.length > MAX_BULK_COMMISSION_BATCH) {
+  if (normalizedTargets.length > MAX_BULK_COMMISSION_BATCH) {
     return {
       success: false,
       createdInvoices: [],
       skippedPropertyIds: [],
+      skippedMandateIds: [],
       failedItems: [],
       error: `Bulk commission batch is limited to ${MAX_BULK_COMMISSION_BATCH} properties at a time.`,
     };
@@ -302,6 +355,7 @@ export async function bulkCreateCommissionInvoices(
       success: false,
       createdInvoices: [],
       skippedPropertyIds: [],
+      skippedMandateIds: [],
       failedItems: [],
       error: auth.error || 'Authentication required.',
     };
@@ -310,23 +364,28 @@ export async function bulkCreateCommissionInvoices(
   const notes = typeof input.notes === 'string' && input.notes.trim() ? input.notes.trim() : null;
   const createdInvoices: CommissionInvoiceItem[] = [];
   const skippedPropertyIds: string[] = [];
-  const failedItems: Array<{ propertyId: string; error: string }> = [];
+  const skippedMandateIds: string[] = [];
+  const failedItems: Array<{ propertyId: string; mandateId?: string; error: string }> = [];
 
-  for (const propertyId of uniquePropertyIds) {
+  for (const target of normalizedTargets) {
+    const { propertyId, mandateId } = target;
     try {
       const { data, error } = await auth.supabase.rpc('manager_create_commission_invoice', {
         p_property_id: propertyId,
         p_billing_month: billingMonth,
         p_notes: notes,
+        ...(mandateId ? { p_mandate_id: mandateId } : {}),
       });
 
       if (error) {
         const errCode = (error as { code?: string }).code;
         if (isSkippableBulkCommissionError(error.message, errCode)) {
           skippedPropertyIds.push(propertyId);
+          if (mandateId) skippedMandateIds.push(mandateId);
         } else {
           failedItems.push({
             propertyId,
+            ...(mandateId ? { mandateId } : {}),
             error: friendlyCommissionError(
               error.message,
               errCode,
@@ -341,6 +400,7 @@ export async function bulkCreateCommissionInvoices(
       if (!row) {
         failedItems.push({
           propertyId,
+          ...(mandateId ? { mandateId } : {}),
           error: 'Unexpected empty response from commission invoice RPC.',
         });
         continue;
@@ -350,6 +410,7 @@ export async function bulkCreateCommissionInvoices(
     } catch (err: unknown) {
       failedItems.push({
         propertyId,
+        ...(mandateId ? { mandateId } : {}),
         error: err instanceof Error ? err.message : 'Unexpected error issuing commission invoice.',
       });
     }
@@ -362,6 +423,7 @@ export async function bulkCreateCommissionInvoices(
     success,
     createdInvoices,
     skippedPropertyIds,
+    skippedMandateIds,
     failedItems,
     ...(success
       ? {}

@@ -536,4 +536,78 @@ describe('Property Manager Phase 3B — Commission Invoicing UI & Owner Approve/
     expect(invoiceOwnerHtml).toContain('data-testid="owner-manager-activity-btn"');
     expect(invoiceOwnerHtml).toContain('data-testid="owner-activity-unread-badge"');
   });
+
+  it('renders accurate line-item labels for fixed_fee and contractual_rent commission invoices (P0-5)', () => {
+    const fixedFeeProp: ManagedRentalProperty = {
+      ...sampleFullAgentProp,
+      paymentRecords: [],
+      mandate: {
+        ...fullAgentMandate,
+        collectionModel: 'owner_direct',
+        commissionBasis: 'fixed_fee',
+        commissionPercent: 0,
+        fixedMonthlyFeeZAR: 1500,
+        vatApplicable: true,
+      },
+    };
+    const fixedModalHtml = renderToStaticMarkup(
+      <CommissionInvoiceModal
+        isOpen
+        property={fixedFeeProp}
+        onClose={noop}
+        onViewInvoice={noop}
+        initialBillingMonth="2026-12"
+      />
+    );
+    expect(fixedModalHtml).toContain('Fixed Monthly Management Fee');
+    expect(fixedModalHtml).not.toContain('data-testid="commission-guard-zero-rate"');
+    expect(fixedModalHtml).not.toContain('data-testid="commission-guard-zero-rent"');
+    expect(fixedModalHtml).toContain('1\u00a0725,00');
+
+    const fixedInvoice: CommissionInvoiceItem = {
+      ...sampleVatInvoice,
+      metadata: {
+        ...sampleVatInvoice.metadata,
+        commissionBasis: 'fixed_fee',
+        fixedMonthlyFeeZAR: 1500,
+        commissionBaseZAR: 1500,
+        collectedRentZAR: 0,
+        commissionPercent: 0,
+        commissionExclVatZAR: 1500,
+        vatAmountZAR: 225,
+        totalCommissionInclVatZAR: 1725,
+        netDisbursementToOwnerZAR: 0,
+        settlementDirection: 'invoice_owner',
+      },
+    };
+    const fixedPrintHtml = renderToStaticMarkup(
+      <CommissionInvoicePrintModal invoice={fixedInvoice} isOpen onClose={noop} />
+    );
+    expect(fixedPrintHtml).toContain('Agency Management Commission (Fixed Monthly Fee)');
+    expect(formatCommissionInvoiceWhatsApp(fixedInvoice)).toContain(
+      'Management Commission (Fixed Monthly Fee)'
+    );
+
+    const contractualInvoice: CommissionInvoiceItem = {
+      ...sampleVatInvoice,
+      metadata: {
+        ...sampleVatInvoice.metadata,
+        commissionBasis: 'contractual_rent',
+        commissionBaseZAR: 20000,
+        collectedRentZAR: 10000,
+        commissionPercent: 8,
+        commissionExclVatZAR: 1600,
+        vatAmountZAR: 240,
+        totalCommissionInclVatZAR: 1840,
+        netDisbursementToOwnerZAR: 8160,
+        settlementDirection: 'deducted_from_trust',
+      },
+    };
+    const contractualPrintHtml = renderToStaticMarkup(
+      <CommissionInvoicePrintModal invoice={contractualInvoice} isOpen onClose={noop} />
+    );
+    expect(contractualPrintHtml).toContain('Contractual Rent for December 2026');
+    expect(contractualPrintHtml).toContain('Agency Management Commission (8% of Contractual Rent)');
+    expect(formatCommissionInvoiceWhatsApp(contractualInvoice)).toContain('Contractual Rent:');
+  });
 });

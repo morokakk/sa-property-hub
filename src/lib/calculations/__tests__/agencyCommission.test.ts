@@ -4,6 +4,7 @@ import {
   MAX_BULK_COMMISSION_BATCH,
   calculateAgencyCommission,
   sumCollectedRentForPeriod,
+  sumContractualRentForProperty,
   buildCommissionInvoiceNumber,
   resolveManagedOwnerLabel,
   buildBulkCommissionPreviewRows,
@@ -306,5 +307,321 @@ describe('agencyCommission calculation engine', () => {
     expect(partialSummary.totalNetTrustDisbursementZAR).toBe(0);
     expect(partialSummary.trustSelectedCount).toBe(0);
     expect(partialSummary.ownerDirectSelectedCount).toBe(1);
+  });
+
+  it('disambiguates multi-owner shared propertyIds by mandateId in bulk preview & summary (P0-2)', () => {
+    const sharedProp = (mandateId: string, ownerUserId: string, title: string, rent: number): ManagedRentalProperty => ({
+      id: 'rental-1',
+      title,
+      address: '1 Shared Ave',
+      city: 'Sandton',
+      propertyType: 'Sectional Title Apartment',
+      leases: [],
+      archivedLeases: [],
+      applicants: [],
+      monthlyGrossRentZAR: rent,
+      paymentRecords: [
+        {
+          id: `pay-${mandateId}`,
+          propertyId: 'rental-1',
+          periodMonth: '2026-12',
+          paymentDate: '2026-12-02',
+          amountReceivedZAR: rent,
+          paymentMethod: 'EFT',
+          createdAt: '2026-12-02T00:00:00Z',
+        },
+      ],
+      arrearsWriteOffs: [],
+      arrearsOpeningBalanceZAR: 0,
+      unpaidUtilityArrearsZAR: 0,
+      maintenanceHistory: [],
+      status: 'Occupied',
+      utilityStatements: [],
+      meterReadings: [],
+      meterRegistry: [],
+      mandate: {
+        id: mandateId,
+        ownerUserId,
+        propertyId: 'rental-1',
+        managerUserId: 'mgr-1',
+        managerEmail: 'mgr@agency.co.za',
+        accessLevel: 'full_agent',
+        status: 'active',
+        collectionModel: 'owner_direct',
+        commissionBasis: 'collected_rent',
+        commissionPercent: 10,
+        fixedMonthlyFeeZAR: null,
+        vatApplicable: false,
+        startsAt: '2026-01-01',
+        expiresAt: '2027-12-31',
+        revokedAt: null,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+      statementIssuerProfile: {
+        collectionModel: 'owner_direct',
+        entityName: ownerUserId,
+        attributionLabel: ownerUserId,
+      },
+    });
+
+    const rows = buildBulkCommissionPreviewRows({
+      managedRentals: [
+        sharedProp('mandate-owner-a', 'owner-a', 'Owner A Unit 1', 10000),
+        sharedProp('mandate-owner-b', 'owner-b', 'Owner B Unit 1', 20000),
+      ],
+      existingInvoices: [
+        {
+          id: 'inv-a',
+          mandateId: 'mandate-owner-a',
+          ownerUserId: 'owner-a',
+          propertyId: 'rental-1',
+          actorUserId: 'mgr-1',
+          title: 'INV-A',
+          body: null,
+          status: 'open',
+          createdAt: '2026-12-05T00:00:00Z',
+          metadata: {
+            invoiceNumber: 'INV-202612-A',
+            billingMonth: '2026-12',
+            collectedRentZAR: 10000,
+            commissionPercent: 10,
+            vatApplicable: false,
+            collectionModel: 'owner_direct',
+            commissionExclVatZAR: 1000,
+            vatAmountZAR: 0,
+            totalCommissionInclVatZAR: 1000,
+            netDisbursementToOwnerZAR: 10000,
+            settlementDirection: 'invoice_owner',
+          },
+        },
+      ],
+      billingMonth: '2026-12',
+    });
+
+    const rowA = rows.find((r) => r.mandateId === 'mandate-owner-a')!;
+    const rowB = rows.find((r) => r.mandateId === 'mandate-owner-b')!;
+    expect(rowA.eligibility).toBe('already_invoiced');
+    expect(rowA.existingInvoiceNumber).toBe('INV-202612-A');
+    expect(rowB.eligibility).toBe('eligible');
+
+    const summary = summarizeBulkCommissionBatch(rows, ['mandate-owner-b']);
+    expect(summary.selectedCount).toBe(1);
+    expect(summary.eligibleCount).toBe(1);
+    expect(summary.totalCollectedRentZAR).toBe(20000);
+    expect(summary.totalCommissionInclVatZAR).toBe(2000);
+  });
+
+  it('calculates fixed_fee and contractual_rent commission accurately across VAT, non-VAT, owner_direct, and agency_trust (P0-5)', () => {
+    // 1. fixed_fee + owner_direct + VAT with R 0 collected rent
+    const fixedDirectVat = calculateAgencyCommission({
+      commissionBasis: 'fixed_fee',
+      fixedMonthlyFeeZAR: 1500,
+      collectedRentZAR: 0,
+      commissionPercent: 0,
+      vatApplicable: true,
+      collectionModel: 'owner_direct',
+    });
+    expect(fixedDirectVat.commissionBasis).toBe('fixed_fee');
+    expect(fixedDirectVat.fixedMonthlyFeeZAR).toBe(1500);
+    expect(fixedDirectVat.commissionBaseZAR).toBe(1500);
+    expect(fixedDirectVat.commissionExclVatZAR).toBe(1500);
+    expect(fixedDirectVat.vatAmountZAR).toBe(225);
+    expect(fixedDirectVat.totalCommissionInclVatZAR).toBe(1725);
+    expect(fixedDirectVat.netDisbursementToOwnerZAR).toBe(0);
+    expect(fixedDirectVat.settlementDirection).toBe('invoice_owner');
+
+    // 2. fixed_fee + agency_trust + non-VAT where partial rent < fixed fee clamps net disbursement to 0
+    const fixedTrustClamped = calculateAgencyCommission({
+      commissionBasis: 'fixed_fee',
+      fixedMonthlyFeeZAR: 2000,
+      collectedRentZAR: 1200,
+      commissionPercent: 0,
+      vatApplicable: false,
+      collectionModel: 'agency_trust',
+    });
+    expect(fixedTrustClamped.commissionExclVatZAR).toBe(2000);
+    expect(fixedTrustClamped.vatAmountZAR).toBe(0);
+    expect(fixedTrustClamped.totalCommissionInclVatZAR).toBe(2000);
+    expect(fixedTrustClamped.netDisbursementToOwnerZAR).toBe(0);
+    expect(fixedTrustClamped.settlementDirection).toBe('deducted_from_trust');
+
+    // 3. sumContractualRentForProperty excludes vacant leases and falls back to monthlyGrossRentZAR
+    expect(
+      sumContractualRentForProperty(
+        [
+          { monthlyRentZAR: 12000, status: 'Occupied' },
+          { monthlyRentZAR: 8000, status: 'Notice Given' },
+          { monthlyRentZAR: 9500, status: 'Vacant' },
+        ],
+        50000
+      )
+    ).toBe(20000);
+    expect(
+      sumContractualRentForProperty([{ monthlyRentZAR: 9500, status: 'Vacant' }], 14500)
+    ).toBe(14500);
+
+    // 4. contractual_rent + agency_trust + VAT with partial rent collected
+    const contractualTrustVat = calculateAgencyCommission({
+      commissionBasis: 'contractual_rent',
+      contractualRentZAR: 20000,
+      collectedRentZAR: 10000,
+      commissionPercent: 8,
+      vatApplicable: true,
+      collectionModel: 'agency_trust',
+    });
+    expect(contractualTrustVat.commissionBaseZAR).toBe(20000);
+    expect(contractualTrustVat.commissionExclVatZAR).toBe(1600);
+    expect(contractualTrustVat.vatAmountZAR).toBe(240);
+    expect(contractualTrustVat.totalCommissionInclVatZAR).toBe(1840);
+    expect(contractualTrustVat.netDisbursementToOwnerZAR).toBe(8160);
+
+    // 5. contractual_rent + owner_direct + non-VAT with R 0 collected rent
+    const contractualDirectNoVat = calculateAgencyCommission({
+      commissionBasis: 'contractual_rent',
+      contractualRentZAR: 15000,
+      collectedRentZAR: 0,
+      commissionPercent: 10,
+      vatApplicable: false,
+      collectionModel: 'owner_direct',
+    });
+    expect(contractualDirectNoVat.commissionExclVatZAR).toBe(1500);
+    expect(contractualDirectNoVat.vatAmountZAR).toBe(0);
+    expect(contractualDirectNoVat.totalCommissionInclVatZAR).toBe(1500);
+    expect(contractualDirectNoVat.netDisbursementToOwnerZAR).toBe(0);
+  });
+
+  it('buildBulkCommissionPreviewRows handles fixed_fee and contractual_rent eligibility with exact server parity (P0-5)', () => {
+    const makeProp = (
+      id: string,
+      opts: {
+        basis: 'collected_rent' | 'contractual_rent' | 'fixed_fee';
+        model: 'owner_direct' | 'agency_trust';
+        pct: number;
+        fixedFee: number | null;
+        vat: boolean;
+        collected: number;
+        leases?: Array<{ id: string; monthlyRentZAR: number; status: 'Occupied' | 'Vacant' }>;
+        grossRent?: number;
+      }
+    ): ManagedRentalProperty => ({
+      id,
+      title: `Prop ${id}`,
+      address: '1 Main Rd',
+      city: 'Johannesburg',
+      propertyType: 'Sectional Title Apartment',
+      leases: (opts.leases || []).map((l) => ({
+        id: l.id,
+        unitName: l.id,
+        tenantName: 'Tenant',
+        leaseStartDate: '2026-01-01',
+        leaseEndDate: '2027-01-01',
+        monthlyRentZAR: l.monthlyRentZAR,
+        depositHeldZAR: l.monthlyRentZAR,
+        annualEscalationPercent: 7,
+        status: l.status,
+      })),
+      archivedLeases: [],
+      applicants: [],
+      monthlyGrossRentZAR: opts.grossRent ?? 0,
+      paymentRecords:
+        opts.collected > 0
+          ? [
+              {
+                id: `pay-${id}`,
+                propertyId: id,
+                periodMonth: '2026-12',
+                paymentDate: '2026-12-01',
+                amountReceivedZAR: opts.collected,
+                paymentMethod: 'EFT',
+                createdAt: '2026-12-01T00:00:00Z',
+              },
+            ]
+          : [],
+      arrearsWriteOffs: [],
+      arrearsOpeningBalanceZAR: 0,
+      unpaidUtilityArrearsZAR: 0,
+      maintenanceHistory: [],
+      status: 'Occupied',
+      utilityStatements: [],
+      meterReadings: [],
+      meterRegistry: [],
+      mandate: {
+        id: `m-${id}`,
+        ownerUserId: 'owner-1',
+        propertyId: id,
+        managerUserId: 'mgr-1',
+        managerEmail: 'mgr@agency.co.za',
+        accessLevel: 'full_agent',
+        status: 'active',
+        collectionModel: opts.model,
+        commissionBasis: opts.basis,
+        commissionPercent: opts.pct,
+        fixedMonthlyFeeZAR: opts.fixedFee,
+        vatApplicable: opts.vat,
+        startsAt: '2026-01-01',
+        expiresAt: '2027-12-31',
+        revokedAt: null,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+      statementIssuerProfile: {
+        collectionModel: opts.model,
+        entityName: 'Owner 1',
+        attributionLabel: 'Owner 1',
+      },
+    });
+
+    const rows = buildBulkCommissionPreviewRows({
+      managedRentals: [
+        makeProp('fixed-direct-0rent', {
+          basis: 'fixed_fee',
+          model: 'owner_direct',
+          pct: 0,
+          fixedFee: 1500,
+          vat: true,
+          collected: 0,
+        }),
+        makeProp('fixed-trust-0rent', {
+          basis: 'fixed_fee',
+          model: 'agency_trust',
+          pct: 0,
+          fixedFee: 1500,
+          vat: true,
+          collected: 0,
+        }),
+        makeProp('fixed-zero-fee', {
+          basis: 'fixed_fee',
+          model: 'owner_direct',
+          pct: 0,
+          fixedFee: 0,
+          vat: false,
+          collected: 10000,
+        }),
+        makeProp('contractual-active', {
+          basis: 'contractual_rent',
+          model: 'owner_direct',
+          pct: 10,
+          fixedFee: null,
+          vat: false,
+          collected: 0,
+          leases: [
+            { id: 'l1', monthlyRentZAR: 18000, status: 'Occupied' },
+            { id: 'l2', monthlyRentZAR: 9000, status: 'Vacant' },
+          ],
+        }),
+      ],
+      existingInvoices: [],
+      billingMonth: '2026-12',
+    });
+
+    const byId = new Map(rows.map((r) => [r.propertyId, r]));
+    expect(byId.get('fixed-direct-0rent')?.eligibility).toBe('eligible');
+    expect(byId.get('fixed-direct-0rent')?.totalCommissionInclVatZAR).toBe(1725);
+    expect(byId.get('fixed-trust-0rent')?.eligibility).toBe('zero_rent');
+    expect(byId.get('fixed-zero-fee')?.eligibility).toBe('zero_commission');
+    expect(byId.get('contractual-active')?.eligibility).toBe('eligible');
+    expect(byId.get('contractual-active')?.commissionBaseZAR).toBe(18000);
+    expect(byId.get('contractual-active')?.totalCommissionInclVatZAR).toBe(1800);
   });
 });

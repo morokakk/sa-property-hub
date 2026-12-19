@@ -134,18 +134,20 @@ export default function RentalPortfolioPage() {
   const [assignGroupInput, setAssignGroupInput] = useState('');
   const [respondingMandateId, setRespondingMandateId] = useState<string | null>(null);
   const [isOwnerActivityOpen, setIsOwnerActivityOpen] = useState(false);
-  const [managedMaintenancePropId, setManagedMaintenancePropId] = useState<string | null>(null);
-  const [managedMeterPropId, setManagedMeterPropId] = useState<string | null>(null);
-  const [managedStatementPropId, setManagedStatementPropId] = useState<string | null>(null);
-  const [managedNotifyPropId, setManagedNotifyPropId] = useState<string | null>(null);
+  const [managedMaintenanceMandateId, setManagedMaintenanceMandateId] = useState<string | null>(null);
+  const [managedMeterMandateId, setManagedMeterMandateId] = useState<string | null>(null);
+  const [managedStatementMandateId, setManagedStatementMandateId] = useState<string | null>(null);
+  const [managedNotifyMandateId, setManagedNotifyMandateId] = useState<string | null>(null);
   const [managedApplicantsTarget, setManagedApplicantsTarget] = useState<{
+    mandateId: string;
     propertyId: string;
     initialUnitFilter?: string;
   } | null>(null);
-  const [commissionInvoicePropId, setCommissionInvoicePropId] = useState<string | null>(null);
+  const [commissionInvoiceMandateId, setCommissionInvoiceMandateId] = useState<string | null>(null);
   const [isBulkCommissionOpen, setIsBulkCommissionOpen] = useState(false);
   const [printingInvoice, setPrintingInvoice] = useState<CommissionInvoiceItem | null>(null);
   const [managedPaymentTarget, setManagedPaymentTarget] = useState<{
+    mandateId: string;
     propertyId: string;
     initialMonth?: string;
     initialAmount?: number;
@@ -206,12 +208,12 @@ export default function RentalPortfolioPage() {
       setPortfolioScope('owned');
       setDelegateModalState(null);
       setIsOwnerActivityOpen(false);
-      setManagedMaintenancePropId(null);
-      setManagedMeterPropId(null);
-      setManagedStatementPropId(null);
-      setManagedNotifyPropId(null);
+      setManagedMaintenanceMandateId(null);
+      setManagedMeterMandateId(null);
+      setManagedStatementMandateId(null);
+      setManagedNotifyMandateId(null);
       setManagedApplicantsTarget(null);
-      setCommissionInvoicePropId(null);
+      setCommissionInvoiceMandateId(null);
       setIsBulkCommissionOpen(false);
       setPrintingInvoice(null);
       setManagedPaymentTarget(null);
@@ -259,48 +261,48 @@ export default function RentalPortfolioPage() {
 
   const activeManagedCommissionProp = useMemo(
     () =>
-      commissionInvoicePropId
-        ? managedRentals.find((p) => p.id === commissionInvoicePropId) || null
+      commissionInvoiceMandateId
+        ? managedRentals.find((p) => p.mandate.id === commissionInvoiceMandateId) || null
         : null,
-    [commissionInvoicePropId, managedRentals]
+    [commissionInvoiceMandateId, managedRentals]
   );
 
   const activeManagedMaintenanceProp = useMemo(
     () =>
-      managedMaintenancePropId
-        ? managedRentals.find((p) => p.id === managedMaintenancePropId) || null
+      managedMaintenanceMandateId
+        ? managedRentals.find((p) => p.mandate.id === managedMaintenanceMandateId) || null
         : null,
-    [managedMaintenancePropId, managedRentals]
+    [managedMaintenanceMandateId, managedRentals]
   );
 
   const activeManagedMeterProp = useMemo(
     () =>
-      managedMeterPropId
-        ? managedRentals.find((p) => p.id === managedMeterPropId) || null
+      managedMeterMandateId
+        ? managedRentals.find((p) => p.mandate.id === managedMeterMandateId) || null
         : null,
-    [managedMeterPropId, managedRentals]
+    [managedMeterMandateId, managedRentals]
   );
 
   const activeManagedStatementProp = useMemo(
     () =>
-      managedStatementPropId
-        ? managedRentals.find((p) => p.id === managedStatementPropId) || null
+      managedStatementMandateId
+        ? managedRentals.find((p) => p.mandate.id === managedStatementMandateId) || null
         : null,
-    [managedStatementPropId, managedRentals]
+    [managedStatementMandateId, managedRentals]
   );
 
   const activeManagedNotifyProp = useMemo(
     () =>
-      managedNotifyPropId
-        ? managedRentals.find((p) => p.id === managedNotifyPropId) || null
+      managedNotifyMandateId
+        ? managedRentals.find((p) => p.mandate.id === managedNotifyMandateId) || null
         : null,
-    [managedNotifyPropId, managedRentals]
+    [managedNotifyMandateId, managedRentals]
   );
 
   const activeManagedApplicantsProp = useMemo(
     () =>
       managedApplicantsTarget
-        ? managedRentals.find((p) => p.id === managedApplicantsTarget.propertyId) || null
+        ? managedRentals.find((p) => p.mandate.id === managedApplicantsTarget.mandateId) || null
         : null,
     [managedApplicantsTarget, managedRentals]
   );
@@ -308,7 +310,7 @@ export default function RentalPortfolioPage() {
   const activeManagedPaymentProp = useMemo(
     () =>
       managedPaymentTarget
-        ? managedRentals.find((p) => p.id === managedPaymentTarget.propertyId) || null
+        ? managedRentals.find((p) => p.mandate.id === managedPaymentTarget.mandateId) || null
         : null,
     [managedPaymentTarget, managedRentals]
   );
@@ -325,6 +327,7 @@ export default function RentalPortfolioPage() {
 
   const handleManagedLogMaintenance = async (
     propertyId: string,
+    mandateId: string,
     payload: Omit<MaintenanceLog, 'id'>
   ): Promise<{ success: boolean; error?: string }> => {
     const token = await getAccessToken();
@@ -333,6 +336,7 @@ export default function RentalPortfolioPage() {
     }
     const res = await managerLogMaintenance({
       propertyId,
+      mandateId,
       issueDescription: payload.issueDescription,
       category: payload.category,
       contractorName: payload.contractorName,
@@ -345,13 +349,14 @@ export default function RentalPortfolioPage() {
     if (!res.success || !res.log) {
       return { success: false, error: res.error || 'Failed to log maintenance.' };
     }
-    appendManagedMaintenanceLog(propertyId, res.log as MaintenanceLog);
+    appendManagedMaintenanceLog(propertyId, res.log as MaintenanceLog, mandateId);
     showToast('Maintenance ticket logged.');
     return { success: true };
   };
 
   const handleManagedAddMeterReading = async (
     propertyId: string,
+    mandateId: string,
     reading: Omit<MeterReading, 'id' | 'createdAt'>
   ): Promise<{ success: boolean; error?: string }> => {
     const token = await getAccessToken();
@@ -360,6 +365,7 @@ export default function RentalPortfolioPage() {
     }
     const res = await managerLogMeterReading({
       propertyId,
+      mandateId,
       utilityType: reading.utilityType,
       readingValue: reading.readingValue,
       date: reading.date,
@@ -374,16 +380,17 @@ export default function RentalPortfolioPage() {
     if (!res.success || !res.reading) {
       return { success: false, error: res.error || 'Failed to log meter reading.' };
     }
-    appendManagedMeterReading(propertyId, res.reading as MeterReading);
+    appendManagedMeterReading(propertyId, res.reading as MeterReading, mandateId);
     showToast('Meter reading logged.');
     return { success: true };
   };
 
   const handleManagedSavePayment = async (
     propertyId: string,
+    mandateId: string,
     payload: Omit<TenantPaymentRecord, 'id'>
   ) => {
-    const targetProp = managedRentals.find((p) => p.id === propertyId);
+    const targetProp = managedRentals.find((p) => p.mandate.id === mandateId);
     if (!targetProp || targetProp.mandate.accessLevel !== 'full_agent') {
       showToast('Recording payments requires Full Managing Agent access.');
       return;
@@ -404,6 +411,7 @@ export default function RentalPortfolioPage() {
     }
     const res = await managerRecordPayment({
       propertyId,
+      mandateId,
       leaseId: resolvedLeaseId,
       amountReceivedZAR: payload.amountReceivedZAR,
       periodMonth: payload.periodMonth,
@@ -418,19 +426,20 @@ export default function RentalPortfolioPage() {
       showToast(res.error || 'Failed to record tenant payment.');
       return;
     }
-    appendManagedPaymentRecord(propertyId, res.payment as TenantPaymentRecord);
+    appendManagedPaymentRecord(propertyId, res.payment as TenantPaymentRecord, mandateId);
     setManagedPaymentTarget(null);
     showToast(`Payment of ${formatZAR(payload.amountReceivedZAR)} recorded.`);
   };
 
   const handleManagedMarkMonthPaid = async (
     propertyId: string,
+    mandateId: string,
     month: string,
     amountDue: number,
     leaseId?: string
   ) => {
     if (amountDue <= 0) return;
-    await handleManagedSavePayment(propertyId, {
+    await handleManagedSavePayment(propertyId, mandateId, {
       propertyId,
       leaseId,
       periodMonth: month,
@@ -445,6 +454,7 @@ export default function RentalPortfolioPage() {
 
   const handleManagedUpsertApplicant = async (
     propertyId: string,
+    mandateId: string,
     applicant: Partial<RentalApplicant> & {
       fullName: string;
       phone: string;
@@ -460,6 +470,7 @@ export default function RentalPortfolioPage() {
     }
     const res = await managerUpsertApplicant({
       propertyId,
+      mandateId,
       applicant,
       notifyOwner,
       accessToken: token,
@@ -467,7 +478,7 @@ export default function RentalPortfolioPage() {
     if (!res.success || !res.applicant) {
       return { success: false, error: res.error || 'Failed to save applicant.' };
     }
-    upsertManagedApplicant(propertyId, res.applicant);
+    upsertManagedApplicant(propertyId, res.applicant, mandateId);
     return { success: true, applicant: res.applicant };
   };
 
@@ -1010,19 +1021,20 @@ export default function RentalPortfolioPage() {
                           onOpenExit={noop}
                           onOpenRefinance={noop}
                           onOpenAuditHistory={noop}
-                          onOpenMaintenance={(prop) => setManagedMaintenancePropId(prop.id)}
-                          onOpenMeterModal={(propId) => setManagedMeterPropId(propId)}
-                          onOpenStatementModal={(propId) => setManagedStatementPropId(propId)}
+                          onOpenMaintenance={() => setManagedMaintenanceMandateId(managedProp.mandate.id)}
+                          onOpenMeterModal={() => setManagedMeterMandateId(managedProp.mandate.id)}
+                          onOpenStatementModal={() => setManagedStatementMandateId(managedProp.mandate.id)}
                           onOpenApplicantsModal={(prop, unitFilter) =>
                             setManagedApplicantsTarget({
+                              mandateId: managedProp.mandate.id,
                               propertyId: prop.id,
                               initialUnitFilter: unitFilter,
                             })
                           }
-                          onOpenNotifyOwner={(prop) => setManagedNotifyPropId(prop.id)}
+                          onOpenNotifyOwner={() => setManagedNotifyMandateId(managedProp.mandate.id)}
                           onOpenCommissionInvoice={
                             isFullAgent
-                              ? () => setCommissionInvoicePropId(managedProp.id)
+                              ? () => setCommissionInvoiceMandateId(managedProp.mandate.id)
                               : undefined
                           }
                           onOpenPmtCalculator={noop}
@@ -1030,6 +1042,7 @@ export default function RentalPortfolioPage() {
                             isFullAgent
                               ? (prop, targetMonth, suggestedAmount, leaseId) =>
                                   setManagedPaymentTarget({
+                                    mandateId: managedProp.mandate.id,
                                     propertyId: prop.id,
                                     initialMonth: targetMonth,
                                     initialAmount: suggestedAmount,
@@ -1045,7 +1058,13 @@ export default function RentalPortfolioPage() {
                           onMarkMonthPaid={
                             isFullAgent
                               ? (propId, month, amountDue, leaseId) => {
-                                  void handleManagedMarkMonthPaid(propId, month, amountDue, leaseId);
+                                  void handleManagedMarkMonthPaid(
+                                    propId,
+                                    managedProp.mandate.id,
+                                    month,
+                                    amountDue,
+                                    leaseId
+                                  );
                                 }
                               : noop
                           }
@@ -1766,10 +1785,14 @@ export default function RentalPortfolioPage() {
                 : null
             }
             accessMode={activeManagedMaintenanceProp?.mandate.accessLevel}
-            onClose={() => setManagedMaintenancePropId(null)}
+            onClose={() => setManagedMaintenanceMandateId(null)}
             onManagedSubmit={(payload) =>
               activeManagedMaintenanceProp
-                ? handleManagedLogMaintenance(activeManagedMaintenanceProp.id, payload)
+                ? handleManagedLogMaintenance(
+                    activeManagedMaintenanceProp.id,
+                    activeManagedMaintenanceProp.mandate.id,
+                    payload
+                  )
                 : Promise.resolve({ success: false, error: 'Property not found.' })
             }
           />
@@ -1780,10 +1803,14 @@ export default function RentalPortfolioPage() {
             }
             accessMode={activeManagedMeterProp?.mandate.accessLevel}
             isOpen={Boolean(activeManagedMeterProp)}
-            onClose={() => setManagedMeterPropId(null)}
+            onClose={() => setManagedMeterMandateId(null)}
             onManagedAddReading={(reading) =>
               activeManagedMeterProp
-                ? handleManagedAddMeterReading(activeManagedMeterProp.id, reading)
+                ? handleManagedAddMeterReading(
+                    activeManagedMeterProp.id,
+                    activeManagedMeterProp.mandate.id,
+                    reading
+                  )
                 : Promise.resolve({ success: false, error: 'Property not found.' })
             }
           />
@@ -1797,11 +1824,11 @@ export default function RentalPortfolioPage() {
             accessMode={activeManagedStatementProp?.mandate.accessLevel}
             issuerProfileOverride={activeManagedStatementProp?.statementIssuerProfile || null}
             isOpen={Boolean(activeManagedStatementProp)}
-            onClose={() => setManagedStatementPropId(null)}
+            onClose={() => setManagedStatementMandateId(null)}
             onOpenMeterReadings={() => {
-              const id = managedStatementPropId;
-              setManagedStatementPropId(null);
-              if (id) setManagedMeterPropId(id);
+              const mandateId = managedStatementMandateId;
+              setManagedStatementMandateId(null);
+              if (mandateId) setManagedMeterMandateId(mandateId);
             }}
           />
           {activeManagedPaymentProp?.mandate.accessLevel === 'full_agent' && (
@@ -1814,14 +1841,18 @@ export default function RentalPortfolioPage() {
               initialAmount={managedPaymentTarget?.initialAmount}
               onClose={() => setManagedPaymentTarget(null)}
               onSave={(payload) => {
-                void handleManagedSavePayment(activeManagedPaymentProp.id, payload);
+                void handleManagedSavePayment(
+                  activeManagedPaymentProp.id,
+                  activeManagedPaymentProp.mandate.id,
+                  payload
+                );
               }}
             />
           )}
           <NotifyOwnerModal
             isOpen={Boolean(activeManagedNotifyProp)}
             property={activeManagedNotifyProp}
-            onClose={() => setManagedNotifyPropId(null)}
+            onClose={() => setManagedNotifyMandateId(null)}
             onSuccess={showToast}
           />
           <RentalApplicantsModal
@@ -1841,6 +1872,7 @@ export default function RentalPortfolioPage() {
               activeManagedApplicantsProp
                 ? handleManagedUpsertApplicant(
                     activeManagedApplicantsProp.id,
+                    activeManagedApplicantsProp.mandate.id,
                     applicant,
                     notifyOwner
                   )
@@ -1851,7 +1883,7 @@ export default function RentalPortfolioPage() {
             <CommissionInvoiceModal
               isOpen={Boolean(activeManagedCommissionProp)}
               property={activeManagedCommissionProp}
-              onClose={() => setCommissionInvoicePropId(null)}
+              onClose={() => setCommissionInvoiceMandateId(null)}
               onViewInvoice={(inv) => setPrintingInvoice(inv)}
               onShowToast={showToast}
             />

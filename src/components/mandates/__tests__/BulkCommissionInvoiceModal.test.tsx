@@ -363,4 +363,44 @@ describe('Bulk Commission Invoicing (Store, Action, Modal & Toolbar Gating)', ()
     expect(modalSrc).toContain('setFailedItems([])');
     expect(modalSrc).toContain('MAX_BULK_COMMISSION_BATCH');
   });
+
+  it('renders and distinguishes two owners sharing the same propertyId cleanly inside BulkCommissionInvoiceModal (P0-2)', () => {
+    const ownerA = makeProp('rental-1', 'Sandton Unit (Owner A)', 'owner-a', 'Owner A Holdings', {
+      collected: 10000,
+      commissionPercent: 10,
+      vatApplicable: false,
+    });
+    ownerA.mandate.id = 'mandate-a';
+
+    const ownerB = makeProp('rental-1', 'Sandton Unit (Owner B)', 'owner-b', 'Owner B Trust', {
+      collected: 20000,
+      commissionPercent: 10,
+      vatApplicable: false,
+    });
+    ownerB.mandate.id = 'mandate-b';
+
+    const existingForA = makeInvoice('inv-a', 'rental-1', 'INV-202612-A', '2026-12');
+    existingForA.mandateId = 'mandate-a';
+    existingForA.ownerUserId = 'owner-a';
+
+    useManagedRentalsStore.setState({
+      managerCommissionInvoices: [existingForA],
+    });
+
+    const html = renderToStaticMarkup(
+      <BulkCommissionInvoiceModal
+        isOpen
+        onClose={() => {}}
+        managedRentals={[ownerA, ownerB]}
+        initialBillingMonth="2026-12"
+      />
+    );
+
+    expect(html).toContain('Owner: Owner A Holdings');
+    expect(html).toContain('Owner: Owner B Trust');
+    expect(html).toContain('Already invoiced (INV-202612-A)');
+    expect(html).toContain('1 of 2 ready');
+    expect(html).toContain('Issue 1 Commission Invoice');
+    expect(html).toMatch(/2[\s\u00a0]000[.,]00/);
+  });
 });

@@ -158,4 +158,96 @@ describe('useManagedRentalsStore (Non-Persisted Cloud-Only Isolation)', () => {
     expect(state.isLoading).toBe(false);
     expect(state.lastFetchedAt).not.toBeNull();
   });
+
+  it('scopes append/upsert helpers strictly by mandateId when two owners share the same propertyId (P0-2)', () => {
+    const ownerAProp: ManagedRentalProperty = {
+      ...sampleManagedProp,
+      id: 'rental-1',
+      title: 'Owner A Unit',
+      mandate: { ...sampleMandate, id: 'mandate-a', ownerUserId: 'owner-a', propertyId: 'rental-1' },
+      maintenanceHistory: [],
+      meterReadings: [],
+      paymentRecords: [],
+      applicants: [],
+    };
+    const ownerBProp: ManagedRentalProperty = {
+      ...sampleManagedProp,
+      id: 'rental-1',
+      title: 'Owner B Unit',
+      mandate: { ...sampleMandate, id: 'mandate-b', ownerUserId: 'owner-b', propertyId: 'rental-1' },
+      maintenanceHistory: [],
+      meterReadings: [],
+      paymentRecords: [],
+      applicants: [],
+    };
+
+    useManagedRentalsStore.setState({ managedRentals: [ownerAProp, ownerBProp] });
+    const store = useManagedRentalsStore.getState();
+
+    store.appendManagedMaintenanceLog(
+      'rental-1',
+      {
+        id: 'maint-a',
+        dateLogged: '2026-12-19',
+        category: 'Plumbing',
+        issueDescription: 'Owner A leak',
+        costZAR: 500,
+        status: 'Open',
+        contractorName: 'Plumber',
+      },
+      'mandate-a'
+    );
+    store.appendManagedMeterReading(
+      'rental-1',
+      {
+        id: 'meter-b',
+        date: '2026-12-19',
+        utilityType: 'water',
+        readingValue: 100,
+        source: 'manual',
+        createdAt: '2026-12-19T00:00:00Z',
+      },
+      'mandate-b'
+    );
+    store.appendManagedPaymentRecord(
+      'rental-1',
+      {
+        id: 'pay-a',
+        propertyId: 'rental-1',
+        periodMonth: '2026-12',
+        paymentDate: '2026-12-19',
+        amountReceivedZAR: 15000,
+        paymentMethod: 'EFT',
+        createdAt: '2026-12-19T00:00:00Z',
+      },
+      'mandate-a'
+    );
+    store.upsertManagedApplicant(
+      'rental-1',
+      {
+        id: 'appl-b',
+        unitName: 'Unit 1',
+        fullName: 'Owner B Applicant',
+        phone: '082',
+        monthlyBudgetZAR: 14000,
+        status: 'Applied',
+        source: 'Walk-In',
+        createdAt: '2026-12-19T00:00:00Z',
+      },
+      'mandate-b'
+    );
+
+    const [afterA, afterB] = useManagedRentalsStore.getState().managedRentals;
+    expect(afterA.maintenanceHistory.map((m) => m.id)).toEqual(['maint-a']);
+    expect(afterB.maintenanceHistory).toEqual([]);
+
+    expect(afterA.meterReadings).toEqual([]);
+    expect(afterB.meterReadings.map((m) => m.id)).toEqual(['meter-b']);
+
+    expect(afterA.paymentRecords.map((p) => p.id)).toEqual(['pay-a']);
+    expect(afterB.paymentRecords).toEqual([]);
+
+    expect(afterA.applicants).toEqual([]);
+    expect(afterB.applicants.map((a) => a.id)).toEqual(['appl-b']);
+  });
 });

@@ -109,6 +109,7 @@ export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
         if (!accessToken || cancelled) return;
         const res = await listManagerSentEscalations({
           propertyId: property.id,
+          mandateId: property.mandate.id,
           accessToken,
         });
         if (!cancelled && res.success) {
@@ -124,7 +125,7 @@ export const NotifyOwnerModal: React.FC<NotifyOwnerModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, property?.id]);
+  }, [isOpen, property?.id, property?.mandate?.id]);
 
   const backdropDismiss = useModalBackdropDismiss(onClose, isSubmitting);
   const { sheetStyle, dragHandleProps } = useBottomSheetDragToDismiss({

@@ -1,7 +1,7 @@
 'use server';
 
 import crypto from 'crypto';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import type {
   BulkCreatePropertyMandatesInput,
@@ -25,6 +25,7 @@ import {
   generateBulkMandateInviteEmailHtml,
   generateMandateInviteEmailHtml,
 } from '@/lib/email/mandateInviteEmailTemplate';
+import { resolveTrustedAppOrigin } from '@/lib/url/resolveTrustedAppOrigin';
 
 const VALID_ACCESS_LEVELS = new Set<MandateAccessLevel>(['ops_manager', 'full_agent']);
 const VALID_COLLECTION_MODELS = new Set<MandateCollectionModel>(['owner_direct', 'agency_trust']);
@@ -56,13 +57,28 @@ function checkInviteEmailRateLimit(mandateId: string): boolean {
 }
 
 function buildInviteUrl(inviteToken: string, appOrigin?: string): string {
-  const rawOrigin =
-    (typeof appOrigin === 'string' && /^https?:\/\//i.test(appOrigin.trim()) ? appOrigin.trim() : '') ||
-    (process.env.NEXT_PUBLIC_SITE_URL || '').trim() ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.trim()}` : '') ||
-    'https://moremelaproperties.co.za';
-  const base = rawOrigin.replace(/\/+$/, '');
+  const base = resolveTrustedAppOrigin(appOrigin);
   return `${base}/invite/${encodeURIComponent(inviteToken)}`;
+}
+
+async function expirePastDueMandatesForProperties(
+  supabase: SupabaseClient | null,
+  ownerUserId: string,
+  propertyIds: string[],
+  today: string
+): Promise<void> {
+  if (!supabase || propertyIds.length === 0) return;
+  try {
+    await supabase
+      .from('property_mandates')
+      .update({ status: 'expired', updated_at: new Date().toISOString() })
+      .eq('owner_user_id', ownerUserId)
+      .in('property_id', propertyIds)
+      .in('status', ['pending', 'active'])
+      .lt('expires_at', today);
+  } catch {
+    // Non-blocking fallback; uniqueness constraint errors still surface cleanly
+  }
 }
 
 async function dispatchMandateInviteEmail(params: {
@@ -298,6 +314,9 @@ export async function createPropertyMandate(
     return { success: false, error: 'Property not found in your cloud portfolio. Sync first before delegating.' };
   }
 
+  // Flip past-due pending/active mandates to 'expired' so partial unique indexes allow re-delegation (P0-6)
+  await expirePastDueMandatesForProperties(supabase, user.id, [propertyId], today);
+
   const inviteToken = crypto.randomBytes(24).toString('hex');
 
   const { data: inserted, error: insertErr } = await supabase
@@ -501,13 +520,17 @@ export async function bulkCreatePropertyMandates(
   const missingPropertyIds = uniquePropertyIds.filter((id) => !ownedById.has(id));
   const ownedIds = Array.from(ownedById.keys());
 
+  // Flip past-due pending/active mandates to 'expired' before uniqueness checks (P0-6)
+  await expirePastDueMandatesForProperties(supabase, user.id, ownedIds, today);
+
   // Pre-check BOTH partial unique indexes so duplicates never fail the batch with 23505
   const { data: existingMandates, error: existingErr } = await supabase
     .from('property_mandates')
     .select('property_id, manager_email, collection_model, status')
     .eq('owner_user_id', user.id)
     .in('property_id', ownedIds)
-    .in('status', ['pending', 'active']);
+    .in('status', ['pending', 'active'])
+    .gte('expires_at', today);
 
   if (existingErr) {
     return emptyFail(existingErr.message || 'Failed to check existing mandates.');

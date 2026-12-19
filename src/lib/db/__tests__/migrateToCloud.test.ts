@@ -9,10 +9,18 @@ import {
   mapTasks,
   mapSuppliers,
   migrateToCloud,
+  mergeManagerAuthoredJsonbEntries,
   toDateOnly,
   PortfolioMigrationPayload,
   isStockDemoState,
 } from '../migrateToCloud';
+import {
+  getKnownHydratedManagerIds,
+  isApplyingCloudSnapshot,
+  resetKnownHydratedManagerIds,
+  recordKnownHydratedManagerIds,
+} from '../cloudSyncState';
+import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import {
   INITIAL_RENTALS,
   INITIAL_FLIPS,
@@ -1423,6 +1431,184 @@ describe('migrateToCloud Execution Engine', () => {
       expect(upsertedTables).toContain('opportunities');
       expect(reconciledTables).toContain('properties');
       expect(fullRes.counts.properties).toBe(1);
+    });
+  });
+
+  describe('Manager JSONB Overwrite Guard without Zombie Deletes (P0-4)', () => {
+    beforeEach(() => {
+      resetKnownHydratedManagerIds();
+    });
+
+    it('preserves concurrent manager-authored entries while respecting intentional owner deletions', () => {
+      const localRow = {
+        id: 'rental-1',
+        payment_records: [{ id: 'pay-owner', amountReceivedZAR: 10000 }],
+        maintenance_history: [],
+        meter_readings: [],
+        applicants: [],
+      };
+
+      const cloudRow = {
+        id: 'rental-1',
+        payment_records: [
+          { id: 'pay-owner', amountReceivedZAR: 10000 },
+          { id: 'pay-mgr-new', amountReceivedZAR: 5000, loggedByRole: 'manager' },
+          { id: 'pay-mgr-deleted', amountReceivedZAR: 2000, loggedByRole: 'manager' },
+          { id: 'pay-owner-deleted', amountReceivedZAR: 1000 },
+        ],
+        maintenance_history: [
+          { id: 'maint-mgr-new', issueDescription: 'Burst pipe', loggedByRole: 'manager' },
+        ],
+        meter_readings: [
+          { id: 'meter-mgr-new', readingValue: 500, loggedByRole: 'manager' },
+        ],
+        applicants: [
+          { id: 'appl-mgr-new', fullName: 'Naledi', loggedByManager: true },
+          { id: 'appl-mgr-deleted', fullName: 'Old Lead', loggedByManager: true },
+        ],
+      };
+
+      const knownHydrated = new Set(['pay-mgr-deleted', 'appl-mgr-deleted']);
+      const result = mergeManagerAuthoredJsonbEntries(localRow, cloudRow, knownHydrated);
+
+      expect(result.didMerge).toBe(true);
+      expect(result.newlyMergedIds.sort()).toEqual([
+        'appl-mgr-new',
+        'maint-mgr-new',
+        'meter-mgr-new',
+        'pay-mgr-new',
+      ]);
+
+      // Preserved concurrent manager writes
+      expect((result.mergedRow.payment_records as any[]).map((x) => x.id)).toEqual([
+        'pay-owner',
+        'pay-mgr-new',
+      ]);
+      expect((result.mergedRow.maintenance_history as any[]).map((x) => x.id)).toEqual([
+        'maint-mgr-new',
+      ]);
+      expect((result.mergedRow.meter_readings as any[]).map((x) => x.id)).toEqual([
+        'meter-mgr-new',
+      ]);
+      expect((result.mergedRow.applicants as any[]).map((x) => x.id)).toEqual(['appl-mgr-new']);
+
+      // Intentional owner deletions (in knownHydratedManagerIds) & owner-authored missing rows stay deleted
+      expect((result.mergedRow.payment_records as any[]).some((x) => x.id === 'pay-mgr-deleted')).toBe(false);
+      expect((result.mergedRow.payment_records as any[]).some((x) => x.id === 'pay-owner-deleted')).toBe(false);
+      expect((result.mergedRow.applicants as any[]).some((x) => x.id === 'appl-mgr-deleted')).toBe(false);
+
+      // Purity: inputs not mutated
+      expect(localRow.payment_records).toHaveLength(1);
+      expect(knownHydrated.has('pay-mgr-new')).toBe(false);
+    });
+
+    it('fetches cloud JSONB before properties upsert, merges concurrent manager writes, and syncs them into usePortfolioStore without triggering push', async () => {
+      (supabase.auth.getUser as any).mockResolvedValue({
+        data: { user: { id: TEST_USER_ID, email: 'owner@example.com' } },
+        error: null,
+      });
+
+      const localRental: RentalProperty = {
+        ...INITIAL_RENTALS[0],
+        id: 'rental-sync-1',
+        title: 'Owner Edited Title',
+        paymentRecords: [
+          {
+            id: 'pay-owner-1',
+            propertyId: 'rental-sync-1',
+            periodMonth: '2026-12',
+            paymentDate: '2026-12-01',
+            amountReceivedZAR: 10000,
+            paymentMethod: 'EFT',
+            createdAt: '2026-12-01T00:00:00Z',
+          },
+        ],
+        maintenanceHistory: [],
+        meterReadings: [],
+        applicants: [],
+      };
+
+      // Simulate one previously hydrated manager entry the owner intentionally deleted
+      recordKnownHydratedManagerIds(['pay-mgr-old-deleted']);
+      usePortfolioStore.setState({ rentals: [localRental] });
+
+      let upsertedProps: any[] = [];
+      let sawApplyingFlagDuringStoreUpdate = false;
+      const unsub = usePortfolioStore.subscribe(() => {
+        if (isApplyingCloudSnapshot.current) {
+          sawApplyingFlagDuringStoreUpdate = true;
+        }
+      });
+
+      (supabase.from as any).mockImplementation((table: string) => {
+        if (table === 'properties') {
+          return {
+            select: vi.fn().mockImplementation((cols: string) => ({
+              eq: vi.fn().mockReturnValue({
+                in: vi.fn().mockResolvedValue({
+                  data: cols.includes('payment_records')
+                    ? [
+                        {
+                          id: 'rental-sync-1',
+                          payment_records: [
+                            { id: 'pay-mgr-concurrent', amountReceivedZAR: 5000, loggedByRole: 'manager' },
+                            { id: 'pay-mgr-old-deleted', amountReceivedZAR: 3000, loggedByRole: 'manager' },
+                          ],
+                          maintenance_history: [
+                            { id: 'maint-mgr-concurrent', issueDescription: 'Gate motor', loggedByRole: 'manager' },
+                          ],
+                          meter_readings: [],
+                          applicants: [],
+                        },
+                      ]
+                    : [],
+                  error: null,
+                }),
+                then: (resolve: any) => Promise.resolve({ data: [{ id: 'rental-sync-1' }], error: null }).then(resolve),
+              }),
+            })),
+            upsert: vi.fn().mockImplementation(async (rows: any[]) => {
+              upsertedProps = rows;
+              return { error: null };
+            }),
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({ in: vi.fn().mockResolvedValue({ error: null }) }),
+            }),
+          };
+        }
+        return {
+          upsert: vi.fn().mockResolvedValue({ error: null }),
+          select: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+        };
+      });
+
+      try {
+        const res = await migrateToCloud({
+          state: { rentals: [localRental] },
+          dirtySlices: new Set(['rentals']),
+        });
+        expect(res.success).toBe(true);
+        expect(upsertedProps).toHaveLength(1);
+        expect(upsertedProps[0].payment_records.map((p: any) => p.id)).toEqual([
+          'pay-owner-1',
+          'pay-mgr-concurrent',
+        ]);
+        expect(upsertedProps[0].maintenance_history.map((m: any) => m.id)).toEqual([
+          'maint-mgr-concurrent',
+        ]);
+
+        // Store updated under isApplyingCloudSnapshot.current = true
+        expect(sawApplyingFlagDuringStoreUpdate).toBe(true);
+        const syncedRental = usePortfolioStore.getState().rentals.find((r) => r.id === 'rental-sync-1')!;
+        expect(syncedRental.paymentRecords?.map((p) => p.id)).toEqual([
+          'pay-owner-1',
+          'pay-mgr-concurrent',
+        ]);
+        expect(syncedRental.maintenanceHistory.map((m) => m.id)).toEqual(['maint-mgr-concurrent']);
+        expect(getKnownHydratedManagerIds().has('pay-mgr-concurrent')).toBe(true);
+      } finally {
+        unsub();
+      }
     });
   });
 });

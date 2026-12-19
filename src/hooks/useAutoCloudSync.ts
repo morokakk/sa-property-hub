@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabaseClient';
 import { hydrateFromCloud, isApplyingCloudSnapshot } from '@/lib/db/hydrateFromCloud';
+import { resetKnownHydratedManagerIds } from '@/lib/db/cloudSyncState';
 import { migrateToCloud, type CloudCollectionTable } from '@/lib/db/migrateToCloud';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
@@ -318,6 +319,7 @@ export function markSignedOut() {
   mutatedBeforeHydration = false;
   lastFailedOp = null;
   pendingDirtySlices.clear();
+  resetKnownHydratedManagerIds();
   useManagedRentalsStore.getState().resetManagedPortfolio();
   setSync({ isAuthenticated: false, status: 'local_only', error: null, lastSyncedAt: null });
 }
@@ -430,6 +432,7 @@ export function __resetAutoCloudSyncForTests() {
   mutatedBeforeHydration = false;
   lastFailedOp = null;
   pendingDirtySlices.clear();
+  resetKnownHydratedManagerIds();
   for (const key of Object.keys(pendingExplicitDeletes) as CloudCollectionTable[]) {
     delete pendingExplicitDeletes[key];
   }

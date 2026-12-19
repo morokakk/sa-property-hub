@@ -1543,15 +1543,15 @@ export type Database = {
         Returns: Json
       }
       manager_add_maintenance_log: {
-        Args: { p_property_id: string; p_log: Json }
+        Args: { p_property_id: string; p_log: Json; p_mandate_id?: string | null }
         Returns: Json
       }
       manager_add_meter_reading: {
-        Args: { p_property_id: string; p_reading: Json }
+        Args: { p_property_id: string; p_reading: Json; p_mandate_id?: string | null }
         Returns: Json
       }
       manager_record_tenant_payment: {
-        Args: { p_property_id: string; p_payment: Json }
+        Args: { p_property_id: string; p_payment: Json; p_mandate_id?: string | null }
         Returns: Json
       }
       manager_create_owner_escalation: {
@@ -1570,6 +1570,7 @@ export type Database = {
           p_property_id: string
           p_applicant: Json
           p_notify_owner?: boolean
+          p_mandate_id?: string | null
         }
         Returns: Json
       }
@@ -1578,6 +1579,7 @@ export type Database = {
           p_property_id: string
           p_billing_month: string
           p_notes?: string | null
+          p_mandate_id?: string | null
         }
         Returns: Json
       }

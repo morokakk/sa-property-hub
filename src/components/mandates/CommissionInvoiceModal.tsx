@@ -14,6 +14,7 @@ import type { CommissionInvoiceItem, ManagedRentalProperty } from '@/types/manda
 import {
   calculateAgencyCommission,
   sumCollectedRentForPeriod,
+  sumContractualRentForProperty,
 } from '@/lib/calculations/agencyCommission';
 import { createCommissionInvoice } from '@/app/actions/commissionInvoices';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
@@ -99,7 +100,7 @@ export const CommissionInvoiceModal: React.FC<CommissionInvoiceModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, property?.id, fetchManagerCommissionInvoices, initialTab, initialBillingMonth]);
+  }, [isOpen, property?.id, property?.mandate?.id, fetchManagerCommissionInvoices, initialTab, initialBillingMonth]);
 
   const backdropDismiss = useModalBackdropDismiss(onClose, isSubmitting);
   const { sheetStyle, dragHandleProps } = useBottomSheetDragToDismiss({
@@ -110,7 +111,9 @@ export const CommissionInvoiceModal: React.FC<CommissionInvoiceModalProps> = ({
   const propertyInvoices = useMemo(() => {
     if (!property) return [];
     return managerCommissionInvoices
-      .filter((inv) => inv.propertyId === property.id)
+      .filter((inv) =>
+        inv.mandateId ? inv.mandateId === property.mandate.id : inv.propertyId === property.id
+      )
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   }, [managerCommissionInvoices, property]);
 
@@ -123,6 +126,11 @@ export const CommissionInvoiceModal: React.FC<CommissionInvoiceModalProps> = ({
     return sumCollectedRentForPeriod(property.paymentRecords, billingMonth);
   }, [property, billingMonth]);
 
+  const contractualRentZAR = useMemo(() => {
+    if (!property) return 0;
+    return sumContractualRentForProperty(property.leases, property.monthlyGrossRentZAR);
+  }, [property]);
+
   const preview = useMemo(() => {
     if (!property) {
       return calculateAgencyCommission({
@@ -134,17 +142,28 @@ export const CommissionInvoiceModal: React.FC<CommissionInvoiceModalProps> = ({
     }
     return calculateAgencyCommission({
       collectedRentZAR,
+      contractualRentZAR,
+      commissionBasis: property.mandate.commissionBasis,
       commissionPercent: property.mandate.commissionPercent || 0,
+      fixedMonthlyFeeZAR: property.mandate.fixedMonthlyFeeZAR,
       vatApplicable: property.mandate.vatApplicable,
       collectionModel: property.mandate.collectionModel,
     });
-  }, [property, collectedRentZAR]);
+  }, [property, collectedRentZAR, contractualRentZAR]);
 
   if (!isOpen || !property) return null;
 
-  const isZeroRate = (property.mandate.commissionPercent || 0) <= 0;
+  const isFixedFee = preview.commissionBasis === 'fixed_fee';
+  const isContractualRent = preview.commissionBasis === 'contractual_rent';
+  const isZeroRate = isFixedFee
+    ? (property.mandate.fixedMonthlyFeeZAR || 0) <= 0
+    : (property.mandate.commissionPercent || 0) <= 0;
   const isDuplicateMonth = Boolean(existingInvoiceForMonth);
-  const isZeroRent = collectedRentZAR <= 0;
+  const isZeroRent = isFixedFee
+    ? property.mandate.collectionModel === 'agency_trust' && collectedRentZAR <= 0
+    : isContractualRent
+      ? contractualRentZAR <= 0
+      : collectedRentZAR <= 0;
   const isInvalidMonth = !/^\d{4}-\d{2}$/.test(billingMonth);
   const canSubmit = !isSubmitting && !isZeroRate && !isDuplicateMonth && !isZeroRent && !isInvalidMonth;
 
@@ -168,6 +187,7 @@ export const CommissionInvoiceModal: React.FC<CommissionInvoiceModalProps> = ({
 
       const res = await createCommissionInvoice({
         propertyId: property.id,
+        mandateId: property.mandate.id,
         billingMonth,
         notes: notes.trim() || undefined,
         accessToken,
@@ -332,15 +352,30 @@ export const CommissionInvoiceModal: React.FC<CommissionInvoiceModalProps> = ({
               data-testid="commission-preview-card"
               className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2"
             >
-              <div className="flex items-center justify-between text-[11px] text-slate-600">
-                <span>Collected Rent ({formatBillingMonthLabel(billingMonth)})</span>
-                <span className="font-mono font-bold text-slate-900 tabular-nums">
-                  {formatZAR(preview.collectedRentZAR, { includeDecimals: true })}
-                </span>
-              </div>
+              {isContractualRent ? (
+                <div className="flex items-center justify-between text-[11px] text-slate-600">
+                  <span>Contractual Rent (Leases)</span>
+                  <span className="font-mono font-bold text-slate-900 tabular-nums">
+                    {formatZAR(preview.commissionBaseZAR, { includeDecimals: true })}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between text-[11px] text-slate-600">
+                  <span>Collected Rent ({formatBillingMonthLabel(billingMonth)})</span>
+                  <span className="font-mono font-bold text-slate-900 tabular-nums">
+                    {formatZAR(preview.collectedRentZAR, { includeDecimals: true })}
+                  </span>
+                </div>
+              )}
 
               <div className="flex items-center justify-between text-[11px] text-slate-600">
-                <span>{`Commission (${preview.commissionPercent}%)`}</span>
+                <span>
+                  {isFixedFee
+                    ? 'Fixed Monthly Management Fee'
+                    : isContractualRent
+                      ? `Commission (${preview.commissionPercent}% of Contractual Rent)`
+                      : `Commission (${preview.commissionPercent}%)`}
+                </span>
                 <span className="font-mono font-semibold text-slate-900 tabular-nums">
                   {formatZAR(preview.commissionExclVatZAR, { includeDecimals: true })}
                 </span>
@@ -395,8 +430,9 @@ export const CommissionInvoiceModal: React.FC<CommissionInvoiceModalProps> = ({
               >
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" strokeWidth={1.75} />
                 <span>
-                  The commission rate on this mandate is 0%. Ask the property owner to update the
-                  mandate terms before issuing a commission invoice.
+                  {isFixedFee
+                    ? 'The fixed monthly fee on this mandate is R 0. Ask the property owner to update the mandate terms before issuing a commission invoice.'
+                    : 'The commission rate on this mandate is 0%. Ask the property owner to update the mandate terms before issuing a commission invoice.'}
                 </span>
               </div>
             )}
@@ -431,7 +467,11 @@ export const CommissionInvoiceModal: React.FC<CommissionInvoiceModalProps> = ({
               >
                 <AlertCircle className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" strokeWidth={1.75} />
                 <span>
-                  {`No rent payments are logged for ${formatBillingMonthLabel(billingMonth)}. Record tenant payments first before issuing an invoice.`}
+                  {isContractualRent
+                    ? 'No contractual rent is configured on this property. Update active lease rent before issuing an invoice.'
+                    : isFixedFee
+                      ? `No rent payments are logged for ${formatBillingMonthLabel(billingMonth)}. Cannot deduct a fixed fee from an empty agency trust balance.`
+                      : `No rent payments are logged for ${formatBillingMonthLabel(billingMonth)}. Record tenant payments first before issuing an invoice.`}
                 </span>
               </div>
             )}

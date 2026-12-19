@@ -15,6 +15,7 @@ import type {
   MandateNotificationItem,
 } from '@/types/mandates';
 import { generateOwnerEscalationEmailHtml } from '@/lib/email/ownerEscalationEmailTemplate';
+import { resolveTrustedAppOrigin } from '@/lib/url/resolveTrustedAppOrigin';
 
 /**
  * Scoped Property Manager write actions (Phase 2A).
@@ -60,9 +61,12 @@ async function authenticate(accessToken?: string) {
   return { user: data.user, supabase, error: null };
 }
 
-function friendlyRpcError(message: string | undefined, fallback: string): string {
+function friendlyRpcError(message: string | undefined, fallback: string, code?: string): string {
   const msg = (message || '').trim();
   if (!msg) return fallback;
+  if (code === '21000' || /ambiguous property_id/i.test(msg)) {
+    return 'Multiple active mandates match this property. Please refresh and try again.';
+  }
   if (/unauthorized/i.test(msg)) {
     return 'You do not have an active mandate with permission to perform this action on this property.';
   }
@@ -74,12 +78,7 @@ function asObject(val: unknown): Record<string, any> | null {
 }
 
 function buildDashboardUrl(appOrigin?: string): string {
-  const rawOrigin =
-    (typeof appOrigin === 'string' && /^https?:\/\//i.test(appOrigin.trim()) ? appOrigin.trim() : '') ||
-    (process.env.NEXT_PUBLIC_SITE_URL || '').trim() ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.trim()}` : '') ||
-    'https://moremelaproperties.co.za';
-  return `${rawOrigin.replace(/\/+$/, '')}/rentals`;
+  return `${resolveTrustedAppOrigin(appOrigin)}/rentals`;
 }
 
 function mapNotificationRow(row: Record<string, any>): MandateNotificationItem {
@@ -115,6 +114,11 @@ export async function managerLogMaintenance(
     return { success: false, error: 'Cost must be zero or a positive amount.' };
   }
 
+  const mandateId =
+    typeof input?.mandateId === 'string' && input.mandateId.trim()
+      ? input.mandateId.trim()
+      : undefined;
+
   const { data, error } = await auth.supabase.rpc('manager_add_maintenance_log', {
     p_property_id: propertyId,
     p_log: {
@@ -126,10 +130,14 @@ export async function managerLogMaintenance(
       invoiceRef: input.invoiceRef,
       dateLogged: input.dateLogged,
     },
+    ...(mandateId ? { p_mandate_id: mandateId } : {}),
   });
 
   if (error) {
-    return { success: false, error: friendlyRpcError(error.message, 'Failed to log maintenance.') };
+    return {
+      success: false,
+      error: friendlyRpcError(error.message, 'Failed to log maintenance.', (error as { code?: string }).code),
+    };
   }
   return { success: true, log: asObject(data) || undefined };
 }
@@ -149,6 +157,11 @@ export async function managerLogMeterReading(
     return { success: false, error: 'Meter reading must be zero or a positive number.' };
   }
 
+  const mandateId =
+    typeof input?.mandateId === 'string' && input.mandateId.trim()
+      ? input.mandateId.trim()
+      : undefined;
+
   const { data, error } = await auth.supabase.rpc('manager_add_meter_reading', {
     p_property_id: propertyId,
     p_reading: {
@@ -162,10 +175,14 @@ export async function managerLogMeterReading(
       photoUrl: input.photoUrl,
       notes: input.notes,
     },
+    ...(mandateId ? { p_mandate_id: mandateId } : {}),
   });
 
   if (error) {
-    return { success: false, error: friendlyRpcError(error.message, 'Failed to log meter reading.') };
+    return {
+      success: false,
+      error: friendlyRpcError(error.message, 'Failed to log meter reading.', (error as { code?: string }).code),
+    };
   }
   return { success: true, reading: asObject(data) || undefined };
 }
@@ -184,6 +201,11 @@ export async function managerRecordPayment(
     return { success: false, error: 'Payment amount must be greater than zero.' };
   }
 
+  const mandateId =
+    typeof input?.mandateId === 'string' && input.mandateId.trim()
+      ? input.mandateId.trim()
+      : undefined;
+
   const { data, error } = await auth.supabase.rpc('manager_record_tenant_payment', {
     p_property_id: propertyId,
     p_payment: {
@@ -196,12 +218,13 @@ export async function managerRecordPayment(
       notes: input.notes,
       allocations: input.allocations,
     },
+    ...(mandateId ? { p_mandate_id: mandateId } : {}),
   });
 
   if (error) {
     return {
       success: false,
-      error: friendlyRpcError(error.message, 'Failed to record tenant payment.'),
+      error: friendlyRpcError(error.message, 'Failed to record tenant payment.', (error as { code?: string }).code),
     };
   }
   return { success: true, payment: asObject(data) || undefined };
@@ -367,6 +390,7 @@ export async function markMandateNotificationsRead(
 
 export async function listManagerSentEscalations(input: {
   propertyId: string;
+  mandateId?: string;
   accessToken?: string;
 }): Promise<{
   success: boolean;
@@ -383,12 +407,23 @@ export async function listManagerSentEscalations(input: {
     return { success: false, items: [], error: 'Property ID is required.' };
   }
 
-  const { data, error } = await auth.supabase
+  const mandateId =
+    typeof input?.mandateId === 'string' && input.mandateId.trim()
+      ? input.mandateId.trim()
+      : undefined;
+
+  let query = auth.supabase
     .from('mandate_activity_and_notifications')
     .select('*')
     .eq('property_id', propertyId)
     .eq('kind', 'owner_alert')
-    .eq('actor_user_id', auth.user.id)
+    .eq('actor_user_id', auth.user.id);
+
+  if (mandateId) {
+    query = query.eq('mandate_id', mandateId);
+  }
+
+  const { data, error } = await query
     .order('created_at', { ascending: false })
     .limit(10);
 
@@ -413,6 +448,7 @@ const VALID_MANAGER_APPLICANT_STATUSES = new Set<RentalApplicantStatus>([
 
 export async function managerUpsertApplicant(input: {
   propertyId: string;
+  mandateId?: string;
   applicant: Partial<RentalApplicant> & {
     fullName: string;
     phone: string;
@@ -502,16 +538,22 @@ export async function managerUpsertApplicant(input: {
     sanitizedApplicant.recommendedDepositZAR = Math.round(Number(appl.recommendedDepositZAR));
   }
 
+  const mandateId =
+    typeof input?.mandateId === 'string' && input.mandateId.trim()
+      ? input.mandateId.trim()
+      : undefined;
+
   const { data, error } = await auth.supabase.rpc('manager_upsert_applicant', {
     p_property_id: propertyId,
     p_applicant: sanitizedApplicant as any,
     p_notify_owner: Boolean(input.notifyOwner),
+    ...(mandateId ? { p_mandate_id: mandateId } : {}),
   });
 
   if (error) {
     return {
       success: false,
-      error: friendlyRpcError(error.message, 'Failed to save applicant.'),
+      error: friendlyRpcError(error.message, 'Failed to save applicant.', (error as { code?: string }).code),
     };
   }
 
