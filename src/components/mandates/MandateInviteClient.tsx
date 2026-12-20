@@ -209,7 +209,7 @@ export default function MandateInviteClient({ token, preview }: MandateInviteCli
       <div className="w-full max-w-lg">
         {/* Brand Header */}
         <div className="text-center mb-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 text-emerald-400 text-xs font-semibold tracking-wide uppercase mb-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 text-emerald-400 font-heading text-xs font-semibold tracking-wide uppercase mb-3">
             <ShieldCheck className="w-3.5 h-3.5" />
             MoreMela Property Hub
           </div>

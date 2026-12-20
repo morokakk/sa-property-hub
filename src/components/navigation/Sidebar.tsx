@@ -435,7 +435,7 @@ function SidebarContent({
                 className="w-11 h-11 rounded-lg object-contain shrink-0 shadow-xs"
               />
               <div className="min-w-0">
-                <div className="font-semibold tracking-tight text-white flex items-center gap-1.5 text-sm leading-tight">
+                <div className="font-heading font-semibold tracking-tight text-white flex items-center gap-1.5 text-sm leading-tight">
                   Moremela Property Hub
                 </div>
               </div>
@@ -693,7 +693,7 @@ function SidebarContent({
             className="w-8 h-8 rounded-md object-contain shrink-0 shadow-xs"
           />
           <div>
-            <span className="font-semibold tracking-tight text-white text-sm block leading-none">
+            <span className="font-heading font-semibold tracking-tight text-white text-sm block leading-none">
               Moremela Property Hub
             </span>
           </div>
@@ -728,7 +728,7 @@ function SidebarContent({
                     className="w-12 h-12 rounded-lg object-contain shrink-0 shadow-xs"
                   />
                   <div className="min-w-0">
-                    <span className="font-semibold tracking-tight text-white text-sm block">Moremela Property Hub</span>
+                    <span className="font-heading font-semibold tracking-tight text-white text-sm block">Moremela Property Hub</span>
                   </div>
                 </Link>
 

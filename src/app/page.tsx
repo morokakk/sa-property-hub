@@ -93,7 +93,7 @@ export default function WelcomePage() {
               alt="Moremela Properties Emblem"
               className="w-9 h-9 sm:w-11 sm:h-11 md:w-12 md:h-12 rounded-lg object-contain shrink-0 shadow-xs"
             />
-            <span className="font-bold text-xs sm:text-base tracking-tight text-white group-hover:text-emerald-400 transition-colors truncate">
+            <span className="font-heading font-bold text-xs sm:text-base tracking-tight text-white group-hover:text-emerald-400 transition-colors truncate">
               Moremela Property Hub
             </span>
           </Link>
