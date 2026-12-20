@@ -6,6 +6,12 @@ import {
   FEEDBACK_CATEGORY_LABELS,
   SendFeedbackEmailPayload,
 } from '@/lib/feedback/feedbackEmailTemplate';
+import {
+  buildVoiceNoteMessageSummary,
+  validateVoiceAttachment,
+  type FeedbackVoiceAttachment,
+  type FeedbackVoiceAttachmentMeta,
+} from '@/lib/feedback/voiceFeedback';
 
 export type {
   FeedbackDiagnosticsPayload,
@@ -72,7 +78,20 @@ export async function sendFeedbackEmail(
   try {
     const { category, moduleRoute, message } = payload;
 
-    if (!message || !message.trim()) {
+    let validatedVoice: FeedbackVoiceAttachment | null = null;
+    if (payload.voiceAttachment !== undefined && payload.voiceAttachment !== null) {
+      const voiceCheck = validateVoiceAttachment(payload.voiceAttachment);
+      if (!voiceCheck.valid) {
+        return {
+          success: false,
+          error: voiceCheck.error,
+        };
+      }
+      validatedVoice = voiceCheck.normalized;
+    }
+
+    const trimmedMessage = typeof message === 'string' ? message.trim() : '';
+    if (!trimmedMessage && !validatedVoice) {
       return {
         success: false,
         error: 'Feedback message is required.',
@@ -125,17 +144,34 @@ export async function sendFeedbackEmail(
     const rawCategoryLabel = FEEDBACK_CATEGORY_LABELS[category] || category || 'Feedback';
     const safeCategoryLabel = String(rawCategoryLabel).replace(/[\r\n]+/g, ' ').trim();
     const safeRoute = String(moduleRoute || '/').replace(/[\r\n]+/g, ' ').trim().slice(0, 200);
-    const subject = `[SA Prop Hub Feedback] ${safeCategoryLabel} — ${safeRoute}`.replace(/[\r\n]+/g, ' ').trim();
+    const voiceSubjectTag = validatedVoice ? ' [Voice Note]' : '';
+    const subject = `[SA Prop Hub Feedback]${voiceSubjectTag} ${safeCategoryLabel} — ${safeRoute}`.replace(/[\r\n]+/g, ' ').trim();
+
+    const effectiveMessage =
+      validatedVoice && !trimmedMessage
+        ? buildVoiceNoteMessageSummary('', validatedVoice.durationSec)
+        : trimmedMessage;
+
+    const voiceAttachmentMeta: FeedbackVoiceAttachmentMeta | null = validatedVoice
+      ? {
+          filename: validatedVoice.filename,
+          durationSec: validatedVoice.durationSec,
+          mimeType: validatedVoice.mimeType,
+          sizeBytes: validatedVoice.sizeBytes,
+        }
+      : null;
 
     const sanitizedPayload: SendFeedbackEmailPayload = {
       ...payload,
       moduleRoute: safeRoute,
-      message: message.trim().slice(0, MAX_MESSAGE_LENGTH),
+      message: effectiveMessage.slice(0, MAX_MESSAGE_LENGTH),
       contactOptional:
         typeof payload.contactOptional === 'string'
           ? payload.contactOptional.slice(0, 300)
           : payload.contactOptional,
       diagnostics: sanitizeDiagnostics(payload.diagnostics),
+      voiceAttachment: null,
+      voiceAttachmentMeta,
     };
 
     const html = generateFeedbackEmailHtml(sanitizedPayload);
@@ -146,6 +182,17 @@ export async function sendFeedbackEmail(
       to: recipient.trim(),
       subject,
       html,
+      ...(validatedVoice
+        ? {
+            attachments: [
+              {
+                filename: validatedVoice.filename,
+                content: Buffer.from(validatedVoice.base64, 'base64'),
+                contentType: validatedVoice.mimeType,
+              },
+            ],
+          }
+        : {}),
     });
 
     if (error) {

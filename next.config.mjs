@@ -2,6 +2,11 @@
 const nextConfig = {
   reactStrictMode: true,
   skipTrailingSlashRedirect: true,
+  experimental: {
+    serverActions: {
+      bodySizeLimit: '2mb',
+    },
+  },
   async rewrites() {
     return [
       {

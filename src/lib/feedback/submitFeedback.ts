@@ -1,7 +1,13 @@
 import { supabase } from '@/lib/supabaseClient';
 import { sendFeedbackEmail } from '@/app/actions/sendFeedbackEmail';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import {
+  buildVoiceNoteMessageSummary,
+  type FeedbackVoiceAttachment,
+} from '@/lib/feedback/voiceFeedback';
 import type { Json } from '@/types/supabase';
+
+export type { FeedbackVoiceAttachment };
 
 export type FeedbackCategory = 'bug' | 'feature' | 'data_math' | 'ux';
 
@@ -11,6 +17,8 @@ export interface FeedbackDiagnostics {
   demoStatus: string;
   timestamp: string;
   userAgent?: string;
+  inputMode?: 'text' | 'voice';
+  voiceDurationSec?: number;
   [key: string]: unknown;
 }
 
@@ -21,6 +29,7 @@ export interface FeedbackSubmissionPayload {
   contactOptional?: string | null;
   userId?: string | null;
   diagnostics: FeedbackDiagnostics;
+  voiceAttachment?: FeedbackVoiceAttachment | null;
 }
 
 export interface FeedbackSubmissionResult {
@@ -144,7 +153,17 @@ export async function submitFeedback(
   // Postgres uuid column requires valid UUID format; non-uuid identities remain in raw payload/email
   const dbUserId = sanitizeFeedbackUuid(rawUserId);
 
-  // Layer 1: LocalStorage fallback log
+  const hasVoice = Boolean(payload.voiceAttachment);
+  const persistedMessage = payload.voiceAttachment
+    ? buildVoiceNoteMessageSummary(payload.message || '', payload.voiceAttachment.durationSec)
+    : (payload.message || '').trim();
+  const persistedDiagnostics: FeedbackDiagnostics = {
+    ...payload.diagnostics,
+    inputMode: hasVoice ? 'voice' : 'text',
+    ...(payload.voiceAttachment ? { voiceDurationSec: payload.voiceAttachment.durationSec } : {}),
+  };
+
+  // Layer 1: LocalStorage fallback log (never stores raw audio or base64)
   let savedLocally = false;
   try {
     if (typeof localStorage !== 'undefined') {
@@ -156,9 +175,9 @@ export async function submitFeedback(
           userId: rawUserId,
           category: payload.category,
           moduleRoute: payload.moduleRoute,
-          message: payload.message,
+          message: persistedMessage,
           contactOptional: payload.contactOptional || null,
-          diagnostics: payload.diagnostics,
+          diagnostics: persistedDiagnostics,
           createdAt: new Date().toISOString(),
         },
         ...(Array.isArray(existingList) ? existingList : []),
@@ -171,7 +190,7 @@ export async function submitFeedback(
     // Quota exceeded or private browsing
   }
 
-  // Layer 2: Supabase user_feedback table insert
+  // Layer 2: Supabase user_feedback table insert (never stores raw audio or base64)
   let savedToSupabase = false;
   try {
     const { error } = await supabase.from('user_feedback').insert({
@@ -179,9 +198,9 @@ export async function submitFeedback(
       user_id: rawUserId,
       category: payload.category,
       module_route: payload.moduleRoute,
-      message: payload.message,
+      message: persistedMessage,
       contact_optional: payload.contactOptional || null,
-      diagnostics: payload.diagnostics as unknown as Json,
+      diagnostics: persistedDiagnostics as unknown as Json,
     });
 
     if (!error) {
@@ -191,16 +210,17 @@ export async function submitFeedback(
     // Supabase downtime or network failure
   }
 
-  // Layer 3: Server Action Resend Email Alert
+  // Layer 3: Server Action Resend Email Alert (receives optional voice attachment directly)
   let emailDispatched = false;
   try {
     const emailRes = await sendFeedbackEmail({
       category: payload.category,
       moduleRoute: payload.moduleRoute,
-      message: payload.message,
+      message: persistedMessage,
       contactOptional: payload.contactOptional,
       userId: rawUserId,
-      diagnostics: payload.diagnostics,
+      diagnostics: persistedDiagnostics,
+      ...(payload.voiceAttachment ? { voiceAttachment: payload.voiceAttachment } : {}),
     });
     if (emailRes.success) {
       emailDispatched = true;
@@ -230,13 +250,16 @@ export function formatFeedbackForWhatsApp(payload: FeedbackSubmissionPayload): s
   const categoryLabel = FEEDBACK_CATEGORY_LABELS[payload.category] || payload.category;
   const diag = payload.diagnostics || {};
   const diagSummary = [diag.viewport, diag.storageMode, diag.demoStatus].filter(Boolean).join(' | ');
+  const messageText = payload.voiceAttachment
+    ? buildVoiceNoteMessageSummary(payload.message || '', payload.voiceAttachment.durationSec)
+    : (payload.message || '').trim();
 
   return [
     `*SA PROP HUB — USER FEEDBACK*`,
     `*Category:* ${categoryLabel}`,
     `*Module:* ${payload.moduleRoute || '/'}`,
     `*Message:*`,
-    `${(payload.message || '').trim()}`,
+    messageText,
     `*Contact:* ${payload.contactOptional?.trim() || 'Not provided'}`,
     `*Diagnostics:* ${diagSummary}`,
   ].join('\n');

@@ -291,4 +291,54 @@ describe('submitFeedback Service & Formatter', () => {
       expect(url.startsWith('https://wa.me/27821234567?text=')).toBe(true);
     });
   });
+
+  describe('4. Voice Note Zero-Persistence Plumbing', () => {
+    it('forwards voiceAttachment only to sendFeedbackEmail and never writes base64 to localStorage or Supabase', async () => {
+      const sampleBase64 = Buffer.from('secret-audio-bytes-never-persisted').toString('base64');
+      const voicePayload: FeedbackSubmissionPayload = {
+        ...samplePayload,
+        message: '',
+        voiceAttachment: {
+          base64: sampleBase64,
+          mimeType: 'audio/mp4',
+          filename: 'feedback-voice-note.m4a',
+          durationSec: 24,
+          sizeBytes: 34,
+        },
+      };
+
+      const res = await submitFeedback(voicePayload);
+      expect(res.success).toBe(true);
+
+      // Layer 1: localStorage stores summary + metadata ONLY
+      const rawLocal = localStorage.getItem('sa_prop_hub_feedback_log') || '';
+      expect(rawLocal).not.toContain(sampleBase64);
+      expect(rawLocal).not.toContain('voiceAttachment');
+      const localEntry = JSON.parse(rawLocal)[0];
+      expect(localEntry.message).toBe('[Voice note attached — 0:24]');
+      expect(localEntry.diagnostics.inputMode).toBe('voice');
+      expect(localEntry.diagnostics.voiceDurationSec).toBe(24);
+
+      // Layer 2: Supabase insert stores summary + metadata ONLY
+      expect(mockInsert).toHaveBeenCalledTimes(1);
+      const inserted = mockInsert.mock.calls[0][0];
+      expect(JSON.stringify(inserted)).not.toContain(sampleBase64);
+      expect(inserted.message).toBe('[Voice note attached — 0:24]');
+      expect(inserted.diagnostics.inputMode).toBe('voice');
+      expect(inserted.diagnostics.voiceDurationSec).toBe(24);
+
+      // Layer 3: sendFeedbackEmail DOES receive voiceAttachment
+      expect(sendFeedbackEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: '[Voice note attached — 0:24]',
+          voiceAttachment: voicePayload.voiceAttachment,
+        })
+      );
+
+      // WhatsApp formatter emits summary text only (no base64)
+      const waText = formatFeedbackForWhatsApp(voicePayload);
+      expect(waText).toContain('[Voice note attached — 0:24]');
+      expect(waText).not.toContain(sampleBase64);
+    });
+  });
 });

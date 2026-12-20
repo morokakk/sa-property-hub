@@ -1,4 +1,9 @@
 import { escapeHtml } from '@/lib/email/statementEmailTemplate';
+import {
+  formatRecordingDuration,
+  type FeedbackVoiceAttachment,
+  type FeedbackVoiceAttachmentMeta,
+} from '@/lib/feedback/voiceFeedback';
 
 export interface FeedbackDiagnosticsPayload {
   viewport?: string;
@@ -6,6 +11,8 @@ export interface FeedbackDiagnosticsPayload {
   demoStatus?: string;
   timestamp?: string;
   userAgent?: string;
+  inputMode?: 'text' | 'voice';
+  voiceDurationSec?: number;
   [key: string]: unknown;
 }
 
@@ -16,6 +23,8 @@ export interface SendFeedbackEmailPayload {
   contactOptional?: string | null;
   userId?: string | null;
   diagnostics?: FeedbackDiagnosticsPayload;
+  voiceAttachment?: FeedbackVoiceAttachment | null;
+  voiceAttachmentMeta?: FeedbackVoiceAttachmentMeta | null;
 }
 
 export const FEEDBACK_CATEGORY_LABELS: Record<string, string> = {
@@ -77,6 +86,31 @@ export function generateFeedbackEmailHtml(payload: SendFeedbackEmailPayload): st
   const safeUserId = escapeHtml(payload.userId || 'Guest / Local-First');
   const safeTimestamp = escapeHtml(diag.timestamp || new Date().toISOString());
 
+  const voiceMeta: FeedbackVoiceAttachmentMeta | null =
+    payload.voiceAttachmentMeta ??
+    (payload.voiceAttachment
+      ? {
+          filename: payload.voiceAttachment.filename,
+          durationSec: payload.voiceAttachment.durationSec,
+          mimeType: payload.voiceAttachment.mimeType,
+          sizeBytes: payload.voiceAttachment.sizeBytes,
+        }
+      : null);
+
+  const voiceBannerHtml = voiceMeta
+    ? `
+      <div style="margin-bottom:16px;background-color:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:12px 14px;">
+        <div style="font-size:11px;font-weight:700;color:#065f46;text-transform:uppercase;letter-spacing:0.5px;">
+          Voice Note Attached
+        </div>
+        <div style="margin-top:4px;font-size:12px;color:#047857;">
+          Duration: <strong>${escapeHtml(formatRecordingDuration(voiceMeta.durationSec))}</strong>
+          &bull; File: <code style="background-color:#d1fae5;color:#065f46;padding:1px 5px;border-radius:4px;font-family:monospace;">${escapeHtml(voiceMeta.filename)}</code>
+        </div>
+      </div>
+    `
+    : '';
+
   let quickReplyHtml = '';
   if (email || waDigits) {
     const buttons: string[] = [];
@@ -124,6 +158,7 @@ export function generateFeedbackEmailHtml(payload: SendFeedbackEmailPayload): st
 
     <!-- Message Body -->
     <div style="padding:24px;">
+      ${voiceBannerHtml}
       <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#64748b;margin:0 0 8px 0;font-weight:700;">
         User Message
       </h2>

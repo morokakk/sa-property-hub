@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useId, useRef, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
 import {
   X,
@@ -16,6 +16,12 @@ import {
   Info,
   ChevronDown,
   ChevronUp,
+  Keyboard,
+  Mic,
+  Square,
+  RotateCcw,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   FeedbackCategory,
@@ -25,6 +31,16 @@ import {
   submitFeedback,
   buildFeedbackWhatsAppUrl,
 } from '@/lib/feedback/submitFeedback';
+import {
+  type FeedbackVoiceAttachment,
+  MAX_VOICE_FEEDBACK_SECONDS,
+  MAX_VOICE_FEEDBACK_BYTES,
+  selectPreferredAudioMimeType,
+  normalizeAudioMimeType,
+  resolveVoiceFilename,
+  formatRecordingDuration,
+  validateVoiceAttachment,
+} from '@/lib/feedback/voiceFeedback';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 
@@ -33,6 +49,9 @@ interface FeedbackModalProps {
   onClose: () => void;
   initialCategory?: FeedbackCategory;
   initialModuleRoute?: string;
+  initialInputMode?: 'text' | 'voice';
+  initialVoiceUnsupported?: boolean;
+  initialVoiceAttachment?: FeedbackVoiceAttachment | null;
 }
 
 const CATEGORIES: {
@@ -91,6 +110,9 @@ export default function FeedbackModal({
   onClose,
   initialCategory = 'bug',
   initialModuleRoute,
+  initialInputMode = 'text',
+  initialVoiceUnsupported = false,
+  initialVoiceAttachment = null,
 }: FeedbackModalProps) {
   const currentPath = usePathname();
   const titleId = useId();
@@ -100,21 +122,105 @@ export default function FeedbackModal({
   const [moduleRoute, setModuleRoute] = useState<string>(
     initialModuleRoute || currentPath || '/'
   );
+  const [inputMode, setInputMode] = useState<'text' | 'voice'>(initialInputMode);
   const [message, setMessage] = useState('');
   const [contactOptional, setContactOptional] = useState('');
   const [diagnostics, setDiagnostics] = useState<FeedbackDiagnostics | null>(null);
   const [showDiagnosticsDetails, setShowDiagnosticsDetails] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [submittedWithVoice, setSubmittedWithVoice] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<FeedbackSubmissionResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const autoCloseTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Voice recording state & resource refs
+  const [isRecording, setIsRecording] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [voiceAttachment, setVoiceAttachment] = useState<FeedbackVoiceAttachment | null>(
+    initialVoiceAttachment
+  );
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [voiceUnsupported, setVoiceUnsupported] = useState<boolean>(initialVoiceUnsupported);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+
+  const autoCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const elapsedSecRef = useRef<number>(0);
+  const previewUrlRef = useRef<string | null>(null);
+  const discardOnStopRef = useRef<boolean>(false);
+
+  const clearRecordingTimer = useCallback(() => {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+  }, []);
+
+  const stopMediaStreamTracks = useCallback(() => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+          // Ignore already-stopped track errors
+        }
+      });
+      mediaStreamRef.current = null;
+    }
+  }, []);
+
+  const revokePreviewUrl = useCallback(() => {
+    if (previewUrlRef.current && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try {
+        URL.revokeObjectURL(previewUrlRef.current);
+      } catch {
+        // Ignore revoke errors
+      }
+    }
+    previewUrlRef.current = null;
+    setPreviewUrl(null);
+  }, []);
+
+  const cleanupVoiceResources = useCallback(
+    (clearClip = false) => {
+      clearRecordingTimer();
+      const recorder = mediaRecorderRef.current;
+      if (recorder) {
+        discardOnStopRef.current = true;
+        try {
+          recorder.ondataavailable = null;
+          recorder.onstop = null;
+          if (recorder.state !== 'inactive') {
+            recorder.stop();
+          }
+        } catch {
+          // Ignore recorder shutdown errors
+        }
+        mediaRecorderRef.current = null;
+      }
+      stopMediaStreamTracks();
+      chunksRef.current = [];
+      elapsedSecRef.current = 0;
+      setIsRecording(false);
+      setElapsedSec(0);
+      if (clearClip) {
+        revokePreviewUrl();
+        setVoiceAttachment(null);
+        setVoiceError(null);
+      }
+    },
+    [clearRecordingTimer, stopMediaStreamTracks, revokePreviewUrl]
+  );
 
   const handleClose = () => {
     if (autoCloseTimerRef.current) {
       clearTimeout(autoCloseTimerRef.current);
       autoCloseTimerRef.current = null;
     }
+    cleanupVoiceResources(true);
     onClose();
   };
 
@@ -123,7 +229,7 @@ export default function FeedbackModal({
     disabled: isSubmitting,
   });
 
-  // Initialize diagnostics, route, category, and reset state on open
+  // Initialize diagnostics, route, category, browser voice support, and reset state on open
   useEffect(() => {
     if (isOpen) {
       if (autoCloseTimerRef.current) {
@@ -131,19 +237,48 @@ export default function FeedbackModal({
         autoCloseTimerRef.current = null;
       }
       setCategory(initialCategory);
+      setInputMode(initialInputMode);
       setDiagnostics(collectClientDiagnostics());
       setModuleRoute(initialModuleRoute || currentPath || '/');
       setIsSubmitted(false);
+      setSubmittedWithVoice(false);
       setSubmissionResult(null);
       setErrorMessage(null);
+      setVoiceAttachment(initialVoiceAttachment);
+      setVoiceError(null);
+      setElapsedSec(0);
+      elapsedSecRef.current = 0;
+      setIsRecording(false);
+
+      if (initialVoiceUnsupported) {
+        setVoiceUnsupported(true);
+      } else {
+        const supported =
+          typeof window !== 'undefined' &&
+          typeof MediaRecorder !== 'undefined' &&
+          Boolean(navigator?.mediaDevices?.getUserMedia);
+        setVoiceUnsupported(!supported);
+      }
+    } else {
+      cleanupVoiceResources(true);
     }
     return () => {
       if (autoCloseTimerRef.current) {
         clearTimeout(autoCloseTimerRef.current);
         autoCloseTimerRef.current = null;
       }
+      cleanupVoiceResources(true);
     };
-  }, [isOpen, initialCategory, initialModuleRoute, currentPath]);
+  }, [
+    isOpen,
+    initialCategory,
+    initialModuleRoute,
+    initialInputMode,
+    initialVoiceUnsupported,
+    initialVoiceAttachment,
+    currentPath,
+    cleanupVoiceResources,
+  ]);
 
   // Handle escape key
   useEffect(() => {
@@ -162,10 +297,181 @@ export default function FeedbackModal({
   const activeCategoryConfig =
     CATEGORIES.find((c) => c.id === category) || CATEGORIES[0];
 
+  const stopRecording = () => {
+    clearRecordingTimer();
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        stopMediaStreamTracks();
+        setIsRecording(false);
+      }
+    } else {
+      stopMediaStreamTracks();
+      setIsRecording(false);
+    }
+  };
+
+  const startRecording = async () => {
+    setErrorMessage(null);
+    setVoiceError(null);
+
+    if (
+      typeof window === 'undefined' ||
+      typeof MediaRecorder === 'undefined' ||
+      !navigator?.mediaDevices?.getUserMedia
+    ) {
+      setVoiceUnsupported(true);
+      setVoiceError('Voice recording is not supported in this browser. Switch to typing to send your feedback.');
+      return;
+    }
+
+    cleanupVoiceResources(true);
+    discardOnStopRef.current = false;
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err: unknown) {
+      const errName = err && typeof err === 'object' && 'name' in err ? String((err as { name?: unknown }).name) : '';
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        setVoiceError('Microphone access was denied. Allow microphone access in your browser settings or switch to typing.');
+      } else {
+        setVoiceError('Could not access your microphone. Please check your device or switch to typing.');
+      }
+      return;
+    }
+
+    mediaStreamRef.current = stream;
+    chunksRef.current = [];
+
+    const preferredMime = selectPreferredAudioMimeType((mime) =>
+      typeof MediaRecorder.isTypeSupported === 'function'
+        ? MediaRecorder.isTypeSupported(mime)
+        : false
+    );
+
+    let recorder: MediaRecorder;
+    try {
+      const options: MediaRecorderOptions = preferredMime
+        ? { mimeType: preferredMime, audioBitsPerSecond: 32000 }
+        : { audioBitsPerSecond: 32000 };
+      recorder = new MediaRecorder(stream, options);
+    } catch {
+      try {
+        recorder = new MediaRecorder(stream);
+      } catch {
+        stopMediaStreamTracks();
+        setVoiceUnsupported(true);
+        setVoiceError('Could not initialize audio recording in this browser. Please switch to typing.');
+        return;
+      }
+    }
+
+    mediaRecorderRef.current = recorder;
+
+    recorder.ondataavailable = (event: BlobEvent) => {
+      if (event.data && event.data.size > 0) {
+        chunksRef.current.push(event.data);
+      }
+    };
+
+    recorder.onstop = () => {
+      clearRecordingTimer();
+      stopMediaStreamTracks();
+      mediaRecorderRef.current = null;
+      setIsRecording(false);
+
+      if (discardOnStopRef.current) {
+        chunksRef.current = [];
+        discardOnStopRef.current = false;
+        return;
+      }
+
+      const rawMime = recorder.mimeType || preferredMime || 'audio/webm';
+      const normalizedMime = normalizeAudioMimeType(rawMime) || 'audio/webm';
+      const blob = new Blob(chunksRef.current, { type: normalizedMime });
+      chunksRef.current = [];
+      const finalDuration = Math.min(
+        MAX_VOICE_FEEDBACK_SECONDS,
+        Math.max(1, elapsedSecRef.current)
+      );
+
+      if (blob.size <= 0) {
+        setVoiceError('No audio was captured. Please try recording again or switch to typing.');
+        return;
+      }
+
+      if (blob.size > MAX_VOICE_FEEDBACK_BYTES) {
+        setVoiceError('Recording exceeds the 750 KB limit. Please record a shorter voice note.');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const resultStr = typeof reader.result === 'string' ? reader.result : '';
+        const base64 = resultStr.replace(/^data:[^;,]+(?:;[^,]+)*;base64,/i, '');
+        const candidate: FeedbackVoiceAttachment = {
+          base64,
+          mimeType: normalizedMime,
+          filename: resolveVoiceFilename(normalizedMime),
+          durationSec: finalDuration,
+          sizeBytes: blob.size,
+        };
+        const validation = validateVoiceAttachment(candidate);
+        if (!validation.valid) {
+          setVoiceError(validation.error);
+          return;
+        }
+        revokePreviewUrl();
+        const url = URL.createObjectURL(blob);
+        previewUrlRef.current = url;
+        setPreviewUrl(url);
+        setVoiceAttachment(validation.normalized);
+        setVoiceError(null);
+      };
+      reader.onerror = () => {
+        setVoiceError('Failed to process the recorded audio. Please try again.');
+      };
+      reader.readAsDataURL(blob);
+    };
+
+    elapsedSecRef.current = 0;
+    setElapsedSec(0);
+    setIsRecording(true);
+    recorder.start();
+
+    timerIntervalRef.current = setInterval(() => {
+      const next = elapsedSecRef.current + 1;
+      elapsedSecRef.current = next;
+      setElapsedSec(next);
+      if (next >= MAX_VOICE_FEEDBACK_SECONDS) {
+        stopRecording();
+      }
+    }, 1000);
+  };
+
+  const handleDeleteVoiceNote = () => {
+    cleanupVoiceResources(true);
+  };
+
+  const handleReRecord = () => {
+    cleanupVoiceResources(true);
+    void startRecording();
+  };
+
+  const canSubmit =
+    !isSubmitting && !isRecording && (Boolean(message.trim()) || Boolean(voiceAttachment));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!message.trim()) {
-      setErrorMessage('Please enter a feedback message before submitting.');
+    if (isRecording) {
+      setErrorMessage('Stop recording before submitting your feedback.');
+      return;
+    }
+    if (!message.trim() && !voiceAttachment) {
+      setErrorMessage('Please enter a feedback message or record a voice note before submitting.');
       return;
     }
 
@@ -173,6 +479,7 @@ export default function FeedbackModal({
     setErrorMessage(null);
 
     const diag = diagnostics || collectClientDiagnostics();
+    const hadVoice = Boolean(voiceAttachment);
 
     try {
       const result = await submitFeedback({
@@ -181,6 +488,7 @@ export default function FeedbackModal({
         message: message.trim(),
         contactOptional: contactOptional.trim() || null,
         diagnostics: diag,
+        voiceAttachment: voiceAttachment || undefined,
       });
 
       if (!result.success) {
@@ -192,8 +500,11 @@ export default function FeedbackModal({
       }
 
       setSubmissionResult(result);
+      setSubmittedWithVoice(hadVoice);
       setIsSubmitted(true);
       setMessage('');
+      setInputMode('text');
+      cleanupVoiceResources(true);
 
       // Auto close after 2.5s on success
       if (autoCloseTimerRef.current) {
@@ -297,7 +608,9 @@ export default function FeedbackModal({
                 Your report has been logged to the feedback registry and alerted to the engineering team.
                 {submissionResult?.emailDispatched && (
                   <span className="block mt-1 text-emerald-400 font-medium">
-                    &bull; Transactional notification dispatched via Resend.
+                    {submittedWithVoice
+                      ? '• Voice note attached and dispatched via Resend.'
+                      : '• Transactional notification dispatched via Resend.'}
                   </span>
                 )}
               </p>
@@ -378,29 +691,225 @@ export default function FeedbackModal({
                 </select>
               </div>
 
-              {/* Message Textarea */}
+              {/* Message / Voice Note Section */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
                   <label
                     htmlFor="feedback-message-input"
                     className="block text-xs font-semibold text-slate-300 uppercase tracking-wider"
                   >
                     Feedback Message <span className="text-emerald-400">*</span>
                   </label>
-                  <span className="text-[10px] text-slate-400">
-                    {message.length} chars
-                  </span>
+
+                  <div
+                    role="tablist"
+                    aria-label="Feedback input mode"
+                    className="bg-slate-950 border border-slate-700 p-0.5 rounded-lg inline-flex items-center shrink-0"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={inputMode === 'text'}
+                      data-testid="feedback-mode-text"
+                      onClick={() => {
+                        setInputMode('text');
+                        setErrorMessage(null);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                        inputMode === 'text'
+                          ? 'bg-slate-800 text-white shadow-2xs'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <Keyboard className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                      <span>Type</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={inputMode === 'voice'}
+                      data-testid="feedback-mode-voice"
+                      onClick={() => {
+                        setInputMode('voice');
+                        setErrorMessage(null);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                        inputMode === 'voice'
+                          ? 'bg-slate-800 text-white shadow-2xs'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <Mic className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                      <span>Voice Note</span>
+                    </button>
+                  </div>
                 </div>
-                <textarea
-                  id="feedback-message-input"
-                  data-testid="feedback-message-textarea"
-                  rows={4}
-                  required
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder={activeCategoryConfig.placeholder}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-colors resize-y min-h-[90px]"
-                />
+
+                {inputMode === 'text' ? (
+                  <div className="space-y-1.5">
+                    <textarea
+                      id="feedback-message-input"
+                      data-testid="feedback-message-textarea"
+                      rows={4}
+                      required={!voiceAttachment}
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      placeholder={activeCategoryConfig.placeholder}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-colors resize-y min-h-[90px]"
+                    />
+                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                      {voiceAttachment ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-700/70 text-emerald-300 font-medium tabular-nums">
+                          <Mic className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                          <span>{`Voice note attached (${formatRecordingDuration(voiceAttachment.durationSec)})`}</span>
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      <span className="text-slate-400 tabular-nums">{message.length} chars</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {(voiceUnsupported || voiceError) && (
+                      <div
+                        data-testid="feedback-voice-unsupported"
+                        className="rounded-xl bg-amber-950/40 border border-amber-700/60 p-3.5 text-amber-200 space-y-2.5"
+                      >
+                        <div className="flex items-start gap-2 text-xs leading-relaxed">
+                          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" strokeWidth={1.75} />
+                          <span>
+                            {voiceError ||
+                              'Voice note recording is not supported in this browser. Switch to typing to send your feedback.'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            data-testid="feedback-switch-to-typing-btn"
+                            onClick={() => {
+                              setInputMode('text');
+                              setVoiceError(null);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-600/60 text-amber-100 text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <Keyboard className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                            <span>Switch to Typing</span>
+                          </button>
+                          {!voiceUnsupported && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setVoiceError(null);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                              <span>Try Again</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {isRecording ? (
+                      <div
+                        data-testid="feedback-voice-recording"
+                        className="rounded-xl bg-slate-950 border border-rose-800/80 p-4 flex flex-col sm:flex-row items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-950/70 border border-rose-700/80 text-rose-300 text-[11px] font-bold">
+                            <Mic className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                            <span>Recording</span>
+                          </span>
+                          <span
+                            data-testid="feedback-voice-timer"
+                            className="text-sm font-mono font-bold text-white tabular-nums"
+                          >
+                            {`${formatRecordingDuration(elapsedSec)} / ${formatRecordingDuration(MAX_VOICE_FEEDBACK_SECONDS)}`}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid="feedback-stop-btn"
+                          onClick={stopRecording}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <Square className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                          <span>Stop Recording</span>
+                        </button>
+                      </div>
+                    ) : voiceAttachment ? (
+                      <div
+                        data-testid="feedback-voice-preview"
+                        className="rounded-xl bg-slate-950 border border-slate-700 p-3.5 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-700/70 text-emerald-300 text-[10px] font-bold">
+                              <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                              <span>Voice Note Ready</span>
+                            </span>
+                            <span className="text-[11px] font-mono font-semibold text-slate-300 tabular-nums">
+                              {formatRecordingDuration(voiceAttachment.durationSec)}
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-mono truncate">
+                              {voiceAttachment.filename}
+                            </span>
+                          </div>
+                        </div>
+
+                        <audio
+                          controls
+                          preload="metadata"
+                          src={previewUrl || undefined}
+                          className="w-full h-9"
+                        />
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800">
+                          <span className="text-[10px] text-slate-400">
+                            Attached directly to your feedback email (not stored locally).
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              data-testid="feedback-rerecord-btn"
+                              onClick={handleReRecord}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                              <span>Re-record</span>
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="feedback-delete-voice-btn"
+                              onClick={handleDeleteVoiceNote}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-700/80 text-slate-300 hover:text-rose-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                              <span>Delete</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : !voiceUnsupported && !voiceError ? (
+                      <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 text-center space-y-2.5">
+                        <button
+                          type="button"
+                          data-testid="feedback-record-btn"
+                          onClick={() => void startRecording()}
+                          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+                        >
+                          <Mic className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                          <span>Record Voice Note</span>
+                        </button>
+                        <p className="text-[11px] text-slate-400">
+                          Up to 60 seconds • Attached to your feedback email
+                        </p>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
               </div>
 
               {/* Optional Contact Input */}
@@ -470,7 +979,7 @@ export default function FeedbackModal({
               <div className="pt-2 flex flex-col sm:flex-row items-center gap-2">
                 <button
                   type="submit"
-                  disabled={isSubmitting || !message.trim()}
+                  disabled={!canSubmit}
                   data-testid="feedback-submit-button"
                   className="w-full sm:flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
                 >
@@ -493,7 +1002,11 @@ export default function FeedbackModal({
                   disabled={!message.trim()}
                   data-testid="feedback-whatsapp-button"
                   className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-emerald-400 hover:text-emerald-300 text-xs font-semibold rounded-lg border border-slate-700 transition-colors cursor-pointer"
-                  title="Open formatted feedback directly in WhatsApp"
+                  title={
+                    inputMode === 'voice' && !message.trim()
+                      ? 'WhatsApp supports typed feedback only — use Submit Feedback to email your voice note'
+                      : 'Open formatted feedback directly in WhatsApp'
+                  }
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Send via WhatsApp</span>

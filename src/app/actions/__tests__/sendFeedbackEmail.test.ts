@@ -261,4 +261,74 @@ describe('sendFeedbackEmail Server Action', () => {
       expect(callArgs.html).not.toContain('V'.repeat(501));
     });
   });
+
+  describe('5. Voice Note Attachments', () => {
+    it('attaches decoded audio Buffer to Resend and renders Voice Note Attached badge without leaking base64', async () => {
+      process.env.RESEND_API_KEY = 're_test_key';
+      mockSend.mockResolvedValueOnce({ data: { id: 'msg_voice_1' }, error: null });
+
+      const rawAudio = Buffer.from('fake-m4a-voice-note-bytes');
+      const base64 = rawAudio.toString('base64');
+
+      const res = await sendFeedbackEmail({
+        ...validPayload,
+        message: '',
+        voiceAttachment: {
+          base64,
+          mimeType: 'audio/mp4',
+          filename: 'feedback-voice-note.m4a',
+          durationSec: 24,
+          sizeBytes: rawAudio.length,
+        },
+      });
+
+      expect(res.success).toBe(true);
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      const sentArgs = mockSend.mock.calls[0][0];
+      expect(sentArgs.subject).toContain('[Voice Note]');
+      expect(sentArgs.attachments).toHaveLength(1);
+      expect(sentArgs.attachments[0].filename).toBe('feedback-voice-note.m4a');
+      expect(sentArgs.attachments[0].contentType).toBe('audio/mp4');
+      expect(Buffer.isBuffer(sentArgs.attachments[0].content)).toBe(true);
+      expect(sentArgs.attachments[0].content.equals(rawAudio)).toBe(true);
+      expect(sentArgs.html).toContain('Voice Note Attached');
+      expect(sentArgs.html).toContain('0:24');
+      expect(sentArgs.html).toContain('feedback-voice-note.m4a');
+      expect(sentArgs.html).not.toContain(base64);
+    });
+
+    it('rejects disallowed MIME types and oversized (>750 KB) voice attachments without calling Resend', async () => {
+      process.env.RESEND_API_KEY = 're_test_key';
+      const smallBase64 = Buffer.from('audio-data').toString('base64');
+
+      const badMimeRes = await sendFeedbackEmail({
+        ...validPayload,
+        voiceAttachment: {
+          base64: smallBase64,
+          mimeType: 'audio/wav',
+          filename: 'clip.wav',
+          durationSec: 10,
+          sizeBytes: 10,
+        },
+      });
+      expect(badMimeRes.success).toBe(false);
+      expect(badMimeRes.error).toContain('Unsupported voice note format');
+      expect(mockSend).not.toHaveBeenCalled();
+
+      const oversizedBase64 = Buffer.alloc(750 * 1024 + 4, 2).toString('base64');
+      const oversizedRes = await sendFeedbackEmail({
+        ...validPayload,
+        voiceAttachment: {
+          base64: oversizedBase64,
+          mimeType: 'audio/webm',
+          filename: 'feedback-voice-note.webm',
+          durationSec: 55,
+          sizeBytes: 750 * 1024 + 4,
+        },
+      });
+      expect(oversizedRes.success).toBe(false);
+      expect(oversizedRes.error).toContain('750 KB');
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+  });
 });
