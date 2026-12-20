@@ -27,16 +27,27 @@ import {
   MessageSquarePlus,
   Home,
   HardHat,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import FeedbackModal from '@/components/common/FeedbackModal';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
+import {
+  SIDEBAR_WIDTH_EXPANDED,
+  SIDEBAR_WIDTH_COLLAPSED,
+  readSidebarCollapsedPref,
+  writeSidebarCollapsedPref,
+  shouldToggleSidebarShortcut,
+  formatSidebarTooltipLabel,
+  formatCompactRailCount,
+} from '@/lib/navigation/sidebarRail';
 
 // Top-level GTM feature flag: keep /about hidden from public navigation until official launch
 export const SHOW_ABOUT_PAGE_IN_NAV = false;
 
-export function Sidebar() {
+export function Sidebar({ initialCollapsed }: { initialCollapsed?: boolean } = {}) {
   const pathname = usePathname();
 
   // Execute standalone route check unconditionally before mounting SidebarContent
@@ -53,12 +64,18 @@ export function Sidebar() {
     return null;
   }
 
-  return <SidebarContent pathname={pathname} />;
+  return <SidebarContent pathname={pathname} initialCollapsed={initialCollapsed} />;
 }
 
 export default Sidebar;
 
-function SidebarContent({ pathname }: { pathname: string | null }) {
+function SidebarContent({
+  pathname,
+  initialCollapsed,
+}: {
+  pathname: string | null;
+  initialCollapsed?: boolean;
+}) {
 
   const pendingOpportunitiesCount = usePortfolioStore((state) => state.opportunities.length);
   const activeFlipsCount = usePortfolioStore(
@@ -76,8 +93,46 @@ function SidebarContent({ pathname }: { pathname: string | null }) {
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(Boolean(initialCollapsed));
+  const [floatingTooltip, setFloatingTooltip] = useState<{
+    label: string;
+    top: number;
+    left: number;
+  } | null>(null);
   const [drawerNotice, setDrawerNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const hideTooltip = () => setFloatingTooltip(null);
+
+  const setCollapsedAndPersist = (next: boolean | ((prev: boolean) => boolean)) => {
+    setFloatingTooltip(null);
+    setIsCollapsed((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      writeSidebarCollapsedPref(resolved, typeof localStorage !== 'undefined' ? localStorage : null);
+      return resolved;
+    });
+  };
+
+  const showTooltipForElement = (el: HTMLElement, label: string) => {
+    if (!isCollapsed) return;
+    const rect = el.getBoundingClientRect();
+    setFloatingTooltip({
+      label,
+      top: rect.top + rect.height / 2,
+      left: rect.right + 10,
+    });
+  };
+
+  const handleFocusTooltip = (e: React.FocusEvent<HTMLElement>, label: string) => {
+    if (!isCollapsed) return;
+    const isFocusVisible =
+      typeof e.currentTarget.matches === 'function'
+        ? e.currentTarget.matches(':focus-visible')
+        : true;
+    if (isFocusVisible) {
+      showTooltipForElement(e.currentTarget, label);
+    }
+  };
 
   const showDrawerNotice = (msg: string) => {
     setDrawerNotice(msg);
@@ -179,17 +234,54 @@ function SidebarContent({ pathname }: { pathname: string | null }) {
 
   useEffect(() => {
     setIsMounted(true);
-  }, []);
+    if (initialCollapsed === undefined) {
+      const storedCollapsed = readSidebarCollapsedPref(
+        typeof localStorage !== 'undefined' ? localStorage : null
+      );
+      if (storedCollapsed) {
+        setIsCollapsed(true);
+      }
+    }
+  }, [initialCollapsed]);
 
-  // Close mobile drawer upon route change
+  // Sync desktop rail width CSS variable so fixed workspace bars stay aligned
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.setProperty(
+      '--sidebar-width',
+      isCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED
+    );
+    return () => {
+      document.documentElement.style.removeProperty('--sidebar-width');
+    };
+  }, [isCollapsed]);
+
+  // Close mobile drawer and dismiss any floating tooltip upon route change
   useEffect(() => {
     setIsMobileDrawerOpen(false);
+    setFloatingTooltip(null);
   }, [pathname]);
 
-  // Close drawer on Escape key
+  // Dismiss floating tooltip on scroll or viewport resize
+  useEffect(() => {
+    if (!isCollapsed) return;
+    const clear = () => setFloatingTooltip(null);
+    window.addEventListener('scroll', clear, true);
+    window.addEventListener('resize', clear);
+    return () => {
+      window.removeEventListener('scroll', clear, true);
+      window.removeEventListener('resize', clear);
+    };
+  }, [isCollapsed]);
+
+  // Close drawer on Escape key and toggle desktop rail on Ctrl+B / Cmd+B
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsMobileDrawerOpen(false);
+      if (shouldToggleSidebarShortcut(e, typeof window !== 'undefined' ? window.innerWidth : 1280)) {
+        e.preventDefault();
+        setCollapsedAndPersist((prev) => !prev);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -287,66 +379,184 @@ function SidebarContent({ pathname }: { pathname: string | null }) {
   return (
     <>
       {/* ========================================================================= */}
-      {/* 1. DESKTOP PERMANENT SIDEBAR (Hidden on mobile < md)                      */}
+      {/* 1. DESKTOP COLLAPSIBLE SIDEBAR / ICON RAIL (Hidden on mobile < md)        */}
       {/* ========================================================================= */}
-      <aside className="no-print hidden md:flex w-64 bg-slate-900 text-slate-100 flex-col shrink-0 min-h-screen border-r border-slate-800">
-        {/* Brand Header */}
-        <Link
-          href="/dashboard"
-          className="p-4 border-b border-slate-800 flex items-center gap-3 hover:bg-slate-800/50 transition-colors"
-        >
-          <img
-            src="/moremela-logo.svg"
-            alt="Moremela Properties Logo"
-            className="w-14 h-14 rounded-lg object-contain shrink-0 shadow-xs"
-          />
-          <div className="min-w-0">
-            <div className="font-semibold tracking-tight text-white flex items-center gap-1.5 text-sm">
-              Moremela Property Hub
-            </div>
+      <aside
+        data-testid="desktop-sidebar"
+        data-collapsed={isCollapsed ? 'true' : 'false'}
+        className={`no-print hidden md:flex bg-slate-900 text-slate-100 flex-col shrink-0 min-h-screen border-r border-slate-800 transition-[width] duration-200 ease-out ${
+          isCollapsed ? 'w-[72px]' : 'w-64'
+        }`}
+      >
+        {/* Brand Header & Explicit Collapse Toggle */}
+        {isCollapsed ? (
+          <div className="py-3 px-2 border-b border-slate-800 flex flex-col items-center gap-2">
+            <Link
+              href="/dashboard"
+              aria-label="Moremela Property Hub"
+              onMouseEnter={(e) => showTooltipForElement(e.currentTarget, 'Moremela Property Hub')}
+              onMouseLeave={hideTooltip}
+              onFocus={(e) => handleFocusTooltip(e, 'Moremela Property Hub')}
+              onBlur={hideTooltip}
+              onClick={hideTooltip}
+              className="rounded-lg hover:opacity-90 transition-opacity"
+            >
+              <img
+                src="/moremela-logo.svg"
+                alt="Moremela Properties Logo"
+                className="w-9 h-9 rounded-lg object-contain shrink-0 shadow-xs"
+              />
+            </Link>
+            <button
+              type="button"
+              data-testid="sidebar-collapse-toggle"
+              onClick={() => setCollapsedAndPersist(false)}
+              aria-label="Expand sidebar"
+              aria-expanded={false}
+              title="Expand sidebar (Ctrl+B)"
+              onMouseEnter={(e) => showTooltipForElement(e.currentTarget, 'Expand sidebar (Ctrl+B)')}
+              onMouseLeave={hideTooltip}
+              onFocus={(e) => handleFocusTooltip(e, 'Expand sidebar (Ctrl+B)')}
+              onBlur={hideTooltip}
+              className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <PanelLeftOpen className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            </button>
           </div>
-        </Link>
+        ) : (
+          <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-2">
+            <Link
+              href="/dashboard"
+              className="flex items-center gap-3 min-w-0 hover:opacity-90 transition-opacity"
+            >
+              <img
+                src="/moremela-logo.svg"
+                alt="Moremela Properties Logo"
+                className="w-11 h-11 rounded-lg object-contain shrink-0 shadow-xs"
+              />
+              <div className="min-w-0">
+                <div className="font-semibold tracking-tight text-white flex items-center gap-1.5 text-sm leading-tight">
+                  Moremela Property Hub
+                </div>
+              </div>
+            </Link>
+            <button
+              type="button"
+              data-testid="sidebar-collapse-toggle"
+              onClick={() => setCollapsedAndPersist(true)}
+              aria-label="Collapse sidebar"
+              aria-expanded={true}
+              title="Collapse sidebar (Ctrl+B)"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            >
+              <PanelLeftClose className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
 
         {/* Navigation Links */}
-        <nav className="flex-1 p-3 space-y-1">
-          <div className="px-2.5 py-2 text-[10px] uppercase tracking-wider font-semibold text-slate-400">
-            Core Modules
-          </div>
+        <nav
+          className={`flex-1 overflow-y-auto ${
+            isCollapsed ? 'px-2 py-3 space-y-1.5' : 'p-3 space-y-1'
+          }`}
+        >
+          {isCollapsed ? (
+            <div
+              role="separator"
+              data-testid="sidebar-section-divider-core"
+              className="border-t border-slate-800 mx-3 my-2"
+            />
+          ) : (
+            <div className="px-2.5 py-2 text-[10px] uppercase tracking-wider font-semibold text-slate-400">
+              Core Modules
+            </div>
+          )}
           {navItems.map((item) => {
             const isActive = pathname === item.href;
             const Icon = item.icon;
+            const tooltipLabel = formatSidebarTooltipLabel(item.name, item.badge);
+            const showCollapsedTasksBadge =
+              isCollapsed && item.href === '/tasks' && isMounted && pendingTasksCount > 0;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center justify-between gap-2 px-2.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                  isActive
-                    ? 'bg-emerald-600 text-white shadow-xs font-semibold'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
+                aria-label={isCollapsed ? tooltipLabel : undefined}
+                onMouseEnter={
+                  isCollapsed
+                    ? (e) => showTooltipForElement(e.currentTarget, tooltipLabel)
+                    : undefined
+                }
+                onMouseLeave={isCollapsed ? hideTooltip : undefined}
+                onFocus={
+                  isCollapsed ? (e) => handleFocusTooltip(e, tooltipLabel) : undefined
+                }
+                onBlur={isCollapsed ? hideTooltip : undefined}
+                onClick={isCollapsed ? hideTooltip : undefined}
+                className={
+                  isCollapsed
+                    ? `h-10 w-10 mx-auto flex items-center justify-center rounded-lg relative transition-colors ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                      }`
+                    : `flex items-center justify-between gap-2 px-2.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-xs font-semibold'
+                          : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                      }`
+                }
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                  <span className="whitespace-nowrap truncate">{item.name}</span>
-                </div>
-                {item.badge && (
-                  <span
-                    className={`text-[11px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0 tabular-nums ${
-                      isActive
-                        ? 'bg-emerald-700 text-white'
-                        : item.badgeColor || 'bg-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
+                {isCollapsed ? (
+                  <>
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`}
+                    />
+                    {showCollapsedTasksBadge && (
+                      <span
+                        data-testid="sidebar-tasks-rail-badge"
+                        className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[9px] font-bold leading-none flex items-center justify-center tabular-nums"
+                      >
+                        {formatCompactRailCount(pendingTasksCount)}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`}
+                      />
+                      <span className="whitespace-nowrap truncate">{item.name}</span>
+                    </div>
+                    {item.badge && (
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0 tabular-nums ${
+                          isActive
+                            ? 'bg-emerald-700 text-white'
+                            : item.badgeColor || 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </>
                 )}
               </Link>
             );
           })}
 
-          <div className="px-2.5 pt-4 pb-2 text-[10px] uppercase tracking-wider font-semibold text-slate-400">
-            Help &amp; Reference
-          </div>
+          {isCollapsed ? (
+            <div
+              role="separator"
+              data-testid="sidebar-section-divider-help"
+              className="border-t border-slate-800 mx-3 my-2"
+            />
+          ) : (
+            <div className="px-2.5 pt-4 pb-2 text-[10px] uppercase tracking-wider font-semibold text-slate-400">
+              Help &amp; Reference
+            </div>
+          )}
           {utilityNavItems.map((item) => {
             const isActive = pathname === item.href;
             const Icon = item.icon;
@@ -354,43 +564,123 @@ function SidebarContent({ pathname }: { pathname: string | null }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-2.5 px-2.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                  isActive
-                    ? 'bg-emerald-600 text-white shadow-xs font-semibold'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
+                aria-label={isCollapsed ? item.name : undefined}
+                onMouseEnter={
+                  isCollapsed
+                    ? (e) => showTooltipForElement(e.currentTarget, item.name)
+                    : undefined
+                }
+                onMouseLeave={isCollapsed ? hideTooltip : undefined}
+                onFocus={
+                  isCollapsed ? (e) => handleFocusTooltip(e, item.name) : undefined
+                }
+                onBlur={isCollapsed ? hideTooltip : undefined}
+                onClick={isCollapsed ? hideTooltip : undefined}
+                className={
+                  isCollapsed
+                    ? `h-10 w-10 mx-auto flex items-center justify-center rounded-lg transition-colors ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                      }`
+                    : `flex items-center gap-2.5 px-2.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-xs font-semibold'
+                          : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                      }`
+                }
               >
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-emerald-400'}`} />
-                <span className="whitespace-nowrap truncate">{item.name}</span>
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-emerald-400'}`}
+                />
+                {!isCollapsed && (
+                  <span className="whitespace-nowrap truncate">{item.name}</span>
+                )}
               </Link>
             );
           })}
           <button
             type="button"
-            onClick={() => setIsFeedbackModalOpen(true)}
+            onClick={() => {
+              hideTooltip();
+              setIsFeedbackModalOpen(true);
+            }}
             data-testid="sidebar-feedback-trigger"
-            className="w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all cursor-pointer text-left"
+            aria-label={isCollapsed ? 'Feedback & Ideas' : undefined}
+            onMouseEnter={
+              isCollapsed
+                ? (e) => showTooltipForElement(e.currentTarget, 'Feedback & Ideas')
+                : undefined
+            }
+            onMouseLeave={isCollapsed ? hideTooltip : undefined}
+            onFocus={
+              isCollapsed
+                ? (e) => handleFocusTooltip(e, 'Feedback & Ideas')
+                : undefined
+            }
+            onBlur={isCollapsed ? hideTooltip : undefined}
+            className={
+              isCollapsed
+                ? 'h-10 w-10 mx-auto flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800/80 hover:text-white transition-colors cursor-pointer'
+                : 'w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all cursor-pointer text-left'
+            }
           >
             <MessageSquarePlus className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="whitespace-nowrap truncate">Feedback &amp; Ideas</span>
+            {!isCollapsed && (
+              <span className="whitespace-nowrap truncate">Feedback &amp; Ideas</span>
+            )}
           </button>
         </nav>
 
         {/* Legal & POPIA Footer */}
-        <div className="p-4 border-t border-slate-800/80 bg-slate-950/40 space-y-1 text-[10px] text-slate-500">
-          <p className="font-medium text-slate-400">
-            Moremela Properties (Pty) Ltd • POC Estimates Only
-          </p>
-          <Link
-            href="/privacy"
-            data-testid="sidebar-privacy-link"
-            className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 hover:underline font-semibold transition-colors"
-          >
-            <ShieldCheck className="w-3 h-3 shrink-0" />
-            <span>Privacy, POPIA &amp; Legal Disclaimer</span>
-          </Link>
-        </div>
+        {isCollapsed ? (
+          <div className="py-3 px-2 border-t border-slate-800/80 bg-slate-950/40 flex justify-center">
+            <Link
+              href="/privacy"
+              data-testid="sidebar-privacy-link"
+              aria-label="Privacy, POPIA & Legal Disclaimer"
+              onMouseEnter={(e) =>
+                showTooltipForElement(e.currentTarget, 'Privacy, POPIA & Legal Disclaimer')
+              }
+              onMouseLeave={hideTooltip}
+              onFocus={(e) =>
+                handleFocusTooltip(e, 'Privacy, POPIA & Legal Disclaimer')
+              }
+              onBlur={hideTooltip}
+              onClick={hideTooltip}
+              className="h-10 w-10 mx-auto flex items-center justify-center rounded-lg text-emerald-400 hover:bg-slate-800/80 hover:text-emerald-300 transition-colors"
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+            </Link>
+          </div>
+        ) : (
+          <div className="p-4 border-t border-slate-800/80 bg-slate-950/40 space-y-1 text-[10px] text-slate-500">
+            <p className="font-medium text-slate-400">
+              Moremela Properties (Pty) Ltd • POC Estimates Only
+            </p>
+            <Link
+              href="/privacy"
+              data-testid="sidebar-privacy-link"
+              className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 hover:underline font-semibold transition-colors"
+            >
+              <ShieldCheck className="w-3 h-3 shrink-0" />
+              <span>Privacy, POPIA &amp; Legal Disclaimer</span>
+            </Link>
+          </div>
+        )}
       </aside>
+
+      {/* Non-Clipped Fixed Floating Tooltip for Collapsed Desktop Icon Rail */}
+      {isCollapsed && floatingTooltip && (
+        <div
+          role="tooltip"
+          data-testid="sidebar-collapsed-tooltip"
+          style={{ top: floatingTooltip.top, left: floatingTooltip.left }}
+          className="no-print hidden md:block fixed -translate-y-1/2 pointer-events-none z-50 bg-slate-900 text-slate-100 border border-slate-700 shadow-lg rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap"
+        >
+          {floatingTooltip.label}
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* 2. MOBILE TOP APP BAR (< md)                                              */}

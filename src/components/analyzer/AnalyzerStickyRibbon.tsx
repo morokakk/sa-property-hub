@@ -120,7 +120,7 @@ export function AnalyzerStickyRibbon({
   };
 
   return (
-    <div className="fixed bottom-20 md:bottom-5 left-3 right-3 md:left-[276px] md:right-8 z-30 bg-slate-900/95 backdrop-blur-md text-white border border-slate-700/80 shadow-2xl px-3.5 sm:px-4 py-2.5 rounded-2xl animate-in fade-in slide-in-from-bottom-3 duration-200">
+    <div className="fixed bottom-20 md:bottom-5 left-3 right-3 md:left-[calc(var(--sidebar-width,256px)+20px)] md:right-8 transition-[left] duration-200 ease-out z-30 bg-slate-900/95 backdrop-blur-md text-white border border-slate-700/80 shadow-2xl px-3.5 sm:px-4 py-2.5 rounded-2xl animate-in fade-in slide-in-from-bottom-3 duration-200">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
         {/* Metric Pills Strip */}
         <div className="flex items-center gap-2 overflow-x-auto text-xs flex-1 no-scrollbar">
