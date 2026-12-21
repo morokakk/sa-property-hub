@@ -294,7 +294,7 @@ describe('sendFeedbackEmail Server Action', () => {
         voiceAttachment: {
           base64,
           mimeType: 'audio/mp4',
-          filename: 'feedback-voice-note.m4a',
+          filename: '../../secret-tenant-name.m4a',
           durationSec: 24,
           sizeBytes: rawAudio.length,
         },
@@ -305,13 +305,16 @@ describe('sendFeedbackEmail Server Action', () => {
       const sentArgs = mockSend.mock.calls[0][0];
       expect(sentArgs.subject).toContain('[Voice Note]');
       expect(sentArgs.attachments).toHaveLength(1);
-      expect(sentArgs.attachments[0].filename).toBe('feedback-voice-note.m4a');
+      const generatedFilename = sentArgs.attachments[0].filename as string;
+      expect(generatedFilename).toMatch(/^feedback-voice-\d{8}-\d{6}-[a-z0-9]{4}\.m4a$/);
+      expect(generatedFilename).not.toContain('secret-tenant-name');
       expect(sentArgs.attachments[0].contentType).toBe('audio/mp4');
       expect(Buffer.isBuffer(sentArgs.attachments[0].content)).toBe(true);
       expect(sentArgs.attachments[0].content.equals(rawAudio)).toBe(true);
       expect(sentArgs.html).toContain('Voice Note Attached');
       expect(sentArgs.html).toContain('0:24');
-      expect(sentArgs.html).toContain('feedback-voice-note.m4a');
+      expect(sentArgs.html).toContain(generatedFilename);
+      expect(sentArgs.html).not.toContain('secret-tenant-name');
       expect(sentArgs.html).not.toContain(base64);
     });
 
@@ -397,7 +400,11 @@ describe('sendFeedbackEmail Server Action', () => {
         },
       });
       expect(webmRes.success).toBe(true);
-      expect(mockSend.mock.calls[0][0].attachments[0].filename).toBe('feedback-voice-note.webm');
+      const webmSent = mockSend.mock.calls[0][0];
+      const webmFilename = webmSent.attachments[0].filename as string;
+      expect(webmFilename).toMatch(/^feedback-voice-\d{8}-\d{6}-[a-z0-9]{4}\.webm$/);
+      expect(webmFilename).not.toContain('ignored');
+      expect(webmSent.html).toContain(webmFilename);
 
       const oggRes = await sendFeedbackEmail({
         ...validPayload,
@@ -410,7 +417,11 @@ describe('sendFeedbackEmail Server Action', () => {
         },
       });
       expect(oggRes.success).toBe(true);
-      expect(mockSend.mock.calls[1][0].attachments[0].filename).toBe('feedback-voice-note.ogg');
+      const oggSent = mockSend.mock.calls[1][0];
+      const oggFilename = oggSent.attachments[0].filename as string;
+      expect(oggFilename).toMatch(/^feedback-voice-\d{8}-\d{6}-[a-z0-9]{4}\.ogg$/);
+      expect(oggFilename).not.toContain('ignored');
+      expect(oggSent.html).toContain(oggFilename);
     });
   });
 

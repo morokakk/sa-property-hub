@@ -967,6 +967,12 @@ export default function FeedbackModal({
                         </p>
                       </div>
                     ) : null}
+                    <p
+                      data-testid="feedback-voice-privacy-notice"
+                      className="text-[11px] leading-relaxed text-slate-400 px-0.5"
+                    >
+                      Audio is emailed only to our team to review your feedback — please avoid sharing sensitive tenant or client details.
+                    </p>
                   </div>
                 )}
               </div>

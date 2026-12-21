@@ -90,6 +90,10 @@ describe('FeedbackModal Component Rendering', () => {
     expect(idleHtml).toContain('Record Voice Note');
     expect(idleHtml).toContain('Up to 60 seconds');
     expect(idleHtml).toContain('Attached to your feedback email');
+    expect(idleHtml).toContain('data-testid="feedback-voice-privacy-notice"');
+    expect(idleHtml).toContain(
+      'Audio is emailed only to our team to review your feedback — please avoid sharing sensitive tenant or client details.'
+    );
 
     const unsupportedHtml = renderToString(
       <FeedbackModal
@@ -129,6 +133,11 @@ describe('FeedbackModal Component Rendering', () => {
     // WhatsApp button remains disabled in voice-only mode
     expect(previewHtml).toMatch(/<button[^>]*disabled=""[^>]*data-testid="feedback-whatsapp-button"/);
     expect(previewHtml).toContain('WhatsApp supports typed feedback only');
+    expect(previewHtml).toContain('data-testid="feedback-voice-privacy-notice"');
+
+    // Voice privacy notice is absent in Text mode
+    const textHtml = renderToString(<FeedbackModal isOpen={true} onClose={() => {}} />);
+    expect(textHtml).not.toContain('data-testid="feedback-voice-privacy-notice"');
   });
 
   it('redacts sensitive capability tokens passed via initialModuleRoute', () => {

@@ -8,6 +8,7 @@ import {
   selectPreferredAudioMimeType,
   normalizeAudioMimeType,
   resolveVoiceFilename,
+  generateUniqueVoiceFilename,
   formatRecordingDuration,
   buildVoiceNoteMessageSummary,
   hasValidVoiceMagicBytes,
@@ -49,6 +50,36 @@ describe('voiceFeedback pure helper & validation', () => {
     expect(resolveVoiceFilename('audio/mp4')).toBe('feedback-voice-note.m4a');
     expect(resolveVoiceFilename('audio/webm;codecs=opus')).toBe('feedback-voice-note.webm');
     expect(resolveVoiceFilename('audio/ogg')).toBe('feedback-voice-note.ogg');
+  });
+
+  it('generateUniqueVoiceFilename produces UTC, Windows-safe, unique, zero-PII filenames', () => {
+    const fixedDate = new Date('2026-12-21T17:22:04.999Z');
+
+    const mp4 = generateUniqueVoiceFilename('audio/mp4', fixedDate, '9c4b');
+    expect(mp4).toBe('feedback-voice-20261221-172204-9c4b.m4a');
+    expect(generateUniqueVoiceFilename('audio/x-m4a;codecs=mp4a.40.2', fixedDate, '9C4B')).toBe(
+      'feedback-voice-20261221-172204-9c4b.m4a'
+    );
+    expect(generateUniqueVoiceFilename('audio/webm;codecs=opus', fixedDate, 'ab12')).toBe(
+      'feedback-voice-20261221-172204-ab12.webm'
+    );
+    expect(generateUniqueVoiceFilename('audio/ogg', fixedDate, 'z9y0')).toBe(
+      'feedback-voice-20261221-172204-z9y0.ogg'
+    );
+
+    // Invalid suffix falls back cleanly to a generated 4-char lowercase hex/alphanumeric suffix
+    const fallbackName = generateUniqueVoiceFilename('audio/mp4', fixedDate, 'BAD!');
+    expect(fallbackName).toMatch(/^feedback-voice-20261221-172204-[a-z0-9]{4}\.m4a$/);
+    expect(fallbackName).not.toMatch(/[:\s/\\]/);
+
+    // Generated filenames stay unique across calls and match strict POPIA-safe pattern
+    const seen = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      const name = generateUniqueVoiceFilename('audio/mp4', fixedDate);
+      expect(name).toMatch(/^feedback-voice-20261221-172204-[a-z0-9]{4}\.m4a$/);
+      seen.add(name);
+    }
+    expect(seen.size).toBeGreaterThan(15);
   });
 
   it('formats durations as m:ss and builds clean text summaries', () => {

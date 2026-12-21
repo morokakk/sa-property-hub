@@ -9,6 +9,7 @@ import {
 import {
   MAX_VOICE_FEEDBACK_BYTES,
   buildVoiceNoteMessageSummary,
+  generateUniqueVoiceFilename,
   hasValidVoiceMagicBytes,
   validateVoiceAttachment,
   type FeedbackVoiceAttachment,
@@ -203,14 +204,20 @@ export async function sendFeedbackEmail(
         ? buildVoiceNoteMessageSummary('', validatedVoice.durationSec)
         : trimmedMessage;
 
-    const voiceAttachmentMeta: FeedbackVoiceAttachmentMeta | null = validatedVoice
-      ? {
-          filename: validatedVoice.filename,
-          durationSec: validatedVoice.durationSec,
-          mimeType: validatedVoice.mimeType,
-          sizeBytes: decodedVoiceBuffer?.length ?? validatedVoice.sizeBytes,
-        }
-      : null;
+    const uniqueVoiceFilename =
+      validatedVoice && decodedVoiceBuffer
+        ? generateUniqueVoiceFilename(validatedVoice.mimeType)
+        : null;
+
+    const voiceAttachmentMeta: FeedbackVoiceAttachmentMeta | null =
+      validatedVoice && uniqueVoiceFilename
+        ? {
+            filename: uniqueVoiceFilename,
+            durationSec: validatedVoice.durationSec,
+            mimeType: validatedVoice.mimeType,
+            sizeBytes: decodedVoiceBuffer?.length ?? validatedVoice.sizeBytes,
+          }
+        : null;
 
     const sanitizedPayload: SendFeedbackEmailPayload = {
       ...payload,
@@ -235,11 +242,11 @@ export async function sendFeedbackEmail(
       to: recipient.trim(),
       subject,
       html,
-      ...(validatedVoice && decodedVoiceBuffer
+      ...(validatedVoice && decodedVoiceBuffer && uniqueVoiceFilename
         ? {
             attachments: [
               {
-                filename: validatedVoice.filename,
+                filename: uniqueVoiceFilename,
                 content: decodedVoiceBuffer,
                 contentType: validatedVoice.mimeType,
               },

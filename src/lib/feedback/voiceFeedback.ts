@@ -70,14 +70,64 @@ export function normalizeAudioMimeType(rawMime?: string | null): string {
   return base;
 }
 
+const VALID_RANDOM_SUFFIX_REGEX = /^[a-z0-9]{4}$/;
+
+/**
+ * Resolves a safe file extension strictly from a normalized audio MIME type.
+ */
+function resolveVoiceExtension(mimeType: string): 'm4a' | 'webm' | 'ogg' {
+  const normalized = normalizeAudioMimeType(mimeType);
+  if (normalized === 'audio/mp4') return 'm4a';
+  if (normalized === 'audio/ogg') return 'ogg';
+  return 'webm';
+}
+
+function generateRandomVoiceSuffix(): string {
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    typeof globalThis.crypto.getRandomValues === 'function'
+  ) {
+    const bytes = new Uint8Array(2);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return Math.floor(Math.random() * 0x10000)
+    .toString(16)
+    .padStart(4, '0');
+}
+
 /**
  * Maps a MIME type to a clean, predictable attachment filename.
  */
 export function resolveVoiceFilename(mimeType: string): string {
-  const normalized = normalizeAudioMimeType(mimeType);
-  if (normalized === 'audio/mp4') return 'feedback-voice-note.m4a';
-  if (normalized === 'audio/ogg') return 'feedback-voice-note.ogg';
-  return 'feedback-voice-note.webm';
+  return `feedback-voice-note.${resolveVoiceExtension(mimeType)}`;
+}
+
+/**
+ * Generates a unique, Windows/macOS/mobile-safe, POPIA-safe voice-note filename:
+ * `feedback-voice-YYYYMMDD-HHMMSS-xxxx.{m4a|webm|ogg}` (strictly UTC, zero PII).
+ */
+export function generateUniqueVoiceFilename(
+  mimeType: string,
+  now?: Date,
+  randomSuffix?: string
+): string {
+  const ext = resolveVoiceExtension(mimeType);
+  const date = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const yyyy = String(date.getUTCFullYear()).padStart(4, '0');
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  const hh = String(date.getUTCHours()).padStart(2, '0');
+  const min = String(date.getUTCMinutes()).padStart(2, '0');
+  const ss = String(date.getUTCSeconds()).padStart(2, '0');
+
+  const candidateSuffix =
+    typeof randomSuffix === 'string' ? randomSuffix.trim().toLowerCase() : '';
+  const suffix = VALID_RANDOM_SUFFIX_REGEX.test(candidateSuffix)
+    ? candidateSuffix
+    : generateRandomVoiceSuffix();
+
+  return `feedback-voice-${yyyy}${mm}${dd}-${hh}${min}${ss}-${suffix}.${ext}`;
 }
 
 /**
