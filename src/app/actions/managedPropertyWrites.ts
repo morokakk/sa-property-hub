@@ -16,6 +16,7 @@ import type {
 } from '@/types/mandates';
 import { generateOwnerEscalationEmailHtml } from '@/lib/email/ownerEscalationEmailTemplate';
 import { resolveTrustedAppOrigin } from '@/lib/url/resolveTrustedAppOrigin';
+import { checkOwnerEscalationRateLimit } from '@/lib/mandates/escalationRateLimit';
 
 /**
  * Scoped Property Manager write actions (Phase 2A).
@@ -264,6 +265,14 @@ export async function createOwnerEscalation(
       : Number(input.estimatedCostZAR);
   if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
     return { success: false, emailSent: false, error: 'Estimated cost must be zero or a positive amount.' };
+  }
+
+  if (!checkOwnerEscalationRateLimit(auth.user.id, propertyId)) {
+    return {
+      success: false,
+      emailSent: false,
+      error: 'Too many owner notifications sent for this property. Please wait up to 15 minutes before sending another.',
+    };
   }
 
   const { data, error } = await auth.supabase.rpc('manager_create_owner_escalation', {

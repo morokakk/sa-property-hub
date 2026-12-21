@@ -368,13 +368,42 @@ export const createRentalSlice: StateCreator<
       rentals: state.rentals.filter((r) => r.id !== id),
       tasks: state.tasks.filter((t) => t.linkedEntity?.id !== id),
       proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
+      funding: (state.funding || []).map((f) =>
+        f.linkedDealId === id
+          ? { ...f, linkedDealId: undefined, linkedDealName: undefined }
+          : f
+      ),
+      developments: (state.developments || []).map((dev) => {
+        const hasMatch = (dev.units || []).some((u) => u.graduatedRentalId === id);
+        if (!hasMatch) return dev;
+        return {
+          ...dev,
+          units: (dev.units || []).map((u) =>
+            u.graduatedRentalId === id ? { ...u, graduatedRentalId: undefined } : u
+          ),
+        };
+      }),
+      flips: (state.flips || []).map((flip) => {
+        const clearConverted = flip.convertedToRentalId === id;
+        const clearLinked = flip.linkedRentalPropertyId === id;
+        if (!clearConverted && !clearLinked) return flip;
+        return {
+          ...flip,
+          ...(clearConverted ? { convertedToRentalId: undefined } : {}),
+          ...(clearLinked ? { linkedRentalPropertyId: undefined } : {}),
+        };
+      }),
     })),
 
   addMaintenanceLog: (rentalId, log) =>
     set((state) => ({
       rentals: state.rentals.map((r) => {
         if (r.id !== rentalId) return r;
-        const newLog = { ...log, id: `maint-${Date.now()}` };
+        const suffix =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID().slice(0, 8)
+            : Math.random().toString(36).slice(2, 10);
+        const newLog = { ...log, id: `maint-${Date.now()}-${suffix}` };
         return {
           ...r,
           maintenanceHistory: [newLog, ...(r.maintenanceHistory || [])],

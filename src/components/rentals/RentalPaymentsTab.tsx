@@ -387,7 +387,7 @@ export function RentalPaymentsTab({
             <span className="text-[10px] text-slate-600 font-semibold" title="Historical debt from before system tracking. Edit directly (>= 0).">
               Opening Balance (debt from before tracking):
             </span>
-            {isOwner ? (
+            {isOwner && !(isMultiUnit && !activeTenantLease) ? (
             <div className="relative flex-1 max-w-[120px]">
               <span className="absolute left-2.5 top-1 text-xs text-slate-400 font-bold">R</span>
               <input
@@ -399,7 +399,7 @@ export function RentalPaymentsTab({
                 onBlur={(e) => {
                   const targetVal = Math.max(0, Number(e.target.value) || 0);
                   if (targetVal !== currentTabArrearsInfo.openingBalanceZAR) {
-                    onUpdateOpeningBalance(targetVal, activeTenantLease?.id);
+                    onUpdateOpeningBalance(targetVal, activeTenantLease?.id ?? singleLease?.id);
                     onShowToast(
                       activeTenantLease
                         ? `${activeTenantLease.unitName} opening balance updated to ${formatZAR(targetVal)}`
@@ -416,8 +416,21 @@ export function RentalPaymentsTab({
                 title="Opening balance from before tracking. Direct edit (>= 0)."
               />
             </div>
+            ) : isOwner && isMultiUnit && !activeTenantLease ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-mono font-bold text-slate-800 tabular-nums">
+                  {formatZAR(currentTabArrearsInfo.openingBalanceZAR)}
+                </span>
+                <span
+                  data-testid="consolidated-opening-balance-hint"
+                  title="Select a specific unit to edit opening balance"
+                  className="text-[10px] font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5"
+                >
+                  Select a specific unit to edit opening balance
+                </span>
+              </div>
             ) : (
-              <span className="text-xs font-mono font-bold text-slate-800">
+              <span className="text-xs font-mono font-bold text-slate-800 tabular-nums">
                 {formatZAR(currentTabArrearsInfo.openingBalanceZAR)}
               </span>
             )}

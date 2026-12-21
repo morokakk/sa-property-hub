@@ -7,6 +7,42 @@ import { exportRentalsCSV, exportAccountantJournalCSV } from '@/lib/export/csvEx
 import { formatZAR } from '@/lib/formatters';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
+export interface ConsolidatedMonthPaidEntry {
+  leaseId: string;
+  amountDueZAR: number;
+  reference: string;
+  notes: string;
+}
+
+/**
+ * Resolves per-lease unpaid balances strictly for the requested `month` (YYYY-MM),
+ * ensuring historical mark-paid actions never read today's `currentMonthDueZAR`.
+ */
+export function buildConsolidatedMonthPaidEntries(
+  prop: RentalProperty,
+  month: string
+): ConsolidatedMonthPaidEntry[] {
+  const entries: ConsolidatedMonthPaidEntry[] = [];
+  for (const lease of prop.leases || []) {
+    const leaseArrears = calculatePropertyArrears(prop, undefined, { leaseId: lease.id });
+    const targetMonthItem = leaseArrears.ledger.find((item) => item.month === month);
+    const monthDueZAR = targetMonthItem
+      ? Math.max(0, targetMonthItem.netVariance)
+      : leaseArrears.currentMonth === month
+      ? Math.max(0, leaseArrears.currentMonthDueZAR)
+      : 0;
+    if (monthDueZAR > 0) {
+      entries.push({
+        leaseId: lease.id,
+        amountDueZAR: monthDueZAR,
+        reference: `${lease.unitName || 'Rent'} Paid in Full`,
+        notes: `Paid in full for ${month} (${lease.tenantName})`,
+      });
+    }
+  }
+  return entries;
+}
+
 export interface UseRentalPortfolioReturn {
   rentals: RentalProperty[];
   activeRentals: RentalProperty[];
@@ -130,23 +166,26 @@ export function useRentalPortfolio(): UseRentalPortfolioReturn {
         });
         showToast(`Marked ${lease?.unitName || 'unit'} as Paid in Full (${formatZAR(amountDue)})`);
       } else if ((prop.leases || []).length > 0) {
-        let recordedCount = 0;
-        prop.leases.forEach((l) => {
-          const leaseArrears = calculatePropertyArrears(prop, undefined, { leaseId: l.id });
-          if (leaseArrears.currentMonthDueZAR > 0) {
-            recordTenantPayment(propertyId, {
-              periodMonth: month,
-              paymentDate: new Date().toISOString().split('T')[0],
-              amountReceivedZAR: leaseArrears.currentMonthDueZAR,
-              paymentMethod: 'EFT',
-              leaseId: l.id,
-              reference: `${l.unitName || 'Rent'} Paid in Full`,
-              notes: `Paid in full for ${month} (${l.tenantName})`,
-            });
-            recordedCount++;
-          }
+        const entries = buildConsolidatedMonthPaidEntries(prop, month);
+        if (entries.length === 0) {
+          showToast(`No unpaid balance found for ${month}`);
+          return;
+        }
+        const paymentDate = new Date().toISOString().split('T')[0];
+        let totalRecordedZAR = 0;
+        entries.forEach((entry) => {
+          recordTenantPayment(propertyId, {
+            periodMonth: month,
+            paymentDate,
+            amountReceivedZAR: entry.amountDueZAR,
+            paymentMethod: 'EFT',
+            leaseId: entry.leaseId,
+            reference: entry.reference,
+            notes: entry.notes,
+          });
+          totalRecordedZAR += entry.amountDueZAR;
         });
-        showToast(`Marked ${recordedCount} lease(s) as Paid in Full (${formatZAR(amountDue)})`);
+        showToast(`Marked ${entries.length} lease(s) as Paid in Full (${formatZAR(totalRecordedZAR)})`);
       } else {
         recordTenantPayment(propertyId, {
           periodMonth: month,

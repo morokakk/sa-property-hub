@@ -9,6 +9,10 @@ import {
   markMandateNotificationsRead,
   listManagerSentEscalations,
 } from '../managedPropertyWrites';
+import {
+  ESCALATION_RATE_LIMIT_MAX,
+  resetOwnerEscalationRateLimits,
+} from '@/lib/mandates/escalationRateLimit';
 
 const mockGetUser = vi.fn();
 const mockRpc = vi.fn();
@@ -69,6 +73,7 @@ describe('managedPropertyWrites server actions (Phase 2A)', () => {
     };
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     delete process.env.RESEND_API_KEY;
+    resetOwnerEscalationRateLimits();
     mockGetUser.mockResolvedValue({ data: { user: MANAGER }, error: null });
   });
 
@@ -329,6 +334,60 @@ describe('managedPropertyWrites server actions (Phase 2A)', () => {
     const denied = await createOwnerEscalation(baseInput);
     expect(denied.success).toBe(false);
     expect(denied.emailSent).toBe(false);
+  });
+
+  it('rate-limits createOwnerEscalation per (userId, propertyId) after 5 calls in 15 minutes before RPC/Resend', async () => {
+    process.env.RESEND_API_KEY = 're_test_123';
+    const baseInput = {
+      mandateId: 'mandate-1',
+      propertyId: 'prop-rate-1',
+      category: 'maintenance_approval' as const,
+      title: 'Burst alert',
+      message: 'Testing rate limiter',
+      accessToken: 'tok',
+    };
+
+    const rpcPayload = {
+      notification: {
+        id: 'notif-rl',
+        mandateId: 'mandate-1',
+        ownerUserId: 'owner-1',
+        propertyId: 'prop-rate-1',
+        actorUserId: 'manager-1',
+        kind: 'owner_alert',
+        category: 'maintenance_approval',
+        title: 'Burst alert',
+        body: 'Testing rate limiter',
+        payload: { managerEmail: 'agent@agency.co.za' },
+        status: 'open',
+        createdAt: '2026-12-21T21:00:00Z',
+      },
+      ownerEmail: 'owner@example.co.za',
+      ownerEntityName: 'Owner Trust',
+      propertyTitle: 'Test Prop',
+      managerEmail: 'agent@agency.co.za',
+    };
+
+    mockRpc.mockResolvedValue({ data: rpcPayload, error: null });
+    mockResendSend.mockResolvedValue({ data: { id: 'email-rl' }, error: null });
+
+    for (let i = 0; i < ESCALATION_RATE_LIMIT_MAX; i++) {
+      const res = await createOwnerEscalation(baseInput);
+      expect(res.success).toBe(true);
+    }
+
+    // 6th call for the same (manager-1, prop-rate-1) must be blocked before RPC & Resend
+    const blocked = await createOwnerEscalation(baseInput);
+    expect(blocked.success).toBe(false);
+    expect(blocked.emailSent).toBe(false);
+    expect(blocked.error).toContain('Too many owner notifications');
+    expect(mockRpc).toHaveBeenCalledTimes(ESCALATION_RATE_LIMIT_MAX);
+    expect(mockResendSend).toHaveBeenCalledTimes(ESCALATION_RATE_LIMIT_MAX);
+
+    // A different property for the same user still succeeds independently
+    const otherPropRes = await createOwnerEscalation({ ...baseInput, propertyId: 'prop-rate-2' });
+    expect(otherPropRes.success).toBe(true);
+    expect(mockRpc).toHaveBeenCalledTimes(ESCALATION_RATE_LIMIT_MAX + 1);
   });
 
   it('listOwnerMandateActivity is owner-scoped and counts unread owner alerts', async () => {
