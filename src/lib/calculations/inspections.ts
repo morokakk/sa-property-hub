@@ -4,6 +4,7 @@ import {
   InspectionItem,
   LeaseInspectionRecord,
 } from '@/types';
+import { formatSastDateISO } from '@/lib/utils/saDate';
 
 /**
  * Standard 8-point inspection checklist categories compliant with
@@ -26,12 +27,28 @@ export const DEFAULT_INSPECTION_CATEGORIES: InspectionCategory[] = [
  * inspections in seconds on mobile devices.
  */
 export function createDefaultInspectionRecord(ingoingDate?: string): LeaseInspectionRecord {
-  const effectiveDate = ingoingDate || new Date().toISOString().split('T')[0];
+  const effectiveDate = ingoingDate || formatSastDateISO();
   return {
     ingoingDate: effectiveDate,
     ingoingTenantAgreed: false,
     items: DEFAULT_INSPECTION_CATEGORIES.map((category) => ({
       category,
+      ingoingCondition: 'Good' as InspectionCondition,
+    })),
+  };
+}
+
+/**
+ * Sets all 8 standard ingoing categories to 'Good' while preserving all existing
+ * record-level and item-level ingoing/exit inspection data and notes.
+ */
+export function markAllIngoingGood(record: LeaseInspectionRecord): LeaseInspectionRecord {
+  const normalizedItems = ensureInspectionItems(record.items);
+  return {
+    ...record,
+    ingoingDate: record.ingoingDate || formatSastDateISO(),
+    items: normalizedItems.map((item) => ({
+      ...item,
       ingoingCondition: 'Good' as InspectionCondition,
     })),
   };

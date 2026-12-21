@@ -23,12 +23,13 @@ import {
 } from '@/types';
 import {
   DEFAULT_INSPECTION_CATEGORIES,
-  createDefaultInspectionRecord,
   ensureInspectionItems,
+  markAllIngoingGood,
   normalizeWhatsAppPhone,
 } from '@/lib/calculations/inspections';
 import { formatInspectionForWhatsApp } from '@/lib/whatsappFormatter';
 import { formatDate } from '@/lib/formatters';
+import { formatSastDateISO } from '@/lib/utils/saDate';
 
 export interface LeaseInspectionDrawerProps {
   inspectionRecord?: LeaseInspectionRecord;
@@ -58,7 +59,7 @@ export function LeaseInspectionDrawer({
   const [showSaveReminder, setShowSaveReminder] = useState(false);
 
   const record: LeaseInspectionRecord = inspectionRecord || {
-    ingoingDate: new Date().toISOString().split('T')[0],
+    ingoingDate: undefined,
     ingoingTenantAgreed: false,
     items: DEFAULT_INSPECTION_CATEGORIES.map((category) => ({
       category,
@@ -110,25 +111,24 @@ export function LeaseInspectionDrawer({
     const updatedItems = items.map((item) =>
       item.category === category ? { ...item, ingoingCondition: condition } : item
     );
-    handleUpdateRecord({ items: updatedItems });
+    handleUpdateRecord({
+      ingoingDate: record.ingoingDate || formatSastDateISO(),
+      items: updatedItems,
+    });
   };
 
   const handleSetNote = (category: InspectionCategory, note: string) => {
     const updatedItems = items.map((item) =>
       item.category === category ? { ...item, ingoingNotes: note } : item
     );
-    handleUpdateRecord({ items: updatedItems });
+    handleUpdateRecord({
+      ingoingDate: record.ingoingDate || formatSastDateISO(),
+      items: updatedItems,
+    });
   };
 
   const handleMarkAllGood = () => {
-    const freshRecord = createDefaultInspectionRecord(
-      record.ingoingDate || new Date().toISOString().split('T')[0]
-    );
-    // Preserve vault URL and existing agreed state if already checked
-    freshRecord.ingoingPhotoVaultUrl = record.ingoingPhotoVaultUrl;
-    freshRecord.ingoingTenantAgreed = record.ingoingTenantAgreed;
-    freshRecord.ingoingTenantAgreedDate = record.ingoingTenantAgreedDate;
-    onUpdateInspection(freshRecord);
+    onUpdateInspection(markAllIngoingGood({ ...record, items }));
   };
 
   const handleSendWhatsApp = () => {
@@ -354,9 +354,10 @@ export function LeaseInspectionDrawer({
                   onChange={(e) => {
                     const isChecked = e.target.checked;
                     handleUpdateRecord({
+                      ingoingDate: isChecked ? (record.ingoingDate || formatSastDateISO()) : record.ingoingDate,
                       ingoingTenantAgreed: isChecked,
                       ingoingTenantAgreedDate: isChecked
-                        ? new Date().toISOString().split('T')[0]
+                        ? formatSastDateISO()
                         : undefined,
                     });
                   }}
@@ -372,7 +373,7 @@ export function LeaseInspectionDrawer({
                   <span className="text-slate-500">Agreed Date:</span>
                   <input
                     type="date"
-                    value={record.ingoingTenantAgreedDate || new Date().toISOString().split('T')[0]}
+                    value={record.ingoingTenantAgreedDate || formatSastDateISO()}
                     onChange={(e) => handleUpdateRecord({ ingoingTenantAgreedDate: e.target.value })}
                     className="px-2 py-0.5 text-[11px] border border-slate-300 rounded bg-white"
                   />

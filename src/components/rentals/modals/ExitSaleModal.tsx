@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { RentalProperty } from '@/types';
 import { formatZAR, formatDate } from '@/lib/formatters';
 import { calculateDisposalMetrics } from '@/lib/calculations/rentals';
+import { formatSastDateISO } from '@/lib/utils/saDate';
 import { CheckCircle2, X, AlertTriangle, ShieldCheck, FileText } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
@@ -101,7 +102,7 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
       if (propSalePrice === undefined) {
         setLocalSalePrice(estSale);
         setLocalNetProceeds(metrics.netCashProceedsZAR);
-        setLocalSoldDate(new Date().toISOString().split('T')[0]);
+        setLocalSoldDate(formatSastDateISO());
         setLocalNotes('');
         setIsManualNetProceeds(false);
       }
@@ -205,7 +206,17 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
     }
     e.preventDefault();
     if (salePrice <= 0) return;
-    markRentalAsSold(property.id, salePrice, netProceeds, soldDate, notes);
+    markRentalAsSold(property.id, salePrice, netProceeds, soldDate, notes, {
+      exitCommissionPercent: isPrivateSale ? 0 : commissionPercent,
+      bondCancellationFeeZAR: hasActiveBond ? bondCancellationFee : 0,
+      earlyTerminationNoticeGiven: hasActiveBond ? earlyNoticeGiven : true,
+      earlyTerminationPenaltyZAR:
+        hasActiveBond && !earlyNoticeGiven
+          ? customPenalty !== ''
+            ? Number(customPenalty)
+            : currentMetrics.earlyPenaltyZAR
+          : 0,
+    });
     if (onComplete) onComplete();
     onClose();
   };

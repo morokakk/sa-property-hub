@@ -58,7 +58,19 @@ export interface RentalSliceActions {
     updates: Partial<Omit<RentalProperty['maintenanceHistory'][0], 'id'>>
   ) => void;
   deleteMaintenanceLog: (rentalId: string, logId: string) => void;
-  markRentalAsSold: (rentalId: string, actualSalePrice: number, netCashProceeds: number, soldDate: string, exitNotes?: string) => void;
+  markRentalAsSold: (
+    rentalId: string,
+    actualSalePrice: number,
+    netCashProceeds: number,
+    soldDate: string,
+    exitNotes?: string,
+    exitDetails?: {
+      exitCommissionPercent?: number;
+      bondCancellationFeeZAR?: number;
+      earlyTerminationNoticeGiven?: boolean;
+      earlyTerminationPenaltyZAR?: number;
+    }
+  ) => void;
   reopenRental: (rentalId: string) => void;
   refinanceRental: (params: RentalRefinanceParams) => void;
   markTenantNotice: (

@@ -1038,6 +1038,8 @@ export interface RentalRefinanceParams {
   cashEquityPulledOutZAR: number;
   newBondBalanceZAR: number;
   refinanceDate?: string;
+  newLoanTermYears?: number;
+  newInterestRatePercent?: number;
   notes?: string;
 }
 

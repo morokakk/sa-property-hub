@@ -5,6 +5,7 @@ import { RentalProperty } from '@/types';
 import { formatZAR } from '@/lib/formatters';
 import { ArrowUpRight, X } from 'lucide-react';
 import { calculateMonthlyBondRepayment } from '@/lib/calculations/propertyMetrics';
+import { formatSastDateISO } from '@/lib/utils/saDate';
 import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
@@ -21,6 +22,8 @@ export interface RefinanceModalProps {
     cashEquityPulledOutZAR: number;
     newBondBalanceZAR: number;
     refinanceDate: string;
+    newLoanTermYears?: number;
+    newInterestRatePercent?: number;
     notes?: string;
   }) => void;
   // Controlled props for Phase 4A backward compatibility
@@ -65,21 +68,34 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
   const [localBondBalance, setLocalBondBalance] = useState<number>(0);
   const [localDate, setLocalDate] = useState<string>('');
   const [localNotes, setLocalNotes] = useState<string>('');
+  const [loanTermYears, setLoanTermYears] = useState<number>(property?.loanTermYears ?? 20);
+  const [interestRatePercent, setInterestRatePercent] = useState<number>(
+    property?.bondInterestRatePercent || 11.5
+  );
+  const [isManualBondPayment, setIsManualBondPayment] = useState<boolean>(false);
 
   useEffect(() => {
-    if (property && isOpen && propNewValuation === undefined) {
-      const estNewVal = Math.round(((property.marketValueZAR || 0) * 1.15) / 50000) * 50000;
-      const targetBond = Math.round((estNewVal * 0.70) / 10000) * 10000;
-      const cashOut = Math.max(0, targetBond - (property.outstandingBondBalanceZAR || 0));
-      const newBond = (property.outstandingBondBalanceZAR || 0) + cashOut;
-      const estPmt = calculateMonthlyBondRepayment(newBond, property.bondInterestRatePercent || 11.5, 20);
+    if (property && isOpen) {
+      const initialTerm = property.loanTermYears ?? 20;
+      const initialRate = property.bondInterestRatePercent || 11.5;
+      setLoanTermYears(initialTerm);
+      setInterestRatePercent(initialRate);
+      setIsManualBondPayment(false);
 
-      setLocalValuation(estNewVal);
-      setLocalBondPayment(estPmt);
-      setLocalCashPulledOut(cashOut);
-      setLocalBondBalance(newBond);
-      setLocalDate(new Date().toISOString().split('T')[0]);
-      setLocalNotes('');
+      if (propNewValuation === undefined) {
+        const estNewVal = Math.round(((property.marketValueZAR || 0) * 1.15) / 50000) * 50000;
+        const targetBond = Math.round((estNewVal * 0.70) / 10000) * 10000;
+        const cashOut = Math.max(0, targetBond - (property.outstandingBondBalanceZAR || 0));
+        const newBond = (property.outstandingBondBalanceZAR || 0) + cashOut;
+        const estPmt = calculateMonthlyBondRepayment(newBond, initialRate, initialTerm);
+
+        setLocalValuation(estNewVal);
+        setLocalBondPayment(estPmt);
+        setLocalCashPulledOut(cashOut);
+        setLocalBondBalance(newBond);
+        setLocalDate(formatSastDateISO());
+        setLocalNotes('');
+      }
     }
   }, [property, isOpen, propNewValuation]);
 
@@ -94,6 +110,21 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
   const bondBalance = propNewBondBalance !== undefined ? propNewBondBalance : localBondBalance;
   const dateStr = propRefinanceDate !== undefined ? propRefinanceDate : localDate;
   const notesStr = propNotes !== undefined ? propNotes : localNotes;
+  const calculatedPmt = calculateMonthlyBondRepayment(
+    bondBalance,
+    interestRatePercent,
+    loanTermYears
+  );
+
+  const syncBondPayment = (nextBalance: number, nextRate: number, nextTerm: number) => {
+    if (isManualBondPayment) return;
+    const nextPmt = calculateMonthlyBondRepayment(nextBalance, nextRate, nextTerm);
+    if (propSetNewBondPayment) {
+      propSetNewBondPayment(nextPmt);
+    } else {
+      setLocalBondPayment(nextPmt);
+    }
+  };
 
   const handleValuationChange = (val: number) => {
     if (propSetNewValuation) {
@@ -104,10 +135,20 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
   };
 
   const handleBondPaymentChange = (val: number) => {
+    setIsManualBondPayment(true);
     if (propSetNewBondPayment) {
       propSetNewBondPayment(val);
     } else {
       setLocalBondPayment(val);
+    }
+  };
+
+  const handleResetBondPayment = () => {
+    setIsManualBondPayment(false);
+    if (propSetNewBondPayment) {
+      propSetNewBondPayment(calculatedPmt);
+    } else {
+      setLocalBondPayment(calculatedPmt);
     }
   };
 
@@ -123,6 +164,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
     } else {
       setLocalBondBalance(newBal);
     }
+    syncBondPayment(newBal, interestRatePercent, loanTermYears);
   };
 
   const handleBondBalanceChange = (val: number) => {
@@ -131,6 +173,17 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
     } else {
       setLocalBondBalance(val);
     }
+    syncBondPayment(val, interestRatePercent, loanTermYears);
+  };
+
+  const handleInterestRateChange = (val: number) => {
+    setInterestRatePercent(val);
+    syncBondPayment(bondBalance, val, loanTermYears);
+  };
+
+  const handleLoanTermChange = (val: number) => {
+    setLoanTermYears(val);
+    syncBondPayment(bondBalance, interestRatePercent, val);
   };
 
   const handleDateChange = (val: string) => {
@@ -162,6 +215,8 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
       cashEquityPulledOutZAR: cashOut,
       newBondBalanceZAR: bondBalance,
       refinanceDate: dateStr,
+      newLoanTermYears: loanTermYears,
+      newInterestRatePercent: interestRatePercent,
       notes: notesStr,
     });
   };
@@ -258,6 +313,15 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
             <span className="text-[10px] text-slate-400 mt-0.5 block">
               New debit order installment quoted by the financing bank
             </span>
+            {isManualBondPayment && (
+              <button
+                type="button"
+                onClick={handleResetBondPayment}
+                className="text-[10px] text-emerald-700 hover:underline mt-1 block cursor-pointer"
+              >
+                Reset to calculated PMT ({formatZAR(calculatedPmt)})
+              </button>
+            )}
           </div>
 
           {/* Metric 3: Cash Equity Pulled Out */}
@@ -314,6 +378,36 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
             <span className="text-[10px] text-slate-400 mt-0.5 block">
               Balance sheet liability recorded against the property
             </span>
+          </div>
+
+          {/* Interest Rate & Loan Term */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Interest Rate (% p.a.)</label>
+              <input
+                type="number"
+                name="refinanceInterestRatePercent"
+                min="0"
+                max="40"
+                step="0.05"
+                value={interestRatePercent}
+                onChange={(e) => handleInterestRateChange(Number(e.target.value))}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-medium text-slate-900 tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Loan Term (Years)</label>
+              <input
+                type="number"
+                name="refinanceLoanTermYears"
+                min="1"
+                max="40"
+                step="1"
+                value={loanTermYears}
+                onChange={(e) => handleLoanTermChange(Number(e.target.value))}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-medium text-slate-900 tabular-nums"
+              />
+            </div>
           </div>
 
           {/* Date & Facility Notes */}

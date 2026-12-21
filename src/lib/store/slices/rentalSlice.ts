@@ -21,7 +21,7 @@ import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { reconcilePropertyStatus, calculateAgencyCommission } from '@/lib/calculations/rentals';
 import { reevaluateTenantScorecard } from '@/lib/calculations/vettingEngine';
 import { omitDealOverride } from '@/lib/proposalCopy';
-import { formatSastDateISO } from '@/lib/utils/saDate';
+import { formatSastDateISO, parseSaDateToISO } from '@/lib/utils/saDate';
 
 function mintImportedLeaseId(idx: number): string {
   const randomSuffix =
@@ -543,7 +543,7 @@ export const createRentalSlice: StateCreator<
       ),
     })),
 
-  markRentalAsSold: (rentalId, actualSalePrice, netCashProceeds, soldDate, exitNotes) =>
+  markRentalAsSold: (rentalId, actualSalePrice, netCashProceeds, soldDate, exitNotes, exitDetails) =>
     set((state) => {
       const rental = state.rentals.find((r) => r.id === rentalId);
       if (!rental || rental.status === 'Sold') return state;
@@ -557,6 +557,18 @@ export const createRentalSlice: StateCreator<
                 netCashProceedsZAR: netCashProceeds,
                 soldDate,
                 exitNotes,
+                ...(exitDetails?.exitCommissionPercent !== undefined
+                  ? { exitCommissionPercent: exitDetails.exitCommissionPercent }
+                  : {}),
+                ...(exitDetails?.bondCancellationFeeZAR !== undefined
+                  ? { bondCancellationFeeZAR: exitDetails.bondCancellationFeeZAR }
+                  : {}),
+                ...(exitDetails?.earlyTerminationNoticeGiven !== undefined
+                  ? { earlyTerminationNoticeGiven: exitDetails.earlyTerminationNoticeGiven }
+                  : {}),
+                ...(exitDetails?.earlyTerminationPenaltyZAR !== undefined
+                  ? { earlyTerminationPenaltyZAR: exitDetails.earlyTerminationPenaltyZAR }
+                  : {}),
               }
             : r
         ),
@@ -590,13 +602,13 @@ export const createRentalSlice: StateCreator<
       const rental = state.rentals.find((r) => r.id === params.rentalId);
       if (!rental) return state;
 
-      const now = new Date();
-      const dateStr = params.refinanceDate || now.toISOString().split('T')[0];
-      const effectiveMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const dateStr = params.refinanceDate || formatSastDateISO();
+      const normalizedDate = parseSaDateToISO(dateStr) || formatSastDateISO();
+      const effectiveMonth = normalizedDate.slice(0, 7);
 
       const record = {
         id: `refinance-${Date.now()}`,
-        refinanceDate: dateStr,
+        refinanceDate: normalizedDate,
         newBankValuationZAR: params.newBankValuationZAR,
         newMonthlyBondPaymentZAR: params.newMonthlyBondPaymentZAR,
         cashEquityPulledOutZAR: params.cashEquityPulledOutZAR,
@@ -612,6 +624,12 @@ export const createRentalSlice: StateCreator<
           monthlyBondPaymentZAR: params.newMonthlyBondPaymentZAR,
           outstandingBondBalanceZAR: params.newBondBalanceZAR,
           bondPaymentEffectiveDate: effectiveMonth,
+          ...(params.newLoanTermYears !== undefined && params.newLoanTermYears > 0
+            ? { loanTermYears: params.newLoanTermYears }
+            : {}),
+          ...(params.newInterestRatePercent !== undefined && params.newInterestRatePercent >= 0
+            ? { bondInterestRatePercent: params.newInterestRatePercent }
+            : {}),
           bondRevisionNote: `BRRRR Refinance: R ${params.cashEquityPulledOutZAR.toLocaleString('en-ZA')} equity pulled out`,
           totalEquityExtractedZAR: (r.totalEquityExtractedZAR || 0) + params.cashEquityPulledOutZAR,
           refinanceHistory: [record, ...(r.refinanceHistory || [])],
