@@ -7,11 +7,19 @@ import {
   SendFeedbackEmailPayload,
 } from '@/lib/feedback/feedbackEmailTemplate';
 import {
+  MAX_VOICE_FEEDBACK_BYTES,
   buildVoiceNoteMessageSummary,
+  hasValidVoiceMagicBytes,
   validateVoiceAttachment,
   type FeedbackVoiceAttachment,
   type FeedbackVoiceAttachmentMeta,
 } from '@/lib/feedback/voiceFeedback';
+import {
+  coerceFeedbackCategory,
+  extractFeedbackClientIp,
+  sanitizeFeedbackRoute,
+  sanitizeFeedbackUserId,
+} from '@/lib/feedback/sanitizeFeedbackRoute';
 
 export type {
   FeedbackDiagnosticsPayload,
@@ -25,28 +33,30 @@ export interface SendFeedbackEmailResult {
   error?: string;
 }
 
-// In-memory rate limiting map (IP/client -> timestamp array)
+// In-memory rate limiting maps (IP/client -> timestamp array)
 const rateLimitMap = new Map<string, number[]>();
+const voiceRateLimitMap = new Map<string, number[]>();
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_REQUESTS_PER_WINDOW = 10;
+const MAX_VOICE_REQUESTS_PER_WINDOW = 3;
 const MAX_RATE_LIMIT_KEYS = 500;
 const MAX_MESSAGE_LENGTH = 5000;
 const MAX_DIAGNOSTIC_VALUE_LENGTH = 500;
 const MAX_DIAGNOSTICS_KEYS = 10;
 
-function pruneRateLimitMap(now: number): void {
-  for (const [key, timestamps] of rateLimitMap.entries()) {
+function pruneRateLimitMap(map: Map<string, number[]>, now: number): void {
+  for (const [key, timestamps] of map.entries()) {
     const valid = timestamps.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
     if (valid.length === 0) {
-      rateLimitMap.delete(key);
+      map.delete(key);
     } else if (valid.length !== timestamps.length) {
-      rateLimitMap.set(key, valid);
+      map.set(key, valid);
     }
   }
-  while (rateLimitMap.size >= MAX_RATE_LIMIT_KEYS) {
-    const oldestKey = rateLimitMap.keys().next().value;
+  while (map.size >= MAX_RATE_LIMIT_KEYS) {
+    const oldestKey = map.keys().next().value;
     if (oldestKey === undefined) break;
-    rateLimitMap.delete(oldestKey);
+    map.delete(oldestKey);
   }
 }
 
@@ -77,43 +87,27 @@ export async function sendFeedbackEmail(
 ): Promise<SendFeedbackEmailResult> {
   try {
     const { category, moduleRoute, message } = payload;
+    const hasVoiceAttachment =
+      payload.voiceAttachment !== undefined && payload.voiceAttachment !== null;
 
-    let validatedVoice: FeedbackVoiceAttachment | null = null;
-    if (payload.voiceAttachment !== undefined && payload.voiceAttachment !== null) {
-      const voiceCheck = validateVoiceAttachment(payload.voiceAttachment);
-      if (!voiceCheck.valid) {
-        return {
-          success: false,
-          error: voiceCheck.error,
-        };
-      }
-      validatedVoice = voiceCheck.normalized;
-    }
+    // Rate limiting guard runs FIRST before any base64 validation or Buffer allocation
+    const shouldEnforceRateLimit =
+      process.env.NODE_ENV !== 'test' || process.env.ENABLE_FEEDBACK_RATE_LIMIT_IN_TEST === 'true';
 
-    const trimmedMessage = typeof message === 'string' ? message.trim() : '';
-    if (!trimmedMessage && !validatedVoice) {
-      return {
-        success: false,
-        error: 'Feedback message is required.',
-      };
-    }
-
-    // Rate limiting guard (bypassed in test environment)
-    if (process.env.NODE_ENV !== 'test') {
+    if (shouldEnforceRateLimit) {
       let clientIp = 'unknown-client';
       try {
         const { headers } = await import('next/headers');
         const headerList = await headers();
-        clientIp =
-          headerList.get('x-forwarded-for')?.split(',')[0].trim() ||
-          headerList.get('x-real-ip') ||
-          'unknown-client';
+        clientIp = extractFeedbackClientIp((name) => headerList.get(name));
       } catch {
         // Fallback when headers context is unavailable
       }
 
       const now = Date.now();
-      pruneRateLimitMap(now);
+      pruneRateLimitMap(rateLimitMap, now);
+      pruneRateLimitMap(voiceRateLimitMap, now);
+
       const timestamps = (rateLimitMap.get(clientIp) || []).filter(
         (ts) => now - ts < RATE_LIMIT_WINDOW_MS
       );
@@ -125,8 +119,64 @@ export async function sendFeedbackEmail(
         };
       }
 
+      const voiceTimestamps = hasVoiceAttachment
+        ? (voiceRateLimitMap.get(clientIp) || []).filter(
+            (ts) => now - ts < RATE_LIMIT_WINDOW_MS
+          )
+        : [];
+
+      if (hasVoiceAttachment && voiceTimestamps.length >= MAX_VOICE_REQUESTS_PER_WINDOW) {
+        return {
+          success: false,
+          error: 'Voice feedback rate limit exceeded. Please wait a few minutes or submit typed feedback instead.',
+        };
+      }
+
       timestamps.push(now);
       rateLimitMap.set(clientIp, timestamps);
+      if (hasVoiceAttachment) {
+        voiceTimestamps.push(now);
+        voiceRateLimitMap.set(clientIp, voiceTimestamps);
+      }
+    }
+
+    let validatedVoice: FeedbackVoiceAttachment | null = null;
+    let decodedVoiceBuffer: Buffer | null = null;
+    if (hasVoiceAttachment) {
+      const voiceCheck = validateVoiceAttachment(payload.voiceAttachment);
+      if (!voiceCheck.valid) {
+        return {
+          success: false,
+          error: voiceCheck.error,
+        };
+      }
+      validatedVoice = voiceCheck.normalized;
+
+      // Single server-side base64 decode + container magic-byte verification
+      decodedVoiceBuffer = Buffer.from(validatedVoice.base64, 'base64');
+      if (
+        decodedVoiceBuffer.length <= 0 ||
+        decodedVoiceBuffer.length > MAX_VOICE_FEEDBACK_BYTES
+      ) {
+        return {
+          success: false,
+          error: 'Voice note exceeds the maximum allowed size of 750 KB. Please record a shorter clip.',
+        };
+      }
+      if (!hasValidVoiceMagicBytes(decodedVoiceBuffer, validatedVoice.mimeType)) {
+        return {
+          success: false,
+          error: 'Voice note audio header does not match its declared format.',
+        };
+      }
+    }
+
+    const trimmedMessage = typeof message === 'string' ? message.trim() : '';
+    if (!trimmedMessage && !validatedVoice) {
+      return {
+        success: false,
+        error: 'Feedback message is required.',
+      };
     }
 
     const apiKey = process.env.RESEND_API_KEY;
@@ -141,9 +191,10 @@ export async function sendFeedbackEmail(
 
     const recipient = process.env.FEEDBACK_NOTIFY_EMAIL || 'morokakk@outlook.com';
     const fromEmail = process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev';
-    const rawCategoryLabel = FEEDBACK_CATEGORY_LABELS[category] || category || 'Feedback';
-    const safeCategoryLabel = String(rawCategoryLabel).replace(/[\r\n]+/g, ' ').trim();
-    const safeRoute = String(moduleRoute || '/').replace(/[\r\n]+/g, ' ').trim().slice(0, 200);
+    const safeCategory = coerceFeedbackCategory(category);
+    const safeCategoryLabel = FEEDBACK_CATEGORY_LABELS[safeCategory];
+    const safeRoute = sanitizeFeedbackRoute(moduleRoute);
+    const safeUserId = sanitizeFeedbackUserId(payload.userId);
     const voiceSubjectTag = validatedVoice ? ' [Voice Note]' : '';
     const subject = `[SA Prop Hub Feedback]${voiceSubjectTag} ${safeCategoryLabel} — ${safeRoute}`.replace(/[\r\n]+/g, ' ').trim();
 
@@ -157,13 +208,15 @@ export async function sendFeedbackEmail(
           filename: validatedVoice.filename,
           durationSec: validatedVoice.durationSec,
           mimeType: validatedVoice.mimeType,
-          sizeBytes: validatedVoice.sizeBytes,
+          sizeBytes: decodedVoiceBuffer?.length ?? validatedVoice.sizeBytes,
         }
       : null;
 
     const sanitizedPayload: SendFeedbackEmailPayload = {
       ...payload,
+      category: safeCategory,
       moduleRoute: safeRoute,
+      userId: safeUserId,
       message: effectiveMessage.slice(0, MAX_MESSAGE_LENGTH),
       contactOptional:
         typeof payload.contactOptional === 'string'
@@ -182,12 +235,12 @@ export async function sendFeedbackEmail(
       to: recipient.trim(),
       subject,
       html,
-      ...(validatedVoice
+      ...(validatedVoice && decodedVoiceBuffer
         ? {
             attachments: [
               {
                 filename: validatedVoice.filename,
-                content: Buffer.from(validatedVoice.base64, 'base64'),
+                content: decodedVoiceBuffer,
                 contentType: validatedVoice.mimeType,
               },
             ],

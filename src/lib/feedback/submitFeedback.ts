@@ -5,6 +5,11 @@ import {
   buildVoiceNoteMessageSummary,
   type FeedbackVoiceAttachment,
 } from '@/lib/feedback/voiceFeedback';
+import {
+  coerceFeedbackCategory,
+  sanitizeFeedbackRoute,
+  sanitizeFeedbackUserId,
+} from '@/lib/feedback/sanitizeFeedbackRoute';
 import type { Json } from '@/types/supabase';
 
 export type { FeedbackVoiceAttachment };
@@ -152,16 +157,68 @@ export async function submitFeedback(
 
   // Postgres uuid column requires valid UUID format; non-uuid identities remain in raw payload/email
   const dbUserId = sanitizeFeedbackUuid(rawUserId);
+  const emailUserId = sanitizeFeedbackUserId(rawUserId);
+  const safeCategory = coerceFeedbackCategory(payload.category);
+  const safeModuleRoute = sanitizeFeedbackRoute(payload.moduleRoute);
+  const safeContact =
+    typeof payload.contactOptional === 'string'
+      ? payload.contactOptional.trim().slice(0, 300) || null
+      : null;
 
   const hasVoice = Boolean(payload.voiceAttachment);
-  const persistedMessage = payload.voiceAttachment
-    ? buildVoiceNoteMessageSummary(payload.message || '', payload.voiceAttachment.durationSec)
-    : (payload.message || '').trim();
+  const persistedMessage = (
+    payload.voiceAttachment
+      ? buildVoiceNoteMessageSummary(payload.message || '', payload.voiceAttachment.durationSec)
+      : (payload.message || '').trim()
+  ).slice(0, 5500);
   const persistedDiagnostics: FeedbackDiagnostics = {
     ...payload.diagnostics,
     inputMode: hasVoice ? 'voice' : 'text',
     ...(payload.voiceAttachment ? { voiceDurationSec: payload.voiceAttachment.durationSec } : {}),
   };
+
+  let emailDispatched = false;
+  let emailError: string | undefined;
+
+  const dispatchEmailLayer = async (): Promise<boolean> => {
+    try {
+      const emailRes = await sendFeedbackEmail({
+        category: safeCategory,
+        moduleRoute: safeModuleRoute,
+        message: persistedMessage,
+        contactOptional: safeContact,
+        userId: emailUserId,
+        diagnostics: persistedDiagnostics,
+        ...(payload.voiceAttachment ? { voiceAttachment: payload.voiceAttachment } : {}),
+      });
+      if (emailRes.success) {
+        return true;
+      }
+      emailError = emailRes.error;
+      return false;
+    } catch (err: unknown) {
+      emailError = err instanceof Error ? err.message : 'Unexpected feedback email error';
+      return false;
+    }
+  };
+
+  // For voice notes, email IS the sole transport for audio bytes — dispatch first so a
+  // failed voice send never reports false success or writes duplicate phantom log rows.
+  if (hasVoice) {
+    emailDispatched = await dispatchEmailLayer();
+    if (!emailDispatched) {
+      return {
+        success: false,
+        savedLocally: false,
+        savedToSupabase: false,
+        emailDispatched: false,
+        entryId,
+        error:
+          emailError ||
+          'Could not deliver your voice note email. Please try again or switch to typing.',
+      };
+    }
+  }
 
   // Layer 1: LocalStorage fallback log (never stores raw audio or base64)
   let savedLocally = false;
@@ -172,11 +229,11 @@ export async function submitFeedback(
       const updatedList = [
         {
           id: entryId,
-          userId: rawUserId,
-          category: payload.category,
-          moduleRoute: payload.moduleRoute,
+          userId: emailUserId,
+          category: safeCategory,
+          moduleRoute: safeModuleRoute,
           message: persistedMessage,
-          contactOptional: payload.contactOptional || null,
+          contactOptional: safeContact,
           diagnostics: persistedDiagnostics,
           createdAt: new Date().toISOString(),
         },
@@ -195,11 +252,11 @@ export async function submitFeedback(
   try {
     const { error } = await supabase.from('user_feedback').insert({
       id: entryId,
-      user_id: rawUserId,
-      category: payload.category,
-      module_route: payload.moduleRoute,
+      user_id: dbUserId,
+      category: safeCategory,
+      module_route: safeModuleRoute,
       message: persistedMessage,
-      contact_optional: payload.contactOptional || null,
+      contact_optional: safeContact,
       diagnostics: persistedDiagnostics as unknown as Json,
     });
 
@@ -210,26 +267,14 @@ export async function submitFeedback(
     // Supabase downtime or network failure
   }
 
-  // Layer 3: Server Action Resend Email Alert (receives optional voice attachment directly)
-  let emailDispatched = false;
-  try {
-    const emailRes = await sendFeedbackEmail({
-      category: payload.category,
-      moduleRoute: payload.moduleRoute,
-      message: persistedMessage,
-      contactOptional: payload.contactOptional,
-      userId: rawUserId,
-      diagnostics: persistedDiagnostics,
-      ...(payload.voiceAttachment ? { voiceAttachment: payload.voiceAttachment } : {}),
-    });
-    if (emailRes.success) {
-      emailDispatched = true;
-    }
-  } catch {
-    // Non-blocking email dispatch failure
+  // Layer 3: Server Action Resend Email Alert (text feedback runs after local/db layers)
+  if (!hasVoice) {
+    emailDispatched = await dispatchEmailLayer();
   }
 
-  const overallSuccess = savedLocally || savedToSupabase || emailDispatched;
+  const overallSuccess = hasVoice
+    ? emailDispatched
+    : savedLocally || savedToSupabase || emailDispatched;
 
   return {
     success: overallSuccess,
@@ -257,7 +302,7 @@ export function formatFeedbackForWhatsApp(payload: FeedbackSubmissionPayload): s
   return [
     `*SA PROP HUB — USER FEEDBACK*`,
     `*Category:* ${categoryLabel}`,
-    `*Module:* ${payload.moduleRoute || '/'}`,
+    `*Module:* ${sanitizeFeedbackRoute(payload.moduleRoute)}`,
     `*Message:*`,
     messageText,
     `*Contact:* ${payload.contactOptional?.trim() || 'Not provided'}`,

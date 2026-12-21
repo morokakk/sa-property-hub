@@ -2,13 +2,24 @@ import { describe, it, expect } from 'vitest';
 import {
   MAX_VOICE_FEEDBACK_SECONDS,
   MAX_VOICE_FEEDBACK_BYTES,
+  MAX_VOICE_BASE64_CHARS,
+  MAX_VOICE_RAW_BASE64_CHARS,
+  VOICE_AUTOCUTOFF_BYTES,
   selectPreferredAudioMimeType,
   normalizeAudioMimeType,
   resolveVoiceFilename,
   formatRecordingDuration,
   buildVoiceNoteMessageSummary,
+  hasValidVoiceMagicBytes,
   validateVoiceAttachment,
 } from '../voiceFeedback';
+import {
+  coerceFeedbackCategory,
+  extractFeedbackClientIp,
+  formatConciseBrowserLabel,
+  sanitizeFeedbackRoute,
+  sanitizeFeedbackUserId,
+} from '../sanitizeFeedbackRoute';
 
 describe('voiceFeedback pure helper & validation', () => {
   it('selectPreferredAudioMimeType prefers audio/mp4 first then webm/ogg fallbacks', () => {
@@ -133,5 +144,136 @@ describe('voiceFeedback pure helper & validation', () => {
     if (!tooLarge.valid) {
       expect(tooLarge.error).toContain('750 KB');
     }
+  });
+
+  it('rejects oversized raw/clean base64 strings before regex or buffer allocation', () => {
+    expect(VOICE_AUTOCUTOFF_BYTES).toBe(660 * 1024);
+    expect(VOICE_AUTOCUTOFF_BYTES).toBeLessThan(MAX_VOICE_FEEDBACK_BYTES);
+
+    const rawTooLong = `data:audio/mp4;base64,${'A'.repeat(MAX_VOICE_RAW_BASE64_CHARS)}`;
+    const resRaw = validateVoiceAttachment({
+      base64: rawTooLong,
+      mimeType: 'audio/mp4',
+      filename: 'clip.m4a',
+      durationSec: 15,
+      sizeBytes: 100,
+    });
+    expect(resRaw.valid).toBe(false);
+    if (!resRaw.valid) {
+      expect(resRaw.error).toContain('750 KB');
+    }
+
+    const cleanTooLong = 'A'.repeat(MAX_VOICE_BASE64_CHARS + 4);
+    const resClean = validateVoiceAttachment({
+      base64: cleanTooLong,
+      mimeType: 'audio/webm',
+      filename: 'clip.webm',
+      durationSec: 15,
+      sizeBytes: 100,
+    });
+    expect(resClean.valid).toBe(false);
+    if (!resClean.valid) {
+      expect(resClean.error).toContain('750 KB');
+    }
+  });
+
+  it('hasValidVoiceMagicBytes verifies MP4, WebM, and Ogg signatures and rejects spoofs', () => {
+    const mp4Bytes = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20]);
+    const webmBytes = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x00, 0x00, 0x00]);
+    const oggBytes = Buffer.from([0x4f, 0x67, 0x67, 0x53, 0x00, 0x02, 0x00, 0x00]);
+    const htmlBytes = Buffer.from('<html><script>alert(1)</script></html>');
+    const pdfBytes = Buffer.from('%PDF-1.7 fake payload');
+
+    expect(hasValidVoiceMagicBytes(mp4Bytes, 'audio/mp4')).toBe(true);
+    expect(hasValidVoiceMagicBytes(mp4Bytes, 'audio/x-m4a;codecs=mp4a.40.2')).toBe(true);
+    expect(hasValidVoiceMagicBytes(webmBytes, 'audio/webm;codecs=opus')).toBe(true);
+    expect(hasValidVoiceMagicBytes(oggBytes, 'audio/ogg')).toBe(true);
+
+    // Mismatched MIME / container headers
+    expect(hasValidVoiceMagicBytes(mp4Bytes, 'audio/webm')).toBe(false);
+    expect(hasValidVoiceMagicBytes(webmBytes, 'audio/ogg')).toBe(false);
+    expect(hasValidVoiceMagicBytes(oggBytes, 'audio/mp4')).toBe(false);
+
+    // Spoofed non-audio headers
+    expect(hasValidVoiceMagicBytes(htmlBytes, 'audio/mp4')).toBe(false);
+    expect(hasValidVoiceMagicBytes(htmlBytes, 'audio/webm')).toBe(false);
+    expect(hasValidVoiceMagicBytes(pdfBytes, 'audio/ogg')).toBe(false);
+    expect(hasValidVoiceMagicBytes(Buffer.from('short'), 'audio/mp4')).toBe(false);
+    expect(hasValidVoiceMagicBytes(mp4Bytes, 'audio/wav')).toBe(false);
+  });
+});
+
+describe('sanitizeFeedbackRoute & feedback security helpers', () => {
+  it('preserves static routes while stripping query strings, hashes, and CRLF', () => {
+    expect(sanitizeFeedbackRoute('/')).toBe('/');
+    expect(sanitizeFeedbackRoute('')).toBe('/');
+    expect(sanitizeFeedbackRoute(null)).toBe('/');
+    expect(sanitizeFeedbackRoute('/rentals')).toBe('/rentals');
+    expect(sanitizeFeedbackRoute('/statement')).toBe('/statement');
+    expect(sanitizeFeedbackRoute('/developments?tab=finance#section-2')).toBe('/developments');
+    expect(sanitizeFeedbackRoute('/rentals\r\nBcc: attacker@evil.com')).toBe('/rentals Bcc: attacker@evil.com');
+    expect(sanitizeFeedbackRoute('https://moremelaproperties.co.za/flips?secret=123#top')).toBe('/flips');
+  });
+
+  it('redacts capability-token path segments, UUIDs, hex, and opaque base64url tokens', () => {
+    expect(sanitizeFeedbackRoute('/invite/super-secret-token-12345')).toBe('/invite/[redacted]');
+    expect(sanitizeFeedbackRoute('/invite/abc?token=xyz')).toBe('/invite/[redacted]');
+    expect(sanitizeFeedbackRoute('/statement/lease-abc-123')).toBe('/statement/[redacted]');
+    expect(sanitizeFeedbackRoute('/deal-room/my-room-token/subpage')).toBe('/deal-room/[redacted]/[redacted]');
+    expect(
+      sanitizeFeedbackRoute('/rentals/11111111-2222-4333-8444-555555555555/edit')
+    ).toBe('/rentals/[redacted]/edit');
+    expect(sanitizeFeedbackRoute('/share/0123456789abcdef0123456789abcdef')).toBe('/share/[redacted]');
+    expect(sanitizeFeedbackRoute('/verify/AbCdEfGhIjKlMnOpQrStUvWxYz')).toBe('/verify/[redacted]');
+    expect(sanitizeFeedbackRoute(`/rentals/${'a'.repeat(260)}`).length).toBeLessThanOrEqual(200);
+  });
+
+  it('coerces categories, sanitizes userId, extracts IP precedence, and labels browsers concisely', () => {
+    expect(coerceFeedbackCategory('bug')).toBe('bug');
+    expect(coerceFeedbackCategory('feature')).toBe('feature');
+    expect(coerceFeedbackCategory('data_math')).toBe('data_math');
+    expect(coerceFeedbackCategory('ux')).toBe('ux');
+    expect(coerceFeedbackCategory('__proto__')).toBe('ux');
+    expect(coerceFeedbackCategory('arbitrary_category')).toBe('ux');
+    expect(coerceFeedbackCategory(null)).toBe('ux');
+
+    expect(sanitizeFeedbackUserId('11111111-2222-4333-8444-555555555555')).toBe(
+      '11111111-2222-4333-8444-555555555555'
+    );
+    expect(sanitizeFeedbackUserId(`user\r\n-${'x'.repeat(100)}`)?.length).toBe(64);
+    expect(sanitizeFeedbackUserId('   ')).toBeNull();
+
+    const headerMap = (obj: Record<string, string>) => (name: string) => obj[name] ?? null;
+    expect(
+      extractFeedbackClientIp(
+        headerMap({
+          'x-vercel-forwarded-for': '203.0.113.10, 10.0.0.1',
+          'x-real-ip': '198.51.100.2',
+          'x-forwarded-for': '192.0.2.5',
+        })
+      )
+    ).toBe('203.0.113.10');
+    expect(
+      extractFeedbackClientIp(
+        headerMap({
+          'x-real-ip': '198.51.100.2',
+          'x-forwarded-for': '192.0.2.5',
+        })
+      )
+    ).toBe('198.51.100.2');
+    expect(
+      extractFeedbackClientIp(headerMap({ 'x-forwarded-for': '192.0.2.5, 10.0.0.2' }))
+    ).toBe('192.0.2.5');
+    expect(extractFeedbackClientIp(headerMap({}))).toBe('unknown-client');
+
+    expect(
+      formatConciseBrowserLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36')
+    ).toBe('Chrome · Windows');
+    expect(
+      formatConciseBrowserLabel('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1')
+    ).toBe('Safari · iOS');
+    expect(
+      formatConciseBrowserLabel('Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0')
+    ).toBe('Firefox · Linux');
   });
 });

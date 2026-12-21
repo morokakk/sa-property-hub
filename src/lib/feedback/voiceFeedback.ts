@@ -20,6 +20,9 @@ export interface FeedbackVoiceAttachmentMeta {
 
 export const MAX_VOICE_FEEDBACK_SECONDS = 60;
 export const MAX_VOICE_FEEDBACK_BYTES = 750 * 1024; // 750 KB binary cap
+export const MAX_VOICE_BASE64_CHARS = Math.ceil((MAX_VOICE_FEEDBACK_BYTES * 4) / 3) + 4;
+export const MAX_VOICE_RAW_BASE64_CHARS = MAX_VOICE_BASE64_CHARS + 256;
+export const VOICE_AUTOCUTOFF_BYTES = 660 * 1024; // Auto-stop headroom under 750 KB limit
 export const ALLOWED_VOICE_MIME_TYPES = ['audio/mp4', 'audio/webm', 'audio/ogg'] as const;
 
 export type AllowedVoiceMimeType = (typeof ALLOWED_VOICE_MIME_TYPES)[number];
@@ -100,13 +103,49 @@ export function buildVoiceNoteMessageSummary(
 }
 
 function getDecodedBase64ByteLength(cleanBase64: string): number {
-  if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
-    return Buffer.from(cleanBase64, 'base64').length;
-  }
   let padding = 0;
   if (cleanBase64.endsWith('==')) padding = 2;
   else if (cleanBase64.endsWith('=')) padding = 1;
   return Math.max(0, Math.floor((cleanBase64.length * 3) / 4) - padding);
+}
+
+/**
+ * Checks container magic bytes of a decoded audio buffer against its normalized MIME type
+ * to reject disguised non-audio payloads (e.g. HTML/SVG/PDF/executables).
+ */
+export function hasValidVoiceMagicBytes(bytes: Uint8Array, mimeType: string): boolean {
+  const normalized = normalizeAudioMimeType(mimeType);
+  if (normalized === 'audio/mp4') {
+    // ISO BMFF / MP4 / M4A: ASCII "ftyp" at byte offsets 4..7
+    return (
+      bytes.length >= 8 &&
+      bytes[4] === 0x66 &&
+      bytes[5] === 0x74 &&
+      bytes[6] === 0x79 &&
+      bytes[7] === 0x70
+    );
+  }
+  if (normalized === 'audio/webm') {
+    // EBML header: 0x1A 0x45 0xDF 0xA3 at byte offsets 0..3
+    return (
+      bytes.length >= 4 &&
+      bytes[0] === 0x1a &&
+      bytes[1] === 0x45 &&
+      bytes[2] === 0xdf &&
+      bytes[3] === 0xa3
+    );
+  }
+  if (normalized === 'audio/ogg') {
+    // Ogg capture pattern: ASCII "OggS" at byte offsets 0..3
+    return (
+      bytes.length >= 4 &&
+      bytes[0] === 0x4f &&
+      bytes[1] === 0x67 &&
+      bytes[2] === 0x67 &&
+      bytes[3] === 0x53
+    );
+  }
+  return false;
 }
 
 /**
@@ -152,10 +191,25 @@ export function validateVoiceAttachment(
     return { valid: false, error: 'Voice note audio payload is empty.' };
   }
 
+  // Pre-allocation guard before any regex replace or decode work
+  if (raw.base64.length > MAX_VOICE_RAW_BASE64_CHARS) {
+    return {
+      valid: false,
+      error: 'Voice note exceeds the maximum allowed size of 750 KB. Please record a shorter clip.',
+    };
+  }
+
   const cleanBase64 = raw.base64
     .trim()
     .replace(/^data:[^;,]+(?:;[^,]+)*;base64,/i, '')
     .replace(/\s+/g, '');
+
+  if (cleanBase64.length > MAX_VOICE_BASE64_CHARS) {
+    return {
+      valid: false,
+      error: 'Voice note exceeds the maximum allowed size of 750 KB. Please record a shorter clip.',
+    };
+  }
 
   if (!cleanBase64 || cleanBase64.length % 4 !== 0 || !BASE64_REGEX.test(cleanBase64)) {
     return { valid: false, error: 'Voice note audio data is corrupted or invalid base64.' };

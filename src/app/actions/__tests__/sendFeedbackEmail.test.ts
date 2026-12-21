@@ -9,6 +9,11 @@ import {
 } from '@/lib/feedback/feedbackEmailTemplate';
 
 const mockSend = vi.fn();
+const mockHeaders = vi.fn();
+
+vi.mock('next/headers', () => ({
+  headers: () => mockHeaders(),
+}));
 
 vi.mock('resend', () => {
   return {
@@ -19,6 +24,19 @@ vi.mock('resend', () => {
     },
   };
 });
+
+const VALID_MP4_AUDIO = Buffer.concat([
+  Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]),
+  Buffer.from('M4A fake-m4a-voice-note-bytes'),
+]);
+const VALID_WEBM_AUDIO = Buffer.concat([
+  Buffer.from([0x1a, 0x45, 0xdf, 0xa3]),
+  Buffer.from('webm-audio-bytes'),
+]);
+const VALID_OGG_AUDIO = Buffer.concat([
+  Buffer.from([0x4f, 0x67, 0x67, 0x53]),
+  Buffer.from('ogg-audio-bytes'),
+]);
 
 describe('sendFeedbackEmail Server Action', () => {
   const originalEnv = process.env;
@@ -210,7 +228,7 @@ describe('sendFeedbackEmail Server Action', () => {
       expect(html).not.toContain('<img src=x onerror=alert(1)>');
       expect(html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
       expect(html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;world&quot;');
-      expect(html).toContain('mailto:hack@evil.com');
+      expect(html).toContain('mailto:hack%40evil.com');
       expect(html).toContain('&lt;1280x800&gt;');
     });
 
@@ -267,7 +285,7 @@ describe('sendFeedbackEmail Server Action', () => {
       process.env.RESEND_API_KEY = 're_test_key';
       mockSend.mockResolvedValueOnce({ data: { id: 'msg_voice_1' }, error: null });
 
-      const rawAudio = Buffer.from('fake-m4a-voice-note-bytes');
+      const rawAudio = VALID_MP4_AUDIO;
       const base64 = rawAudio.toString('base64');
 
       const res = await sendFeedbackEmail({
@@ -329,6 +347,150 @@ describe('sendFeedbackEmail Server Action', () => {
       expect(oversizedRes.success).toBe(false);
       expect(oversizedRes.error).toContain('750 KB');
       expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it('rejects spoofed magic bytes and mismatched audio headers without calling Resend', async () => {
+      process.env.RESEND_API_KEY = 're_test_key';
+      const spoofedHtml = Buffer.from('<html><script>alert(1)</script></html>');
+
+      const spoofRes = await sendFeedbackEmail({
+        ...validPayload,
+        voiceAttachment: {
+          base64: spoofedHtml.toString('base64'),
+          mimeType: 'audio/mp4',
+          filename: 'evil.html',
+          durationSec: 12,
+          sizeBytes: spoofedHtml.length,
+        },
+      });
+      expect(spoofRes.success).toBe(false);
+      expect(spoofRes.error).toContain('header does not match');
+      expect(mockSend).not.toHaveBeenCalled();
+
+      const mismatchRes = await sendFeedbackEmail({
+        ...validPayload,
+        voiceAttachment: {
+          base64: VALID_MP4_AUDIO.toString('base64'),
+          mimeType: 'audio/webm',
+          filename: 'clip.webm',
+          durationSec: 12,
+          sizeBytes: VALID_MP4_AUDIO.length,
+        },
+      });
+      expect(mismatchRes.success).toBe(false);
+      expect(mismatchRes.error).toContain('header does not match');
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it('accepts valid WebM and Ogg magic-byte headers', async () => {
+      process.env.RESEND_API_KEY = 're_test_key';
+      mockSend.mockResolvedValue({ data: { id: 'msg_ok' }, error: null });
+
+      const webmRes = await sendFeedbackEmail({
+        ...validPayload,
+        voiceAttachment: {
+          base64: VALID_WEBM_AUDIO.toString('base64'),
+          mimeType: 'audio/webm;codecs=opus',
+          filename: 'ignored.bin',
+          durationSec: 8,
+          sizeBytes: VALID_WEBM_AUDIO.length,
+        },
+      });
+      expect(webmRes.success).toBe(true);
+      expect(mockSend.mock.calls[0][0].attachments[0].filename).toBe('feedback-voice-note.webm');
+
+      const oggRes = await sendFeedbackEmail({
+        ...validPayload,
+        voiceAttachment: {
+          base64: VALID_OGG_AUDIO.toString('base64'),
+          mimeType: 'audio/ogg',
+          filename: 'ignored.exe',
+          durationSec: 9,
+          sizeBytes: VALID_OGG_AUDIO.length,
+        },
+      });
+      expect(oggRes.success).toBe(true);
+      expect(mockSend.mock.calls[1][0].attachments[0].filename).toBe('feedback-voice-note.ogg');
+    });
+  });
+
+  describe('6. Route Redaction, Category/UserId Coercion, mailto Encoding & Rate Limiting', () => {
+    it('redacts capability tokens in moduleRoute, coerces unknown category to ux, and caps userId', async () => {
+      process.env.RESEND_API_KEY = 're_test_key';
+      mockSend.mockResolvedValueOnce({ data: { id: 'msg_sec' }, error: null });
+
+      const res = await sendFeedbackEmail({
+        ...validPayload,
+        category: 'injected_category',
+        moduleRoute: '/invite/super-secret-token-999?email=owner@example.com#frag',
+        userId: `bad\r\n-${'u'.repeat(100)}`,
+      });
+
+      expect(res.success).toBe(true);
+      const sent = mockSend.mock.calls[0][0];
+      expect(sent.subject).toBe('[SA Prop Hub Feedback] General UX Feedback — /invite/[redacted]');
+      expect(sent.html).not.toContain('super-secret-token-999');
+      expect(sent.html).not.toContain('owner@example.com');
+      expect(sent.html).toContain('/invite/[redacted]');
+      expect(sent.html).not.toContain('u'.repeat(65));
+    });
+
+    it('rejects %-smuggled email addresses in parseContactDetails and URL-encodes mailto recipient', () => {
+      expect(parseContactDetails('alice%3Fcc=evil@example.com').email).toBeUndefined();
+      expect(parseContactDetails('alice+tag@example.com').email).toBe('alice+tag@example.com');
+
+      const html = generateFeedbackEmailHtml({
+        ...validPayload,
+        contactOptional: 'alice+tag@example.com',
+      });
+      expect(html).toContain('mailto:alice%2Btag%40example.com?subject=');
+    });
+
+    it('enforces rate limiting before voice validation and applies stricter 3/15m voice quota', async () => {
+      process.env.RESEND_API_KEY = 're_test_key';
+      process.env.ENABLE_FEEDBACK_RATE_LIMIT_IN_TEST = 'true';
+      mockSend.mockResolvedValue({ data: { id: 'msg_rl' }, error: null });
+
+      const headerLookup = new Map([
+        ['x-vercel-forwarded-for', '198.51.100.77, 10.0.0.1'],
+        ['x-forwarded-for', '203.0.113.1'],
+      ]);
+      mockHeaders.mockResolvedValue({
+        get: (name: string) => headerLookup.get(name) ?? null,
+      });
+
+      const voicePayload: SendFeedbackEmailPayload = {
+        ...validPayload,
+        voiceAttachment: {
+          base64: VALID_MP4_AUDIO.toString('base64'),
+          mimeType: 'audio/mp4',
+          filename: 'feedback-voice-note.m4a',
+          durationSec: 10,
+          sizeBytes: VALID_MP4_AUDIO.length,
+        },
+      };
+
+      expect((await sendFeedbackEmail(voicePayload)).success).toBe(true);
+      expect((await sendFeedbackEmail(voicePayload)).success).toBe(true);
+      expect((await sendFeedbackEmail(voicePayload)).success).toBe(true);
+
+      // 4th voice request with INVALID base64 must hit voice rate limit BEFORE base64 validation
+      const fourthRes = await sendFeedbackEmail({
+        ...validPayload,
+        voiceAttachment: {
+          base64: '!!!invalid-base64!!!',
+          mimeType: 'audio/mp4',
+          filename: 'feedback-voice-note.m4a',
+          durationSec: 10,
+          sizeBytes: 10,
+        },
+      });
+      expect(fourthRes.success).toBe(false);
+      expect(fourthRes.error).toContain('Voice feedback rate limit exceeded');
+
+      // Typed feedback from the same IP is still allowed until general 10/15m cap
+      const textRes = await sendFeedbackEmail(validPayload);
+      expect(textRes.success).toBe(true);
     });
   });
 });

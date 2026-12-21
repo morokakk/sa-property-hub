@@ -35,13 +35,19 @@ import {
   type FeedbackVoiceAttachment,
   MAX_VOICE_FEEDBACK_SECONDS,
   MAX_VOICE_FEEDBACK_BYTES,
+  VOICE_AUTOCUTOFF_BYTES,
   selectPreferredAudioMimeType,
   normalizeAudioMimeType,
   resolveVoiceFilename,
   formatRecordingDuration,
   validateVoiceAttachment,
 } from '@/lib/feedback/voiceFeedback';
+import {
+  sanitizeFeedbackRoute,
+  formatConciseBrowserLabel,
+} from '@/lib/feedback/sanitizeFeedbackRoute';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
+import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 
 interface FeedbackModalProps {
@@ -119,8 +125,8 @@ export default function FeedbackModal({
   const descId = useId();
 
   const [category, setCategory] = useState<FeedbackCategory>(initialCategory);
-  const [moduleRoute, setModuleRoute] = useState<string>(
-    initialModuleRoute || currentPath || '/'
+  const [moduleRoute, setModuleRoute] = useState<string>(() =>
+    sanitizeFeedbackRoute(initialModuleRoute || currentPath || '/')
   );
   const [inputMode, setInputMode] = useState<'text' | 'voice'>(initialInputMode);
   const [message, setMessage] = useState('');
@@ -147,10 +153,16 @@ export default function FeedbackModal({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+  const accumulatedBytesRef = useRef<number>(0);
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const elapsedSecRef = useRef<number>(0);
   const previewUrlRef = useRef<string | null>(null);
   const discardOnStopRef = useRef<boolean>(false);
+  const isSubmittingRef = useRef<boolean>(false);
+  const isOpenRef = useRef<boolean>(isOpen);
+  const recordingSessionIdRef = useRef<number>(0);
+
+  isOpenRef.current = isOpen;
 
   const clearRecordingTimer = useCallback(() => {
     if (timerIntervalRef.current) {
@@ -203,6 +215,8 @@ export default function FeedbackModal({
       }
       stopMediaStreamTracks();
       chunksRef.current = [];
+      accumulatedBytesRef.current = 0;
+      recordingSessionIdRef.current += 1;
       elapsedSecRef.current = 0;
       setIsRecording(false);
       setElapsedSec(0);
@@ -215,14 +229,18 @@ export default function FeedbackModal({
     [clearRecordingTimer, stopMediaStreamTracks, revokePreviewUrl]
   );
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
+    if (isSubmittingRef.current) return;
     if (autoCloseTimerRef.current) {
       clearTimeout(autoCloseTimerRef.current);
       autoCloseTimerRef.current = null;
     }
+    isOpenRef.current = false;
     cleanupVoiceResources(true);
     onClose();
-  };
+  }, [cleanupVoiceResources, onClose]);
+
+  const backdropDismissProps = useModalBackdropDismiss(handleClose, isSubmitting);
 
   const { sheetStyle, dragHandleProps } = useBottomSheetDragToDismiss({
     onClose: handleClose,
@@ -232,6 +250,7 @@ export default function FeedbackModal({
   // Initialize diagnostics, route, category, browser voice support, and reset state on open
   useEffect(() => {
     if (isOpen) {
+      isOpenRef.current = true;
       if (autoCloseTimerRef.current) {
         clearTimeout(autoCloseTimerRef.current);
         autoCloseTimerRef.current = null;
@@ -239,7 +258,7 @@ export default function FeedbackModal({
       setCategory(initialCategory);
       setInputMode(initialInputMode);
       setDiagnostics(collectClientDiagnostics());
-      setModuleRoute(initialModuleRoute || currentPath || '/');
+      setModuleRoute(sanitizeFeedbackRoute(initialModuleRoute || currentPath || '/'));
       setIsSubmitted(false);
       setSubmittedWithVoice(false);
       setSubmissionResult(null);
@@ -260,9 +279,11 @@ export default function FeedbackModal({
         setVoiceUnsupported(!supported);
       }
     } else {
+      isOpenRef.current = false;
       cleanupVoiceResources(true);
     }
     return () => {
+      isOpenRef.current = false;
       if (autoCloseTimerRef.current) {
         clearTimeout(autoCloseTimerRef.current);
         autoCloseTimerRef.current = null;
@@ -290,7 +311,7 @@ export default function FeedbackModal({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, handleClose]);
 
   if (!isOpen) return null;
 
@@ -329,11 +350,15 @@ export default function FeedbackModal({
 
     cleanupVoiceResources(true);
     discardOnStopRef.current = false;
+    const sessionId = ++recordingSessionIdRef.current;
 
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err: unknown) {
+      if (!isOpenRef.current || recordingSessionIdRef.current !== sessionId) {
+        return;
+      }
       const errName = err && typeof err === 'object' && 'name' in err ? String((err as { name?: unknown }).name) : '';
       if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
         setVoiceError('Microphone access was denied. Allow microphone access in your browser settings or switch to typing.');
@@ -343,8 +368,25 @@ export default function FeedbackModal({
       return;
     }
 
+    // Stop tracks immediately if modal closed/unmounted or recording restarted while awaiting permission
+    if (
+      !isOpenRef.current ||
+      discardOnStopRef.current ||
+      recordingSessionIdRef.current !== sessionId
+    ) {
+      stream.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+          // Ignore already-stopped track errors
+        }
+      });
+      return;
+    }
+
     mediaStreamRef.current = stream;
     chunksRef.current = [];
+    accumulatedBytesRef.current = 0;
 
     const preferredMime = selectPreferredAudioMimeType((mime) =>
       typeof MediaRecorder.isTypeSupported === 'function'
@@ -374,6 +416,10 @@ export default function FeedbackModal({
     recorder.ondataavailable = (event: BlobEvent) => {
       if (event.data && event.data.size > 0) {
         chunksRef.current.push(event.data);
+        accumulatedBytesRef.current += event.data.size;
+        if (accumulatedBytesRef.current >= VOICE_AUTOCUTOFF_BYTES) {
+          stopRecording();
+        }
       }
     };
 
@@ -410,6 +456,13 @@ export default function FeedbackModal({
 
       const reader = new FileReader();
       reader.onloadend = () => {
+        if (
+          !isOpenRef.current ||
+          discardOnStopRef.current ||
+          recordingSessionIdRef.current !== sessionId
+        ) {
+          return;
+        }
         const resultStr = typeof reader.result === 'string' ? reader.result : '';
         const base64 = resultStr.replace(/^data:[^;,]+(?:;[^,]+)*;base64,/i, '');
         const candidate: FeedbackVoiceAttachment = {
@@ -432,6 +485,13 @@ export default function FeedbackModal({
         setVoiceError(null);
       };
       reader.onerror = () => {
+        if (
+          !isOpenRef.current ||
+          discardOnStopRef.current ||
+          recordingSessionIdRef.current !== sessionId
+        ) {
+          return;
+        }
         setVoiceError('Failed to process the recorded audio. Please try again.');
       };
       reader.readAsDataURL(blob);
@@ -440,7 +500,7 @@ export default function FeedbackModal({
     elapsedSecRef.current = 0;
     setElapsedSec(0);
     setIsRecording(true);
-    recorder.start();
+    recorder.start(1000);
 
     timerIntervalRef.current = setInterval(() => {
       const next = elapsedSecRef.current + 1;
@@ -466,6 +526,7 @@ export default function FeedbackModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
     if (isRecording) {
       setErrorMessage('Stop recording before submitting your feedback.');
       return;
@@ -475,6 +536,7 @@ export default function FeedbackModal({
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     setErrorMessage(null);
 
@@ -484,7 +546,7 @@ export default function FeedbackModal({
     try {
       const result = await submitFeedback({
         category,
-        moduleRoute,
+        moduleRoute: sanitizeFeedbackRoute(moduleRoute),
         message: message.trim(),
         contactOptional: contactOptional.trim() || null,
         diagnostics: diag,
@@ -517,6 +579,7 @@ export default function FeedbackModal({
       const msg = err instanceof Error ? err.message : 'Failed to submit feedback.';
       setErrorMessage(msg);
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -529,7 +592,7 @@ export default function FeedbackModal({
     const diag = diagnostics || collectClientDiagnostics();
     const url = buildFeedbackWhatsAppUrl({
       category,
-      moduleRoute,
+      moduleRoute: sanitizeFeedbackRoute(moduleRoute),
       message: message.trim(),
       contactOptional: contactOptional.trim() || null,
       diagnostics: diag,
@@ -544,13 +607,8 @@ export default function FeedbackModal({
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={descId}
+      {...backdropDismissProps}
     >
-      {/* Backdrop click dismiss */}
-      <div
-        className="fixed inset-0 -z-10"
-        onClick={handleClose}
-        aria-hidden="true"
-      />
 
       <div
         data-testid="feedback-modal-container"
@@ -586,8 +644,9 @@ export default function FeedbackModal({
           <button
             type="button"
             onClick={handleClose}
+            disabled={isSubmitting}
             aria-label="Close feedback modal"
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <X className="w-5 h-5" />
           </button>
@@ -965,13 +1024,50 @@ export default function FeedbackModal({
                       <span className="text-slate-500">Demo State:</span>
                       <span className="text-slate-300">{diagnostics.demoStatus}</span>
                     </div>
+                    {diagnostics.userAgent && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500 shrink-0">Browser:</span>
+                        <span
+                          className="text-slate-300 truncate text-right"
+                          title={diagnostics.userAgent}
+                        >
+                          {formatConciseBrowserLabel(diagnostics.userAgent)}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
               {errorMessage && (
-                <div className="p-2.5 rounded-lg bg-rose-950/40 border border-rose-800 text-rose-300 text-xs">
-                  {errorMessage}
+                <div
+                  data-testid="feedback-error-banner"
+                  className="p-3 rounded-lg bg-rose-950/40 border border-rose-800 text-rose-300 text-xs space-y-2"
+                >
+                  <p>{errorMessage}</p>
+                  {voiceAttachment && !isSubmitting && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <button
+                        type="submit"
+                        data-testid="feedback-error-retry-voice-btn"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-900/60 hover:bg-rose-800/70 border border-rose-700/80 text-rose-100 text-[11px] font-semibold transition-colors cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                        <span>Retry Voice Note</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="feedback-error-switch-to-typing-btn"
+                        onClick={() => {
+                          setInputMode('text');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                      >
+                        <Keyboard className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                        <span>Switch to Typing</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 

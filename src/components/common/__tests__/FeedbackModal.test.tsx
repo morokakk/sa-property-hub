@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import React from 'react';
+import fs from 'fs';
+import path from 'path';
 import { renderToString } from 'react-dom/server';
 import FeedbackModal from '../FeedbackModal';
 
@@ -127,5 +129,39 @@ describe('FeedbackModal Component Rendering', () => {
     // WhatsApp button remains disabled in voice-only mode
     expect(previewHtml).toMatch(/<button[^>]*disabled=""[^>]*data-testid="feedback-whatsapp-button"/);
     expect(previewHtml).toContain('WhatsApp supports typed feedback only');
+  });
+
+  it('redacts sensitive capability tokens passed via initialModuleRoute', () => {
+    const html = renderToString(
+      <FeedbackModal
+        isOpen={true}
+        onClose={() => {}}
+        initialModuleRoute="/invite/super-secret-token-xyz?email=owner@example.com"
+      />
+    );
+    expect(html).toContain('/invite/[redacted]');
+    expect(html).not.toContain('super-secret-token-xyz');
+    expect(html).not.toContain('owner@example.com');
+  });
+
+  it('wires async dismiss guards, double-submit lock, 660 KB cutoff, voice retry banner, and Browser diagnostics row', () => {
+    const modalSource = fs.readFileSync(
+      path.resolve(__dirname, '../FeedbackModal.tsx'),
+      'utf-8'
+    );
+
+    expect(modalSource).toContain('useModalBackdropDismiss(handleClose, isSubmitting)');
+    expect(modalSource).toContain('isSubmittingRef');
+    expect(modalSource).toContain('isOpenRef');
+    expect(modalSource).toContain('recordingSessionIdRef');
+    expect(modalSource).toContain('accumulatedBytesRef');
+    expect(modalSource).toContain('VOICE_AUTOCUTOFF_BYTES');
+    expect(modalSource).toContain('recorder.start(1000)');
+    expect(modalSource).toContain('data-testid="feedback-error-banner"');
+    expect(modalSource).toContain('data-testid="feedback-error-retry-voice-btn"');
+    expect(modalSource).toContain('data-testid="feedback-error-switch-to-typing-btn"');
+    expect(modalSource).toContain('formatConciseBrowserLabel(diagnostics.userAgent)');
+    expect(modalSource).toContain('Browser:');
+    expect(modalSource).toContain('[isOpen, handleClose]');
   });
 });

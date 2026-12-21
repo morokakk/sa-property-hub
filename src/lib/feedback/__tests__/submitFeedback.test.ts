@@ -119,7 +119,32 @@ describe('submitFeedback Service & Formatter', () => {
       expect(stored[0].message).toBe(samplePayload.message);
     });
 
-    it('inserts record into Supabase user_feedback table with active session user_id', async () => {
+    it('inserts record into Supabase user_feedback table with active session UUID user_id', async () => {
+      const validUuid = '11111111-2222-4333-8444-555555555555';
+      vi.mocked(supabase.auth.getSession).mockResolvedValueOnce({
+        data: {
+          session: {
+            user: { id: validUuid },
+          } as any,
+        },
+        error: null,
+      });
+
+      const result = await submitFeedback(samplePayload);
+
+      expect(result.savedToSupabase).toBe(true);
+      expect(mockInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user_id: validUuid,
+          category: 'data_math',
+          module_route: '/rentals',
+          message: samplePayload.message,
+          contact_optional: 'investor@moremela.co.za',
+        })
+      );
+    });
+
+    it('inserts user_id as null into Supabase when session userId is not a valid UUID', async () => {
       vi.mocked(supabase.auth.getSession).mockResolvedValueOnce({
         data: {
           session: {
@@ -134,13 +159,35 @@ describe('submitFeedback Service & Formatter', () => {
       expect(result.savedToSupabase).toBe(true);
       expect(mockInsert).toHaveBeenCalledWith(
         expect.objectContaining({
-          user_id: 'auth-user-abc',
-          category: 'data_math',
-          module_route: '/rentals',
-          message: samplePayload.message,
-          contact_optional: 'investor@moremela.co.za',
+          user_id: null,
         })
       );
+    });
+
+    it('redacts sensitive capability tokens in moduleRoute across all layers and WhatsApp', async () => {
+      const tokenPayload: FeedbackSubmissionPayload = {
+        ...samplePayload,
+        moduleRoute: '/invite/tok-secret-999?email=test@example.com#hash',
+      };
+
+      const result = await submitFeedback(tokenPayload);
+      expect(result.success).toBe(true);
+
+      const stored = JSON.parse(localStorage.getItem('sa_prop_hub_feedback_log')!);
+      expect(stored[0].moduleRoute).toBe('/invite/[redacted]');
+      expect(mockInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          module_route: '/invite/[redacted]',
+        })
+      );
+      expect(sendFeedbackEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          moduleRoute: '/invite/[redacted]',
+        })
+      );
+      const wa = formatFeedbackForWhatsApp(tokenPayload);
+      expect(wa).toContain('*Module:* /invite/[redacted]');
+      expect(wa).not.toContain('tok-secret-999');
     });
 
     it('survives Supabase downtime or network failure without throwing', async () => {
@@ -339,6 +386,42 @@ describe('submitFeedback Service & Formatter', () => {
       const waText = formatFeedbackForWhatsApp(voicePayload);
       expect(waText).toContain('[Voice note attached — 0:24]');
       expect(waText).not.toContain(sampleBase64);
+    });
+
+    it('returns honest failure without writing phantom rows when voice-note email fails or throws', async () => {
+      const sampleBase64 = Buffer.from('secret-audio-bytes').toString('base64');
+      const voicePayload: FeedbackSubmissionPayload = {
+        ...samplePayload,
+        message: '',
+        voiceAttachment: {
+          base64: sampleBase64,
+          mimeType: 'audio/mp4',
+          filename: 'feedback-voice-note.m4a',
+          durationSec: 18,
+          sizeBytes: 18,
+        },
+      };
+
+      vi.mocked(sendFeedbackEmail).mockResolvedValueOnce({
+        success: false,
+        error: 'Voice feedback rate limit exceeded.',
+      });
+
+      const failRes = await submitFeedback(voicePayload);
+      expect(failRes.success).toBe(false);
+      expect(failRes.emailDispatched).toBe(false);
+      expect(failRes.savedLocally).toBe(false);
+      expect(failRes.savedToSupabase).toBe(false);
+      expect(failRes.error).toBe('Voice feedback rate limit exceeded.');
+      expect(localStorage.getItem('sa_prop_hub_feedback_log')).toBeNull();
+      expect(mockInsert).not.toHaveBeenCalled();
+
+      vi.mocked(sendFeedbackEmail).mockRejectedValueOnce(new Error('Network offline'));
+      const throwRes = await submitFeedback(voicePayload);
+      expect(throwRes.success).toBe(false);
+      expect(throwRes.error).toBe('Network offline');
+      expect(localStorage.getItem('sa_prop_hub_feedback_log')).toBeNull();
+      expect(mockInsert).not.toHaveBeenCalled();
     });
   });
 });

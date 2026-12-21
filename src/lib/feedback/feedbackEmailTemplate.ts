@@ -4,6 +4,7 @@ import {
   type FeedbackVoiceAttachment,
   type FeedbackVoiceAttachmentMeta,
 } from '@/lib/feedback/voiceFeedback';
+import { coerceFeedbackCategory } from '@/lib/feedback/sanitizeFeedbackRoute';
 
 export interface FeedbackDiagnosticsPayload {
   viewport?: string;
@@ -42,9 +43,9 @@ export function parseContactDetails(contact?: string | null): { email?: string; 
   const trimmed = contact.trim();
   const result: { email?: string; waDigits?: string } = {};
 
-  const emailMatch = trimmed.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-  if (emailMatch) {
-    result.email = emailMatch[0];
+  const emailMatch = trimmed.match(/(?:^|[\s<,(;:"'])([a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?=$|[\s>,);:"'.])/);
+  if (emailMatch?.[1]) {
+    result.email = emailMatch[1];
   }
 
   // Extract phone number allowing parentheses, spaces, hyphens, and leading +
@@ -73,7 +74,8 @@ export function parseContactDetails(contact?: string | null): { email?: string; 
  * Generates structured HTML email for feedback alerts.
  */
 export function generateFeedbackEmailHtml(payload: SendFeedbackEmailPayload): string {
-  const categoryLabel = FEEDBACK_CATEGORY_LABELS[payload.category] || payload.category || 'Feedback';
+  const safeCategory = coerceFeedbackCategory(payload.category);
+  const categoryLabel = FEEDBACK_CATEGORY_LABELS[safeCategory];
   const moduleRoute = payload.moduleRoute || '/';
   const safeMessage = escapeHtml(payload.message || '').replace(/\r?\n/g, '<br/>');
   const safeContact = escapeHtml(payload.contactOptional || 'Not provided');
@@ -116,7 +118,7 @@ export function generateFeedbackEmailHtml(payload: SendFeedbackEmailPayload): st
     const buttons: string[] = [];
     if (email) {
       buttons.push(
-        `<a href="mailto:${escapeHtml(email)}?subject=Re:%20[SA%20Prop%20Hub]%20Feedback%20Response" style="display:inline-block;padding:8px 14px;background-color:#0284c7;color:#ffffff;text-decoration:none;border-radius:6px;font-size:12px;font-weight:600;margin-right:8px;">Reply via Email (${escapeHtml(email)})</a>`
+        `<a href="mailto:${escapeHtml(encodeURIComponent(email))}?subject=Re:%20[SA%20Prop%20Hub]%20Feedback%20Response" style="display:inline-block;padding:8px 14px;background-color:#0284c7;color:#ffffff;text-decoration:none;border-radius:6px;font-size:12px;font-weight:600;margin-right:8px;">Reply via Email (${escapeHtml(email)})</a>`
       );
     }
     if (waDigits) {
