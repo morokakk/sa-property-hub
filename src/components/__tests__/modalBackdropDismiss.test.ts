@@ -1,7 +1,24 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import ts from 'typescript';
+import { API } from 'typescript/sync';
+import {
+  ScriptKind,
+  type JsxAttribute,
+  type JsxAttributes,
+  type Node,
+  type SourceFile,
+} from 'typescript/ast';
+import {
+  isCallExpression,
+  isIdentifier,
+  isJsxAttribute,
+  isJsxElement,
+  isJsxSelfClosingElement,
+  isJsxSpreadAttribute,
+  isStringLiteral,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 
 function collectTsxFiles(dir: string): string[] {
   const results: string[] = [];
@@ -18,31 +35,31 @@ function collectTsxFiles(dir: string): string[] {
 }
 
 function getAttr(
-  attrs: ts.JsxAttributes,
+  attrs: JsxAttributes,
   name: string
-): ts.JsxAttribute | undefined {
+): JsxAttribute | undefined {
   for (const prop of attrs.properties) {
-    if (ts.isJsxAttribute(prop) && ts.isIdentifier(prop.name) && prop.name.text === name) {
+    if (isJsxAttribute(prop) && isIdentifier(prop.name) && prop.name.text === name) {
       return prop;
     }
   }
   return undefined;
 }
 
-function getSpreadIdentifiers(attrs: ts.JsxAttributes): string[] {
+function getSpreadIdentifiers(attrs: JsxAttributes): string[] {
   const names: string[] = [];
   for (const prop of attrs.properties) {
-    if (ts.isJsxSpreadAttribute(prop) && ts.isIdentifier(prop.expression)) {
+    if (isJsxSpreadAttribute(prop) && isIdentifier(prop.expression)) {
       names.push(prop.expression.text);
     }
   }
   return names;
 }
 
-function getClassNameText(attrs: ts.JsxAttributes, sourceFile: ts.SourceFile): string {
+function getClassNameText(attrs: JsxAttributes, sourceFile: SourceFile): string {
   const attr = getAttr(attrs, 'className');
   if (!attr?.initializer) return '';
-  if (ts.isStringLiteral(attr.initializer)) {
+  if (isStringLiteral(attr.initializer)) {
     return attr.initializer.text;
   }
   return attr.initializer.getText(sourceFile);
@@ -68,98 +85,99 @@ interface OverlayInfo {
   spreadDismissHook?: HookCallInfo;
 }
 
-function inspectFile(filePath: string): {
+function inspectFile(api: API, filePath: string): {
   hookCalls: HookCallInfo[];
   overlays: OverlayInfo[];
 } {
   const content = fs.readFileSync(filePath, 'utf-8');
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX
-  );
+  const retained = api.createSourceFile(filePath, content, {
+    scriptKind: ScriptKind.TSX,
+  });
 
-  const hookCalls: HookCallInfo[] = [];
-  const hookByVar = new Map<string, HookCallInfo>();
+  try {
+    const { sourceFile } = retained;
+    const hookCalls: HookCallInfo[] = [];
+    const hookByVar = new Map<string, HookCallInfo>();
 
-  function collectHooks(node: ts.Node) {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer &&
-      ts.isCallExpression(node.initializer) &&
-      ts.isIdentifier(node.initializer.expression) &&
-      node.initializer.expression.text === 'useModalBackdropDismiss'
-    ) {
-      const { line } = sourceFile.getLineAndCharacterOfPosition(
-        node.getStart(sourceFile)
-      );
-      const info: HookCallInfo = {
-        varName: node.name.text,
-        args: node.initializer.arguments.map((a) => a.getText(sourceFile)),
-        line: line + 1,
-      };
-      hookCalls.push(info);
-      hookByVar.set(info.varName, info);
-    }
-    ts.forEachChild(node, collectHooks);
-  }
-
-  collectHooks(sourceFile);
-
-  const overlays: OverlayInfo[] = [];
-
-  function visit(node: ts.Node) {
-    if (ts.isJsxElement(node)) {
-      const opening = node.openingElement;
-      const attrs = opening.attributes;
-      const className = getClassNameText(attrs, sourceFile);
-
-      if (hasFixedInsetZero(className)) {
-        const onClickAttr = getAttr(attrs, 'onClick');
-        const spreadNames = getSpreadIdentifiers(attrs);
-        const spreadDismissHook = spreadNames
-          .map((n) => hookByVar.get(n))
-          .find((h): h is HookCallInfo => Boolean(h));
-
-        const immediateChildClickCatcher = node.children.some((child) => {
-          const childAttrs = ts.isJsxSelfClosingElement(child)
-            ? child.attributes
-            : ts.isJsxElement(child)
-            ? child.openingElement.attributes
-            : undefined;
-          if (!childAttrs) return false;
-          const childClass = getClassNameText(childAttrs, sourceFile);
-          const childHasOnClick = Boolean(getAttr(childAttrs, 'onClick'));
-          const childHasHookSpread = getSpreadIdentifiers(childAttrs).some((n) =>
-            hookByVar.has(n)
-          );
-          return hasFixedInsetZero(childClass) && (childHasOnClick || childHasHookSpread);
-        });
-
+    function collectHooks(node: Node) {
+      if (
+        isVariableDeclaration(node) &&
+        isIdentifier(node.name) &&
+        node.initializer &&
+        isCallExpression(node.initializer) &&
+        isIdentifier(node.initializer.expression) &&
+        node.initializer.expression.text === 'useModalBackdropDismiss'
+      ) {
         const { line } = sourceFile.getLineAndCharacterOfPosition(
-          opening.getStart(sourceFile)
+          node.getStart(sourceFile)
         );
-
-        overlays.push({
-          file: filePath,
+        const info: HookCallInfo = {
+          varName: node.name.text,
+          args: node.initializer.arguments.map((a) => a.getText(sourceFile)),
           line: line + 1,
-          className,
-          hasOnClick: Boolean(onClickAttr),
-          onClickText: onClickAttr ? onClickAttr.getText(sourceFile) : '',
-          hasClickCatcherChild: immediateChildClickCatcher,
-          spreadDismissHook,
-        });
+        };
+        hookCalls.push(info);
+        hookByVar.set(info.varName, info);
       }
+      node.forEachChild(collectHooks);
     }
 
-    ts.forEachChild(node, visit);
-  }
+    collectHooks(sourceFile);
 
-  visit(sourceFile);
-  return { hookCalls, overlays };
+    const overlays: OverlayInfo[] = [];
+
+    function visit(node: Node) {
+      if (isJsxElement(node)) {
+        const opening = node.openingElement;
+        const attrs = opening.attributes;
+        const className = getClassNameText(attrs, sourceFile);
+
+        if (hasFixedInsetZero(className)) {
+          const onClickAttr = getAttr(attrs, 'onClick');
+          const spreadNames = getSpreadIdentifiers(attrs);
+          const spreadDismissHook = spreadNames
+            .map((n) => hookByVar.get(n))
+            .find((h): h is HookCallInfo => Boolean(h));
+
+          const immediateChildClickCatcher = node.children.some((child) => {
+            const childAttrs = isJsxSelfClosingElement(child)
+              ? child.attributes
+              : isJsxElement(child)
+              ? child.openingElement.attributes
+              : undefined;
+            if (!childAttrs) return false;
+            const childClass = getClassNameText(childAttrs, sourceFile);
+            const childHasOnClick = Boolean(getAttr(childAttrs, 'onClick'));
+            const childHasHookSpread = getSpreadIdentifiers(childAttrs).some((n) =>
+              hookByVar.has(n)
+            );
+            return hasFixedInsetZero(childClass) && (childHasOnClick || childHasHookSpread);
+          });
+
+          const { line } = sourceFile.getLineAndCharacterOfPosition(
+            opening.getStart(sourceFile)
+          );
+
+          overlays.push({
+            file: filePath,
+            line: line + 1,
+            className,
+            hasOnClick: Boolean(onClickAttr),
+            onClickText: onClickAttr ? onClickAttr.getText(sourceFile) : '',
+            hasClickCatcherChild: immediateChildClickCatcher,
+            spreadDismissHook,
+          });
+        }
+      }
+
+      node.forEachChild(visit);
+    }
+
+    visit(sourceFile);
+    return { hookCalls, overlays };
+  } finally {
+    retained.dispose();
+  }
 }
 
 describe('Modal Backdrop Click-Outside Dismissal', () => {
@@ -168,9 +186,18 @@ describe('Modal Backdrop Click-Outside Dismissal', () => {
     ...collectTsxFiles(path.join(srcRoot, 'app')),
     ...collectTsxFiles(path.join(srcRoot, 'components')),
   ];
+  let api: API;
+
+  beforeAll(() => {
+    api = new API();
+  });
+
+  afterAll(() => {
+    api?.[Symbol.dispose]();
+  });
 
   it('every fixed inset-0 modal overlay supports click-outside dismissal', () => {
-    const allOverlays = tsxFiles.flatMap((f) => inspectFile(f).overlays);
+    const allOverlays = tsxFiles.flatMap((f) => inspectFile(api, f).overlays);
     expect(allOverlays.length).toBeGreaterThan(35);
 
     const missingDismiss = allOverlays.filter(
@@ -194,7 +221,7 @@ describe('Modal Backdrop Click-Outside Dismissal', () => {
     ];
 
     for (const file of nestedFiles) {
-      const { overlays } = inspectFile(file);
+      const { overlays } = inspectFile(api, file);
       expect(overlays.length).toBeGreaterThan(0);
 
       for (const overlay of overlays) {
@@ -244,7 +271,7 @@ describe('Modal Backdrop Click-Outside Dismissal', () => {
 
     for (const item of expectedGuards) {
       const fullPath = path.join(srcRoot, item.relPath);
-      const { overlays } = inspectFile(fullPath);
+      const { overlays } = inspectFile(api, fullPath);
       expect(overlays).toHaveLength(item.expectedOverlayCount);
 
       for (const overlay of overlays) {

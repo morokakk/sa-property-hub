@@ -1,6 +1,13 @@
 import fs from 'fs';
 import path from 'path';
-import ts from 'typescript';
+import { API } from 'typescript/sync';
+import { ScriptKind, SyntaxKind } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isJsxExpression,
+  isNoSubstitutionTemplateLiteral,
+  isStringLiteral,
+} from 'typescript/ast/is';
 
 const filesToAudit = [
   'src/components/developments/DevelopmentApprovalsTab.tsx',
@@ -30,69 +37,79 @@ let totalMathViolations = 0;
 let totalEmojiViolations = 0;
 
 // 1. Zero Inline Financial Math Audit using TypeScript AST
-console.log('--- 1. AST AUDIT: ZERO INLINE FINANCIAL MATH IN JSX ---');
-for (const relPath of filesToAudit) {
-  const fullPath = path.resolve(process.cwd(), relPath);
-  if (!fs.existsSync(fullPath)) {
-    console.error(`File NOT found: ${relPath}`);
-    process.exit(1);
-  }
-  const code = fs.readFileSync(fullPath, 'utf8');
-  const sourceFile = ts.createSourceFile(
-    fullPath,
-    code,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX
-  );
+function runMathAstAudit() {
+  using api = new API();
+  let violationsCount = 0;
 
-  const fileViolations = [];
+  console.log('--- 1. AST AUDIT: ZERO INLINE FINANCIAL MATH IN JSX ---');
+  for (const relPath of filesToAudit) {
+    const fullPath = path.resolve(process.cwd(), relPath);
+    if (!fs.existsSync(fullPath)) {
+      console.error(`File NOT found: ${relPath}`);
+      return { missingFile: true, violationsCount };
+    }
+    const code = fs.readFileSync(fullPath, 'utf8');
+    using retained = api.createSourceFile(fullPath, code, {
+      scriptKind: ScriptKind.TSX,
+    });
+    const { sourceFile } = retained;
 
-  function checkNode(node, insideJsx) {
-    const isJsxExpr = ts.isJsxExpression(node);
-    const nowInsideJsx = insideJsx || isJsxExpr;
+    const fileViolations = [];
 
-    if (nowInsideJsx && ts.isBinaryExpression(node)) {
-      const op = node.operatorToken.kind;
-      const isArithmetic =
-        op === ts.SyntaxKind.PlusToken ||
-        op === ts.SyntaxKind.MinusToken ||
-        op === ts.SyntaxKind.AsteriskToken ||
-        op === ts.SyntaxKind.SlashToken ||
-        op === ts.SyntaxKind.PercentToken;
+    function checkNode(node, insideJsx) {
+      const isJsxExpr = isJsxExpression(node);
+      const nowInsideJsx = insideJsx || isJsxExpr;
 
-      if (isArithmetic) {
-        // Exclude string concatenation (where left or right is string literal)
-        const leftIsString = ts.isStringLiteral(node.left) || ts.isNoSubstitutionTemplateLiteral(node.left);
-        const rightIsString = ts.isStringLiteral(node.right) || ts.isNoSubstitutionTemplateLiteral(node.right);
-        if (op === ts.SyntaxKind.PlusToken && (leftIsString || rightIsString)) {
-          // Allowed string concatenation
-        } else {
-          const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
-          fileViolations.push({
-            line: line + 1,
-            character: character + 1,
-            text: node.getText(sourceFile),
-          });
+      if (nowInsideJsx && isBinaryExpression(node)) {
+        const op = node.operatorToken.kind;
+        const isArithmetic =
+          op === SyntaxKind.PlusToken ||
+          op === SyntaxKind.MinusToken ||
+          op === SyntaxKind.AsteriskToken ||
+          op === SyntaxKind.SlashToken ||
+          op === SyntaxKind.PercentToken;
+
+        if (isArithmetic) {
+          // Exclude string concatenation (where left or right is string literal)
+          const leftIsString = isStringLiteral(node.left) || isNoSubstitutionTemplateLiteral(node.left);
+          const rightIsString = isStringLiteral(node.right) || isNoSubstitutionTemplateLiteral(node.right);
+          if (op === SyntaxKind.PlusToken && (leftIsString || rightIsString)) {
+            // Allowed string concatenation
+          } else {
+            const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+            fileViolations.push({
+              line: line + 1,
+              character: character + 1,
+              text: node.getText(sourceFile),
+            });
+          }
         }
       }
+
+      node.forEachChild((child) => checkNode(child, nowInsideJsx));
     }
 
-    ts.forEachChild(node, (child) => checkNode(child, nowInsideJsx));
-  }
+    sourceFile.forEachChild((node) => checkNode(node, false));
 
-  ts.forEachChild(sourceFile, (node) => checkNode(node, false));
-
-  if (fileViolations.length === 0) {
-    console.log(`PASS: ${relPath} — 0 inline math operators in JSX`);
-  } else {
-    console.error(`FAIL: ${relPath} — ${fileViolations.length} inline math violation(s):`);
-    for (const v of fileViolations) {
-      console.error(`   Line ${v.line}:${v.character} -> ${v.text}`);
+    if (fileViolations.length === 0) {
+      console.log(`PASS: ${relPath} — 0 inline math operators in JSX`);
+    } else {
+      console.error(`FAIL: ${relPath} — ${fileViolations.length} inline math violation(s):`);
+      for (const v of fileViolations) {
+        console.error(`   Line ${v.line}:${v.character} -> ${v.text}`);
+      }
+      violationsCount += fileViolations.length;
     }
-    totalMathViolations += fileViolations.length;
   }
+
+  return { missingFile: false, violationsCount };
 }
+
+const mathAudit = runMathAstAudit();
+if (mathAudit.missingFile) {
+  process.exit(1);
+}
+totalMathViolations = mathAudit.violationsCount;
 
 // 2. WhatsApp & UI Emoji Audit
 console.log('\n--- 2. EMOJI AUDIT: ZERO UNICODE EMOJIS OR DINGBATS ---');
