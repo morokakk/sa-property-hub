@@ -132,14 +132,28 @@ export function calculateInspectionDepositSummary(
  */
 export function normalizeWhatsAppPhone(phone?: string): string {
   if (!phone) return '';
-  const digitsOnly = phone.replace(/\D/g, '');
+  let digitsOnly = phone.replace(/\D/g, '');
   if (!digitsOnly) return '';
 
+  // Strip international exit prefix '00' (e.g., 0027 82 123 4567 -> 27821234567)
+  if (digitsOnly.startsWith('00') && digitsOnly.length > 4) {
+    digitsOnly = digitsOnly.slice(2);
+  }
+
+  // Strip SA trunk '0' after country code (e.g., +27 (0)82 123 4567 / 270821234567 -> 27821234567)
+  if (digitsOnly.startsWith('270') && digitsOnly.length === 12) {
+    return `27${digitsOnly.slice(3)}`;
+  }
+
+  // Convert local 10-digit SA number (e.g., 082 123 4567 -> 27821234567)
   if (digitsOnly.startsWith('0') && digitsOnly.length === 10) {
     return `27${digitsOnly.slice(1)}`;
   }
-  if (digitsOnly.startsWith('27') && digitsOnly.length >= 11) {
-    return digitsOnly;
+
+  // Reject non-dialable lengths (valid E.164 numbers are 7–15 digits)
+  if (digitsOnly.length < 7 || digitsOnly.length > 15) {
+    return '';
   }
+
   return digitsOnly;
 }

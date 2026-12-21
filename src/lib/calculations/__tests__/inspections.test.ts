@@ -208,17 +208,29 @@ describe('8-Point Property Inspection Engine (RHA Section 5)', () => {
   });
 
   describe('normalizeWhatsAppPhone', () => {
-    it('converts local SA numbers to international format', () => {
+    it('converts local SA, trunk-zero +27 (0), and 0027 numbers to clean E.164 digits', () => {
       expect(normalizeWhatsAppPhone('0821234567')).toBe('27821234567');
       expect(normalizeWhatsAppPhone('082 123 4567')).toBe('27821234567');
+      expect(normalizeWhatsAppPhone('082-123-4567')).toBe('27821234567');
       expect(normalizeWhatsAppPhone('+27 82 123 4567')).toBe('27821234567');
       expect(normalizeWhatsAppPhone('(082) 123-4567')).toBe('27821234567');
+      expect(normalizeWhatsAppPhone('+27 (0)82 123 4567')).toBe('27821234567');
+      expect(normalizeWhatsAppPhone('270821234567')).toBe('27821234567');
+      expect(normalizeWhatsAppPhone('0027 82 123 4567')).toBe('27821234567');
+      expect(normalizeWhatsAppPhone('27821234567')).toBe('27821234567');
     });
 
-    it('handles invalid or empty phone numbers gracefully', () => {
+    it('preserves valid non-SA international numbers', () => {
+      expect(normalizeWhatsAppPhone('+44 7911 123456')).toBe('447911123456');
+      expect(normalizeWhatsAppPhone('+1 (415) 555-0199')).toBe('14155550199');
+    });
+
+    it('handles invalid, too-short, too-long, or empty phone numbers gracefully', () => {
       expect(normalizeWhatsAppPhone('')).toBe('');
       expect(normalizeWhatsAppPhone(undefined)).toBe('');
       expect(normalizeWhatsAppPhone('abc')).toBe('');
+      expect(normalizeWhatsAppPhone('12345')).toBe('');
+      expect(normalizeWhatsAppPhone('1234567890123456')).toBe('');
     });
   });
 

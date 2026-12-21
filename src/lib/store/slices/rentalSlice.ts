@@ -440,7 +440,7 @@ export const createRentalSlice: StateCreator<
   markRentalAsSold: (rentalId, actualSalePrice, netCashProceeds, soldDate, exitNotes) =>
     set((state) => {
       const rental = state.rentals.find((r) => r.id === rentalId);
-      if (!rental) return state;
+      if (!rental || rental.status === 'Sold') return state;
       return {
         rentals: state.rentals.map((r) =>
           r.id === rentalId
@@ -462,11 +462,11 @@ export const createRentalSlice: StateCreator<
   reopenRental: (rentalId) =>
     set((state) => {
       const rental = state.rentals.find((r) => r.id === rentalId);
-      if (!rental) return state;
+      if (!rental || rental.status !== 'Sold') return state;
       const deducted = Math.max(0, state.liquidCapitalReserve - (rental.netCashProceedsZAR || 0));
       const reopenedRental: RentalProperty = {
         ...rental,
-        status: 'Occupied',
+        status: reconcilePropertyStatus(rental.leases),
         actualSalePriceZAR: undefined,
         netCashProceedsZAR: undefined,
         soldDate: undefined,

@@ -85,6 +85,54 @@ const DEPARTURE_REASONS: TenantDepartureReason[] = [
   'Other',
 ];
 
+export function deriveNoticeFormStateForLease(
+  targetLease?: Lease,
+  prefillReplacement?: NoticeReplacementPrefill | null,
+  now: Date = new Date()
+) {
+  const todayStr = now.toISOString().split('T')[0];
+  const nextMonthEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0)
+    .toISOString()
+    .split('T')[0];
+
+  const isNoticeGiven = targetLease?.status === 'Notice Given';
+  const startDefault = targetLease?.vacationDate || nextMonthEnd;
+  const oneYearLater = new Date(new Date(startDefault).getTime() + 365 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .split('T')[0];
+
+  return {
+    activeView: (isNoticeGiven || prefillReplacement ? 'finalize' : 'notice') as
+      | 'notice'
+      | 'finalize',
+    noticeGivenDate: isNoticeGiven ? targetLease?.noticeGivenDate || todayStr : todayStr,
+    vacationDate: isNoticeGiven ? targetLease?.vacationDate || nextMonthEnd : nextMonthEnd,
+    noticeReason: isNoticeGiven
+      ? targetLease?.noticeReason || DEPARTURE_REASONS[0]
+      : DEPARTURE_REASONS[0],
+    noticeNotes: isNoticeGiven ? targetLease?.noticeNotes || '' : '',
+    finalVacationDate: isNoticeGiven ? targetLease?.vacationDate || todayStr : todayStr,
+    finalReason: isNoticeGiven
+      ? targetLease?.noticeReason || DEPARTURE_REASONS[0]
+      : DEPARTURE_REASONS[0],
+    forwardingNotes: '',
+    transitionAction: (prefillReplacement ? 'replacement' : 'vacant') as 'vacant' | 'replacement',
+    newTenantName: prefillReplacement ? prefillReplacement.tenantName : '',
+    newTenantPhone: prefillReplacement ? prefillReplacement.tenantPhone || '' : '',
+    newTenantEmail: '',
+    newMonthlyRent: targetLease?.monthlyRentZAR ?? 0,
+    newDepositHeld: targetLease
+      ? prefillReplacement?.recommendedDepositZAR ??
+        (prefillReplacement
+          ? targetLease.depositHeldZAR || targetLease.monthlyRentZAR
+          : targetLease.depositHeldZAR)
+      : 0,
+    newLeaseStartDate: targetLease ? startDefault : '',
+    newLeaseEndDate: targetLease ? oneYearLater : '',
+    exitFallbackDate: isNoticeGiven ? targetLease?.vacationDate || todayStr : todayStr,
+  };
+}
+
 export function TenantNoticeModal({
   isOpen,
   property,
@@ -160,75 +208,40 @@ export function TenantNoticeModal({
     setCustomDepositRefund('');
   };
 
+  const hydrateLeaseState = (
+    targetLease?: Lease,
+    prefill?: NoticeReplacementPrefill | null
+  ) => {
+    const next = deriveNoticeFormStateForLease(targetLease, prefill);
+    setActiveView(next.activeView);
+    setNoticeGivenDate(next.noticeGivenDate);
+    setVacationDate(next.vacationDate);
+    setNoticeReason(next.noticeReason);
+    setNoticeNotes(next.noticeNotes);
+    setFinalVacationDate(next.finalVacationDate);
+    setFinalReason(next.finalReason);
+    setForwardingNotes(next.forwardingNotes);
+    setActivePrefill(prefill ?? null);
+    setDeclineCompetingForUnit(true);
+    setTransitionAction(next.transitionAction);
+    setNewTenantName(next.newTenantName);
+    setNewTenantPhone(next.newTenantPhone);
+    setNewTenantEmail(next.newTenantEmail);
+    if (targetLease) {
+      setNewMonthlyRent(next.newMonthlyRent);
+      setNewDepositHeld(next.newDepositHeld);
+      setNewLeaseStartDate(next.newLeaseStartDate);
+      setNewLeaseEndDate(next.newLeaseEndDate);
+    }
+    initializeExitRecord(targetLease, next.exitFallbackDate);
+  };
+
   useEffect(() => {
     if (isOpen && property) {
       const targetId = initialLeaseId || property.leases?.[0]?.id || '';
       setSelectedLeaseId(targetId);
-
       const targetLease = property.leases?.find((l) => l.id === targetId) || property.leases?.[0];
-      const todayStr = new Date().toISOString().split('T')[0];
-
-      // Default vacation date: end of following month
-      const now = new Date();
-      const nextMonthEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0)
-        .toISOString()
-        .split('T')[0];
-
-      if (targetLease?.status === 'Notice Given') {
-        setActiveView('finalize');
-        setNoticeGivenDate(targetLease.noticeGivenDate || todayStr);
-        setVacationDate(targetLease.vacationDate || nextMonthEnd);
-        setNoticeReason(targetLease.noticeReason || DEPARTURE_REASONS[0]);
-        setNoticeNotes(targetLease.noticeNotes || '');
-
-        setFinalVacationDate(targetLease.vacationDate || todayStr);
-        setFinalReason(targetLease.noticeReason || DEPARTURE_REASONS[0]);
-        initializeExitRecord(targetLease, targetLease.vacationDate || todayStr);
-      } else {
-        setActiveView(prefillReplacement ? 'finalize' : 'notice');
-        setNoticeGivenDate(todayStr);
-        setVacationDate(nextMonthEnd);
-        setNoticeReason(DEPARTURE_REASONS[0]);
-        setNoticeNotes('');
-
-        setFinalVacationDate(todayStr);
-        setFinalReason(DEPARTURE_REASONS[0]);
-        initializeExitRecord(targetLease, todayStr);
-      }
-
-      setForwardingNotes('');
-
-      if (prefillReplacement) {
-        setActivePrefill(prefillReplacement);
-        setDeclineCompetingForUnit(true);
-        setTransitionAction('replacement');
-        setNewTenantName(prefillReplacement.tenantName);
-        setNewTenantPhone(prefillReplacement.tenantPhone || '');
-        setNewTenantEmail('');
-      } else {
-        setActivePrefill(null);
-        setDeclineCompetingForUnit(true);
-        setTransitionAction('vacant');
-        setNewTenantName('');
-        setNewTenantPhone('');
-        setNewTenantEmail('');
-      }
-
-      if (targetLease) {
-        setNewMonthlyRent(targetLease.monthlyRentZAR);
-        setNewDepositHeld(
-          prefillReplacement?.recommendedDepositZAR ??
-            (prefillReplacement
-              ? targetLease.depositHeldZAR || targetLease.monthlyRentZAR
-              : targetLease.depositHeldZAR)
-        );
-        const startDefault = targetLease.vacationDate || nextMonthEnd;
-        setNewLeaseStartDate(startDefault);
-        const oneYearLater = new Date(new Date(startDefault).getTime() + 365 * 24 * 60 * 60 * 1000)
-          .toISOString()
-          .split('T')[0];
-        setNewLeaseEndDate(oneYearLater);
-      }
+      hydrateLeaseState(targetLease, prefillReplacement);
     }
   }, [isOpen, property, initialLeaseId, prefillReplacement]);
 
@@ -238,18 +251,8 @@ export function TenantNoticeModal({
 
   const handleLeaseChange = (leaseId: string) => {
     setSelectedLeaseId(leaseId);
-    setActivePrefill(null);
     const target = leases.find((l) => l.id === leaseId);
-    if (target?.status === 'Notice Given') {
-      setActiveView('finalize');
-      const vacDate = target.vacationDate || new Date().toISOString().split('T')[0];
-      setFinalVacationDate(vacDate);
-      setFinalReason(target.noticeReason || DEPARTURE_REASONS[0]);
-      initializeExitRecord(target, vacDate);
-    } else {
-      setActiveView('notice');
-      initializeExitRecord(target, new Date().toISOString().split('T')[0]);
-    }
+    hydrateLeaseState(target, null);
   };
 
   const inspectionSummary = calculateInspectionDepositSummary(

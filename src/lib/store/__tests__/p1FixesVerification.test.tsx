@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { usePortfolioStore } from '../usePortfolioStore';
 import { buildConsolidatedMonthPaidEntries } from '@/hooks/rentals/useRentalPortfolio';
 import { RentalPaymentsTab } from '@/components/rentals/RentalPaymentsTab';
-import type { RentalProperty, FlipProject, DevelopmentProject, FundingSource } from '@/types';
+import { getNextMonthKey } from '@/lib/calculations/arrears';
+import { deriveNoticeFormStateForLease } from '@/components/rentals/modals/TenantNoticeModal';
+import type { RentalProperty, FlipProject, DevelopmentProject, FundingSource, Lease } from '@/types';
 
 function makeRental(id: string, leases: RentalProperty['leases'], paymentRecords: RentalProperty['paymentRecords'] = []): RentalProperty {
   return {
@@ -300,5 +302,116 @@ describe('5 P1 Bug Fixes Verification', () => {
     const keptFlip = state.flips.find((f) => f.id === 'flip-2')!;
     expect(keptFlip.convertedToRentalId).toBe('r-keep');
     expect(keptFlip.linkedRentalPropertyId).toBe('r-keep');
+  });
+
+  it('#17 getNextMonthKey rolls December over cleanly including malformed/out-of-range fallback inputs', () => {
+    expect(getNextMonthKey('2026-12')).toBe('2027-01');
+    expect(getNextMonthKey('2026-01')).toBe('2026-02');
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-15T10:00:00.000Z'));
+    expect(getNextMonthKey('bad-input')).toBe('2027-01');
+    expect(getNextMonthKey('2026-13')).toBe('2027-01');
+    expect(getNextMonthKey('2026-00')).toBe('2027-01');
+  });
+
+  it('#16 deriveNoticeFormStateForLease resets form fields cleanly when switching between Notice Given and Occupied units', () => {
+    const now = new Date('2026-12-21T10:00:00.000Z');
+    const unitA: Lease = {
+      id: 'lease-a',
+      unitName: 'Unit A',
+      tenantName: 'Outgoing Tenant',
+      leaseStartDate: '2025-01-01',
+      leaseEndDate: '2026-12-31',
+      monthlyRentZAR: 12_000,
+      depositHeldZAR: 12_000,
+      annualEscalationPercent: 7,
+      status: 'Notice Given',
+      noticeGivenDate: '2026-11-30',
+      vacationDate: '2026-12-31',
+      noticeReason: 'Purchased own home',
+      noticeNotes: 'Keys at security gate',
+    };
+    const unitB: Lease = {
+      id: 'lease-b',
+      unitName: 'Unit B',
+      tenantName: 'Current Tenant',
+      leaseStartDate: '2026-01-01',
+      leaseEndDate: '2027-01-01',
+      monthlyRentZAR: 9_500,
+      depositHeldZAR: 19_000,
+      annualEscalationPercent: 7,
+      status: 'Occupied',
+    };
+
+    const stateA = deriveNoticeFormStateForLease(unitA, null, now);
+    expect(stateA.activeView).toBe('finalize');
+    expect(stateA.noticeGivenDate).toBe('2026-11-30');
+    expect(stateA.vacationDate).toBe('2026-12-31');
+    expect(stateA.noticeReason).toBe('Purchased own home');
+    expect(stateA.noticeNotes).toBe('Keys at security gate');
+    expect(stateA.newMonthlyRent).toBe(12_000);
+
+    const stateB = deriveNoticeFormStateForLease(unitB, null, now);
+    expect(stateB.activeView).toBe('notice');
+    expect(stateB.noticeGivenDate).toBe('2026-12-21');
+    expect(stateB.noticeReason).toBe('Relocating / work transfer');
+    expect(stateB.noticeNotes).toBe('');
+    expect(stateB.newMonthlyRent).toBe(9_500);
+    expect(stateB.newDepositHeld).toBe(19_000);
+    expect(stateB.forwardingNotes).toBe('');
+  });
+
+  it('#16 markRentalAsSold is idempotent and reopenRental derives status from active leases', () => {
+    const baseLease = (id: string, status: Lease['status']): Lease => ({
+      id,
+      unitName: id,
+      tenantName: status === 'Vacant' ? 'Vacant' : 'Tenant',
+      leaseStartDate: '2026-01-01',
+      leaseEndDate: '2027-01-01',
+      monthlyRentZAR: 10_000,
+      depositHeldZAR: 0,
+      annualEscalationPercent: 7,
+      status,
+    });
+
+    const vacantProp = makeRental('r-vac', [baseLease('lv1', 'Vacant')]);
+    const mixedProp = makeRental('r-mix', [baseLease('lm1', 'Occupied'), baseLease('lm2', 'Vacant')]);
+    const occupiedProp = makeRental('r-occ', [baseLease('lo1', 'Occupied')]);
+
+    usePortfolioStore.setState({
+      rentals: [vacantProp, mixedProp, occupiedProp],
+      liquidCapitalReserve: 100_000,
+    });
+
+    // First sale credits R 500,000
+    usePortfolioStore.getState().markRentalAsSold('r-vac', 1_800_000, 500_000, '2026-12-21', 'Sold once');
+    expect(usePortfolioStore.getState().liquidCapitalReserve).toBe(600_000);
+    expect(usePortfolioStore.getState().rentals.find((r) => r.id === 'r-vac')?.actualSalePriceZAR).toBe(1_800_000);
+
+    // Second sale call on already-Sold property is a strict no-op
+    usePortfolioStore.getState().markRentalAsSold('r-vac', 2_200_000, 900_000, '2026-12-22', 'Duplicate');
+    expect(usePortfolioStore.getState().liquidCapitalReserve).toBe(600_000);
+    expect(usePortfolioStore.getState().rentals.find((r) => r.id === 'r-vac')?.actualSalePriceZAR).toBe(1_800_000);
+    expect(usePortfolioStore.getState().rentals.find((r) => r.id === 'r-vac')?.exitNotes).toBe('Sold once');
+
+    // Reopen restores Vacant and reverses proceeds once
+    usePortfolioStore.getState().reopenRental('r-vac');
+    expect(usePortfolioStore.getState().rentals.find((r) => r.id === 'r-vac')?.status).toBe('Vacant');
+    expect(usePortfolioStore.getState().liquidCapitalReserve).toBe(100_000);
+
+    // Repeat reopen is a strict no-op
+    usePortfolioStore.getState().reopenRental('r-vac');
+    expect(usePortfolioStore.getState().liquidCapitalReserve).toBe(100_000);
+
+    // Mixed multi-unit restores 'Partially Vacant'
+    usePortfolioStore.getState().markRentalAsSold('r-mix', 2_000_000, 300_000, '2026-12-21', '');
+    usePortfolioStore.getState().reopenRental('r-mix');
+    expect(usePortfolioStore.getState().rentals.find((r) => r.id === 'r-mix')?.status).toBe('Partially Vacant');
+
+    // Fully occupied restores 'Occupied'
+    usePortfolioStore.getState().markRentalAsSold('r-occ', 1_500_000, 200_000, '2026-12-21', '');
+    usePortfolioStore.getState().reopenRental('r-occ');
+    expect(usePortfolioStore.getState().rentals.find((r) => r.id === 'r-occ')?.status).toBe('Occupied');
   });
 });

@@ -82,12 +82,14 @@ export function formatMonthLabel(monthKey: string): string {
  * Returns the next 'YYYY-MM' billing month.
  */
 export function getNextMonthKey(monthKey: string): string {
-  const [yStr, mStr] = monthKey.split('-');
+  const safe = typeof monthKey === 'string' ? monthKey : '';
+  const [yStr, mStr] = safe.split('-');
   const y = parseInt(yStr, 10);
   const m = parseInt(mStr, 10);
-  if (isNaN(y) || isNaN(m)) {
+  if (isNaN(y) || isNaN(m) || m < 1 || m > 12) {
     const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 2).padStart(2, '0')}`;
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
   }
   const nextMonth = m === 12 ? 1 : m + 1;
   const nextYear = m === 12 ? y + 1 : y;
