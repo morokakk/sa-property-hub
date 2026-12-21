@@ -9,7 +9,9 @@ import {
   LocalSupplier,
 } from '@/types';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
+import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { formatZoningTransitionLabel } from '@/lib/calculations/zoning';
+import { formatSastDateISO, parseSaDateToISO } from '@/lib/utils/saDate';
 
 export function formatZoningSummary(zoning?: ZoningProfile): string {
   if (!zoning) return '';
@@ -156,7 +158,34 @@ export function buildRentalsCSV(rentals: RentalProperty[]): string {
 
   const rows = rentals.map((r) => {
     const cashflow = calculateRentalCashflow(r);
+    const arrears = calculatePropertyArrears(r);
     const totalDepositHeld = getTotalDepositsHeldZAR(r);
+    const leases = r.leases || [];
+    const totalUnits = Math.max(leases.length, r.numberOfUnits ?? 1);
+
+    let tenantName = leases[0]?.tenantName || '';
+    let tenantPhone = leases[0]?.tenantPhone || '';
+    let tenantEmail = leases[0]?.tenantEmail || '';
+    let leaseStartDate = leases[0]?.leaseStartDate || '';
+    let leaseEndDate = leases[0]?.leaseEndDate || '';
+
+    if (leases.length > 1) {
+      const activeLeases = leases.filter((l) => l.status !== 'Vacant');
+      const sourceLeases = activeLeases.length > 0 ? activeLeases : leases;
+      const joinUnique = (values: (string | undefined)[]) =>
+        Array.from(new Set(values.map((v) => (v || '').trim()).filter(Boolean))).join(' | ');
+      const pickEarliestDate = (values: (string | undefined)[]) =>
+        values
+          .map((v) => (v || '').trim())
+          .filter(Boolean)
+          .sort((a, b) => (parseSaDateToISO(a) || a).localeCompare(parseSaDateToISO(b) || b))[0] || '';
+
+      tenantName = joinUnique(sourceLeases.map((l) => l.tenantName));
+      tenantPhone = joinUnique(sourceLeases.map((l) => l.tenantPhone));
+      tenantEmail = joinUnique(sourceLeases.map((l) => l.tenantEmail));
+      leaseStartDate = pickEarliestDate(sourceLeases.map((l) => l.leaseStartDate));
+      leaseEndDate = pickEarliestDate(sourceLeases.map((l) => l.leaseEndDate));
+    }
 
     return [
       escapeCSV(r.title),
@@ -164,7 +193,7 @@ export function buildRentalsCSV(rentals: RentalProperty[]): string {
       escapeCSV(r.city),
       escapeCSV(r.province || ''),
       escapeCSV(r.propertyType),
-      r.numberOfUnits ?? 1,
+      totalUnits,
       escapeCSV(formatOccupiedUnitsSummary(r)),
       r.floorAreaSqm || '',
       escapeCSV(r.status),
@@ -174,13 +203,13 @@ export function buildRentalsCSV(rentals: RentalProperty[]): string {
       r.loanTermYears ?? 20,
       r.monthlyBondPaymentZAR || 0,
       r.extraMonthlyPaymentZAR || 0,
-      escapeCSV(r.leases?.[0]?.tenantName || ''),
-      escapeCSV(r.leases?.[0]?.tenantPhone || ''),
-      escapeCSV(r.leases?.[0]?.tenantEmail || ''),
-      escapeCSV(r.leases?.[0]?.leaseStartDate || ''),
-      escapeCSV(r.leases?.[0]?.leaseEndDate || ''),
+      escapeCSV(tenantName),
+      escapeCSV(tenantPhone),
+      escapeCSV(tenantEmail),
+      escapeCSV(leaseStartDate),
+      escapeCSV(leaseEndDate),
       totalDepositHeld,
-      r.monthlyGrossRentZAR || cashflow.grossRentZAR || 0,
+      cashflow.grossRentZAR,
       cashflow.ancillaryIncomeZAR || 0,
       r.monthlyLeviesZAR || 0,
       r.monthlyRatesTaxesZAR || 0,
@@ -192,7 +221,7 @@ export function buildRentalsCSV(rentals: RentalProperty[]): string {
       cashflow.agencyCommissionZAR || 0,
       r.monthlyMaintenanceReserveZAR || 0,
       r.section13sexAnnualShieldZAR || 0,
-      r.unpaidUtilityArrearsZAR || 0,
+      arrears.effectiveArrearsZAR,
       cashflow.netMonthlyCashflowZAR,
       escapeCSV(formatZoningSummary(r.zoningProfile)),
       (r.applicants || []).length,
@@ -207,7 +236,7 @@ export function buildRentalsCSV(rentals: RentalProperty[]): string {
  */
 export function exportRentalsCSV(rentals: RentalProperty[]) {
   const csv = buildRentalsCSV(rentals);
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = formatSastDateISO();
   downloadCSV(csv, `sa-rentals-register-${dateStr}.csv`);
 }
 
@@ -259,7 +288,7 @@ export function exportFlipBOQCSV(flip: FlipProject) {
 
   const csv = [headers.join(','), ...rows].join('\r\n');
   const slug = flip.title.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = formatSastDateISO();
   downloadCSV(csv, `boq-${slug}-${dateStr}.csv`);
 }
 
@@ -369,7 +398,7 @@ export function buildOpportunitiesCSV(deals: OpportunityDeal[]): string {
  */
 export function exportOpportunitiesCSV(deals: OpportunityDeal[]) {
   const csv = buildOpportunitiesCSV(deals);
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = formatSastDateISO();
   downloadCSV(csv, `sa-opportunity-pipeline-${dateStr}.csv`);
 }
 
@@ -437,7 +466,7 @@ export function buildFundingCSV(funding: FundingSource[]): string {
  */
 export function exportFundingCSV(funding: FundingSource[]) {
   const csv = buildFundingCSV(funding);
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = formatSastDateISO();
   downloadCSV(csv, `sa-private-funding-${dateStr}.csv`);
 }
 
@@ -481,7 +510,7 @@ export function buildSuppliersCSV(suppliers: LocalSupplier[]): string {
  */
 export function exportSuppliersCSV(suppliers: LocalSupplier[]) {
   const csv = buildSuppliersCSV(suppliers);
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = formatSastDateISO();
   downloadCSV(csv, `sa-property-suppliers-${dateStr}.csv`);
 }
 

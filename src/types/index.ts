@@ -1253,6 +1253,8 @@ export interface AiSettings {
 // Extracted Rental Unit from Visual Statement Parser
 export interface ExtractedRentalUnit {
   propertyName: string; // e.g. "Clearwater Village 128"
+  unitName?: string; // Optional specific unit identifier for multi-unit properties
+  unitLabel?: string; // Alias for unitName
   address?: string;
   propertyAddress?: string;
   tenantName?: string; // e.g. "Bongani June Mwale"

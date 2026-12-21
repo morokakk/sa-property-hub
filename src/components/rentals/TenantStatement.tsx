@@ -59,6 +59,7 @@ import {
   StatementPeriodOption,
   calculateRemainingLeaseTerm,
 } from '@/lib/calculations/arrears';
+import { buildTenantEftReference } from '@/lib/calculations/paymentReference';
 import { sendStatementEmail } from '@/app/actions/sendStatementEmail';
 import { generateTenantStatementPdf } from '@/lib/pdf/generateTenantStatementPdf';
 import CloudPublishModal from './CloudPublishModal';
@@ -784,7 +785,7 @@ export default function TenantStatement({
           accountType: investorProfile.accountType || 'Cheque / Current',
           branchCode: investorProfile.branchCode || '250655',
           swiftCode: investorProfile.swiftCode,
-          paymentReference: `${(selectedLease?.tenantName || 'TENANT').replace(/\s+/g, '-').toUpperCase()} - ${(selectedLease?.unitName || 'UNIT').replace(/\s+/g, '').toUpperCase()}`,
+          paymentReference: buildTenantEftReference(selectedLease?.unitName, selectedLease?.tenantName),
           remittanceInstructions: investorProfile.remittanceInstructions,
         } : undefined,
       });
@@ -2367,7 +2368,7 @@ export default function TenantStatement({
                       ? `INV-${selectedAncillary.tenantName.substring(0, 10).replace(/\s+/g, '').toUpperCase()}-${rental.title.substring(0, 10).replace(/\s+/g, '').toUpperCase()}`
                       : isConsolidated
                       ? `MASTER-${rental.title.substring(0, 15).replace(/\s+/g, '').toUpperCase()}`
-                      : `${(selectedLease?.tenantName || 'TENANT').replace(/\s+/g, '-').toUpperCase()} - ${(selectedLease?.unitName || 'UNIT').replace(/\s+/g, '').toUpperCase()}`}
+                      : buildTenantEftReference(selectedLease?.unitName, selectedLease?.tenantName)}
                   </span>
                 </div>
                 <div className="text-left sm:text-right">

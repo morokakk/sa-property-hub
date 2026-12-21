@@ -54,6 +54,7 @@ import {
   normalizeWhatsAppPhone,
 } from '@/lib/calculations/inspections';
 import { sanitizeSafeHttpUrl } from '@/lib/utils/urlSanitizer';
+import { buildTenantEftReference } from '@/lib/calculations/paymentReference';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 interface TenantStatementViewerProps {
@@ -1890,7 +1891,7 @@ export default function TenantStatementViewer({
                 <p>
                   <strong>Payment Reference:</strong>{' '}
                   <span className="font-mono font-bold text-slate-900 bg-white px-2 py-0.5 rounded-sm border border-slate-200">
-                    {lease.unitName.replace(/\s+/g, '').toUpperCase()}-{lease.tenantName.split(' ').slice(-1)[0].toUpperCase()}
+                    {buildTenantEftReference(lease.unitName, lease.tenantName)}
                   </span>
                 </p>
               </div>

@@ -13,6 +13,7 @@ import {
 import { computeAcquisitionCosts } from '@/lib/calculations/sarsTax';
 import { calculateDealMetrics, calculateMonthlyBondRepayment } from '@/lib/calculations/propertyMetrics';
 import { captureSanitizedError } from '@/lib/analytics/posthogClient';
+import { formatSastDateISO, parseSaDateToISO } from '@/lib/utils/saDate';
 
 export interface ValidationErrorItem {
   row: number;
@@ -179,7 +180,7 @@ function getFirstColVal(headerMap: Map<string, number>, row: unknown[], keys: st
 export function parseDateString(val: unknown): string {
   if (val === undefined || val === null) return '';
   if (val instanceof Date && !isNaN(val.getTime())) {
-    return val.toISOString().split('T')[0];
+    return formatSastDateISO(val);
   }
   const fromExcelSerial = (serial: number): string =>
     new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86_400_000)
@@ -198,6 +199,10 @@ export function parseDateString(val: unknown): string {
     if (num > 20_000 && num < 100_000) {
       return fromExcelSerial(num);
     }
+  }
+  const parsedSa = parseSaDateToISO(str);
+  if (parsedSa) {
+    return parsedSa;
   }
   return str;
 }
@@ -842,7 +847,7 @@ export function parsePipelineRows(rawRows: unknown[][]): ParseResult<Opportunity
     return idx !== undefined ? row[idx] : undefined;
   };
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatSastDateISO();
 
   for (let r = 1; r < rawRows.length; r++) {
     const row = rawRows[r];
@@ -1181,7 +1186,7 @@ export function parseRentalsRows(rawRows: unknown[][]): ParseResult<RentalProper
     return str;
   };
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatSastDateISO();
 
   for (let r = 1; r < rawRows.length; r++) {
     const row = rawRows[r];
@@ -1276,7 +1281,7 @@ export function parseRentalsRows(rawRows: unknown[][]): ParseResult<RentalProper
     const leaseEndDate =
       parseDateString(
         getFirstColVal(headerMap, row, ['lease end date', 'lease expiry date', 'lease expiry'])
-      ) || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      ) || formatSastDateISO(new Date(Date.now() + 365 * 24 * 60 * 60 * 1000));
     const rawDepositHeld = getColVal(row, 'deposit held');
     const rawEscalation = getColVal(row, 'annual escalation');
     const agmDate = parseDateString(getColVal(row, 'agm date')) || undefined;
@@ -1574,7 +1579,7 @@ export function parseFlipsRows(rawRows: unknown[][]): ParseResult<FlipProject> {
     return idx !== undefined ? row[idx] : undefined;
   };
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatSastDateISO();
 
   for (let r = 1; r < rawRows.length; r++) {
     const row = rawRows[r];
@@ -1701,9 +1706,7 @@ export function parseFlipsRows(rawRows: unknown[][]): ParseResult<FlipProject> {
     // Target completion date defaults to today + duration months
     const targetCompletionDate =
       rawCompletionDate ||
-      new Date(Date.now() + durationMonths * 30 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .split('T')[0];
+      formatSastDateISO(new Date(Date.now() + durationMonths * 30 * 24 * 60 * 60 * 1000));
 
     const validPhases = [
       'Acquisition & Conveyancing',

@@ -1,5 +1,6 @@
 import { RentalProperty, TenantPaymentRecord, UtilityStatement, Lease, ArrearsWriteOff, PaymentAllocation } from '@/types';
 import { formatDate, formatZAR } from '@/lib/formatters';
+import { formatSastDateISO } from '@/lib/utils/saDate';
 
 export interface MonthLedgerItem {
   month: string; // 'YYYY-MM'
@@ -662,7 +663,7 @@ export function migrateNegativeArrearsToRental(rental: RentalProperty): RentalPr
         const writeOff: ArrearsWriteOff = {
           id: `woff-legacy-${rental.id}-${lease.id}`,
           leaseId: lease.id,
-          date: new Date().toISOString().split('T')[0],
+          date: formatSastDateISO(),
           amountZAR: negativeAmount,
           reason: 'Other',
           notes: 'Converted from Clear Arrears',
@@ -692,7 +693,7 @@ export function migrateNegativeArrearsToRental(rental: RentalProperty): RentalPr
     const writeOff: ArrearsWriteOff = {
       id: `woff-legacy-${rental.id}`,
       leaseId: targetLeaseId,
-      date: new Date().toISOString().split('T')[0],
+      date: formatSastDateISO(),
       amountZAR: negativeAmount,
       reason: 'Other',
       notes: 'Converted from Clear Arrears',
@@ -1115,16 +1116,23 @@ export function parseDateParts(dateStr?: string | null): ParsedDateParts | null 
     const year = parseInt(ymdMatch[1], 10);
     const month = parseInt(ymdMatch[2], 10);
     const day = ymdMatch[3] ? parseInt(ymdMatch[3], 10) : 1;
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      const isoDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      return {
-        year,
-        month,
-        day,
-        isoDate,
-        timestamp: Date.UTC(year, month - 1, day),
-      };
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const check = new Date(Date.UTC(year, month - 1, day));
+    if (
+      check.getUTCFullYear() !== year ||
+      check.getUTCMonth() !== month - 1 ||
+      check.getUTCDate() !== day
+    ) {
+      return null;
     }
+    const isoDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    return {
+      year,
+      month,
+      day,
+      isoDate,
+      timestamp: Date.UTC(year, month - 1, day),
+    };
   }
 
   // 2. Check DD/MM/YYYY or DD-MM-YYYY (common South African format)
@@ -1133,16 +1141,23 @@ export function parseDateParts(dateStr?: string | null): ParsedDateParts | null 
     const day = parseInt(dmyMatch[1], 10);
     const month = parseInt(dmyMatch[2], 10);
     const year = parseInt(dmyMatch[3], 10);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      const isoDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      return {
-        year,
-        month,
-        day,
-        isoDate,
-        timestamp: Date.UTC(year, month - 1, day),
-      };
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const check = new Date(Date.UTC(year, month - 1, day));
+    if (
+      check.getUTCFullYear() !== year ||
+      check.getUTCMonth() !== month - 1 ||
+      check.getUTCDate() !== day
+    ) {
+      return null;
     }
+    const isoDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    return {
+      year,
+      month,
+      day,
+      isoDate,
+      timestamp: Date.UTC(year, month - 1, day),
+    };
   }
 
   // 3. Check "Month Year" format e.g. "April 2026" or "Apr 2026"
@@ -1200,7 +1215,7 @@ export function calculateRemainingLeaseTerm(
 
   const startParts =
     parseDateParts(billingPeriodOrDate) ||
-    parseDateParts(new Date().toISOString());
+    parseDateParts(formatSastDateISO());
   if (!startParts) {
     return 'Expired (Month-to-Month)';
   }

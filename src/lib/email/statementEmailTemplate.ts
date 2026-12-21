@@ -1,5 +1,6 @@
 import { StatementBankingDetails } from '@/types';
 import { sanitizeSafeHttpUrl } from '@/lib/utils/urlSanitizer';
+import { buildTenantEftReference } from '@/lib/calculations/paymentReference';
 
 export interface GenerateEmailHtmlParams {
   tenantName?: string;
@@ -65,7 +66,7 @@ export function generateStatementEmailHtml(params: GenerateEmailHtmlParams): str
         swiftCode: bankingDetails.swiftCode ? escapeHtml(bankingDetails.swiftCode) : undefined,
         paymentReference: bankingDetails.paymentReference
           ? escapeHtml(bankingDetails.paymentReference)
-          : undefined,
+          : escapeHtml(buildTenantEftReference(unitName, tenantName)),
         remittanceInstructions: bankingDetails.remittanceInstructions
           ? escapeHtml(bankingDetails.remittanceInstructions)
           : undefined,

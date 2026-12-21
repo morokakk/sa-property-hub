@@ -21,6 +21,15 @@ import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { reconcilePropertyStatus, calculateAgencyCommission } from '@/lib/calculations/rentals';
 import { reevaluateTenantScorecard } from '@/lib/calculations/vettingEngine';
 import { omitDealOverride } from '@/lib/proposalCopy';
+import { formatSastDateISO } from '@/lib/utils/saDate';
+
+function mintImportedLeaseId(idx: number): string {
+  const randomSuffix =
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `lease-${Date.now()}-${idx}-${randomSuffix}`;
+}
 
 function computeActiveGrossRentZAR(leases: Lease[]): number {
   return leases
@@ -140,17 +149,18 @@ export const createRentalSlice: StateCreator<
 
     units.forEach((unit, idx) => {
       const unitKey = normalizeKey(unit.propertyName);
-      const unitAddrKey = normalizeKey(unit.address);
+      const unitAddrKey = normalizeKey(unit.address || unit.propertyAddress);
+      const unitLabel = (unit.unitName || unit.unitLabel || '').trim();
+      const unitLabelKey = normalizeKey(unitLabel);
+      const unitTenantKey = normalizeKey(unit.tenantName);
 
       const matchIndex = updatedRentals.findIndex((r) => {
         const titleKey = normalizeKey(r.title);
         const addrKey = normalizeKey(r.address);
-        if (!unitKey) return false;
+        if (!unitKey && !unitAddrKey) return false;
         return (
-          titleKey === unitKey ||
-          (unitAddrKey && addrKey === unitAddrKey) ||
-          titleKey.includes(unitKey) ||
-          unitKey.includes(titleKey)
+          (Boolean(unitKey) && titleKey === unitKey) ||
+          (Boolean(unitAddrKey) && addrKey === unitAddrKey)
         );
       });
 
@@ -164,6 +174,9 @@ export const createRentalSlice: StateCreator<
       }
 
       // Compute VAT & commission metrics accurately to avoid double-taxation
+      const hasExplicitVatInfo =
+        unit.isCommissionInclusiveOfVat !== undefined ||
+        unit.agencyCommissionVatZAR !== undefined;
       const isVatInclusive = unit.isCommissionInclusiveOfVat !== false;
       const commTotal = unit.agencyCommissionZAR ?? 0;
       const vatAmount =
@@ -178,11 +191,123 @@ export const createRentalSlice: StateCreator<
           ? Number(((commExVat / unit.grossRentZAR) * 100).toFixed(2))
           : 8.0;
 
+      const todaySast = formatSastDateISO();
+      const oneYearLaterSast = formatSastDateISO(
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+      );
+
       if (matchIndex >= 0) {
         const existing = updatedRentals[matchIndex];
+        const existingLeases = existing.leases || [];
+        let reconciledLeases: Lease[];
+
+        if (existingLeases.length === 0) {
+          reconciledLeases = [{
+            id: mintImportedLeaseId(idx),
+            unitName: unitLabel || 'Main Unit',
+            tenantName: unit.tenantName || 'Tenant Unassigned',
+            leaseStartDate: todaySast,
+            leaseEndDate: unit.leaseExpiryDate || unit.leaseEndDate || oneYearLaterSast,
+            monthlyRentZAR: unit.grossRentZAR,
+            depositHeldZAR: unit.depositHeldZAR ?? unit.grossRentZAR * 2,
+            annualEscalationPercent: 7.0,
+            status: 'Occupied',
+            statementToken: mintStatementToken(),
+          }];
+        } else if (unitLabelKey) {
+          const leaseIdx = existingLeases.findIndex(
+            (l) => normalizeKey(l.unitName) === unitLabelKey || l.id === unitLabel
+          );
+          if (leaseIdx >= 0) {
+            reconciledLeases = existingLeases.map((l, i) =>
+              i === leaseIdx
+                ? {
+                    ...l,
+                    tenantName: unit.tenantName || l.tenantName,
+                    leaseEndDate: unit.leaseExpiryDate || unit.leaseEndDate || l.leaseEndDate,
+                    depositHeldZAR: unit.depositHeldZAR ?? l.depositHeldZAR,
+                    monthlyRentZAR: unit.grossRentZAR || l.monthlyRentZAR,
+                  }
+                : l
+            );
+          } else {
+            reconciledLeases = [
+              ...existingLeases,
+              {
+                id: mintImportedLeaseId(idx),
+                unitName: unitLabel,
+                tenantName: unit.tenantName || 'Tenant Unassigned',
+                leaseStartDate: todaySast,
+                leaseEndDate: unit.leaseExpiryDate || unit.leaseEndDate || oneYearLaterSast,
+                monthlyRentZAR: unit.grossRentZAR,
+                depositHeldZAR: unit.depositHeldZAR ?? unit.grossRentZAR * 2,
+                annualEscalationPercent: 7.0,
+                status: 'Occupied',
+                statementToken: mintStatementToken(),
+              },
+            ];
+          }
+        } else if (existingLeases.length > 1) {
+          const tenantMatchIdx = unitTenantKey
+            ? existingLeases.findIndex((l) => normalizeKey(l.tenantName) === unitTenantKey)
+            : -1;
+          reconciledLeases =
+            tenantMatchIdx >= 0
+              ? existingLeases.map((l, i) =>
+                  i === tenantMatchIdx
+                    ? {
+                        ...l,
+                        tenantName: unit.tenantName || l.tenantName,
+                        leaseEndDate: unit.leaseExpiryDate || unit.leaseEndDate || l.leaseEndDate,
+                        depositHeldZAR: unit.depositHeldZAR ?? l.depositHeldZAR,
+                        monthlyRentZAR: unit.grossRentZAR || l.monthlyRentZAR,
+                      }
+                    : l
+                )
+              : existingLeases;
+        } else {
+          reconciledLeases = existingLeases.map((l, i) =>
+            i === 0
+              ? {
+                  ...l,
+                  tenantName: unit.tenantName || l.tenantName,
+                  leaseEndDate: unit.leaseExpiryDate || unit.leaseEndDate || l.leaseEndDate,
+                  depositHeldZAR: unit.depositHeldZAR ?? l.depositHeldZAR,
+                  monthlyRentZAR: unit.grossRentZAR || l.monthlyRentZAR,
+                }
+              : l
+          );
+        }
+
+        const reconciledGrossRent =
+          reconciledLeases.length > 0
+            ? computeActiveGrossRentZAR(reconciledLeases)
+            : unit.grossRentZAR;
+
+        const effectiveVatApplicable = hasExplicitVatInfo
+          ? unit.isCommissionInclusiveOfVat === true || (unit.agencyCommissionVatZAR ?? 0) > 0
+          : Boolean(existing.agencyVatApplicable);
+        const matchedVatAmount =
+          unit.agencyCommissionVatZAR !== undefined
+            ? unit.agencyCommissionVatZAR
+            : effectiveVatApplicable && commTotal > 0
+            ? (commTotal * 0.15) / 1.15
+            : 0;
+        const matchedCommExVat = effectiveVatApplicable
+          ? Math.max(0, commTotal - matchedVatAmount)
+          : commTotal;
+        const matchedBaseCommissionPercent =
+          unit.grossRentZAR > 0 && commTotal > 0
+            ? Number(((matchedCommExVat / unit.grossRentZAR) * 100).toFixed(2))
+            : (existing.agencyCommissionPercent ?? 8.0);
+
         updatedRentals[matchIndex] = {
           ...existing,
-          monthlyGrossRentZAR: unit.grossRentZAR,
+          numberOfUnits:
+            reconciledLeases.length > (existing.numberOfUnits ?? 1)
+              ? reconciledLeases.length
+              : existing.numberOfUnits,
+          monthlyGrossRentZAR: reconciledGrossRent,
           monthlyLeviesZAR:
             existing.propertyType === 'Freehold House' ? 0 : (unit.leviesZAR ?? existing.monthlyLeviesZAR),
           monthlyRatesTaxesZAR: unit.municipalRatesZAR ?? existing.monthlyRatesTaxesZAR,
@@ -192,11 +317,11 @@ export const createRentalSlice: StateCreator<
               : existing.monthlyAgentFeeZAR,
           agencyCommissionPercent:
             unit.agencyCommissionZAR !== undefined
-              ? baseCommissionPercent
+              ? matchedBaseCommissionPercent
               : existing.agencyCommissionPercent,
           agencyVatApplicable:
             unit.agencyCommissionZAR !== undefined
-              ? isVatInclusive || vatAmount > 0
+              ? effectiveVatApplicable
               : existing.agencyVatApplicable,
           marketValueZAR:
             unit.estimatedMarketValueZAR && unit.estimatedMarketValueZAR > 0
@@ -212,24 +337,7 @@ export const createRentalSlice: StateCreator<
               : existing.monthlyBondPaymentZAR,
           bondPaymentEffectiveDate:
             unit.bondPaymentEffectiveDate || existing.bondPaymentEffectiveDate,
-          leases: existing.leases?.length ? existing.leases.map((l, i) => i === 0 ? {
-            ...l,
-            tenantName: unit.tenantName || l.tenantName,
-            leaseEndDate: unit.leaseExpiryDate || unit.leaseEndDate || l.leaseEndDate,
-            depositHeldZAR: unit.depositHeldZAR ?? l.depositHeldZAR,
-            monthlyRentZAR: unit.grossRentZAR || l.monthlyRentZAR,
-          } : l) : [{
-            id: `lease-${Date.now()}`,
-            unitName: 'Main Unit',
-            tenantName: unit.tenantName || 'Tenant Unassigned',
-            leaseStartDate: new Date().toISOString().split('T')[0],
-            leaseEndDate: unit.leaseExpiryDate || unit.leaseEndDate || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-            monthlyRentZAR: unit.grossRentZAR,
-            depositHeldZAR: unit.depositHeldZAR ?? unit.grossRentZAR * 2,
-            annualEscalationPercent: 7.0,
-            status: 'Occupied',
-            statementToken: mintStatementToken(),
-          }],
+          leases: reconciledLeases,
         };
         updatedCount++;
       } else {
@@ -257,24 +365,22 @@ export const createRentalSlice: StateCreator<
           propertyType: isHouse ? 'Freehold House' : 'Sectional Title Apartment',
           marketValueZAR: marketValue,
           purchasePriceZAR: purchasePrice,
-          purchaseDate: new Date().toISOString().split('T')[0],
+          purchaseDate: todaySast,
           outstandingBondBalanceZAR: 0,
           bondInterestRatePercent: 11.75,
           monthlyBondPaymentZAR: bondPayment,
           bondPaymentEffectiveDate: unit.bondPaymentEffectiveDate,
           leases: [{
-            id: `lease-${Date.now()}-${idx}`,
-            unitName: 'Main Unit',
+            id: mintImportedLeaseId(idx),
+            unitName: unitLabel || 'Main Unit',
             tenantName: unit.tenantName || 'Tenant Unassigned',
             tenantPhone: '+27 —',
             tenantEmail: 'pending@tenant.co.za',
-            leaseStartDate: new Date().toISOString().split('T')[0],
+            leaseStartDate: todaySast,
             leaseEndDate:
               unit.leaseExpiryDate ||
               unit.leaseEndDate ||
-              new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-                .toISOString()
-                .split('T')[0],
+              oneYearLaterSast,
             monthlyRentZAR: unit.grossRentZAR,
             depositHeldZAR: unit.depositHeldZAR ?? unit.grossRentZAR * 2,
             annualEscalationPercent: 7.0,

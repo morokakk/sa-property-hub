@@ -1,5 +1,6 @@
 import { TaskItem, TaskPriority } from '@/types';
 import { parseDateParts, formatDateParts } from '@/lib/calculations/recurrence';
+import { formatSastDateISO } from '@/lib/utils/saDate';
 
 /**
  * Escapes text values per RFC 5545 Section 3.3.11:
@@ -182,7 +183,7 @@ export function exportTasksToICS(tasks: TaskItem[], filenamePrefix?: string): nu
     const link = document.createElement('a');
     link.href = url;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = formatSastDateISO();
     let filename = `moremela-tasks-${todayStr}.ics`;
 
     if (filenamePrefix) {

@@ -9,6 +9,7 @@ import {
 import { calculatePropertyArrears, formatMonthLabel, getMonthKey, calculateTenantStatementTiers } from './calculations/arrears';
 import { isEvictionActive, calculateEvictionCarryingCost } from './calculations/occupantRisk';
 import { calculateInspectionDepositSummary, ensureInspectionItems } from './calculations/inspections';
+import { buildTenantEftReference } from './calculations/paymentReference';
 
 export interface ProposalPitchParams {
   deal: {
@@ -1023,10 +1024,7 @@ export function formatTenantAccountStatementForWhatsApp(
   }
 
   // Payment Reference: Unit + Tenant Surname (e.g., UNIT1-MOKOENA)
-  const cleanUnit = unitName.replace(/\s+/g, '').toUpperCase() || 'UNIT';
-  const tenantSurname =
-    tenantName.trim().split(/\s+/).filter(Boolean).slice(-1)[0]?.toUpperCase() || 'TENANT';
-  const paymentReference = `${cleanUnit}-${tenantSurname}`;
+  const paymentReference = buildTenantEftReference(unitName, tenantName);
   const dueDateStr = getStatementDueDate(targetMonth);
 
   const hasBankDetails = Boolean(profile?.accountNumber && profile.accountNumber.trim().length > 0);
