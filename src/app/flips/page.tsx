@@ -203,6 +203,9 @@ export default function FlipsManagerPage() {
             isOpen={modals.isOpen('convert')}
             flip={active}
             totalAllInCostZAR={financials?.totalAllInCostZAR || active.purchasePriceZAR}
+            totalBOQActual={financials?.effectiveRenoCostZAR ?? 0}
+            totalHoldingCost={financials?.totalHoldingCostZAR ?? 0}
+            flipHoldingMonths={financials?.flipHoldingMonths ?? 0}
             onClose={modals.closeModal}
             onConverted={({ marketValuationZAR, monthlyGrossRentZAR, numberOfUnits, unitsToGraduateNow, loanTermYears, tenantName }) => {
               const store = usePortfolioStore.getState();

@@ -6194,6 +6194,14 @@ export default function OpportunityAnalyzerPage() {
                       </span>
                     </>
                   )}
+                  {(calculatedMetrics.evictionLegalCostZAR ?? 0) > 0 && (
+                    <>
+                      <span className="text-slate-500">+</span>
+                      <span className="bg-slate-800 px-2 py-0.5 rounded border border-rose-600/40 text-rose-200 tabular-nums">
+                        PIE Act Eviction: <strong className="text-rose-300 font-semibold">{formatZAR(calculatedMetrics.evictionLegalCostZAR ?? 0)}</strong>
+                      </span>
+                    </>
+                  )}
                   <span className="text-slate-400 text-[10px] block w-full mt-1 border-t border-slate-800 pt-1">
                     Liquid Capital Reserve: <strong className="text-white tabular-nums">{formatZAR(liquidCapitalReserve)}</strong>
                     {isReserveSufficient

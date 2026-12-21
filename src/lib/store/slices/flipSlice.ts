@@ -292,6 +292,10 @@ export const createFlipSlice: StateCreator<
       const reopenedFlip: FlipProject = {
         ...flip,
         status: 'Active',
+        currentPhase:
+          flip.currentPhase === 'Sold / Awaiting Transfer'
+            ? 'Staging & Marketing'
+            : flip.currentPhase,
         actualSalePriceZAR: undefined,
         netCashProceedsZAR: undefined,
         soldDate: undefined,

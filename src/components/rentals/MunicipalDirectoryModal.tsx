@@ -20,6 +20,7 @@ import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import { MunicipalContact } from '@/types';
+import { sanitizeSafeExternalUrl } from '@/lib/utils/urlSanitizer';
 
 interface MunicipalDirectoryModalProps {
   isOpen: boolean;
@@ -453,17 +454,21 @@ export default function MunicipalDirectoryModal({
                       <span>{contact.phone}</span>
                     </div>
                   )}
-                  {contact.website && (
-                    <a
-                      href={contact.website}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-0.5 text-slate-500 hover:text-slate-800"
-                    >
-                      <span>Portal</span>
-                      <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
-                  )}
+                  {(() => {
+                    const safeWebsiteUrl = sanitizeSafeExternalUrl(contact.website);
+                    if (!safeWebsiteUrl) return null;
+                    return (
+                      <a
+                        href={safeWebsiteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 text-slate-500 hover:text-slate-800"
+                      >
+                        <span>Portal</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    );
+                  })()}
                 </div>
 
                 {/* Notes */}

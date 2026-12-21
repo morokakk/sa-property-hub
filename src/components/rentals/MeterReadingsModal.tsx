@@ -28,6 +28,7 @@ import {
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
+import { sanitizeSafeHttpUrl } from '@/lib/utils/urlSanitizer';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import {
   RentalProperty,
@@ -1904,19 +1905,23 @@ export default function MeterReadingsModal({
                             {/* Evidence / Notes */}
                             <td className="p-3 min-w-[160px] max-w-xs">
                               <div className="space-y-0.5">
-                                {reading.photoUrl && (
-                                  <a
-                                    href={reading.photoUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-700 hover:text-cyan-900 hover:underline"
-                                    title="View meter photo in vault"
-                                  >
-                                    <Camera className="w-3 h-3 text-cyan-600" />
-                                    <span>Photo Vault</span>
-                                    <ExternalLink className="w-2.5 h-2.5" />
-                                  </a>
-                                )}
+                                {(() => {
+                                  const safePhotoUrl = sanitizeSafeHttpUrl(reading.photoUrl);
+                                  if (!safePhotoUrl) return null;
+                                  return (
+                                    <a
+                                      href={safePhotoUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-700 hover:text-cyan-900 hover:underline"
+                                      title="View meter photo in vault"
+                                    >
+                                      <Camera className="w-3 h-3 text-cyan-600" />
+                                      <span>Photo Vault</span>
+                                      <ExternalLink className="w-2.5 h-2.5" />
+                                    </a>
+                                  );
+                                })()}
                                 {reading.notes && (
                                   <p className="text-[10px] text-slate-500 truncate" title={reading.notes}>
                                     {reading.notes}

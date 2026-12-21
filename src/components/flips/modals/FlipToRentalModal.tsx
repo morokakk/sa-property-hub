@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { FlipProject } from '@/types';
 import { formatZAR } from '@/lib/formatters';
 import { ArrowRightLeft, RefreshCw, X } from 'lucide-react';
 import { calculateGrossYield } from '@/lib/calculations/rentals';
+import { calculateFlipFinancials } from '@/lib/calculations/flips';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 
@@ -52,9 +53,9 @@ export const FlipToRentalModal: React.FC<FlipToRentalModalProps> = ({
   totalAllInCostZAR,
   onClose,
   onConverted,
-  totalBOQActual = 0,
-  totalHoldingCost = 0,
-  flipHoldingMonths = 0,
+  totalBOQActual,
+  totalHoldingCost,
+  flipHoldingMonths,
   convertMarketValue: propMarketValue,
   setConvertMarketValue: propSetMarketValue,
   convertGrossRent: propGrossRent,
@@ -86,6 +87,22 @@ export const FlipToRentalModal: React.FC<FlipToRentalModalProps> = ({
   const [localNotes, setLocalNotes] = useState<string>('');
   const [localNumberOfUnits, setLocalNumberOfUnits] = useState<number>(1);
   const [localLoanTermYears, setLocalLoanTermYears] = useState<number>(20);
+
+  const fallbackFinancials = useMemo(() => {
+    if (
+      !flip ||
+      (totalBOQActual !== undefined &&
+        totalHoldingCost !== undefined &&
+        flipHoldingMonths !== undefined)
+    ) {
+      return null;
+    }
+    return calculateFlipFinancials(flip);
+  }, [flip, totalBOQActual, totalHoldingCost, flipHoldingMonths]);
+
+  const resolvedBOQActual = totalBOQActual ?? fallbackFinancials?.effectiveRenoCostZAR ?? 0;
+  const resolvedHoldingCost = totalHoldingCost ?? fallbackFinancials?.totalHoldingCostZAR ?? 0;
+  const resolvedHoldingMonths = flipHoldingMonths ?? fallbackFinancials?.flipHoldingMonths ?? 0;
 
   const totalPlannedUnits = Math.max(1, flip?.numberOfUnits ?? 1);
   const alreadyGraduated = flip?.graduatedUnitsCount ?? 0;
@@ -271,11 +288,11 @@ export const FlipToRentalModal: React.FC<FlipToRentalModalProps> = ({
               </div>
               <div className="bg-white p-2 rounded-lg border border-indigo-100/80">
                 <span className="text-[10px] text-slate-400 block font-medium">BOQ Rehab Spend</span>
-                <strong className="text-xs text-indigo-700">{formatZAR(totalBOQActual)}</strong>
+                <strong className="text-xs text-indigo-700">{formatZAR(resolvedBOQActual)}</strong>
               </div>
               <div className="bg-white p-2 rounded-lg border border-indigo-100/80">
-                <span className="text-[10px] text-slate-400 block font-medium">Holding ({flipHoldingMonths} mos)</span>
-                <strong className="text-xs text-amber-700">{formatZAR(totalHoldingCost)}</strong>
+                <span className="text-[10px] text-slate-400 block font-medium">Holding ({resolvedHoldingMonths} mos)</span>
+                <strong className="text-xs text-amber-700">{formatZAR(resolvedHoldingCost)}</strong>
               </div>
               <div className="bg-indigo-600 text-white p-2 rounded-lg shadow-2xs">
                 <span className="text-[10px] text-indigo-100 block font-medium">Total Capital Basis</span>
