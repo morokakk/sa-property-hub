@@ -18,6 +18,7 @@ import {
   formatApplicantDocsRequestForWhatsApp,
 } from '@/lib/whatsappFormatter';
 import { TenantVettingDrawer } from './TenantVettingDrawer';
+import { createApplicantQuickCaptureDefaults } from '@/lib/rentals/modalDraftDefaults';
 import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import {
@@ -347,6 +348,17 @@ export function RentalApplicantsModal({
       setPlacingApplicantId(null);
       setIsPlacingVettingOpen(false);
     }
+    const captureDefaults = createApplicantQuickCaptureDefaults();
+    setFullName(captureDefaults.fullName);
+    setPhone(captureDefaults.phone);
+    setMonthlyBudgetInput(captureDefaults.monthlyBudgetInput);
+    setStatedNetIncomeInput(captureDefaults.statedNetIncomeInput);
+    setDesiredMoveInDate(captureDefaults.desiredMoveInDate);
+    setSource(captureDefaults.source);
+    setNotes(captureDefaults.notes);
+    setShowOptional(captureDefaults.showOptional);
+    setDeclineCompeting(true);
+    setCopiedApplicantId(null);
     setFormError(null);
     setManagedError(null);
     setDraftVettingByApplicantId({});

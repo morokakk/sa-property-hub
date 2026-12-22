@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   RentalProperty,
   TenantPaymentRecord,
@@ -8,6 +8,8 @@ import {
   PaymentMethod,
 } from '@/types';
 import { formatZAR } from '@/lib/formatters';
+import { formatSastDateISO } from '@/lib/utils/saDate';
+import { resolvePaymentModalDraft } from '@/lib/rentals/modalDraftDefaults';
 import { AlertTriangle, CreditCard, Plus, X } from 'lucide-react';
 import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import {
@@ -88,39 +90,40 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [localShowAllocationsEditor, setLocalShowAllocationsEditor] = useState<boolean>(false);
   const [allocationError, setAllocationError] = useState<string | null>(null);
 
+  const allocationsKey = initialAllocations ? JSON.stringify(initialAllocations) : '';
+  const latestHydrationRef = useRef({ property, editingPayment, initialAllocations });
+  latestHydrationRef.current = { property, editingPayment, initialAllocations };
+
   useEffect(() => {
     setAllocationError(null);
-    if (isOpen && property && propLeaseId === undefined) {
-      if (editingPayment) {
-        setLocalLeaseId(editingPayment.leaseId || '');
-        setLocalPeriodMonth(editingPayment.periodMonth);
-        setLocalDate(editingPayment.paymentDate);
-        setLocalAmount(editingPayment.amountReceivedZAR);
-        setLocalMethod(editingPayment.paymentMethod);
-        setLocalReference(editingPayment.reference || '');
-        setLocalNotes(editingPayment.notes || '');
-        setLocalAllocations(editingPayment.allocations || [{ periodMonth: editingPayment.periodMonth, amountZAR: editingPayment.amountReceivedZAR }]);
-        setLocalShowAllocationsEditor(Boolean(editingPayment.allocations && editingPayment.allocations.length > 1));
-      } else {
-        const leaseId = initialLeaseId || (property.leases && property.leases.length === 1 ? property.leases[0].id : '');
-        const month = initialMonth || new Date().toISOString().slice(0, 7);
-        const amount =
-          initialAmount ??
-          (property.leases?.find((l) => l.id === leaseId)?.monthlyRentZAR ??
-            property.monthlyGrossRentZAR ??
-            0);
-        setLocalLeaseId(leaseId);
-        setLocalPeriodMonth(month);
-        setLocalDate(new Date().toISOString().split('T')[0]);
-        setLocalAmount(amount);
-        setLocalMethod('EFT');
-        setLocalReference('');
-        setLocalNotes('');
-        setLocalAllocations(initialAllocations || [{ periodMonth: month, amountZAR: amount }]);
-        setLocalShowAllocationsEditor(Boolean(initialAllocations && initialAllocations.length > 1));
-      }
+    const {
+      property: activeProperty,
+      editingPayment: activeEditingPayment,
+      initialAllocations: activeInitialAllocations,
+    } = latestHydrationRef.current;
+    if (isOpen && activeProperty && propLeaseId === undefined) {
+      const todayIso = formatSastDateISO();
+      const draft = resolvePaymentModalDraft({
+        property: activeProperty,
+        editingPayment: activeEditingPayment,
+        initialLeaseId,
+        initialMonth,
+        initialAmount,
+        initialAllocations: activeInitialAllocations,
+        todayIso,
+        currentMonthKey: todayIso.slice(0, 7),
+      });
+      setLocalLeaseId(draft.leaseId);
+      setLocalPeriodMonth(draft.periodMonth);
+      setLocalDate(draft.paymentDate);
+      setLocalAmount(draft.amountZAR);
+      setLocalMethod(draft.paymentMethod);
+      setLocalReference(draft.reference);
+      setLocalNotes(draft.notes);
+      setLocalAllocations(draft.allocations);
+      setLocalShowAllocationsEditor(draft.showAllocationsEditor);
     }
-  }, [isOpen, property, editingPayment, initialLeaseId, initialMonth, initialAmount, initialAllocations, propLeaseId]);
+  }, [isOpen, property?.id, editingPayment?.id, initialLeaseId, initialMonth, initialAmount, allocationsKey, propLeaseId]);
 
   const backdropDismiss = useModalBackdropDismiss(onClose);
 

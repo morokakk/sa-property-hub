@@ -164,7 +164,7 @@ export default function TenantStatement({
   const [isBroughtForwardExpanded, setIsBroughtForwardExpanded] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!rental) return;
+    if (!isOpen || !rental) return;
     if (rental.leases && rental.leases.length > 0) {
       setSelectedTargetId(`lease-${rental.leases[0].id}`);
     } else if (rental.ancillaryIncomes && rental.ancillaryIncomes.length > 0) {
@@ -172,12 +172,17 @@ export default function TenantStatement({
     } else {
       setSelectedTargetId('consolidated');
     }
-  }, [rental?.id]);
+  }, [isOpen, rental?.id]);
 
   useEffect(() => {
-    if (isOpen) {
-      setSelectedPeriodMonth('');
-    }
+    if (!isOpen) return;
+    setSelectedPeriodMonth('');
+    setStatusMessage(null);
+    setIsShareDropdownOpen(false);
+    setShowCloudPublishModal(false);
+    setCopiedToast(false);
+    setCopiedBankField(null);
+    setDragActive(false);
   }, [isOpen, rental?.id]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);

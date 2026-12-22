@@ -159,7 +159,7 @@ describe('P2 #19 (preserve valid 0 values) & P2 #20 (inline noValidate validatio
       const checks: [string, string][] = [
         ['src/components/rentals/modals/SarbPmtModal.tsx', 'property.bondInterestRatePercent ?? 11.5'],
         ['src/components/rentals/RentalForecastSection.tsx', 'property.bondInterestRatePercent ?? 11.75'],
-        ['src/components/rentals/modals/PaymentModal.tsx', 'initialAmount ??'],
+        ['src/lib/rentals/modalDraftDefaults.ts', 'initialAmount ??'],
         ['src/components/rentals/TenantStatement.tsx', 'selectedLease?.monthlyRentZAR ??'],
         ['src/components/rentals/modals/RentalFormModal.tsx', 'editingProperty.agencyCommissionPercent ?? 8.0'],
       ];

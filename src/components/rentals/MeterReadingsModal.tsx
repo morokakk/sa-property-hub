@@ -39,6 +39,8 @@ import {
 } from '@/types';
 import { formatDate, formatZAR } from '@/lib/formatters';
 import { calculateMunicipalDisputeImpact } from '@/lib/calculations/municipalTariffs';
+import { formatSastDateISO } from '@/lib/utils/saDate';
+import { createMeterReadingFormDefaults } from '@/lib/rentals/modalDraftDefaults';
 import dynamic from 'next/dynamic';
 
 const DisputeLetterModal = dynamic(() => import('./DisputeLetterModal'), { ssr: false });
@@ -123,6 +125,44 @@ export default function MeterReadingsModal({
   const [editSettledCreditZAR, setEditSettledCreditZAR] = useState<string>('');
   const [editAgreedReadingValue, setEditAgreedReadingValue] = useState<string>('');
   const [editCreditNoteNumber, setEditCreditNoteNumber] = useState<string>('');
+
+  // Reset all draft inputs, filters, alerts, and sub-modals whenever opened or switched to another property
+  useEffect(() => {
+    if (!isOpen) return;
+    const defaults = createMeterReadingFormDefaults(formatSastDateISO());
+    setActiveTab(defaults.activeTab);
+    setUtilityType(defaults.utilityType);
+    setReadingDate(defaults.readingDate);
+    setReadingValue(defaults.readingValue);
+    setMeterNumber(defaults.meterNumber);
+    setReadingType(defaults.readingType);
+    setPhotoUrl(defaults.photoUrl);
+    setNotes(defaults.notes);
+    setFormError(null);
+    setSuccessToast(null);
+    setIsDisputed(defaults.isDisputed);
+    setDisputedStatementId(defaults.disputedStatementId);
+    setDisputedMunicipalReadingValue(defaults.disputedMunicipalReadingValue);
+    setDisputeReferenceNumber(defaults.disputeReferenceNumber);
+    setDisputeStatus(defaults.disputeStatus);
+    setDisputeReason(defaults.disputeReason);
+    setDisputeLodgedDate(defaults.disputeLodgedDate);
+    setManualEstimatedRand(defaults.manualEstimatedRand);
+    setDisputeResolutionNotes(defaults.disputeResolutionNotes);
+    setEditingDisputeReading(null);
+    setEditDisputeStatus(defaults.editDisputeStatus);
+    setEditDisputeRef(defaults.editDisputeRef);
+    setEditDisputeNotes(defaults.editDisputeNotes);
+    setEditResolutionOutcome(defaults.editResolutionOutcome);
+    setEditResolutionDate(defaults.editResolutionDate);
+    setEditSettledCreditZAR(defaults.editSettledCreditZAR);
+    setEditAgreedReadingValue(defaults.editAgreedReadingValue);
+    setEditCreditNoteNumber(defaults.editCreditNoteNumber);
+    setIsDisputeLetterModalOpen(false);
+    setDisputeLetterReading(null);
+    setIsMeterRegistryOpen(false);
+    setIsMuniDirectoryOpen(false);
+  }, [isOpen, propertyId]);
 
   // Filtered readings
   const allReadings = useMemo(() => {

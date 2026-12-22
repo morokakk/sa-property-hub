@@ -246,32 +246,35 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
       <div
         onClick={(e) => e.stopPropagation()}
         style={sheetStyle}
-        className="bg-white rounded-t-3xl sm:rounded-xl max-w-lg w-full p-5 sm:p-6 shadow-xl border border-slate-200 animate-in fade-in max-h-[88svh] sm:max-h-none overflow-y-auto cursor-default"
+        className="bg-white rounded-t-3xl sm:rounded-xl max-w-lg w-full shadow-xl border border-slate-200 animate-in fade-in max-h-[88svh] sm:max-h-[90vh] flex flex-col overflow-hidden cursor-default"
       >
-        <BottomSheetHandle className="-mt-2.5 mb-1.5" {...dragHandleProps} />
-        <div
-          {...dragHandleProps}
-          className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 touch-none sm:touch-auto select-none sm:select-auto"
-        >
-          <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-            <span>Mark Rental Property as Sold</span>
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 p-1 rounded-md transition-colors cursor-pointer"
-            aria-label="Close dialog"
+        <div className="shrink-0 px-5 sm:px-6 pt-5 sm:pt-6">
+          <BottomSheetHandle className="-mt-2.5 mb-1.5" {...dragHandleProps} />
+          <div
+            {...dragHandleProps}
+            className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 touch-none sm:touch-auto select-none sm:select-auto"
           >
-            <X className="w-4 h-4" />
-          </button>
+            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+              <span>Mark Rental Property as Sold</span>
+            </h3>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-700 p-1 rounded-md transition-colors cursor-pointer"
+              aria-label="Close dialog"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <p className="text-xs text-slate-500 mb-4">
+            Disposal of <strong>{property.title}</strong>. This records your realized exit price, removes the unit and its bond from active portfolio liabilities, and automatically deposits the net cash proceeds directly into your <strong>Liquid Cash Reserve</strong>.
+          </p>
         </div>
 
-        <p className="text-xs text-slate-500 mb-4">
-          Disposal of <strong>{property.title}</strong>. This records your realized exit price, removes the unit and its bond from active portfolio liabilities, and automatically deposits the net cash proceeds directly into your <strong>Liquid Cash Reserve</strong>.
-        </p>
-
-        <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0 overflow-hidden text-xs">
+          <div className="flex-1 overflow-y-auto px-5 sm:px-6 pb-4 space-y-4">
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 grid grid-cols-2 gap-3">
             <div>
               <span className="text-[10px] text-slate-400 uppercase font-semibold block">Original Purchase Price</span>
@@ -509,14 +512,15 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
               className="w-full px-3 py-2 border border-slate-300 rounded-lg"
             />
           </div>
+          </div>
 
           {formError && (
-            <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold">
+            <div role="alert" className="shrink-0 mx-5 sm:mx-6 mb-2 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold">
               {formError}
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+          <div className="shrink-0 sticky bottom-0 z-20 bg-white/95 backdrop-blur border-t border-slate-200 px-5 sm:px-6 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}

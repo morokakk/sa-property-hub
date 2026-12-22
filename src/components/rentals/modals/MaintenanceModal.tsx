@@ -15,6 +15,7 @@ import { hydrateNow, useCloudSyncStore } from '@/hooks/useAutoCloudSync';
 import { getTenantReportedMaintenance } from '@/app/actions/submitTenantMaintenanceTicket';
 import { supabase } from '@/lib/supabaseClient';
 import { formatSastDateISO } from '@/lib/utils/saDate';
+import { createMaintenanceDraftDefaults } from '@/lib/rentals/modalDraftDefaults';
 
 type WorkOrderStatus = MaintenanceLog['status'];
 
@@ -151,10 +152,23 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen) {
-      setFormError(null);
-      setManagedSubmitError(null);
-    }
+    if (!isOpen) return;
+    const defaults = createMaintenanceDraftDefaults();
+    setLocalIssue(defaults.issue);
+    setLocalCategory(defaults.category);
+    setLocalContractor(defaults.contractor);
+    setLocalCost(defaults.cost);
+    setLocalStatus(defaults.status);
+    setIsStatusManual(defaults.isStatusManual);
+    setReportedByTenant(defaults.reportedByTenant);
+    setResolvingTicketId(defaults.resolvingTicketId);
+    setResolvingAmount(defaults.resolvingAmount);
+    setResolvingInvoiceRef(defaults.resolvingInvoiceRef);
+    setFormError(null);
+    setManagedSubmitError(null);
+  }, [isOpen, property?.id]);
+
+  useEffect(() => {
     if (isOwner && isOpen && property?.id) {
       void checkCloudAndTenantTickets();
     }
