@@ -128,6 +128,15 @@ export default function RentalPortfolioPage() {
   } | null>(null);
   const [selectedGroupFilter, setSelectedGroupFilter] = useState<string>('all');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const banner = modals.refinanceSuccessBanner;
+    if (!banner?.rentalId) return;
+    const target = rentals.find((r) => r.id === banner.rentalId);
+    if (!target || (target.refinanceHistory?.length ?? 0) === 0) {
+      modals.clearRefinanceBanner();
+    }
+  }, [rentals, modals.refinanceSuccessBanner, modals.clearRefinanceBanner]);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>([]);
   const [isAssignGroupOpen, setIsAssignGroupOpen] = useState(false);
@@ -1276,17 +1285,17 @@ export default function RentalPortfolioPage() {
         {viewTab === 'active' ? (
           <>
             {modals.refinanceSuccessBanner && (
-              <div className="bg-purple-50 border border-purple-200 rounded-xl p-4 flex items-center justify-between gap-3 animate-in fade-in">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between gap-3 animate-in fade-in">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-md bg-purple-700 text-white flex items-center justify-center font-bold">
+                  <div className="w-8 h-8 rounded-md bg-emerald-600 text-white flex items-center justify-center font-bold shrink-0">
                     <Check className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-purple-950">Equity Pulled Out & Added to Liquid Cash Reserve!</h4>
-                    <p className="text-[11px] text-purple-700"><strong>{formatZAR(modals.refinanceSuccessBanner.amount)}</strong> cash equity from {modals.refinanceSuccessBanner.propertyTitle} is now available in your Reserve.</p>
+                    <h4 className="text-xs font-bold text-slate-900">Equity Pulled Out & Added to Liquid Cash Reserve!</h4>
+                    <p className="text-[11px] text-slate-600"><strong className="text-slate-900 tabular-nums">{formatZAR(modals.refinanceSuccessBanner.amount)}</strong> cash equity from {modals.refinanceSuccessBanner.propertyTitle} is now available in your Reserve.</p>
                   </div>
                 </div>
-                <button onClick={modals.clearRefinanceBanner} className="text-purple-400 hover:text-purple-700 p-1 rounded-md transition-colors" aria-label="Dismiss banner">
+                <button onClick={modals.clearRefinanceBanner} className="text-slate-400 hover:text-slate-700 p-1 rounded-md transition-colors cursor-pointer" aria-label="Dismiss banner">
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -1684,7 +1693,7 @@ export default function RentalPortfolioPage() {
       {portfolioScope === 'owned' && (
       <>
       <ExitSaleModal isOpen={modals.isExitOpen} property={modals.exitProperty} onClose={modals.closeExit} onComplete={() => { modals.closeExit(); setViewTab('archive'); }} />
-      <RefinanceModal isOpen={modals.isRefinanceOpen} property={modals.refinanceProperty} currentLiquidReserve={summary.liquidCapitalReserve} onClose={modals.closeRefinance} onSave={(p) => { usePortfolioStore.getState().refinanceRental(p); modals.setRefinanceSuccessBanner({ amount: p.cashEquityPulledOutZAR, propertyTitle: modals.refinanceProperty?.title || 'Rental Property' }); modals.closeRefinance(); }} />
+      <RefinanceModal isOpen={modals.isRefinanceOpen} property={modals.refinanceProperty} currentLiquidReserve={summary.liquidCapitalReserve} onClose={modals.closeRefinance} onSave={(p) => { usePortfolioStore.getState().refinanceRental(p); modals.setRefinanceSuccessBanner({ amount: p.cashEquityPulledOutZAR, propertyTitle: modals.refinanceProperty?.title || 'Rental Property', rentalId: p.rentalId }); modals.closeRefinance(); }} />
       <RefinanceAuditModal isOpen={modals.isAuditHistoryOpen} property={modals.auditProperty} onClose={modals.closeAuditHistory} />
       <MaintenanceModal
         isOpen={modals.isMaintenanceOpen}

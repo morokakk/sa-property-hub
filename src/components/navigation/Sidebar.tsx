@@ -33,6 +33,7 @@ import {
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import FeedbackModal from '@/components/common/FeedbackModal';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import {
   SIDEBAR_WIDTH_EXPANDED,
@@ -92,6 +93,7 @@ function SidebarContent({
   // Mobile Drawer State
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
+  const [pendingConfirmAction, setPendingConfirmAction] = useState<'reset' | 'clear' | null>(null);
   const [isMounted, setIsMounted] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(Boolean(initialCollapsed));
   const [floatingTooltip, setFloatingTooltip] = useState<{
@@ -140,20 +142,22 @@ function SidebarContent({
   };
 
   const handleReset = () => {
-    if (confirm('Reset portfolio state to South African realistic demo data? This will restore sample rentals, flips, funding and tasks.')) {
+    setPendingConfirmAction('reset');
+  };
+
+  const handleClearDemo = () => {
+    setPendingConfirmAction('clear');
+  };
+
+  const handleConfirmAction = () => {
+    const action = pendingConfirmAction;
+    setPendingConfirmAction(null);
+    if (action === 'reset') {
       resetToDemoData();
       // Close the drawer so the refreshed page is visible (and clickable) behind the toast
       setIsMobileDrawerOpen(false);
       showDrawerNotice('Portfolio reset to South African demo dataset.');
-    }
-  };
-
-  const handleClearDemo = () => {
-    if (
-      confirm(
-        'Clear all demo data and start with an empty portfolio? (You can always restore the demo dataset anytime using Reset Demo)'
-      )
-    ) {
+    } else if (action === 'clear') {
       clearAllData();
       // Close the drawer so the Clean Slate card (and its Quick Start link) is not hidden behind the overlay
       setIsMobileDrawerOpen(false);
@@ -945,6 +949,20 @@ function SidebarContent({
       <FeedbackModal
         isOpen={isFeedbackModalOpen}
         onClose={() => setIsFeedbackModalOpen(false)}
+      />
+
+      <ConfirmActionModal
+        isOpen={pendingConfirmAction !== null}
+        title={pendingConfirmAction === 'clear' ? 'Clear All Demo Data' : 'Reset Demo Portfolio'}
+        message={
+          pendingConfirmAction === 'clear'
+            ? 'Clear all demo data and start with an empty portfolio? You can always restore the demo dataset anytime using Reset Demo.'
+            : 'Reset portfolio state to South African realistic demo data? This will restore sample rentals, flips, funding and tasks.'
+        }
+        confirmLabel={pendingConfirmAction === 'clear' ? 'Clear Portfolio' : 'Reset Demo'}
+        tone={pendingConfirmAction === 'clear' ? 'danger' : 'primary'}
+        onConfirm={handleConfirmAction}
+        onCancel={() => setPendingConfirmAction(null)}
       />
     </>
   );

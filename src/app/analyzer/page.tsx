@@ -1762,6 +1762,7 @@ export default function OpportunityAnalyzerPage() {
 
   // Active Deal Editing State
   const [editingDealId, setEditingDealId] = useState<string | null>(null);
+  const preEditInterestRateRef = useRef<number | null>(null);
   isEditingDealRef.current = editingDealId !== null;
 
   const restoreFormFromDraft = () => {
@@ -1871,6 +1872,9 @@ export default function OpportunityAnalyzerPage() {
         usePortfolioStore.getState().updateAnalyzerDraft(pendingDraftUpdatesRef.current as any);
         pendingDraftUpdatesRef.current = {};
       }
+    }
+    if (!editingDealId) {
+      preEditInterestRateRef.current = interestRate;
     }
     isEditingDealRef.current = true;
     setEditingDealId(deal.id);
@@ -1986,9 +1990,14 @@ export default function OpportunityAnalyzerPage() {
   };
 
   const handleCancelEdit = () => {
+    const restoredRate = preEditInterestRateRef.current;
+    preEditInterestRateRef.current = null;
     isEditingDealRef.current = false;
     setEditingDealId(null);
     restoreFormFromDraft();
+    if (restoredRate !== null && Number.isFinite(restoredRate)) {
+      setInterestRate(restoredRate);
+    }
   };
 
   const handleSaveOpportunity = (e: React.FormEvent) => {
@@ -2110,6 +2119,7 @@ export default function OpportunityAnalyzerPage() {
         meetsBuyBox: Boolean(repairPrescription.meetsBuyBox),
       });
       setFeeResetToast(`Deal "${title}" updated with new metrics!`);
+      preEditInterestRateRef.current = null;
       isEditingDealRef.current = false;
       setEditingDealId(null);
       restoreFormFromDraft();

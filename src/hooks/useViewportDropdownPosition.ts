@@ -9,6 +9,8 @@ export interface ViewportDropdownOptions {
   smWidth?: number;
   /** Minimum horizontal viewport margin in px (defaults to 16px, matching `calc(100vw - 2rem)`). */
   padding?: number;
+  /** Optional left safe-area inset in px (e.g. expanded desktop sidebar width). */
+  leftInset?: number;
 }
 
 export interface ViewportDropdownPosition {
@@ -22,7 +24,7 @@ export interface ViewportDropdownPosition {
  */
 export function computeViewportDropdownPosition(
   anchorEl: HTMLElement | null,
-  { width, smWidth, padding = 16 }: ViewportDropdownOptions
+  { width, smWidth, padding = 16, leftInset }: ViewportDropdownOptions
 ): ViewportDropdownPosition {
   if (!anchorEl || typeof window === 'undefined') {
     return { alignClass: 'right-0' };
@@ -30,10 +32,17 @@ export function computeViewportDropdownPosition(
 
   const rect = anchorEl.getBoundingClientRect();
   const viewportWidth = window.innerWidth;
+  const resolvedLeftInset =
+    leftInset !== undefined
+      ? leftInset
+      : viewportWidth >= 768
+      ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width')) || 0
+      : 0;
+  const leftSafeEdge = resolvedLeftInset + padding;
   const desiredWidth = viewportWidth >= 640 ? (smWidth ?? width) : width;
-  const menuWidth = Math.min(desiredWidth, Math.max(0, viewportWidth - padding * 2));
+  const menuWidth = Math.min(desiredWidth, Math.max(0, viewportWidth - leftSafeEdge - padding));
 
-  const fitsRightAligned = rect.right - menuWidth >= padding;
+  const fitsRightAligned = rect.right - menuWidth >= leftSafeEdge;
   const fitsLeftAligned = rect.left + menuWidth <= viewportWidth - padding;
 
   if (viewportWidth >= 640) {
@@ -45,7 +54,7 @@ export function computeViewportDropdownPosition(
     }
     return {
       alignClass: 'left-0',
-      style: { left: padding - rect.left, right: 'auto' },
+      style: { left: leftSafeEdge - rect.left, right: 'auto' },
     };
   }
 
@@ -72,14 +81,14 @@ export function useViewportDropdownPosition(
   isOpen: boolean,
   options: ViewportDropdownOptions
 ) {
-  const { width, smWidth, padding = 16 } = options;
+  const { width, smWidth, padding = 16, leftInset } = options;
   const [position, setPosition] = useState<ViewportDropdownPosition>({ alignClass: 'right-0' });
 
   const updatePosition = useCallback(() => {
     setPosition(
-      computeViewportDropdownPosition(anchorRef.current, { width, smWidth, padding })
+      computeViewportDropdownPosition(anchorRef.current, { width, smWidth, padding, leftInset })
     );
-  }, [anchorRef, width, smWidth, padding]);
+  }, [anchorRef, width, smWidth, padding, leftInset]);
 
   useEffect(() => {
     if (!isOpen) return;

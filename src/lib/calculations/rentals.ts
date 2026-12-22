@@ -100,8 +100,10 @@ export function calculateRentalTaxProvision(
       ? 'Individual 45%'
       : entityType === 'Pre-Tax'
       ? 'Pre-Tax 0%'
-      : defaultTaxEntityType === undefined && !property.taxEntityTypeOverride
-      ? `Company 27%`
+      : !property.taxEntityTypeOverride &&
+        defaultTaxEntityType === undefined &&
+        marginalTaxRatePercent !== undefined
+      ? `Marginal ${marginalTaxRatePercent}%`
       : 'Company 27%';
 
   const annualCashflowZAR = Math.max(0, effectiveNetMonthly * 12);
@@ -322,7 +324,10 @@ export function calculateAggregateRentalKPIs(rentals: RentalProperty[] = []): Ag
   const activeRentals = list.filter((r) => r && r.status !== 'Sold');
   const soldRentals = list.filter((r) => r && r.status === 'Sold');
   const totalRentalAssetValueZAR = activeRentals.reduce((sum, r) => sum + (r.marketValueZAR || r.purchasePriceZAR || 0), 0);
-  const totalGrossMonthlyRentZAR = activeRentals.reduce((sum, r) => sum + (r.monthlyGrossRentZAR || 0), 0);
+  const totalGrossMonthlyRentZAR = activeRentals.reduce(
+    (sum, r) => sum + calculateRentalCashflow(r).grossRentZAR,
+    0
+  );
 
   return {
     totalRentalAssetValueZAR,
@@ -330,6 +335,115 @@ export function calculateAggregateRentalKPIs(rentals: RentalProperty[] = []): Ag
     totalAnnualGrossRentZAR: totalGrossMonthlyRentZAR * 12,
     activeCount: activeRentals.length,
     soldCount: soldRentals.length,
+  };
+}
+
+/**
+ * Derives the pre-VAT base agency commission percentage from an edited monthly fee (ZAR).
+ * Backs out 15% VAT when `vatApplicable` is true to prevent VAT double-taxation.
+ */
+export function deriveBaseCommissionPercentFromFee(
+  monthlyFeeZAR: number,
+  grossRentZAR: number,
+  vatApplicable: boolean,
+  fallbackPercent: number = 8
+): number {
+  if (!grossRentZAR || grossRentZAR <= 0) return fallbackPercent;
+  const exVatFee = vatApplicable ? monthlyFeeZAR / 1.15 : monthlyFeeZAR;
+  return Number(((exVatFee / grossRentZAR) * 100).toFixed(2));
+}
+
+export interface ConsolidatedUnitRow {
+  lease: Lease;
+  isActive: boolean;
+  isSubmetered: boolean;
+  baseRentZAR: number;
+  utilityShareZAR: number;
+  totalInflowZAR: number;
+}
+
+export interface ConsolidatedStatementBreakdown {
+  activeLeases: Lease[];
+  activeUnitCount: number;
+  rows: ConsolidatedUnitRow[];
+  residentialRentZAR: number;
+  ancillaryNetZAR: number;
+  ancillaryVatZAR: number;
+  consolidatedBaseRentZAR: number;
+  consolidatedGrandTotalZAR: number;
+}
+
+/**
+ * Computes consolidated multi-unit statement rows and totals so the "All Units"
+ * master roll matches individual active leases (both 'Occupied' and 'Notice Given')
+ * and reconciles utility rounding remainders to the exact cent/rand.
+ */
+export function calculateConsolidatedStatementBreakdown(
+  rental: RentalProperty,
+  currentTenantUtilitiesZAR: number
+): ConsolidatedStatementBreakdown {
+  const leases = rental.leases || [];
+  const activeLeases = leases.filter((l) => l.status !== 'Vacant');
+  const activeUnitCount = activeLeases.length;
+
+  const isUnitSubmetered = (lease: Lease): boolean =>
+    rental.utilityType === 'prepaid_submeter' ||
+    (rental.utilityType === 'hybrid' &&
+      !lease.unitName.toLowerCase().includes('main') &&
+      activeUnitCount > 1);
+
+  const eligibleIndexes: number[] = [];
+  leases.forEach((lease, idx) => {
+    if (lease.status !== 'Vacant' && !isUnitSubmetered(lease)) {
+      eligibleIndexes.push(idx);
+    }
+  });
+
+  const roundedUtilities = Math.max(0, Math.round(currentTenantUtilitiesZAR || 0));
+  const utilityShares = new Array<number>(leases.length).fill(0);
+  if (eligibleIndexes.length > 0 && roundedUtilities > 0) {
+    const baseShare = Math.floor(roundedUtilities / eligibleIndexes.length);
+    let remainder = roundedUtilities - baseShare * eligibleIndexes.length;
+    for (const idx of eligibleIndexes) {
+      const extra = remainder > 0 ? 1 : 0;
+      utilityShares[idx] = baseShare + extra;
+      remainder -= extra;
+    }
+  }
+
+  const rows: ConsolidatedUnitRow[] = leases.map((lease, idx) => {
+    const isActive = lease.status !== 'Vacant';
+    const isSubmetered = isUnitSubmetered(lease);
+    const baseRentZAR = isActive ? (lease.monthlyRentZAR || 0) : 0;
+    const utilityShareZAR = utilityShares[idx];
+    return {
+      lease,
+      isActive,
+      isSubmetered,
+      baseRentZAR,
+      utilityShareZAR,
+      totalInflowZAR: baseRentZAR + utilityShareZAR,
+    };
+  });
+
+  const residentialRentZAR = rows.reduce((s, row) => s + row.baseRentZAR, 0);
+  const ancillary = rental.ancillaryIncomes || [];
+  const ancillaryNetZAR = ancillary.reduce((s, a) => s + (a.monthlyRentZAR || 0), 0);
+  const ancillaryVatZAR = ancillary.reduce(
+    (s, a) => s + (a.vatApplicable ? Math.round((a.monthlyRentZAR || 0) * 0.15) : 0),
+    0
+  );
+  const consolidatedBaseRentZAR = residentialRentZAR + ancillaryNetZAR;
+
+  return {
+    activeLeases,
+    activeUnitCount,
+    rows,
+    residentialRentZAR,
+    ancillaryNetZAR,
+    ancillaryVatZAR,
+    consolidatedBaseRentZAR,
+    consolidatedGrandTotalZAR: consolidatedBaseRentZAR + roundedUtilities,
   };
 }
 

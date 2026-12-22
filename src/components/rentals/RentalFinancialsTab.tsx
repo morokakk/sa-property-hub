@@ -2,7 +2,10 @@
 
 import React from 'react';
 import { RentalProperty } from '@/types';
-import { RentalTaxCalculationResult } from '@/lib/calculations/rentals';
+import {
+  RentalTaxCalculationResult,
+  deriveBaseCommissionPercentFromFee,
+} from '@/lib/calculations/rentals';
 import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
 import { InlineEditableAmount } from '@/components/common/InlineEditableAmount';
 import {
@@ -94,6 +97,13 @@ export function RentalFinancialsTab({
   if (monthlyVending > 0) opexItemsCount += 1;
   if (monthlyCommunal > 0) opexItemsCount += 1;
 
+  const leasesList = property.leases || [];
+  const activeLeases = leasesList.filter((l) => l.status !== 'Vacant');
+  const activeLeasesCount = activeLeases.length;
+  const activeLeasesRentZAR =
+    calculatedCashflow.grossRentZAR ??
+    activeLeases.reduce((s, l) => s + (l.monthlyRentZAR || 0), 0);
+
   const grossIncomePreview = calculatedCashflow.totalGrossIncomeZAR;
   const totalOutgoingsPreview =
     calculatedCashflow.totalMonthlyExpensesZAR ??
@@ -111,7 +121,7 @@ export function RentalFinancialsTab({
                 Units:
               </span>
               <strong className="text-slate-900">
-                {property.leases!.length} Units • {property.leases!.filter((l) => l.status === 'Occupied').length} Occupied • {formatZAR(property.leases!.filter((l) => l.status === 'Occupied').reduce((s, l) => s + l.monthlyRentZAR, 0))}/mo
+                {leasesList.length} Units • {activeLeasesCount} Occupied • {formatZAR(activeLeasesRentZAR)}/mo
               </strong>
             </div>
             <div className="space-y-2 pt-1">
@@ -498,12 +508,16 @@ export function RentalFinancialsTab({
                       <InlineEditableAmount
                         value={agencyCommissionZAR}
                         onSave={(val) => {
-                          const gross = property.monthlyGrossRentZAR || 0;
-                          const newPercent = gross > 0 ? Number(((val / gross) * 100).toFixed(1)) : (property.agencyCommissionPercent || 8);
+                          const gross = calculatedCashflow.grossRentZAR ?? property.monthlyGrossRentZAR ?? 0;
+                          const newPercent = deriveBaseCommissionPercentFromFee(
+                            val,
+                            gross,
+                            property.agencyVatApplicable !== false,
+                            property.agencyCommissionPercent || 8
+                          );
                           onUpdateProperty({
                             monthlyAgentFeeZAR: val,
                             agencyCommissionPercent: newPercent,
-                            ...(property.agencyName === 'iGrow Rentals' ? { agencyVatApplicable: false } : {}),
                           });
                         }}
                         title="Click to edit agency fee inline"

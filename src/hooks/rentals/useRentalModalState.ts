@@ -18,9 +18,9 @@ export interface UseRentalModalStateReturn {
 
   isRefinanceOpen: boolean;
   refinanceProperty: RentalProperty | null;
-  refinanceSuccessBanner: { amount: number; propertyTitle: string } | null;
+  refinanceSuccessBanner: { amount: number; propertyTitle: string; rentalId?: string } | null;
   clearRefinanceBanner: () => void;
-  setRefinanceSuccessBanner: React.Dispatch<React.SetStateAction<{ amount: number; propertyTitle: string } | null>>;
+  setRefinanceSuccessBanner: React.Dispatch<React.SetStateAction<{ amount: number; propertyTitle: string; rentalId?: string } | null>>;
   openRefinance: (property: RentalProperty) => void;
   closeRefinance: () => void;
 
@@ -98,7 +98,7 @@ export function useRentalModalState(): UseRentalModalStateReturn {
   // BRRRR Refinance Modal
   const [isRefinanceOpen, setIsRefinanceOpen] = useState(false);
   const [refinanceProperty, setRefinanceProperty] = useState<RentalProperty | null>(null);
-  const [refinanceSuccessBanner, setRefinanceSuccessBanner] = useState<{ amount: number; propertyTitle: string } | null>(null);
+  const [refinanceSuccessBanner, setRefinanceSuccessBanner] = useState<{ amount: number; propertyTitle: string; rentalId?: string } | null>(null);
 
   const openRefinance = useCallback((property: RentalProperty) => {
     setRefinanceProperty(property);

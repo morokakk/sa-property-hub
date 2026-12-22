@@ -25,6 +25,8 @@ import Link from 'next/link';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import { useCloudSyncStore, retrySync } from '@/hooks/useAutoCloudSync';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
+import { formatSastDateISO } from '@/lib/utils/saDate';
 
 function CloudSyncStatusPill() {
   const status = useCloudSyncStore((s) => s.status);
@@ -99,6 +101,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
   const [notification, setNotification] = useState<string | null>(null);
   const [isMounted, setIsMounted] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [pendingConfirmAction, setPendingConfirmAction] = useState<'reset' | 'clear' | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -123,18 +126,20 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
   };
 
   const handleReset = () => {
-    if (confirm('Reset portfolio state to South African realistic demo data? This will restore sample rentals, flips, funding and tasks.')) {
-      resetToDemoData();
-      showNotification('Portfolio reset to South African demo dataset.');
-    }
+    setPendingConfirmAction('reset');
   };
 
   const handleClearDemo = () => {
-    if (
-      confirm(
-        'Clear all demo data and start with an empty portfolio? (You can always restore the demo dataset anytime using Reset Demo)'
-      )
-    ) {
+    setPendingConfirmAction('clear');
+  };
+
+  const handleConfirmAction = () => {
+    const action = pendingConfirmAction;
+    setPendingConfirmAction(null);
+    if (action === 'reset') {
+      resetToDemoData();
+      showNotification('Portfolio reset to South African demo dataset.');
+    } else if (action === 'clear') {
       clearAllData();
       showNotification('Portfolio cleared. Ready for your own properties and deals.');
     }
@@ -194,7 +199,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `sa-property-portfolio-${new Date().toISOString().split('T')[0]}.json`;
+    link.download = `sa-property-portfolio-${formatSastDateISO()}.json`;
     link.click();
     URL.revokeObjectURL(url);
     showNotification('Portfolio state exported to JSON backup.');
@@ -234,7 +239,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
                 Net Equity
               </span>
               <span className="text-xs font-bold text-slate-900 tabular-nums tracking-tight" suppressHydrationWarning>
-                {isMounted ? formatZAR(summary.netEquity) : 'R 10 735 000'}
+                {isMounted ? formatZAR(summary.netEquity) : '—'}
               </span>
             </div>
           </div>
@@ -253,7 +258,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
                 Net Equity (ZAR)
               </span>
               <span className="text-sm font-bold text-slate-900 tabular-nums tracking-tight" suppressHydrationWarning>
-                {isMounted ? formatZAR(summary.netEquity) : 'R 10 735 000'}
+                {isMounted ? formatZAR(summary.netEquity) : '—'}
               </span>
             </div>
           </div>
@@ -406,6 +411,20 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
           <span>{notification}</span>
         </div>
       )}
+
+      <ConfirmActionModal
+        isOpen={pendingConfirmAction !== null}
+        title={pendingConfirmAction === 'clear' ? 'Clear All Demo Data' : 'Reset Demo Portfolio'}
+        message={
+          pendingConfirmAction === 'clear'
+            ? 'Clear all demo data and start with an empty portfolio? You can always restore the demo dataset anytime using Reset Demo.'
+            : 'Reset portfolio state to South African realistic demo data? This will restore sample rentals, flips, funding and tasks.'
+        }
+        confirmLabel={pendingConfirmAction === 'clear' ? 'Clear Portfolio' : 'Reset Demo'}
+        tone={pendingConfirmAction === 'clear' ? 'danger' : 'primary'}
+        onConfirm={handleConfirmAction}
+        onCancel={() => setPendingConfirmAction(null)}
+      />
     </header>
   );
 }

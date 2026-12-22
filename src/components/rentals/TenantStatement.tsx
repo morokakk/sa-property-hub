@@ -60,6 +60,7 @@ import {
   calculateRemainingLeaseTerm,
 } from '@/lib/calculations/arrears';
 import { buildTenantEftReference } from '@/lib/calculations/paymentReference';
+import { calculateConsolidatedStatementBreakdown } from '@/lib/calculations/rentals';
 import { sendStatementEmail } from '@/app/actions/sendStatementEmail';
 import { generateTenantStatementPdf } from '@/lib/pdf/generateTenantStatementPdf';
 import CloudPublishModal from './CloudPublishModal';
@@ -327,8 +328,8 @@ export default function TenantStatement({
     Boolean(rental.agencyName?.toLowerCase().includes('igrow')) ||
     Boolean(currentStatement?.provider?.toLowerCase().includes('igrow'));
 
-  // Active occupied residential units count for splitting
-  const occupiedLeases = (rental.leases || []).filter((l) => l.status === 'Occupied');
+  // Active rent-bearing residential units count for splitting (includes Occupied and Notice Given)
+  const occupiedLeases = (rental.leases || []).filter((l) => l.status !== 'Vacant');
   const occupiedCount = Math.max(1, occupiedLeases.length);
 
   // Submeter / Hybrid detection
@@ -354,11 +355,13 @@ export default function TenantStatement({
   const unitSewerageZAR = isSubmeteredUnit ? 0 : Math.round((currentStatement?.sewerageZAR || 0) * splitRatio);
 
   // Base rent calculation based on selected target
+  const consolidatedBreakdown = isConsolidated
+    ? calculateConsolidatedStatementBreakdown(rental, 0)
+    : null;
   const baseRent = isCommercial
     ? (selectedAncillary?.monthlyRentZAR || 0)
-    : isConsolidated
-    ? ((rental.leases || []).filter(l => l.status === 'Occupied').reduce((s, l) => s + l.monthlyRentZAR, 0) +
-       (rental.ancillaryIncomes || []).reduce((s, a) => s + a.monthlyRentZAR, 0))
+    : consolidatedBreakdown
+    ? consolidatedBreakdown.consolidatedBaseRentZAR
     : (selectedLease?.monthlyRentZAR || currentStatement?.tenantRentBilledZAR || rental.monthlyGrossRentZAR || 0);
 
   // Commercial VAT calculation (15% SA VAT)
@@ -399,8 +402,14 @@ export default function TenantStatement({
           ))
     : undefined;
 
+  const currentConsolidatedBreakdown = isConsolidated
+    ? calculateConsolidatedStatementBreakdown(rental, currentTenantUtilities)
+    : null;
+
   const currentGrandTotal = isCommercial
     ? baseRent + commercialVatAmount
+    : currentConsolidatedBreakdown
+    ? currentConsolidatedBreakdown.consolidatedGrandTotalZAR
     : baseRent + currentTenantUtilities;
 
   const previousGrandTotal =
@@ -1681,13 +1690,7 @@ export default function TenantStatement({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-slate-700">
-                      {(rental.leases || []).map((lease) => {
-                        const isUnitSubmetered = rental.utilityType === 'prepaid_submeter' ||
-                          (rental.utilityType === 'hybrid' && !lease.unitName.toLowerCase().includes('main') && occupiedLeases.length > 1);
-                        const unitShareUtilities = (lease.status !== 'Occupied' || isUnitSubmetered)
-                          ? 0
-                          : Math.round(currentTenantUtilities / Math.max(1, rental.utilityType === 'hybrid' ? 1 : occupiedLeases.length));
-                        const totalUnit = lease.status === 'Occupied' ? lease.monthlyRentZAR + unitShareUtilities : 0;
+                      {(currentConsolidatedBreakdown?.rows || []).map(({ lease, isActive, isSubmetered: isUnitSubmetered, baseRentZAR, utilityShareZAR: unitShareUtilities, totalInflowZAR: totalUnit }) => {
                         return (
                           <tr key={lease.id} className="hover:bg-slate-50/50">
                             <td className="p-2.5 pl-3 font-semibold text-slate-900">{lease.unitName}</td>
@@ -1704,7 +1707,7 @@ export default function TenantStatement({
                               </span>
                             </td>
                             <td className="p-2.5 text-right font-mono font-semibold text-slate-900">
-                              {lease.status === 'Occupied' ? formatZAR(lease.monthlyRentZAR, { includeDecimals: true }) : '—'}
+                              {isActive ? formatZAR(baseRentZAR, { includeDecimals: true }) : '—'}
                             </td>
                             <td className="p-2.5 text-right font-mono text-slate-600">
                               {isUnitSubmetered ? (
