@@ -70,6 +70,8 @@ describe('Official POPIA Privacy Policy (/privacy) & Legal Footers', () => {
     expect(html).toContain('Anthropic (Claude API)');
     expect(html).toContain('Google (Gemini API)');
     expect(html).toContain('PostHog (EU Cloud — eu.i.posthog.com)');
+    expect(html).toContain('Google Maps Platform (Places API)');
+    expect(html).toContain('no raw POI data or coordinates are persisted');
 
     expect(html).toContain('4. Do We Use Cookies and Local Storage Technologies?');
     expect(html).toContain('5. How Long Do We Keep Your Information?');

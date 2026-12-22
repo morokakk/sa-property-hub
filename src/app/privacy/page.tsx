@@ -578,6 +578,18 @@ export default function PrivacyNoticePage() {
                   Provides privacy-first product usage analytics and input-masked UX diagnostics.
                 </p>
               </div>
+
+              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 sm:col-span-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                  Address Standardization &amp; Proximity Bucketing
+                </span>
+                <span className="font-bold text-slate-900">Google Maps Platform (Places API)</span>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Used server-side for South African address standardization and optional amenity proximity bucketing.
+                  Only user-selected addresses and derived distance buckets (0–5km, 6–10km, 10+km) are stored—no raw
+                  POI data or coordinates are persisted.
+                </p>
+              </div>
             </div>
           </section>
 
@@ -782,7 +794,9 @@ export default function PrivacyNoticePage() {
                 Germany is a member state of the European Union and is subject to the{' '}
                 <strong>EU General Data Protection Regulation (GDPR)</strong>, which provides an adequate level of
                 statutory data protection substantially similar to, or stricter than, the conditions for the lawful
-                processing of personal information under POPIA.
+                processing of personal information under POPIA. Where optional address standardization or amenity
+                bucketing is invoked, search queries are relayed transiently server-side to{' '}
+                <strong>Google Maps Platform (Places API)</strong> without persisting raw POI data or coordinates.
               </p>
             </div>
 

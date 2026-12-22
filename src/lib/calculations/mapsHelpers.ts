@@ -432,3 +432,51 @@ export function distanceKmToAmenityBucket(distanceKm: number | null): AmenityDis
 export function formatCoordinateKey(lat: number, lng: number): string {
   return `${lat.toFixed(5)},${lng.toFixed(5)}`;
 }
+
+export interface PlaceSelectionInput {
+  formattedAddress: string;
+  matchedNodeId: string | null;
+  province?: Province;
+}
+
+export interface ResolvedPlaceFormUpdate {
+  address: string;
+  city: string;
+  province: Province;
+  investmentNodeId: string | undefined;
+  feedback: { status: 'matched'; nodeName: string } | { status: 'outside' };
+}
+
+/**
+ * Resolves a selected Google Places (New) address into canonical form field updates
+ * shared across /analyzer, /rentals, /flips, and /developments modals.
+ * Leaves `city` empty ('') when out-of-corridor instead of picking a nearest node.
+ */
+export function resolvePlaceSelectionForForm(
+  selection: PlaceSelectionInput,
+  fallbackAddress: string,
+  fallbackProvince: Province
+): ResolvedPlaceFormUpdate {
+  const nextAddress = selection.formattedAddress || fallbackAddress;
+
+  if (selection.matchedNodeId) {
+    const matchedNode = ALL_INVESTMENT_NODES.find((node) => node.id === selection.matchedNodeId);
+    if (matchedNode) {
+      return {
+        address: nextAddress,
+        city: matchedNode.name,
+        province: matchedNode.province,
+        investmentNodeId: matchedNode.id,
+        feedback: { status: 'matched', nodeName: matchedNode.name },
+      };
+    }
+  }
+
+  return {
+    address: nextAddress,
+    city: '',
+    province: selection.province ?? fallbackProvince,
+    investmentNodeId: undefined,
+    feedback: { status: 'outside' },
+  };
+}

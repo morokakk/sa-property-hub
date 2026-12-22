@@ -14,7 +14,12 @@ import {
 import { generateInitialDevelopmentUnits } from '@/lib/calculations/developments';
 import { calculateZoningEnvelope, ZONING_PRESETS } from '@/lib/calculations/zoning';
 import { findInvestmentNode } from '@/lib/constants/investmentNodes';
+import { resolvePlaceSelectionForForm } from '@/lib/calculations/mapsHelpers';
 import InvestmentNodeSelect from '@/components/common/InvestmentNodeSelect';
+import AddressAutocompleteInput, {
+  AddressMatchFeedback,
+  SelectedPlaceResult,
+} from '@/components/common/AddressAutocompleteInput';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import {
   Building2,
@@ -151,6 +156,7 @@ export function DevelopmentProjectModal({
   const [city, setCity] = useState('Johannesburg');
   const [province, setProvince] = useState<Province>('Gauteng');
   const [investmentNodeId, setInvestmentNodeId] = useState<string | undefined>(undefined);
+  const [addressMatchFeedback, setAddressMatchFeedback] = useState<AddressMatchFeedback>(null);
   const [developmentType, setDevelopmentType] = useState<DevelopmentType>('Sectional Title Apartments');
   const [currentPhase, setCurrentPhase] = useState<DevelopmentPhase>('Feasibility');
   const [isVatRegisteredDeveloper, setIsVatRegisteredDeveloper] = useState(defaultVatReg);
@@ -253,10 +259,11 @@ export function DevelopmentProjectModal({
   };
 
   useEffect(() => {
+    setAddressMatchFeedback(null);
     if (editingDevelopment) {
       setTitle(editingDevelopment.title || '');
       setAddress(editingDevelopment.address || '');
-      setCity(editingDevelopment.city || 'Johannesburg');
+      setCity(editingDevelopment.city ?? 'Johannesburg');
       setProvince(editingDevelopment.province || 'Gauteng');
       setInvestmentNodeId(editingDevelopment.investmentNodeId);
       setDevelopmentType(editingDevelopment.developmentType || 'Sectional Title Apartments');
@@ -540,12 +547,22 @@ export function DevelopmentProjectModal({
 
               <div className="sm:col-span-2">
                 <label className="block font-semibold text-slate-700 mb-1">Physical Address</label>
-                <input
-                  type="text"
+                <AddressAutocompleteInput
+                  name="developmentAddress"
                   required
                   placeholder="e.g. 14 Tyrone Avenue, Parkview"
                   value={address}
-                  onChange={(e) => setAddress(e.target.value)}
+                  onChange={setAddress}
+                  onPlaceSelected={(result: SelectedPlaceResult) => {
+                    const resolved = resolvePlaceSelectionForForm(result, address, province);
+                    setAddress(resolved.address);
+                    setCity(resolved.city);
+                    setProvince(resolved.province);
+                    setInvestmentNodeId(resolved.investmentNodeId);
+                    setAddressMatchFeedback(resolved.feedback);
+                  }}
+                  onManualEdit={() => setAddressMatchFeedback(null)}
+                  matchFeedback={addressMatchFeedback}
                   className="w-full rounded border border-slate-300 px-3 py-1.5 focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
@@ -560,9 +577,7 @@ export function DevelopmentProjectModal({
                     setCity(newCity);
                     setProvince(newProvince);
                     const node = findInvestmentNode(newCity);
-                    if (node) {
-                      setInvestmentNodeId(node.id);
-                    }
+                    setInvestmentNodeId(node ? node.id : undefined);
                   }}
                   showProfileBanner={false}
                   selectClassName="w-full rounded border border-slate-300 px-3 py-1.5 bg-white text-xs text-slate-800 font-medium"

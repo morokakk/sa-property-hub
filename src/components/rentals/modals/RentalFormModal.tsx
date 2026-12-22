@@ -41,6 +41,11 @@ const LeaseInspectionDrawer = dynamic(
   { ssr: false }
 );
 import InvestmentNodeSelect, { InvestmentNodeBanner } from '@/components/common/InvestmentNodeSelect';
+import AddressAutocompleteInput, {
+  AddressMatchFeedback,
+  SelectedPlaceResult,
+} from '@/components/common/AddressAutocompleteInput';
+import { resolvePlaceSelectionForForm } from '@/lib/calculations/mapsHelpers';
 import { getNodeComplianceProfile } from '@/lib/constants/investmentNodes';
 
 const DEPARTURE_REASONS: TenantDepartureReason[] = [
@@ -325,6 +330,11 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
   const [leaseErrors, setLeaseErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isVaultExpanded, setIsVaultExpanded] = useState<boolean>(false);
+  const [addressMatchFeedback, setAddressMatchFeedback] = useState<AddressMatchFeedback>(null);
+
+  useEffect(() => {
+    setAddressMatchFeedback(null);
+  }, [isOpen, editingProperty?.id]);
   const [localZoningProfile, setLocalZoningProfile] = useState<ZoningProfile | undefined>(() =>
     editingProperty?.zoningProfile
       ? {
@@ -351,7 +361,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
         setLocalTitle(editingProperty.title);
         setLocalAddress(editingProperty.address);
         setLocalPortfolioGroup(editingProperty.portfolioGroup || '');
-        setLocalCity(editingProperty.city);
+        setLocalCity(editingProperty.city ?? 'Johannesburg CBD & Maboneng');
         setLocalProvince(editingProperty.province || 'Gauteng');
         setLocalPropertyType(editingProperty.propertyType);
         setLocalAgmDate(editingProperty.agmDate || '');
@@ -778,7 +788,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
 
     const commonFields: Partial<RentalProperty> = {
       title,
-      address: address || `${city} Property`,
+      address: address || (city ? `${city} Property` : `${province} Property`),
       city,
       province,
       portfolioGroup: normalizePortfolioGroupName(localPortfolioGroup),
@@ -943,13 +953,20 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Address</label>
-                <input
-                  type="text"
+                <AddressAutocompleteInput
                   name="propertyAddress"
-                  autoComplete="off"
                   placeholder="e.g. 10 High Street, Melrose"
                   value={address}
-                  onChange={(e) => setAddress(e.target.value)}
+                  onChange={setAddress}
+                  onPlaceSelected={(result: SelectedPlaceResult) => {
+                    const resolved = resolvePlaceSelectionForForm(result, address, province);
+                    setAddress(resolved.address);
+                    setCity(resolved.city);
+                    setProvince(resolved.province);
+                    setAddressMatchFeedback(resolved.feedback);
+                  }}
+                  onManualEdit={() => setAddressMatchFeedback(null)}
+                  matchFeedback={addressMatchFeedback}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
                 />
               </div>

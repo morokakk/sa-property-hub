@@ -19,6 +19,11 @@ import {
 } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import InvestmentNodeSelect, { InvestmentNodeBanner } from '@/components/common/InvestmentNodeSelect';
+import AddressAutocompleteInput, {
+  AddressMatchFeedback,
+  SelectedPlaceResult,
+} from '@/components/common/AddressAutocompleteInput';
+import { resolvePlaceSelectionForForm } from '@/lib/calculations/mapsHelpers';
 import { getNodeComplianceProfile } from '@/lib/constants/investmentNodes';
 import AiApiKeyGuardrailBanner from '@/components/ai/AiApiKeyGuardrailBanner';
 import { ZONING_PRESETS, formatZoningTransitionLabel } from '@/lib/calculations/zoning';
@@ -206,12 +211,17 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
   const [localNumberOfUnits, setLocalNumberOfUnits] = useState<number>(editingFlip?.numberOfUnits || 1);
   const [localZoningProfile, setLocalZoningProfile] = useState<ZoningProfile | undefined>(editingFlip?.zoningProfile);
   const [isZoningDrawerOpen, setIsZoningDrawerOpen] = useState<boolean>(Boolean(editingFlip?.zoningProfile));
+  const [addressMatchFeedback, setAddressMatchFeedback] = useState<AddressMatchFeedback>(null);
+
+  useEffect(() => {
+    setAddressMatchFeedback(null);
+  }, [isOpen, editingFlip?.id]);
 
   useEffect(() => {
     if (editingFlip && isOpen && propFlipTitle === undefined) {
       setLocalTitle(editingFlip.title);
       setLocalAddress(editingFlip.address);
-      setLocalCity(editingFlip.city);
+      setLocalCity(editingFlip.city ?? 'Cape Town CBD & Foreshore');
       setLocalProvince(editingFlip.province || 'Western Cape');
       setLocalPurchasePrice(editingFlip.purchasePriceZAR);
       setLocalAcquisitionCosts(editingFlip.acquisitionCostsZAR);
@@ -501,8 +511,14 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
       }
 
       if (detectedTitle) setFlipTitle(detectedTitle);
-      if (detectedAddress) setFlipAddress(detectedAddress);
-      if (detectedCity) setFlipCity(detectedCity);
+      if (detectedAddress) {
+        setAddressMatchFeedback(null);
+        setFlipAddress(detectedAddress);
+      }
+      if (detectedCity) {
+        setAddressMatchFeedback(null);
+        setFlipCity(detectedCity);
+      }
       if (detectedPropType) setFlipPropertyType(detectedPropType);
       if (combinedRates > 0) setFlipRates(Math.round(combinedRates));
       if (combinedLevies > 0) setFlipLevies(Math.round(combinedLevies));
@@ -563,7 +579,7 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
 
     const payload: Partial<FlipProject> = {
       title: flipTitle,
-      address: flipAddress || `${flipCity} Project`,
+      address: flipAddress || (flipCity ? `${flipCity} Project` : `${flipProvince} Project`),
       city: flipCity,
       province: flipProvince,
       cocChecklist: editingFlip?.cocChecklist || getNodeComplianceProfile(flipCity, flipProvince).defaultCertificates,
@@ -599,7 +615,7 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
         const createdFlip: FlipProject = {
           id: `flip-${Date.now()}`,
           title: flipTitle,
-          address: flipAddress || `${flipCity} Project`,
+          address: flipAddress || (flipCity ? `${flipCity} Project` : `${flipProvince} Project`),
           city: flipCity,
           province: flipProvince,
           cocChecklist: getNodeComplianceProfile(flipCity, flipProvince).defaultCertificates,
@@ -807,13 +823,20 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Street Address</label>
-              <input
-                type="text"
+              <AddressAutocompleteInput
                 name="propertyAddress"
-                autoComplete="off"
                 placeholder="e.g. 18 Victoria Road"
                 value={flipAddress}
-                onChange={(e) => setFlipAddress(e.target.value)}
+                onChange={setFlipAddress}
+                onPlaceSelected={(result: SelectedPlaceResult) => {
+                  const resolved = resolvePlaceSelectionForForm(result, flipAddress, flipProvince);
+                  setFlipAddress(resolved.address);
+                  setFlipCity(resolved.city);
+                  setFlipProvince(resolved.province);
+                  setAddressMatchFeedback(resolved.feedback);
+                }}
+                onManualEdit={() => setAddressMatchFeedback(null)}
+                matchFeedback={addressMatchFeedback}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg"
               />
             </div>
