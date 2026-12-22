@@ -56,7 +56,7 @@ export function RentalForecastSection({
     const extra = property.extraMonthlyPaymentZAR || 0;
     const balance = property.outstandingBondBalanceZAR || 0;
     if (extra <= 0 || balance <= 0) return null;
-    const rate = property.bondInterestRatePercent || 11.75;
+    const rate = property.bondInterestRatePercent ?? 11.75;
     const remainingMonths = estimateRemainingBondMonths(
       balance,
       rate,

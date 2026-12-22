@@ -70,14 +70,16 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
   const [localNotes, setLocalNotes] = useState<string>('');
   const [loanTermYears, setLoanTermYears] = useState<number>(property?.loanTermYears ?? 20);
   const [interestRatePercent, setInterestRatePercent] = useState<number>(
-    property?.bondInterestRatePercent || 11.5
+    property?.bondInterestRatePercent ?? 11.5
   );
   const [isManualBondPayment, setIsManualBondPayment] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (property && isOpen) {
+      setFormError(null);
       const initialTerm = property.loanTermYears ?? 20;
-      const initialRate = property.bondInterestRatePercent || 11.5;
+      const initialRate = property.bondInterestRatePercent ?? 11.5;
       setLoanTermYears(initialTerm);
       setInterestRatePercent(initialRate);
       setIsManualBondPayment(false);
@@ -127,6 +129,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
   };
 
   const handleValuationChange = (val: number) => {
+    if (formError) setFormError(null);
     if (propSetNewValuation) {
       propSetNewValuation(val);
     } else {
@@ -135,6 +138,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
   };
 
   const handleBondPaymentChange = (val: number) => {
+    if (formError) setFormError(null);
     setIsManualBondPayment(true);
     if (propSetNewBondPayment) {
       propSetNewBondPayment(val);
@@ -153,6 +157,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
   };
 
   const handleCashOutChange = (val: number) => {
+    if (formError) setFormError(null);
     if (propSetCashPulledOut) {
       propSetCashPulledOut(val);
     } else {
@@ -168,6 +173,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
   };
 
   const handleBondBalanceChange = (val: number) => {
+    if (formError) setFormError(null);
     if (propSetNewBondBalance) {
       propSetNewBondBalance(val);
     } else {
@@ -177,16 +183,19 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
   };
 
   const handleInterestRateChange = (val: number) => {
+    if (formError) setFormError(null);
     setInterestRatePercent(val);
     syncBondPayment(bondBalance, val, loanTermYears);
   };
 
   const handleLoanTermChange = (val: number) => {
+    if (formError) setFormError(null);
     setLoanTermYears(val);
     syncBondPayment(bondBalance, interestRatePercent, val);
   };
 
   const handleDateChange = (val: string) => {
+    if (formError) setFormError(null);
     if (propSetRefinanceDate) {
       propSetRefinanceDate(val);
     } else {
@@ -208,6 +217,31 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
       return;
     }
     e.preventDefault();
+    if (!Number.isFinite(valuation) || valuation <= 0) {
+      setFormError('Please enter a valid new bank valuation greater than R 0.');
+      return;
+    }
+    if (!Number.isFinite(bondPayment) || bondPayment < 0) {
+      setFormError('Monthly bond repayment cannot be negative.');
+      return;
+    }
+    if (!Number.isFinite(cashOut) || cashOut < 0) {
+      setFormError('Cash equity pulled out cannot be negative.');
+      return;
+    }
+    if (!Number.isFinite(bondBalance) || bondBalance < 0) {
+      setFormError('New outstanding mortgage debt cannot be negative.');
+      return;
+    }
+    if (!Number.isFinite(loanTermYears) || loanTermYears < 1) {
+      setFormError('Loan term must be at least 1 year.');
+      return;
+    }
+    if (!dateStr.trim()) {
+      setFormError('Please select a refinance date.');
+      return;
+    }
+    setFormError(null);
     onSave({
       rentalId: property.id,
       newBankValuationZAR: valuation,
@@ -305,7 +339,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
               required
               min="0"
               step="any"
-              value={bondPayment || ''}
+              value={Number.isFinite(bondPayment) ? bondPayment : ''}
               onChange={(e) => handleBondPaymentChange(Number(e.target.value))}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg font-bold text-slate-900 text-sm focus:ring-1 focus:ring-purple-500"
               placeholder="e.g. 19500"
@@ -341,7 +375,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
               required
               min="0"
               step="any"
-              value={cashOut || ''}
+              value={Number.isFinite(cashOut) ? cashOut : ''}
               onChange={(e) => handleCashOutChange(Number(e.target.value))}
               className="w-full px-3 py-2 border border-emerald-300 rounded-lg font-bold text-emerald-700 text-base focus:ring-1 focus:ring-emerald-500 bg-emerald-50/30"
               placeholder="e.g. 450000"
@@ -370,7 +404,7 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
               required
               min="0"
               step="any"
-              value={bondBalance || ''}
+              value={Number.isFinite(bondBalance) ? bondBalance : ''}
               onChange={(e) => handleBondBalanceChange(Number(e.target.value))}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg font-bold text-slate-800 text-sm"
               placeholder="Auto-calculated (Previous Balance + Cash Out)"
@@ -448,6 +482,12 @@ export const RefinanceModal: React.FC<RefinanceModalProps> = ({
               +{formatZAR(Number(cashOut) || 0)}
             </strong>
           </div>
+
+          {formError && (
+            <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold">
+              {formError}
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
             <button

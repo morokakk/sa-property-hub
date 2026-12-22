@@ -323,6 +323,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
   const [expandedGuarantors, setExpandedGuarantors] = useState<Record<string, boolean>>({});
   const [manuallyLockedVacantIds, setManuallyLockedVacantIds] = useState<Record<string, boolean>>({});
   const [leaseErrors, setLeaseErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [isVaultExpanded, setIsVaultExpanded] = useState<boolean>(false);
   const [localZoningProfile, setLocalZoningProfile] = useState<ZoningProfile | undefined>(() =>
     editingProperty?.zoningProfile
@@ -380,7 +381,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
         setIsVaultExpanded(hasInitialVaultDocs);
         setLocalManagementType(editingProperty.managementType || 'Self-Managed');
         setLocalAgencyName(editingProperty.agencyName || '');
-        setLocalAgencyCommissionPercent(editingProperty.agencyCommissionPercent || 8.0);
+        setLocalAgencyCommissionPercent(editingProperty.agencyCommissionPercent ?? 8.0);
         setLocalAgencyVatApplicable(editingProperty.agencyVatApplicable !== false);
         setLocalAgencyContact(editingProperty.agencyContact || '');
         setLocalFormLeases(
@@ -394,6 +395,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
         );
         setManuallyLockedVacantIds({});
         setLeaseErrors({});
+        setFormError(null);
         const initialGuarantors: Record<string, boolean> = {};
         editingProperty.leases?.forEach((l) => {
           if (l.guarantorName || l.guarantorContact || l.deedOfSuretyshipRef || l.vettingScorecard?.riskGrade === 'Grade C (High Risk)') {
@@ -472,6 +474,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
         }]);
         setManuallyLockedVacantIds({});
         setLeaseErrors({});
+        setFormError(null);
         setLocalUtilityType('postpaid');
         setLocalPrepaidVendorName('');
         setLocalMonthlyPrepaidVendingFee(0);
@@ -708,7 +711,17 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
       return;
     }
     e.preventDefault();
-    if (!title) return;
+    if (!title.trim()) {
+      setFormError('Please enter a property name before saving.');
+      if (typeof document !== 'undefined') {
+        const el = document.getElementById('rental-sec-identity');
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+      return;
+    }
+    setFormError(null);
 
     const nextLeaseErrors: Record<string, string> = {};
     for (const l of formLeases) {
@@ -734,7 +747,7 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
 
     setLeaseErrors({});
 
-    const effectiveBondRate = editingProperty?.bondInterestRatePercent || 11.75;
+    const effectiveBondRate = editingProperty?.bondInterestRatePercent ?? 11.75;
     const calcBond = bondBalance > 0 ? calculateMonthlyBondRepayment(bondBalance, effectiveBondRate, localLoanTermYears || 20) : 0;
     const finalBondPayment = monthlyBondPayment > 0 ? monthlyBondPayment : calcBond;
 
@@ -905,7 +918,10 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                     required
                     placeholder="e.g. Melrose Arch Luxury Loft"
                     value={title}
-                    onChange={(e) => setTitle(e.target.value)}
+                    onChange={(e) => {
+                      if (formError) setFormError(null);
+                      setTitle(e.target.value);
+                    }}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
                   />
                 </div>
@@ -1387,16 +1403,16 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                           setMonthlyBondPayment(
                             calculateMonthlyBondRepayment(
                               bondBalance,
-                              editingProperty?.bondInterestRatePercent || 11.75,
+                              editingProperty?.bondInterestRatePercent ?? 11.75,
                               localLoanTermYears || 20
                             )
                           )
                         }
                         className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-full font-semibold cursor-pointer transition-colors"
-                        title={`Auto-calculate ${localLoanTermYears || 20}-year bond at ${editingProperty?.bondInterestRatePercent || 11.75}%`}
+                        title={`Auto-calculate ${localLoanTermYears || 20}-year bond at ${editingProperty?.bondInterestRatePercent ?? 11.75}%`}
                       >
                         <span>
-                          Auto-PMT ({localLoanTermYears}y: {formatZAR(calculateMonthlyBondRepayment(bondBalance, editingProperty?.bondInterestRatePercent || 11.75, localLoanTermYears || 20))}/mo)
+                          Auto-PMT ({localLoanTermYears}y: {formatZAR(calculateMonthlyBondRepayment(bondBalance, editingProperty?.bondInterestRatePercent ?? 11.75, localLoanTermYears || 20))}/mo)
                         </span>
                       </button>
                     )}
@@ -2634,6 +2650,11 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
           </div>
 
           {/* Sticky Footer */}
+          {formError && (
+            <div role="alert" className="shrink-0 mx-6 mb-2 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold">
+              {formError}
+            </div>
+          )}
           <div className="shrink-0 sticky bottom-0 z-20 bg-white/95 backdrop-blur border-t border-slate-200 px-6 py-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-slate-800 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">

@@ -327,9 +327,9 @@ export function RentalCardHeader({
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 truncate">
                     <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
                     <span className="truncate">
-                      Managed: {property.agencyName || 'Agency'} ({property.agencyCommissionPercent || 8}%
+                      Managed: {property.agencyName || 'Agency'} ({property.agencyCommissionPercent ?? 8}%
                       {property.agencyVatApplicable !== false
-                        ? ` + VAT = ${((property.agencyCommissionPercent || 8) * 1.15).toFixed(1)}%`
+                        ? ` + VAT = ${((property.agencyCommissionPercent ?? 8) * 1.15).toFixed(1)}%`
                         : ''}
                       )
                     </span>

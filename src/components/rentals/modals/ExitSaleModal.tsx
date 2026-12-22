@@ -62,9 +62,11 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
   const [earlyNoticeGiven, setEarlyNoticeGiven] = useState<boolean>(true);
   const [customPenalty, setCustomPenalty] = useState<string>('');
   const [isManualNetProceeds, setIsManualNetProceeds] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (property && isOpen) {
+      setFormError(null);
       const estSale = property.marketValueZAR || property.purchasePriceZAR || 0;
       const initialComm = property.exitCommissionPercent !== undefined
         ? property.exitCommissionPercent
@@ -93,7 +95,7 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
           bondCancellationFeeZAR: initialBondCancel,
           earlyTerminationNoticeGiven: initialNotice,
           earlyPenaltyZAR: initialPenalty !== '' ? Number(initialPenalty) : undefined,
-          bondInterestRatePercent: property.bondInterestRatePercent || 11.5,
+          bondInterestRatePercent: property.bondInterestRatePercent ?? 11.5,
           hasActiveBond,
           defaultBondCancellationFeeZAR: defaultBondCancel,
         }
@@ -128,7 +130,7 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
       bondCancellationFeeZAR: hasActiveBond ? bondCancellationFee : 0,
       earlyTerminationNoticeGiven: earlyNoticeGiven,
       earlyPenaltyZAR: customPenalty !== '' ? Number(customPenalty) : undefined,
-      bondInterestRatePercent: property.bondInterestRatePercent || 11.5,
+      bondInterestRatePercent: property.bondInterestRatePercent ?? 11.5,
       hasActiveBond,
       defaultBondCancellationFeeZAR: defaultBondCancel,
     }
@@ -151,7 +153,7 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
         bondCancellationFeeZAR: hasActiveBond ? bondCancel : 0,
         earlyTerminationNoticeGiven: notice,
         earlyPenaltyZAR: penaltyStr !== '' ? Number(penaltyStr) : undefined,
-        bondInterestRatePercent: property.bondInterestRatePercent || 11.5,
+        bondInterestRatePercent: property.bondInterestRatePercent ?? 11.5,
         hasActiveBond,
         defaultBondCancellationFeeZAR: defaultBondCancel,
       }
@@ -166,6 +168,7 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
   };
 
   const handleSalePriceChange = (val: number) => {
+    if (formError) setFormError(null);
     if (propSetSalePrice) {
       propSetSalePrice(val);
     } else {
@@ -175,6 +178,7 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
   };
 
   const handleNetProceedsChange = (val: number) => {
+    if (formError) setFormError(null);
     setIsManualNetProceeds(true);
     if (propSetNetProceeds) {
       propSetNetProceeds(val);
@@ -184,6 +188,7 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
   };
 
   const handleSoldDateChange = (val: string) => {
+    if (formError) setFormError(null);
     if (propSetSoldDate) {
       propSetSoldDate(val);
     } else {
@@ -205,7 +210,19 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
       return;
     }
     e.preventDefault();
-    if (salePrice <= 0) return;
+    if (!Number.isFinite(salePrice) || salePrice <= 0) {
+      setFormError('Please enter a valid realized sale price greater than R 0.');
+      return;
+    }
+    if (!Number.isFinite(netProceeds) || netProceeds < 0) {
+      setFormError('Net cash proceeds cannot be negative.');
+      return;
+    }
+    if (!soldDate.trim()) {
+      setFormError('Please select a sale or registration date.');
+      return;
+    }
+    setFormError(null);
     markRentalAsSold(property.id, salePrice, netProceeds, soldDate, notes, {
       exitCommissionPercent: isPrivateSale ? 0 : commissionPercent,
       bondCancellationFeeZAR: hasActiveBond ? bondCancellationFee : 0,
@@ -436,7 +453,7 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
               required
               min="0"
               step="any"
-              value={netProceeds || ''}
+              value={Number.isFinite(netProceeds) ? netProceeds : ''}
               onChange={(e) => handleNetProceedsChange(Number(e.target.value))}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg font-bold text-slate-900 text-sm"
               placeholder="Net cash received after bond settlement & agent fee"
@@ -492,6 +509,12 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
               className="w-full px-3 py-2 border border-slate-300 rounded-lg"
             />
           </div>
+
+          {formError && (
+            <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold">
+              {formError}
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
             <button

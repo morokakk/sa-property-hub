@@ -104,7 +104,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       } else {
         const leaseId = initialLeaseId || (property.leases && property.leases.length === 1 ? property.leases[0].id : '');
         const month = initialMonth || new Date().toISOString().slice(0, 7);
-        const amount = initialAmount || (property.leases?.find(l => l.id === leaseId)?.monthlyRentZAR || property.monthlyGrossRentZAR || 0);
+        const amount =
+          initialAmount ??
+          (property.leases?.find((l) => l.id === leaseId)?.monthlyRentZAR ??
+            property.monthlyGrossRentZAR ??
+            0);
         setLocalLeaseId(leaseId);
         setLocalPeriodMonth(month);
         setLocalDate(new Date().toISOString().split('T')[0]);

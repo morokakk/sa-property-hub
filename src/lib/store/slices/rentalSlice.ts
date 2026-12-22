@@ -226,7 +226,7 @@ export const createRentalSlice: StateCreator<
                     tenantName: unit.tenantName || l.tenantName,
                     leaseEndDate: unit.leaseExpiryDate || unit.leaseEndDate || l.leaseEndDate,
                     depositHeldZAR: unit.depositHeldZAR ?? l.depositHeldZAR,
-                    monthlyRentZAR: unit.grossRentZAR || l.monthlyRentZAR,
+                    monthlyRentZAR: unit.grossRentZAR ?? l.monthlyRentZAR,
                   }
                 : l
             );
@@ -260,7 +260,7 @@ export const createRentalSlice: StateCreator<
                         tenantName: unit.tenantName || l.tenantName,
                         leaseEndDate: unit.leaseExpiryDate || unit.leaseEndDate || l.leaseEndDate,
                         depositHeldZAR: unit.depositHeldZAR ?? l.depositHeldZAR,
-                        monthlyRentZAR: unit.grossRentZAR || l.monthlyRentZAR,
+                        monthlyRentZAR: unit.grossRentZAR ?? l.monthlyRentZAR,
                       }
                     : l
                 )
@@ -273,7 +273,7 @@ export const createRentalSlice: StateCreator<
                   tenantName: unit.tenantName || l.tenantName,
                   leaseEndDate: unit.leaseExpiryDate || unit.leaseEndDate || l.leaseEndDate,
                   depositHeldZAR: unit.depositHeldZAR ?? l.depositHeldZAR,
-                  monthlyRentZAR: unit.grossRentZAR || l.monthlyRentZAR,
+                  monthlyRentZAR: unit.grossRentZAR ?? l.monthlyRentZAR,
                 }
               : l
           );

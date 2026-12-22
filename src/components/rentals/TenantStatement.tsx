@@ -362,7 +362,7 @@ export default function TenantStatement({
     ? (selectedAncillary?.monthlyRentZAR || 0)
     : consolidatedBreakdown
     ? consolidatedBreakdown.consolidatedBaseRentZAR
-    : (selectedLease?.monthlyRentZAR || currentStatement?.tenantRentBilledZAR || rental.monthlyGrossRentZAR || 0);
+    : (selectedLease?.monthlyRentZAR ?? currentStatement?.tenantRentBilledZAR ?? rental.monthlyGrossRentZAR ?? 0);
 
   // Commercial VAT calculation (15% SA VAT)
   const commercialVatRate = 0.15;

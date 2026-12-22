@@ -124,7 +124,7 @@ export function deriveNoticeFormStateForLease(
     newDepositHeld: targetLease
       ? prefillReplacement?.recommendedDepositZAR ??
         (prefillReplacement
-          ? targetLease.depositHeldZAR || targetLease.monthlyRentZAR
+          ? targetLease.depositHeldZAR ?? targetLease.monthlyRentZAR
           : targetLease.depositHeldZAR)
       : 0,
     newLeaseStartDate: targetLease ? startDefault : '',

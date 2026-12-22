@@ -503,7 +503,7 @@ export function RentalFinancialsTab({
                     <div className="flex justify-between items-center text-slate-700 font-medium bg-slate-50 px-2 py-1 rounded border border-slate-200">
                       <span className="flex items-center gap-1 text-[11px]">
                         <Building2 className="w-3 h-3 text-slate-500" />
-                        Agency Fee ({property.agencyCommissionPercent || 8}%{property.agencyVatApplicable !== false ? ' + 15% VAT' : ''} - {property.agencyName || 'Agent'}):
+                        Agency Fee ({property.agencyCommissionPercent ?? 8}%{property.agencyVatApplicable !== false ? ' + 15% VAT' : ''} - {property.agencyName || 'Agent'}):
                       </span>
                       <InlineEditableAmount
                         value={agencyCommissionZAR}
@@ -513,7 +513,7 @@ export function RentalFinancialsTab({
                             val,
                             gross,
                             property.agencyVatApplicable !== false,
-                            property.agencyCommissionPercent || 8
+                            property.agencyCommissionPercent ?? 8
                           );
                           onUpdateProperty({
                             monthlyAgentFeeZAR: val,

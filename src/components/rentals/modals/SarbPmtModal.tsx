@@ -51,10 +51,14 @@ export const SarbPmtModal: React.FC<SarbPmtModalProps> = ({
   const [localLoanYears, setLocalLoanYears] = useState<number>(20);
   const [localEffectiveMonth, setLocalEffectiveMonth] = useState<string>('');
   const [localRevisionNote, setLocalRevisionNote] = useState<string>('SARB 25bps repo rate cut');
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (property && isOpen) {
+      setFormError(null);
+    }
     if (property && isOpen && propInterestRate === undefined) {
-      setLocalInterestRate(property.bondInterestRatePercent || 11.5);
+      setLocalInterestRate(property.bondInterestRatePercent ?? 11.5);
       setLocalLoanBalance(property.outstandingBondBalanceZAR || 0);
       setLocalLoanYears(property.loanTermYears ?? 20);
 
@@ -79,21 +83,25 @@ export const SarbPmtModal: React.FC<SarbPmtModalProps> = ({
   const revisionNote = propRevisionNote !== undefined ? propRevisionNote : localRevisionNote;
 
   const handleInterestRateChange = (v: number) => {
+    if (formError) setFormError(null);
     if (propSetInterestRate) propSetInterestRate(v);
     else setLocalInterestRate(v);
   };
 
   const handleLoanBalanceChange = (v: number) => {
+    if (formError) setFormError(null);
     if (propSetLoanBalance) propSetLoanBalance(v);
     else setLocalLoanBalance(v);
   };
 
   const handleLoanYearsChange = (v: number) => {
+    if (formError) setFormError(null);
     if (propSetLoanYears) propSetLoanYears(v);
     else setLocalLoanYears(v);
   };
 
   const handleEffectiveMonthChange = (v: string) => {
+    if (formError) setFormError(null);
     if (propSetEffectiveMonth) propSetEffectiveMonth(v);
     else setLocalEffectiveMonth(v);
   };
@@ -109,6 +117,23 @@ export const SarbPmtModal: React.FC<SarbPmtModalProps> = ({
       return;
     }
     e.preventDefault();
+    if (!Number.isFinite(loanBalance) || loanBalance < 0) {
+      setFormError('Outstanding bond balance cannot be negative.');
+      return;
+    }
+    if (!Number.isFinite(interestRate) || interestRate < 0 || interestRate > 30) {
+      setFormError('Bond interest rate must be between 0% and 30%.');
+      return;
+    }
+    if (!Number.isFinite(loanYears) || loanYears < 1 || loanYears > 30) {
+      setFormError('Remaining loan term must be between 1 and 30 years.');
+      return;
+    }
+    if (!effectiveMonth.trim()) {
+      setFormError('Please enter an effective month (e.g. 2026-04 or Apr 2026).');
+      return;
+    }
+    setFormError(null);
     const newPayment = calculateMonthlyBondRepayment(loanBalance, interestRate, loanYears);
     updateRental(property.id, {
       monthlyBondPaymentZAR: newPayment,
@@ -279,6 +304,12 @@ export const SarbPmtModal: React.FC<SarbPmtModalProps> = ({
               )}
             </div>
           </div>
+
+          {formError && (
+            <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold">
+              {formError}
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
             <button

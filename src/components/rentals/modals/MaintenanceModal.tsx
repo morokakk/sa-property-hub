@@ -14,6 +14,7 @@ import { normalizeWhatsAppPhone } from '@/lib/calculations/inspections';
 import { hydrateNow, useCloudSyncStore } from '@/hooks/useAutoCloudSync';
 import { getTenantReportedMaintenance } from '@/app/actions/submitTenantMaintenanceTicket';
 import { supabase } from '@/lib/supabaseClient';
+import { formatSastDateISO } from '@/lib/utils/saDate';
 
 type WorkOrderStatus = MaintenanceLog['status'];
 
@@ -96,6 +97,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const [isCheckingCloud, setIsCheckingCloud] = useState<boolean>(false);
   const [isSubmittingManaged, setIsSubmittingManaged] = useState<boolean>(false);
   const [managedSubmitError, setManagedSubmitError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const checkCloudAndTenantTickets = async () => {
     setIsCheckingCloud(true);
@@ -149,6 +151,10 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   };
 
   useEffect(() => {
+    if (isOpen) {
+      setFormError(null);
+      setManagedSubmitError(null);
+    }
     if (isOwner && isOpen && property?.id) {
       void checkCloudAndTenantTickets();
     }
@@ -192,6 +198,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const status: WorkOrderStatus = isStatusManual ? localStatus : deriveStatusFromCost(cost);
 
   const handleIssueChange = (val: string) => {
+    if (formError) setFormError(null);
     if (propSetMaintIssue) propSetMaintIssue(val);
     else setLocalIssue(val);
   };
@@ -207,6 +214,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   };
 
   const handleCostChange = (val: number) => {
+    if (formError) setFormError(null);
     const safe = Number.isFinite(val) ? Math.max(0, val) : 0;
     if (propSetMaintCost) propSetMaintCost(safe);
     else setLocalCost(safe);
@@ -218,10 +226,18 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
       return;
     }
     e.preventDefault();
-    if (!issue.trim()) return;
+    if (!issue.trim()) {
+      setFormError('Please enter an issue description before logging this work order.');
+      return;
+    }
+    if (!Number.isFinite(cost) || cost < 0) {
+      setFormError('Repair cost cannot be negative.');
+      return;
+    }
+    setFormError(null);
 
     const payload: Omit<MaintenanceLog, 'id'> = {
-      dateLogged: new Date().toISOString().split('T')[0],
+      dateLogged: formatSastDateISO(),
       issueDescription: issue.trim(),
       category,
       costZAR: cost,
@@ -502,6 +518,11 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         {/* Log New Work Order Form */}
         <form onSubmit={handleSubmit} noValidate className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3 text-xs">
           <h4 className="font-bold text-xs text-slate-800">Log New Work Order / Expense</h4>
+          {formError && (
+            <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold">
+              {formError}
+            </div>
+          )}
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Issue Description *</label>
             <input
