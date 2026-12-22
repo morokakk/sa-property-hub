@@ -61,7 +61,7 @@ export default function InvestmentNodeSelect({
 
   // Synchronize custom state if value changes externally
   useEffect(() => {
-    if (isCuratedNode) {
+    if (isCuratedNode || value === '') {
       setIsCustomMode(false);
     } else if (value && !ALL_INVESTMENT_NODES.some((n) => n.name === value)) {
       // Check if it's a known legacy city
@@ -75,6 +75,11 @@ export default function InvestmentNodeSelect({
 
   const handleSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const selected = e.target.value;
+    if (selected === '') {
+      setIsCustomMode(false);
+      onChange('', province);
+      return;
+    }
     if (selected === '__custom__') {
       setIsCustomMode(true);
       onChange(customCity || 'Custom Suburb', customProvince);
@@ -114,6 +119,8 @@ export default function InvestmentNodeSelect({
           onChange={handleSelectChange}
           className={selectClassName}
         >
+          <option value="">Select corridor (optional)...</option>
+
           {/* If the current value is not one of the 35 nodes, render it cleanly so it remains selected */}
           {!isCuratedNode && value && !isCustomMode && (
             <optgroup label="Selected Location">

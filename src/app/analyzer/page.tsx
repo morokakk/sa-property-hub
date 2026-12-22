@@ -58,7 +58,12 @@ import LongTermProjectionChart from '@/components/analytics/LongTermProjectionCh
 import { OccupancyRiskCard } from '@/components/analyzer/OccupancyRiskCard';
 import { getOccupantRiskDefaults, isEvictionActive } from '@/lib/calculations/occupantRisk';
 import InvestmentNodeSelect, { InvestmentNodeBanner } from '@/components/common/InvestmentNodeSelect';
-import { findInvestmentNode, getNodeComplianceProfile, INVESTMENT_REGION_GROUPS, NodeMarketBenchmarks } from '@/lib/constants/investmentNodes';
+import { ALL_INVESTMENT_NODES, findInvestmentNode, getNodeComplianceProfile, INVESTMENT_REGION_GROUPS, NodeMarketBenchmarks } from '@/lib/constants/investmentNodes';
+import { formatCoordinateKey } from '@/lib/calculations/mapsHelpers';
+import AddressAutocompleteInput, {
+  AddressMatchFeedback,
+  SelectedPlaceResult,
+} from '@/components/analyzer/AddressAutocompleteInput';
 import {
   evaluateThreeStrategyMatrix,
   solveDealRepairLevers,
@@ -87,6 +92,7 @@ import {
   Stethoscope,
   ShoppingBag,
   MapPin,
+  Loader2,
   TrendingUp,
   TrendingDown,
   Pencil,
@@ -310,6 +316,126 @@ export default function OpportunityAnalyzerPage() {
   const [policeDistance, setPoliceDistance] = useState<AmenityDistance>('0-5km');
   const [clinicDistance, setClinicDistance] = useState<AmenityDistance>('0-5km');
   const [mallDistance, setMallDistance] = useState<AmenityDistance>('0-5km');
+
+  // Transient Google Places (New) state (never persisted to Zustand/Supabase)
+  const [mapsConfigured, setMapsConfigured] = useState<boolean>(false);
+  const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [addressMatchFeedback, setAddressMatchFeedback] = useState<AddressMatchFeedback>(null);
+  const [scoredCoordKey, setScoredCoordKey] = useState<string | null>(null);
+  const [isAutoScoringLocation, setIsAutoScoringLocation] = useState<boolean>(false);
+  const [autoScoreCooldownUntil, setAutoScoreCooldownUntil] = useState<number>(0);
+  const [autoScoreError, setAutoScoreError] = useState<string | null>(null);
+
+  const currentCoordKey = useMemo(
+    () => (selectedLocation ? formatCoordinateKey(selectedLocation.lat, selectedLocation.lng) : null),
+    [selectedLocation]
+  );
+  const isCurrentLocationScored = Boolean(currentCoordKey && scoredCoordKey === currentCoordKey);
+
+  const clearTransientMapsState = useCallback(() => {
+    setSelectedLocation(null);
+    setAddressMatchFeedback(null);
+    setScoredCoordKey(null);
+    setAutoScoreError(null);
+  }, []);
+
+  const handlePlaceSelected = useCallback(
+    (result: SelectedPlaceResult) => {
+      const nextAddress = result.formattedAddress || address;
+      setAddress(nextAddress);
+      setSelectedLocation(result.location);
+      setAutoScoreError(null);
+
+      const nextCoordKey = formatCoordinateKey(result.location.lat, result.location.lng);
+      if (nextCoordKey !== scoredCoordKey) {
+        setScoredCoordKey(null);
+      }
+
+      if (result.matchedNodeId) {
+        const matchedNode = ALL_INVESTMENT_NODES.find((node) => node.id === result.matchedNodeId);
+        if (matchedNode) {
+          setCity(matchedNode.name);
+          setProvince(matchedNode.province);
+          setAddressMatchFeedback({ status: 'matched', nodeName: matchedNode.name });
+          updateAnalyzerDraft({
+            address: nextAddress,
+            city: matchedNode.name,
+            province: matchedNode.province,
+          });
+          return;
+        }
+      }
+
+      const nextProvince = result.province ?? province;
+      setCity('');
+      setProvince(nextProvince);
+      setAddressMatchFeedback({ status: 'outside' });
+      updateAnalyzerDraft({
+        address: nextAddress,
+        city: '',
+        province: nextProvince,
+      });
+    },
+    [address, province, scoredCoordKey, updateAnalyzerDraft]
+  );
+
+  const handleAutoScoreLocation = useCallback(async () => {
+    if (!selectedLocation || !currentCoordKey) return;
+    if (isAutoScoringLocation || isCurrentLocationScored) return;
+    if (Date.now() < autoScoreCooldownUntil) return;
+
+    setIsAutoScoringLocation(true);
+    setAutoScoreError(null);
+
+    try {
+      const response = await fetch('/api/maps/amenities', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lat: selectedLocation.lat,
+          lng: selectedLocation.lng,
+        }),
+      });
+
+      if (!response.ok) {
+        setAutoScoreError(
+          response.status === 429
+            ? 'Rate limit reached. Please wait a minute before scoring again.'
+            : 'Could not auto-score amenities right now. You can set distances manually.'
+        );
+        return;
+      }
+
+      const data = (await response.json()) as {
+        scorecard?: {
+          schools: AmenityDistance;
+          policeStation: AmenityDistance;
+          medicalClinic: AmenityDistance;
+          shoppingMall: AmenityDistance;
+        };
+      };
+
+      if (data.scorecard) {
+        setSchoolsDistance(data.scorecard.schools);
+        setPoliceDistance(data.scorecard.policeStation);
+        setClinicDistance(data.scorecard.medicalClinic);
+        setMallDistance(data.scorecard.shoppingMall);
+        setScoredCoordKey(currentCoordKey);
+        setIsScorecardOpen(true);
+      }
+    } catch {
+      setAutoScoreError('Could not auto-score amenities right now. You can set distances manually.');
+    } finally {
+      setAutoScoreCooldownUntil(Date.now() + 3000);
+      setIsAutoScoringLocation(false);
+    }
+  }, [
+    selectedLocation,
+    currentCoordKey,
+    isAutoScoringLocation,
+    isCurrentLocationScored,
+    autoScoreCooldownUntil,
+  ]);
 
   // Financing & Bidirectional Deposit / LTV (Defaults to 80% LTV / 20% Deposit)
   const defaultPrimeRate = investorProfile?.defaultPrimeRatePercent ?? 10.75;
@@ -1660,8 +1786,8 @@ export default function OpportunityAnalyzerPage() {
 
     const tempDeal: OpportunityDeal = {
       id: 'current-calc',
-      title: title || `${city} Investment Opportunity`,
-      address: address || `${city} Metro Corridor`,
+      title: title || (city ? `${city} Investment Opportunity` : `${province} Investment Opportunity`),
+      address: address || (city ? `${city} Metro Corridor` : `${province} Property`),
       city,
       province,
       source,
@@ -1777,6 +1903,7 @@ export default function OpportunityAnalyzerPage() {
     setAddress(draft?.address ?? '');
     setCity(draft?.city ?? 'Johannesburg');
     setProvince((draft?.province as Province) ?? 'Gauteng');
+    clearTransientMapsState();
     setSource(draft?.source ?? 'Private Agent');
     setPropertyType(nextPropType);
     setAgmDate(draft?.agmDate ?? '');
@@ -1882,6 +2009,7 @@ export default function OpportunityAnalyzerPage() {
     setAddress(deal.address || '');
     setCity(deal.city);
     setProvince(deal.province as any);
+    clearTransientMapsState();
     setSource(deal.source);
     setPropertyType(deal.propertyType || 'Sectional Title Apartment');
     setAgmDate(deal.agmDate || '');
@@ -2016,7 +2144,7 @@ export default function OpportunityAnalyzerPage() {
     if (editingDealId) {
       updateOpportunity(editingDealId, {
         title,
-        address: address || `${city} Asset`,
+        address: address || (city ? `${city} Asset` : `${province} Asset`),
         city,
         province,
         source,
@@ -2129,7 +2257,7 @@ export default function OpportunityAnalyzerPage() {
     const newDeal: OpportunityDeal = {
       id: `opp-${Date.now()}`,
       title,
-      address: address || `${city} Asset`,
+      address: address || (city ? `${city} Asset` : `${province} Asset`),
       city,
       province,
       source,
@@ -2240,6 +2368,7 @@ export default function OpportunityAnalyzerPage() {
     setAddress('');
     setCity(analyzerDraft?.city ?? 'Johannesburg');
     setProvince(analyzerDraft?.province ?? 'Gauteng');
+    clearTransientMapsState();
     setPropertyType(analyzerDraft?.propertyType ?? 'Sectional Title Apartment');
     setAgmDate(analyzerDraft?.agmDate ?? '');
     setAnnualInsurance(0);
@@ -2970,38 +3099,82 @@ export default function OpportunityAnalyzerPage() {
       case 'scorecard':
         return (
           <div key="scorecard" data-section-id="scorecard" className="rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden shadow-2xs">
-            <button
-              type="button"
-              onClick={() => setIsScorecardOpen(!isScorecardOpen)}
-              className="w-full p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left hover:bg-slate-100/60 transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Location & Amenity Scorecard
-                  </h3>
-                  <span className="text-[10px] text-slate-500">Qualitative Macro-Accessibility & Node Proximity</span>
+            <div className="w-full p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-100/60 transition-colors">
+              <button
+                type="button"
+                onClick={() => setIsScorecardOpen(!isScorecardOpen)}
+                className="flex flex-1 flex-col sm:flex-row sm:items-center justify-between gap-2 text-left cursor-pointer min-w-0"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                      Location & Amenity Scorecard
+                    </h3>
+                    <span className="text-[10px] text-slate-500">Qualitative Macro-Accessibility & Node Proximity</span>
+                  </div>
                 </div>
-              </div>
 
-              {/* Live Composite Grade Badge & Expand Chevron */}
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-slate-500 font-medium">Composite Grade:</span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold shadow-2xs ${
-                    calculatedAmenityScorecard.compositeGrade === 'A-Grade (Prime Hub)'
-                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                      : calculatedAmenityScorecard.compositeGrade === 'B-Grade (Accessible)'
-                      ? 'bg-slate-100 text-slate-700 border border-slate-200'
-                      : 'bg-amber-100 text-amber-800 border border-amber-300'
+                {/* Live Composite Grade Badge & Expand Chevron */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] text-slate-500 font-medium">Composite Grade:</span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold shadow-2xs ${
+                      calculatedAmenityScorecard.compositeGrade === 'A-Grade (Prime Hub)'
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                        : calculatedAmenityScorecard.compositeGrade === 'B-Grade (Accessible)'
+                        ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                        : 'bg-amber-100 text-amber-800 border border-amber-300'
+                    }`}
+                  >
+                    {calculatedAmenityScorecard.compositeGrade} ({calculatedAmenityScorecard.compositeScore}/12 Pts)
+                  </span>
+                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isScorecardOpen ? 'rotate-180' : ''}`} />
+                </div>
+              </button>
+
+              {mapsConfigured && selectedLocation !== null && (
+                <button
+                  type="button"
+                  data-testid="auto-score-location-btn"
+                  disabled={isAutoScoringLocation || isCurrentLocationScored}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleAutoScoreLocation();
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors shrink-0 whitespace-nowrap ${
+                    isCurrentLocationScored
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default'
+                      : isAutoScoringLocation
+                      ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-wait'
+                      : 'bg-white text-slate-800 border-slate-300 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 cursor-pointer shadow-2xs'
                   }`}
                 >
-                  {calculatedAmenityScorecard.compositeGrade} ({calculatedAmenityScorecard.compositeScore}/12 Pts)
-                </span>
-                <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isScorecardOpen ? 'rotate-180' : ''}`} />
+                  {isAutoScoringLocation ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : isCurrentLocationScored ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  )}
+                  <span>
+                    {isAutoScoringLocation
+                      ? 'Scoring...'
+                      : isCurrentLocationScored
+                      ? 'Location Scored'
+                      : 'Auto-Score Location'}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {autoScoreError && (
+              <div className="px-4 pb-3">
+                <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                  {autoScoreError}
+                </p>
               </div>
-            </button>
+            )}
 
             {isScorecardOpen && (
               <div className="p-4 pt-0 border-t border-slate-200/70">
@@ -5217,13 +5390,15 @@ export default function OpportunityAnalyzerPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Street Address</label>
-                <input
-                  type="text"
+                <AddressAutocompleteInput
                   name="propertyAddress"
-                  autoComplete="off"
                   placeholder="e.g. 14 Somerset Road"
                   value={address}
-                  onChange={(e) => setAddress(e.target.value)}
+                  onChange={setAddress}
+                  onPlaceSelected={handlePlaceSelected}
+                  onManualEdit={clearTransientMapsState}
+                  onConfiguredChange={setMapsConfigured}
+                  matchFeedback={addressMatchFeedback}
                   className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                 />
               </div>
