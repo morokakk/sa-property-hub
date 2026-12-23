@@ -1,0 +1,253 @@
+import { describe, it, expect } from 'vitest';
+import {
+  buildAnalyzerDraftPatchFromBatchRow,
+  buildOpportunityFromBatchRow,
+  filterAndSortBatchDeals,
+  scoreBatchDeals,
+  summarizeBatchDeals,
+} from '../batchDealTriage';
+import { BatchDealRowInput } from '@/lib/import/batchDealImport';
+import { INITIAL_INVESTOR_PROFILE } from '@/lib/store/initialData';
+
+const makeRow = (overrides: Partial<BatchDealRowInput> = {}): BatchDealRowInput => ({
+  id: 'row-1',
+  rowNumber: 2,
+  title: '10 Test Street, Parkhurst',
+  address: '10 Test Street, Parkhurst',
+  suburbCity: 'Rosebank & Parkhurst',
+  province: 'Gauteng',
+  propertyType: 'Freehold House',
+  source: 'Sheriff Auction',
+  askingOrReservePriceZAR: 2_200_000,
+  isNoReserve: false,
+  openMarketValueZAR: 3_000_000,
+  estMonthlyRentZAR: 26_000,
+  knownArrearsZAR: 0,
+  estRehabCostZAR: 100_000,
+  ...overrides,
+});
+
+describe('Universal Batch Deal Scout Scoring Engine', () => {
+  it('applies Rule 68 cap (R 46,000 incl. VAT) vs High-Street 10%+VAT, and R 0 commission/duty correctly per channel', () => {
+    const rows: BatchDealRowInput[] = [
+      makeRow({ id: 'sheriff', source: 'Sheriff Auction', askingOrReservePriceZAR: 2_200_000, openMarketValueZAR: 3_000_000 }),
+      makeRow({ id: 'private-auc', source: 'High-Street Auction', askingOrReservePriceZAR: 2_200_000, openMarketValueZAR: 3_000_000 }),
+      makeRow({ id: 'repo', source: 'Distressed Sale / Repo', askingOrReservePriceZAR: 2_200_000, openMarketValueZAR: 3_000_000 }),
+      makeRow({ id: 'igrow', source: 'iGrow Rentals', propertyType: 'Sectional Title Apartment', askingOrReservePriceZAR: 1_500_000, openMarketValueZAR: 1_650_000, estRehabCostZAR: 0 }),
+      makeRow({ id: 'agent', source: 'Private Agent', propertyType: 'Townhouse / Cluster', askingOrReservePriceZAR: 1_500_000, openMarketValueZAR: 1_650_000, estRehabCostZAR: 0 }),
+      makeRow({ id: 'direct', source: 'Direct Owner', propertyType: 'Freehold House', askingOrReservePriceZAR: 1_500_000, openMarketValueZAR: 1_650_000, estRehabCostZAR: 0 }),
+    ];
+
+    const scored = scoreBatchDeals(rows, {
+      strategy: 'Rental',
+      investorProfile: INITIAL_INVESTOR_PROFILE,
+      applyUnknownArrearsBuffer: true,
+      sheriffVatRegistered: true,
+      defaultLtvPercent: 80,
+    });
+
+    const byId = new Map(scored.map((s) => [s.input.id, s]));
+
+    // Sheriff Auction: capped at R 46,000 + 10% unknown arrears buffer (R 300,000)
+    expect(byId.get('sheriff')!.auctionCommissionZAR).toBe(46_000);
+    expect(byId.get('sheriff')!.effectiveArrearsZAR).toBe(300_000);
+    expect(byId.get('sheriff')!.arrearsSource).toBe('assumed_10pct');
+
+    // High-Street Auction: 10% + 15% VAT = 253,000
+    expect(byId.get('private-auc')!.auctionCommissionZAR).toBe(253_000);
+    expect(byId.get('private-auc')!.effectiveArrearsZAR).toBe(300_000);
+
+    // Distressed Sale / Repo: R 0 commission + 10% unknown arrears buffer
+    expect(byId.get('repo')!.auctionCommissionZAR).toBe(0);
+    expect(byId.get('repo')!.effectiveArrearsZAR).toBe(300_000);
+
+    // iGrow Rentals: R 0 transfer duty, R 0 commission, R 0 arrears, R 1,800 Sectional Title levy
+    expect(byId.get('igrow')!.costs.transferDuty).toBe(0);
+    expect(byId.get('igrow')!.auctionCommissionZAR).toBe(0);
+    expect(byId.get('igrow')!.effectiveArrearsZAR).toBe(0);
+    expect(byId.get('igrow')!.monthlyLeviesZAR).toBe(1_800);
+
+    // Private Agent & Direct Owner: standard duty, R 0 commission/arrears, default levies by type
+    expect(byId.get('agent')!.costs.transferDuty).toBeGreaterThan(0);
+    expect(byId.get('agent')!.monthlyLeviesZAR).toBe(1_400);
+    expect(byId.get('direct')!.monthlyLeviesZAR).toBe(0);
+    expect(byId.get('direct')!.effectiveArrearsZAR).toBe(0);
+
+    // Verify ZERO double-counting in totalAllInAtPriceZAR
+    const s = byId.get('sheriff')!;
+    expect(s.totalAllInAtPriceZAR).toBe(
+      Math.round(
+        s.costs.totalAcquisitionCost +
+          s.auctionCommissionZAR +
+          s.effectiveArrearsZAR +
+          s.input.estRehabCostZAR
+      )
+    );
+  });
+
+  it('preserves explicit knownArrearsZAR even when 10% unknown arrears buffer is ON', () => {
+    const scored = scoreBatchDeals(
+      [makeRow({ knownArrearsZAR: 190_397, openMarketValueZAR: 2_500_000 })],
+      {
+        strategy: 'Flip',
+        investorProfile: INITIAL_INVESTOR_PROFILE,
+        applyUnknownArrearsBuffer: true,
+        sheriffVatRegistered: true,
+        defaultLtvPercent: 0,
+      }
+    );
+
+    expect(scored[0].effectiveArrearsZAR).toBe(190_397);
+    expect(scored[0].arrearsSource).toBe('known');
+  });
+
+  it('uses 70% of OMV for No-Reserve auctions and OMV fallback for blank retail asking prices', () => {
+    const scored = scoreBatchDeals(
+      [
+        makeRow({ id: 'nr', source: 'Sheriff Auction', askingOrReservePriceZAR: 0, isNoReserve: true, openMarketValueZAR: 2_000_000 }),
+        makeRow({ id: 'retail-blank', source: 'Private Agent', askingOrReservePriceZAR: 0, isNoReserve: false, openMarketValueZAR: 1_500_000 }),
+      ],
+      {
+        strategy: 'Rental',
+        investorProfile: INITIAL_INVESTOR_PROFILE,
+        applyUnknownArrearsBuffer: false,
+        sheriffVatRegistered: true,
+        defaultLtvPercent: 80,
+      }
+    );
+
+    expect(scored[0].evalPriceZAR).toBe(1_400_000);
+    expect(scored[0].effectiveIsNoReserve).toBe(true);
+    expect(scored[0].priceBasis).toBe('no_reserve_70pct');
+
+    expect(scored[1].evalPriceZAR).toBe(1_500_000);
+    expect(scored[1].effectiveIsNoReserve).toBe(false);
+    expect(scored[1].priceBasis).toBe('omv_fallback');
+  });
+
+  it('flags existing pipeline duplicates, excludes them from selectable winners, and hides distressed toggle on pure retail batches', () => {
+    const existing = [{ title: '10 Test Street, Parkhurst', address: '10 Test Street, Parkhurst' }];
+    const retailOnly = scoreBatchDeals(
+      [
+        makeRow({
+          id: 'r1',
+          source: 'iGrow Rentals',
+          propertyType: 'Sectional Title Apartment',
+          askingOrReservePriceZAR: 900_000,
+          openMarketValueZAR: 1_100_000,
+          estMonthlyRentZAR: 12_500,
+          estRehabCostZAR: 0,
+        }),
+      ],
+      {
+        strategy: 'Rental',
+        investorProfile: {
+          ...INITIAL_INVESTOR_PROFILE,
+          minNetYieldPercent: 6,
+          minMonthlyCashflowZAR: -5_000,
+          minNetRoiPercent: -5,
+          minDscr: 0.5,
+          maxDay1CashZAR: 500_000,
+        },
+        applyUnknownArrearsBuffer: true,
+        sheriffVatRegistered: true,
+        defaultLtvPercent: 80,
+        existingOpportunities: existing,
+      }
+    );
+    const retailSummary = summarizeBatchDeals(retailOnly, new Set());
+    expect(retailSummary.hasDistressedRows).toBe(false);
+    expect(retailSummary.availableChannels).toEqual(['iGrow Rentals']);
+
+    const withDup = scoreBatchDeals(
+      [
+        makeRow({
+          id: 'dup',
+          askingOrReservePriceZAR: 1_000_000,
+          openMarketValueZAR: 2_000_000,
+          estRehabCostZAR: 50_000,
+        }),
+      ],
+      {
+        strategy: 'Flip',
+        investorProfile: {
+          ...INITIAL_INVESTOR_PROFILE,
+          minFlipRoiPercent: 5,
+          maxDay1CashZAR: 5_000_000,
+        },
+        applyUnknownArrearsBuffer: false,
+        sheriffVatRegistered: true,
+        defaultLtvPercent: 0,
+        existingOpportunities: existing,
+      }
+    );
+    expect(withDup[0].isAlreadyInPipeline).toBe(true);
+    const dupSummary = summarizeBatchDeals(withDup, new Set());
+    expect(dupSummary.buyBoxWinnerCount).toBe(1);
+    expect(dupSummary.selectableWinnerIds).toEqual([]);
+  });
+
+  it('filters, sorts, and builds complete OpportunityDeal and AnalyzerDraft patch with P0 auction fields', () => {
+    const scored = scoreBatchDeals(
+      [
+        makeRow({
+          id: 'a',
+          title: 'Alpha Lot',
+          address: '1 Alpha Rd',
+          source: 'Sheriff Auction',
+          sheriffOffice: 'Sheriff Randburg',
+          auctionDate: '2027-03-01',
+          askingOrReservePriceZAR: 1_100_000,
+          openMarketValueZAR: 2_200_000,
+          listingUrl: 'https://example.com/alpha',
+        }),
+        makeRow({
+          id: 'b',
+          title: 'Beta Listing',
+          address: '2 Beta Rd',
+          source: 'Private Agent',
+          askingOrReservePriceZAR: 2_000_000,
+          openMarketValueZAR: 2_100_000,
+        }),
+      ],
+      {
+        strategy: 'Flip',
+        investorProfile: INITIAL_INVESTOR_PROFILE,
+        applyUnknownArrearsBuffer: true,
+        sheriffVatRegistered: true,
+        defaultLtvPercent: 0,
+      }
+    );
+
+    const onlySheriff = filterAndSortBatchDeals(scored, {
+      searchQuery: '',
+      channelFilter: 'Sheriff Auction',
+      onlyBuyBoxPass: false,
+      onlyPositiveHeadroom: false,
+      sortBy: 'maoHeadroom',
+    });
+    expect(onlySheriff).toHaveLength(1);
+    expect(onlySheriff[0].input.id).toBe('a');
+
+    const opp = buildOpportunityFromBatchRow(onlySheriff[0], {
+      strategy: 'Flip',
+      sheriffVatRegistered: true,
+    });
+    expect(opp.source).toBe('Sheriff Auction');
+    expect(opp.auctionReservePriceZAR).toBe(1_100_000);
+    expect(opp.sheriffOffice).toBe('Sheriff Randburg');
+    expect(opp.auctionDate).toBe('2027-03-01');
+    expect(opp.sheriffVatRegistered).toBe(true);
+    expect(opp.useUnknownArrearsBuffer).toBe(true);
+    expect(opp.driveVault?.masterFolderUrl).toBe('https://example.com/alpha');
+
+    const patch = buildAnalyzerDraftPatchFromBatchRow(onlySheriff[0], {
+      strategy: 'Flip',
+      sheriffVatRegistered: true,
+    });
+    expect(patch.source).toBe('Sheriff Auction');
+    expect(patch.auctionReservePriceZAR).toBe(1_100_000);
+    expect(patch.municipalArrears).toBe(220_000);
+    expect(patch.useUnknownArrearsBuffer).toBe(true);
+  });
+});

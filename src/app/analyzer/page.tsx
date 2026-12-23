@@ -48,6 +48,7 @@ import {
   PassReason,
   OccupantRiskProfile,
   Province,
+  AnalyzerDraft,
   AnalyzerSectionId,
   ZoningProfile,
   MunicipalZoningCode,
@@ -135,6 +136,7 @@ import RateShockStrip from '@/components/analytics/RateShockStrip';
 import PipelineDealCard from '@/components/analyzer/PipelineDealCard';
 import AnalyzerLayoutCustomizer, { isStrategyNapkinPreset } from '@/components/analyzer/AnalyzerLayoutCustomizer';
 import { ZoningEnvelopeSubPanel } from '@/components/analyzer/ZoningEnvelopeSubPanel';
+import BatchDealScoutModal from '@/components/analyzer/BatchDealScoutModal';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 const MUNICIPAL_ZONING_CODES: MunicipalZoningCode[] = [
@@ -163,6 +165,7 @@ export default function OpportunityAnalyzerPage() {
   const opportunities = usePortfolioStore((state) => state.opportunities);
   const rentals = usePortfolioStore((state) => state.rentals);
   const addOpportunity = usePortfolioStore((state) => state.addOpportunity);
+  const bulkAddOpportunities = usePortfolioStore((state) => state.bulkAddOpportunities);
   const updateOpportunity = usePortfolioStore((state) => state.updateOpportunity);
   const deleteOpportunity = usePortfolioStore((state) => state.deleteOpportunity);
   const duplicateOpportunity = usePortfolioStore((state) => state.duplicateOpportunity);
@@ -307,6 +310,7 @@ export default function OpportunityAnalyzerPage() {
   // Deal Comparison State
   const [selectedDealIds, setSelectedDealIds] = useState<string[]>([]);
   const [showComparisonModal, setShowComparisonModal] = useState(false);
+  const [showBatchScoutModal, setShowBatchScoutModal] = useState(false);
 
   // Auction Outlays & Distressed Arrears State
   const [auctioneerCommission, setAuctioneerCommission] = useState<number>(analyzerDraft?.auctioneerCommission ?? 0);
@@ -2181,6 +2185,73 @@ export default function OpportunityAnalyzerPage() {
     setZoningProfile(draft?.zoningProfile);
     setIsSection13Eligible(false);
     setLastRepairSnapshot(null);
+  };
+
+  const handleImportBatchDeals = (deals: OpportunityDeal[]) => {
+    if (deals.length === 0) return;
+    const stats = bulkAddOpportunities(deals);
+    setShowBatchScoutModal(false);
+    setActiveWorkspaceTab('pipeline');
+    const dupNote =
+      stats.duplicateCount > 0
+        ? ` (${stats.duplicateCount} matching existing title/address)`
+        : '';
+    setFeeResetToast(`Imported ${stats.addedCount} deal(s) to Deal Pipeline${dupNote}.`);
+  };
+
+  const handleAnalyzeBatchDeal = (draftPatch: Partial<AnalyzerDraft>, dealTitle: string) => {
+    clearStrategySnapshots();
+    if (draftDebounceTimerRef.current) {
+      clearTimeout(draftDebounceTimerRef.current);
+      draftDebounceTimerRef.current = null;
+      pendingDraftUpdatesRef.current = {};
+    }
+    preEditInterestRateRef.current = null;
+    isEditingDealRef.current = false;
+    setEditingDealId(null);
+    usePortfolioStore.getState().updateAnalyzerDraft(draftPatch);
+    if (draftPatch.title !== undefined) setTitle(draftPatch.title);
+    if (draftPatch.address !== undefined) setAddress(draftPatch.address);
+    if (draftPatch.city !== undefined) setCity(draftPatch.city);
+    if (draftPatch.province !== undefined) setProvince(draftPatch.province);
+    clearTransientMapsState();
+    if (draftPatch.source !== undefined) setSource(draftPatch.source);
+    if (draftPatch.propertyType !== undefined) setPropertyType(draftPatch.propertyType);
+    if (draftPatch.strategy !== undefined) setStrategy(draftPatch.strategy);
+    if (draftPatch.openMarketValue !== undefined) setOpenMarketValue(draftPatch.openMarketValue);
+    if (draftPatch.purchasePrice !== undefined) setPurchasePrice(draftPatch.purchasePrice);
+    if (draftPatch.targetExitPrice !== undefined) setTargetExitPrice(draftPatch.targetExitPrice);
+    if (draftPatch.rehabCost !== undefined) setRehabCost(draftPatch.rehabCost);
+    if (draftPatch.monthlyRent !== undefined) setMonthlyRent(draftPatch.monthlyRent);
+    if (draftPatch.monthlyLevies !== undefined) setMonthlyLevies(draftPatch.monthlyLevies);
+    if (draftPatch.monthlyRates !== undefined) setMonthlyRates(draftPatch.monthlyRates);
+    if (draftPatch.annualInsurance !== undefined) setAnnualInsurance(draftPatch.annualInsurance);
+    if (draftPatch.vacancyRatePercent !== undefined) setVacancyRate(draftPatch.vacancyRatePercent);
+    if (draftPatch.loanToValue !== undefined) setLoanToValue(draftPatch.loanToValue);
+    if (draftPatch.depositZAR !== undefined) setDepositZAR(draftPatch.depositZAR);
+    if (draftPatch.isVatInclusiveDeveloperSale !== undefined) {
+      setIsVatInclusiveDeveloperSale(draftPatch.isVatInclusiveDeveloperSale);
+    }
+    setAuctioneerCommission(draftPatch.auctioneerCommission ?? 0);
+    setMunicipalArrears(draftPatch.municipalArrears ?? 0);
+    setUseUnknownArrearsBuffer(draftPatch.useUnknownArrearsBuffer ?? false);
+    setAuctionReservePrice(draftPatch.auctionReservePriceZAR);
+    setIsNoReserveAuction(draftPatch.isNoReserveAuction ?? false);
+    setSheriffVatRegistered(draftPatch.sheriffVatRegistered ?? true);
+    setPrivateAuctionCommissionPercent(draftPatch.privateAuctionCommissionPercent ?? 10);
+    setSheriffOffice(draftPatch.sheriffOffice ?? '');
+    setAuctionDate(draftPatch.auctionDate ?? '');
+    setAuctionRegistrationFee(draftPatch.auctionRegistrationFeeZAR);
+    setIsAuctionCommissionManual(false);
+    setShowBatchScoutModal(false);
+    setActiveWorkspaceTab('calculator');
+    if (draftPatch.strategy === 'Flip' || draftPatch.strategy === 'BRRRR') {
+      setIsHoldingOpen(true);
+    } else {
+      setIsHoldingOpen(false);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFeeResetToast(`Loaded "${dealTitle}" into Deal Calculator (not yet saved to Pipeline).`);
   };
 
   const handleEditDeal = (deal: OpportunityDeal) => {
@@ -7154,6 +7225,16 @@ export default function OpportunityAnalyzerPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="batch-deal-scout-trigger"
+                onClick={() => setShowBatchScoutModal(true)}
+                className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                title="Upload any .xlsx or .csv batch across all 6 sourcing channels and triage against your Buy Box"
+              >
+                <Layers className="w-3.5 h-3.5 text-slate-600" />
+                <span>Batch Deal Scout</span>
+              </button>
               <ImportDropdown type="pipeline" />
               {opportunities.length > 0 && (
                 <button
@@ -7847,6 +7928,18 @@ export default function OpportunityAnalyzerPage() {
             </div>
           </div>
         )}
+
+        {/* Universal Ephemeral Batch Deal Scout Modal */}
+        <BatchDealScoutModal
+          isOpen={showBatchScoutModal}
+          onClose={() => setShowBatchScoutModal(false)}
+          investorProfile={investorProfile}
+          liquidCapitalReserve={liquidCapitalReserve}
+          existingOpportunities={opportunities}
+          initialStrategy={strategy}
+          onImportSelected={handleImportBatchDeals}
+          onAnalyzeDeal={handleAnalyzeBatchDeal}
+        />
 
         {/* Fee Reset Toast Notification */}
         {feeResetToast && (
