@@ -3365,7 +3365,7 @@ function ProposalGeneratorContent() {
                     {isDevelopment && activeDevelopment
                       ? `Stage 1 Pre-Approval (${activeDevelopment.preApprovalMonths} mo) + Stage 2 Construction (${activeDevelopment.constructionMonths} mo) • Total Reserve: ${formatZAR(totalHoldingReserve)}`
                       : isEviction
-                      ? `Compounded Horizon: Stage 1 Eviction (${evictionDelayMonths} mo) + Stage 2 Works (${holdingDuration} mo) • Total Reserve: ${formatZAR(totalHoldingReserve)}`
+                      ? `Compounded Horizon: Stage 1 Eviction (${evictionDelayMonths.toFixed(1)} mo) + Stage 2 Works (${holdingDuration} mo) • Total Reserve: ${formatZAR(totalHoldingReserve)}`
                       : `Monthly Burn: ${formatZAR(monthlyBurnRate)}/mo • ${holdingDuration} Months Holding`}
                   </span>
                 </div>
@@ -3416,7 +3416,7 @@ function ProposalGeneratorContent() {
                         </>
                       ) : isEviction ? (
                         <>
-                          During legal eviction and construction cycles, the property generates zero revenue. To eliminate insolvency and completion risk, the project capitalizes an itemized carrying cost escrow of <strong>{formatZAR(totalHoldingReserve)}</strong> spanning a compounded <strong>{totalHoldingDurationMonths}-month horizon</strong>: <strong>Stage 1 (Legal Eviction Delay: ~{evictionDelayDays} days / {evictionDelayMonths} mos)</strong> carrying burn of <strong>{formatZAR(evictionDelayBurn)}</strong> (including {formatZAR(deal.occupantRisk?.monthlySiteSecurityZAR || 0)}/mo armed site security), followed by <strong>Stage 2 (Renovation &amp; Fit-Out: {holdingDuration} mos)</strong> carrying burn of <strong>{formatZAR(worksHoldingReserve)}</strong>.
+                          During legal eviction and construction cycles, the property generates zero revenue. To eliminate insolvency and completion risk, the project capitalizes an itemized carrying cost escrow of <strong>{formatZAR(totalHoldingReserve)}</strong> spanning a compounded <strong>{totalHoldingDurationMonths}-month horizon</strong>: <strong>Stage 1 (Legal Eviction Delay: ~{evictionDelayDays} days / {evictionDelayMonths.toFixed(1)} mos)</strong> carrying burn of <strong>{formatZAR(evictionDelayBurn)}</strong> (including {formatZAR(deal.occupantRisk?.monthlySiteSecurityZAR || 0)}/mo armed site security), followed by <strong>Stage 2 (Renovation &amp; Fit-Out: {holdingDuration} mos)</strong> carrying burn of <strong>{formatZAR(worksHoldingReserve)}</strong>.
                         </>
                       ) : (
                         <>
@@ -3468,7 +3468,7 @@ function ProposalGeneratorContent() {
                       {isDevelopment && activeDevelopment
                         ? `Stage 1: ${activeDevelopment.preApprovalMonths}mo | Stage 2: ${activeDevelopment.constructionMonths}mo`
                         : isEviction
-                        ? `Stage 1: ${evictionDelayMonths}mo | Stage 2: ${holdingDuration}mo`
+                        ? `Stage 1: ${evictionDelayMonths.toFixed(1)}mo | Stage 2: ${holdingDuration}mo`
                         : `Target exit: ${formatDate(deal.completionDate)}`}
                     </span>
                   </div>

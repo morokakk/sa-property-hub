@@ -339,7 +339,7 @@ export function buildDefaultStrategyIntroText(params: {
   }
 
   if (params.strategyKey === 'flip' && params.isEviction) {
-    return `During legal eviction and construction cycles, the property generates zero revenue. To eliminate insolvency and completion risk, the project capitalizes an itemized carrying cost escrow of ${formatZAR(params.totalHoldingReserve)} spanning a compounded ${params.totalHoldingDurationMonths}-month horizon: Stage 1 (Legal Eviction Delay: ~${params.evictionDelayDays ?? 0} days / ${params.evictionDelayMonths ?? 0} mos) carrying burn of ${formatZAR(params.evictionDelayBurn ?? 0)} (including ${formatZAR(params.monthlySiteSecurityZAR ?? 0)}/mo armed site security), followed by Stage 2 (Renovation & Fit-Out: ${params.holdingDuration} mos) carrying burn of ${formatZAR(params.worksHoldingReserve ?? 0)}.`;
+    return `During legal eviction and construction cycles, the property generates zero revenue. To eliminate insolvency and completion risk, the project capitalizes an itemized carrying cost escrow of ${formatZAR(params.totalHoldingReserve)} spanning a compounded ${params.totalHoldingDurationMonths}-month horizon: Stage 1 (Legal Eviction Delay: ~${params.evictionDelayDays ?? 0} days / ${(params.evictionDelayMonths ?? 0).toFixed(1)} mos) carrying burn of ${formatZAR(params.evictionDelayBurn ?? 0)} (including ${formatZAR(params.monthlySiteSecurityZAR ?? 0)}/mo armed site security), followed by Stage 2 (Renovation & Fit-Out: ${params.holdingDuration} mos) carrying burn of ${formatZAR(params.worksHoldingReserve ?? 0)}.`;
   }
 
   if (params.strategyKey === 'flip' || params.strategyKey === 'development') {
