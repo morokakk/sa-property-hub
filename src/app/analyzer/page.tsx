@@ -4166,10 +4166,10 @@ export default function OpportunityAnalyzerPage() {
       case 'auctionDistressed':
         if (!isDistressedSource) return null;
         return (
-          <div key="auctionDistressed" data-section-id="auctionDistressed" className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200/80 pb-2.5">
+          <div key="auctionDistressed" data-section-id="auctionDistressed" className="p-4 sm:p-5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
               <div className="flex items-center gap-2">
-                <Gavel className="w-4 h-4 text-amber-700 shrink-0" />
+                <Gavel className="w-4 h-4 text-slate-500 shrink-0" />
                 <div>
                   <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                     {isSheriffAuction
@@ -4189,7 +4189,7 @@ export default function OpportunityAnalyzerPage() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-semibold text-slate-600">Total Distressed Outlays:</span>
-                <span className="text-xs font-bold text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded border border-amber-300 tabular-nums">
+                <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200 tabular-nums">
                   {formatZAR(totalAuctionOutlaysZAR)}
                 </span>
               </div>
@@ -4210,7 +4210,7 @@ export default function OpportunityAnalyzerPage() {
                     {isSheriffAuction && (
                       <span
                         data-testid="sheriff-tariff-pill"
-                        className="text-[10px] font-bold px-2 py-0.5 rounded border bg-slate-100 text-slate-800 border-slate-300"
+                        className="text-[10px] font-bold px-2 py-0.5 rounded border bg-slate-100 text-slate-700 border-slate-200"
                       >
                         {sheriffCommissionBreakdown.isCapped
                           ? sheriffVatRegistered
@@ -4243,8 +4243,8 @@ export default function OpportunityAnalyzerPage() {
                               }}
                               className={`text-[10px] font-bold px-1.5 py-0.5 rounded border transition-colors cursor-pointer ${
                                 isSelected
-                                  ? 'bg-amber-700 text-white border-amber-800'
-                                  : 'bg-amber-100/90 text-amber-900 border-amber-300 hover:bg-amber-200'
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200'
                               }`}
                               title={`Calculate ${pct}% + 15% VAT buyer's premium`}
                             >
@@ -4297,7 +4297,7 @@ export default function OpportunityAnalyzerPage() {
                       updateAnalyzerDraft({ auctioneerCommission: val });
                     }}
                     placeholder="0"
-                    className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-semibold text-slate-900 bg-white"
+                    className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-slate-400 font-semibold text-slate-900 bg-white"
                   />
                 </div>
                 {isSheriffAuction ? (
@@ -4317,7 +4317,7 @@ export default function OpportunityAnalyzerPage() {
                             updateAnalyzerDraft({ sheriffVatRegistered: checked });
                           }
                         }}
-                        className="rounded border-slate-300 text-amber-700 focus:ring-amber-500 w-3 h-3 cursor-pointer"
+                        className="rounded border-slate-300 text-slate-700 focus:ring-slate-400 w-3 h-3 cursor-pointer"
                       />
                       <span>VAT-Registered Sheriff (+15% VAT)</span>
                     </label>
@@ -4364,8 +4364,8 @@ export default function OpportunityAnalyzerPage() {
                     }}
                     className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded border transition-colors cursor-pointer ${
                       useUnknownArrearsBuffer
-                        ? 'bg-amber-700 text-white border-amber-800'
-                        : 'bg-amber-100/90 text-amber-900 border-amber-300 hover:bg-amber-200'
+                        ? 'bg-amber-50 text-amber-800 border-amber-300'
+                        : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200'
                     }`}
                   >
                     <ShieldAlert className="w-2.5 h-2.5" />
@@ -4390,7 +4390,7 @@ export default function OpportunityAnalyzerPage() {
                       updateAnalyzerDraft({ municipalArrears: val, useUnknownArrearsBuffer: false });
                     }}
                     placeholder="0"
-                    className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-semibold text-slate-900 bg-white"
+                    className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-slate-400 font-semibold text-slate-900 bg-white"
                   />
                 </div>
                 <span className="text-[10px] text-slate-500 mt-1 block">
@@ -4403,9 +4403,9 @@ export default function OpportunityAnalyzerPage() {
 
             {/* 3. Auction Reserve & Headroom Block (Shown ONLY for Sheriff & Private Auctions) */}
             {isAnyAuction && (
-              <div className="pt-3 border-t border-amber-200/80 space-y-3">
+              <div className="pt-3 border-t border-slate-200 space-y-3">
                 <div className="flex items-center gap-1.5">
-                  <Landmark className="w-3.5 h-3.5 text-amber-800 shrink-0" />
+                  <Landmark className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                   <h5 className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">
                     Auction Reserve, Liquidity &amp; Bid Headroom
                   </h5>
@@ -4436,7 +4436,7 @@ export default function OpportunityAnalyzerPage() {
                           updateAnalyzerDraft({ auctionReservePriceZAR: val });
                         }}
                         placeholder={isNoReserveAuction ? 'No reserve' : '0'}
-                        className={`w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-semibold text-slate-900 ${
+                        className={`w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-slate-400 font-semibold text-slate-900 ${
                           isNoReserveAuction ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white'
                         }`}
                       />
@@ -4455,7 +4455,7 @@ export default function OpportunityAnalyzerPage() {
                             updateAnalyzerDraft({ isNoReserveAuction: false });
                           }
                         }}
-                        className="rounded border-slate-300 text-amber-700 focus:ring-amber-500 w-3 h-3 cursor-pointer"
+                        className="rounded border-slate-300 text-slate-700 focus:ring-slate-400 w-3 h-3 cursor-pointer"
                       />
                       <span>No Reserve Sale</span>
                     </label>
@@ -4482,7 +4482,7 @@ export default function OpportunityAnalyzerPage() {
                           updateAnalyzerDraft({ auctionRegistrationFeeZAR: val });
                         }}
                         placeholder="0"
-                        className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-semibold text-slate-900 bg-white"
+                        className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-slate-400 font-semibold text-slate-900 bg-white"
                       />
                     </div>
                     <span className="text-[10px] text-slate-500 mt-1 block">
@@ -4506,7 +4506,7 @@ export default function OpportunityAnalyzerPage() {
                           setAuctionDate(val);
                           updateAnalyzerDraft({ auctionDate: val || undefined });
                         }}
-                        className="w-full text-xs pl-8 pr-2.5 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-semibold text-slate-900 bg-white"
+                        className="w-full text-xs pl-8 pr-2.5 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-slate-400 font-semibold text-slate-900 bg-white"
                       />
                     </div>
                   </div>
@@ -4526,7 +4526,7 @@ export default function OpportunityAnalyzerPage() {
                         updateAnalyzerDraft({ sheriffOffice: val || undefined });
                       }}
                       placeholder={isSheriffAuction ? 'e.g. Sheriff Johannesburg North' : 'e.g. High Street Auctions'}
-                      className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-medium text-slate-900 bg-white"
+                      className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-slate-400 font-medium text-slate-900 bg-white"
                     />
                   </div>
                 </div>
@@ -4534,18 +4534,22 @@ export default function OpportunityAnalyzerPage() {
                 {/* Live Reserve vs. Bid Headroom Strip (Factual Only — No Triage Badges) */}
                 <div
                   data-testid="auction-reserve-headroom-strip"
-                  className="p-3 rounded-lg bg-white/90 border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs"
                 >
                   <div className="flex items-center gap-2 flex-wrap">
-                    <Info className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                    {targetBidHeadroom.isNoReserve ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-300">
-                        No Reserve
+                    <Info className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    {isNoReserveAuction ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+                        NO RESERVE
+                      </span>
+                    ) : effectiveReservePriceZAR <= 0 ? (
+                      <span className="text-[11px] text-slate-500">
+                        Enter Court Reserve to calculate Bid Headroom
                       </span>
                     ) : (
-                      <span className="text-[11px] font-semibold text-slate-700 tabular-nums">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 tabular-nums">
                         Reserve / OMV:{' '}
-                        <strong className="text-slate-900">
+                        <strong className="ml-1 text-slate-900">
                           {targetBidHeadroom.reserveToMarketPercent !== null
                             ? `${formatPercent(targetBidHeadroom.reserveToMarketPercent)} of OMV`
                             : 'N/A'}
@@ -4554,35 +4558,37 @@ export default function OpportunityAnalyzerPage() {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 tabular-nums">
-                    <span className="text-[11px] font-semibold text-slate-700">
-                      {targetBidHeadroom.isNoReserve ? 'Target Bid Ceiling:' : 'Bid Headroom (Target Bid - Reserve):'}{' '}
-                      <strong
-                        className={
-                          targetBidHeadroom.isNoReserve
-                            ? 'text-slate-900'
-                            : targetBidHeadroom.headroomZAR >= 0
-                            ? 'text-emerald-700'
-                            : 'text-rose-700'
-                        }
-                      >
-                        {formatZAR(targetBidHeadroom.headroomZAR)}
-                      </strong>
-                    </span>
-
-                    {maoBidHeadroom !== null && !maoBidHeadroom.isNoReserve && (
-                      <span className="text-[11px] font-semibold text-slate-600 pl-3 border-l border-amber-200">
-                        MAO Headroom:{' '}
+                  {(isNoReserveAuction || effectiveReservePriceZAR > 0) && (
+                    <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                      <span className="text-[11px] font-semibold text-slate-700">
+                        {isNoReserveAuction ? 'Target Bid Ceiling:' : 'Bid Headroom (Target Bid - Reserve):'}{' '}
                         <strong
                           className={
-                            maoBidHeadroom.headroomZAR >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                            isNoReserveAuction
+                              ? 'text-slate-900'
+                              : targetBidHeadroom.headroomZAR >= 0
+                              ? 'text-emerald-700'
+                              : 'text-rose-700'
                           }
                         >
-                          {formatZAR(maoBidHeadroom.headroomZAR)}
+                          {formatZAR(targetBidHeadroom.headroomZAR)}
                         </strong>
                       </span>
-                    )}
-                  </div>
+
+                      {maoBidHeadroom !== null && !isNoReserveAuction && effectiveReservePriceZAR > 0 && (
+                        <span className="text-[11px] font-semibold text-slate-600 pl-3 border-l border-slate-200">
+                          MAO Headroom:{' '}
+                          <strong
+                            className={
+                              maoBidHeadroom.headroomZAR >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                            }
+                          >
+                            {formatZAR(maoBidHeadroom.headroomZAR)}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
