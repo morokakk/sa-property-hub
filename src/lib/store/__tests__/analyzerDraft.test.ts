@@ -64,4 +64,46 @@ describe('usePortfolioStore Analyzer Draft & Distressed Costs', () => {
     expect(draft.auctioneerCommission).toBe(0);
     expect(draft.municipalArrears).toBe(0);
   });
+
+  it('clears commission, arrears, unknown-arrears buffer, reserve price, and registration fee when switching from Sheriff Auction to Private Agent', () => {
+    usePortfolioStore.getState().updateAnalyzerDraft({
+      source: 'Sheriff Auction',
+      auctioneerCommission: 42_262.5,
+      municipalArrears: 215_000,
+      useUnknownArrearsBuffer: true,
+      auctionReservePriceZAR: 1_100_000,
+      isNoReserveAuction: false,
+      auctionRegistrationFeeZAR: 50_000,
+      sheriffVatRegistered: true,
+      sheriffOffice: 'Sheriff Johannesburg North',
+      auctionDate: '2027-02-15',
+    });
+
+    let draft = usePortfolioStore.getState().analyzerDraft;
+    expect(draft.source).toBe('Sheriff Auction');
+    expect(draft.useUnknownArrearsBuffer).toBe(true);
+    expect(draft.auctionReservePriceZAR).toBe(1_100_000);
+    expect(draft.auctionRegistrationFeeZAR).toBe(50_000);
+
+    usePortfolioStore.getState().updateAnalyzerDraft({
+      source: 'Private Agent',
+      auctioneerCommission: 0,
+      municipalArrears: 0,
+      useUnknownArrearsBuffer: false,
+      auctionReservePriceZAR: undefined,
+      isNoReserveAuction: false,
+      auctionRegistrationFeeZAR: undefined,
+      sheriffOffice: undefined,
+      auctionDate: undefined,
+    });
+
+    draft = usePortfolioStore.getState().analyzerDraft;
+    expect(draft.source).toBe('Private Agent');
+    expect(draft.auctioneerCommission).toBe(0);
+    expect(draft.municipalArrears).toBe(0);
+    expect(draft.useUnknownArrearsBuffer).toBe(false);
+    expect(draft.auctionReservePriceZAR).toBeUndefined();
+    expect(draft.isNoReserveAuction).toBe(false);
+    expect(draft.auctionRegistrationFeeZAR).toBeUndefined();
+  });
 });

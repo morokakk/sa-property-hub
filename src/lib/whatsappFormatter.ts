@@ -143,6 +143,10 @@ export function formatOpportunityForWhatsApp(
     text += `  - Schools: ${deal.amenityScorecard.schools} | Police: ${deal.amenityScorecard.policeStation}\n`;
     text += `  - Healthcare: ${deal.amenityScorecard.medicalClinic} | Retail/Mall: ${deal.amenityScorecard.shoppingMall}\n`;
   }
+  const sourceDisplay =
+    deal.source === 'Sheriff Auction'
+      ? `Sheriff Auction (Sale in Execution)${deal.sheriffOffice ? ` - ${deal.sheriffOffice}` : ''}${deal.auctionDate ? ` [${formatDate(deal.auctionDate)}]` : ''}`
+      : deal.source;
   text += `• Strategy: ${
     isDevelopment
       ? `Development (${deal.developmentExitMode ?? 'Build-to-Sell'})`
@@ -151,7 +155,7 @@ export function formatOpportunityForWhatsApp(
       : isBrrrr
       ? 'Hybrid BRRRR'
       : 'Buy & Hold Rental'
-  } • Sourcing: ${deal.source} • Status: ${deal.status}\n\n`;
+  } • Sourcing: ${sourceDisplay} • Status: ${deal.status}\n\n`;
 
   if (deal.occupantRisk?.occupancyStatus === 'unlawful_occupant') {
     text += formatPieActWhatsAppBlock(deal.occupantRisk);
@@ -237,6 +241,18 @@ export function formatOpportunityForWhatsApp(
       text += `• Purchase Price: *${formatZAR(deal.purchasePrice)}*\n`;
     }
     text += `• SARS Duty & Legal: ${formatZAR(acquisitionLegalAndDuty)}${deal.isVatInclusiveDeveloperSale ? ' (R 0 SARS Transfer Duty - VAT-Inclusive Developer Sale)' : ''}\n`;
+    if ((deal.auctioneerCommissionZAR || 0) > 0) {
+      const commLabel = deal.source === 'Sheriff Auction' ? 'Sheriff Commission (Rule 68 Statutory)' : 'Auctioneer Commission';
+      text += `• ${commLabel}: *${formatZAR(deal.auctioneerCommissionZAR || 0)}*\n`;
+    }
+    if ((deal.municipalArrearsZAR || 0) > 0) {
+      text += `• Municipal Section 118 Arrears: *${formatZAR(deal.municipalArrearsZAR || 0)}*\n`;
+    }
+    if (deal.isNoReserveAuction) {
+      text += `• Auction Reserve: *No Reserve Sale*\n`;
+    } else if ((deal.auctionReservePriceZAR || 0) > 0) {
+      text += `• Auction Reserve Price: *${formatZAR(deal.auctionReservePriceZAR || 0)}*\n`;
+    }
     if (legalEvictionReserve > 0) {
       text += `• PIE Act Legal Eviction Reserve: *${formatZAR(legalEvictionReserve)}*\n`;
     }
@@ -307,6 +323,18 @@ export function formatOpportunityForWhatsApp(
       text += `• Purchase Price: *${formatZAR(deal.purchasePrice)}*\n`;
     }
     text += `• SARS Duty & Legal: ${formatZAR(deal.costs.totalAcquisitionCost - deal.purchasePrice)}${deal.isVatInclusiveDeveloperSale ? ' (R 0 SARS Transfer Duty - VAT-Inclusive Developer Sale)' : ''}\n`;
+    if ((deal.auctioneerCommissionZAR || 0) > 0) {
+      const commLabel = deal.source === 'Sheriff Auction' ? 'Sheriff Commission (Rule 68 Statutory)' : 'Auctioneer Commission';
+      text += `• ${commLabel}: *${formatZAR(deal.auctioneerCommissionZAR || 0)}*\n`;
+    }
+    if ((deal.municipalArrearsZAR || 0) > 0) {
+      text += `• Municipal Section 118 Arrears: *${formatZAR(deal.municipalArrearsZAR || 0)}*\n`;
+    }
+    if (deal.isNoReserveAuction) {
+      text += `• Auction Reserve: *No Reserve Sale*\n`;
+    } else if ((deal.auctionReservePriceZAR || 0) > 0) {
+      text += `• Auction Reserve Price: *${formatZAR(deal.auctionReservePriceZAR || 0)}*\n`;
+    }
     if (legalEvictionReserve > 0) {
       text += `• PIE Act Legal Eviction Reserve: *${formatZAR(legalEvictionReserve)}*\n`;
     }
@@ -643,7 +671,9 @@ export function formatProposalPitchForWhatsApp(
   }
 
   if (deal.source) {
-    if (deal.source === 'High-Street Auction') {
+    if (deal.source === 'Sheriff Auction') {
+      text += `• Sourcing Channel: Sheriff Auction (Sale in Execution • Statutory Rule 68 Tariff • 10% Deposit)\n`;
+    } else if (deal.source === 'High-Street Auction') {
       text += `• Sourcing Channel: High-Street Auction (10% Cash Guarantee Secured)\n`;
     } else if (deal.source === 'Distressed Sale / Repo') {
       text += `• Sourcing Channel: Distressed Bank Repo (Municipal Arrears & Clearance Tracked)\n`;
@@ -676,7 +706,11 @@ export function formatProposalPitchForWhatsApp(
     text += `• Built-in Equity: *${formatZAR(deal.builtInEquity)}* (${deal.builtInEquityPercent ? `+${formatPercent(deal.builtInEquityPercent)}` : 'Capital Upside'})\n`;
   }
   if (auctionFee > 0) {
-    text += `• Auctioneer Fee (10%+VAT): *${formatZAR(auctionFee)}*\n`;
+    const pitchCommLabel =
+      deal.source === 'Sheriff Auction'
+        ? 'Sheriff Commission (Rule 68 Statutory)'
+        : "Auctioneer Fee (Buyer's Premium + VAT)";
+    text += `• ${pitchCommLabel}: *${formatZAR(auctionFee)}*\n`;
   }
   if (deal.type !== 'rental' && arrears > 0) {
     text += `• Municipal Clearance Arrears: *${formatZAR(arrears)}*\n`;

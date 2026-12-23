@@ -21,7 +21,11 @@ import {
   ZoningProfile,
   TenantPaymentRecord,
 } from '@/types';
-import { computeAcquisitionCosts, calculateSection13sex } from '@/lib/calculations/sarsTax';
+import {
+  computeAcquisitionCosts,
+  calculateSection13sex,
+  calculateSheriffCommissionZAR,
+} from '@/lib/calculations/sarsTax';
 import {
   calculateDealMetrics,
   computeBuiltInEquity,
@@ -3152,6 +3156,14 @@ function createSampleOpportunity(
     zoningProfile?: ZoningProfile;
     notes?: string;
     createdAt?: string;
+    auctionReservePriceZAR?: number;
+    isNoReserveAuction?: boolean;
+    sheriffVatRegistered?: boolean;
+    privateAuctionCommissionPercent?: number;
+    useUnknownArrearsBuffer?: boolean;
+    sheriffOffice?: string;
+    auctionDate?: string;
+    auctionRegistrationFeeZAR?: number;
     developmentConfig?: {
       developmentType: DevelopmentType;
       isVatRegisteredDeveloper: boolean;
@@ -3308,6 +3320,14 @@ function createSampleOpportunity(
     costs,
     auctioneerCommissionZAR,
     municipalArrearsZAR,
+    auctionReservePriceZAR: extras?.auctionReservePriceZAR,
+    isNoReserveAuction: extras?.isNoReserveAuction,
+    sheriffVatRegistered: extras?.sheriffVatRegistered,
+    privateAuctionCommissionPercent: extras?.privateAuctionCommissionPercent,
+    useUnknownArrearsBuffer: extras?.useUnknownArrearsBuffer,
+    sheriffOffice: extras?.sheriffOffice,
+    auctionDate: extras?.auctionDate,
+    auctionRegistrationFeeZAR: extras?.auctionRegistrationFeeZAR,
     occupantRisk,
     zoningProfile: extras?.zoningProfile,
     section13sex: isSection13Eligible ? calculateSection13sex(purchasePrice, 27, true) : undefined,
@@ -3342,7 +3362,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityDeal[] = [
     '42 4th Avenue, Parkhurst',
     'Johannesburg',
     'Gauteng',
-    'High-Street Auction',
+    'Sheriff Auction',
     1_750_000,
     2_150_000, // Open Market Value (R400k built-in equity)
     450_000,
@@ -3375,7 +3395,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityDeal[] = [
       promisedPayoutSchedule: 'Monthly Interest',
       securityOffered: '2nd Mortgage Bond registered over title deed',
     },
-    201_250, // Auctioneer commission (10% + 15% VAT on R1.75M)
+    calculateSheriffCommissionZAR(1_750_000, true).total, // Statutory Rule 68 Sheriff commission incl. 15% VAT on R1.75M
     45_000,  // Municipal Section 118 clearance arrears
     'Flip',   // Strategy
     {
@@ -3391,6 +3411,8 @@ export const INITIAL_OPPORTUNITIES: OpportunityDeal[] = [
       floorAreaSqm: 260,
       numberOfUnits: 1,
       createdAt: '2026-11-24',
+      sheriffVatRegistered: true,
+      sheriffOffice: 'Sheriff Johannesburg North',
       zoningProfile: {
         currentZoning: 'Residential 1',
         erfSizeSqm: 495,
@@ -3648,6 +3670,10 @@ export const INITIAL_ANALYZER_DRAFT: AnalyzerDraft = {
   targetExitPrice: 1_650_000,
   auctioneerCommission: 0,
   municipalArrears: 0,
+  useUnknownArrearsBuffer: false,
+  isNoReserveAuction: false,
+  sheriffVatRegistered: true,
+  privateAuctionCommissionPercent: 10,
   depositZAR: 250_000,
   loanToValue: 80,
   annualCapitalGrowthPercent: 5.0,
@@ -3682,6 +3708,10 @@ export const EMPTY_ANALYZER_DRAFT: AnalyzerDraft = {
   targetExitPrice: 0,
   auctioneerCommission: 0,
   municipalArrears: 0,
+  useUnknownArrearsBuffer: false,
+  isNoReserveAuction: false,
+  sheriffVatRegistered: true,
+  privateAuctionCommissionPercent: 10,
   depositZAR: 0,
   loanToValue: 0,
   annualCapitalGrowthPercent: 5.0,

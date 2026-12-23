@@ -8,6 +8,10 @@ import {
   calculateSection13sex,
   countActivePortfolioUnits,
   evaluateSection13sexUiState,
+  calculateSheriffCommissionZAR,
+  calculatePrivateAuctionCommissionZAR,
+  calculateUnknownArrearsBufferZAR,
+  calculateAuctionBidHeadroom,
 } from '@/lib/calculations/sarsTax';
 import {
   calculateDealMetrics,
@@ -115,6 +119,8 @@ import {
   Search,
   LayoutGrid,
   List,
+  Gavel,
+  Landmark,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -305,6 +311,15 @@ export default function OpportunityAnalyzerPage() {
   // Auction Outlays & Distressed Arrears State
   const [auctioneerCommission, setAuctioneerCommission] = useState<number>(analyzerDraft?.auctioneerCommission ?? 0);
   const [municipalArrears, setMunicipalArrears] = useState<number>(analyzerDraft?.municipalArrears ?? 0);
+  const [auctionReservePrice, setAuctionReservePrice] = useState<number | undefined>(analyzerDraft?.auctionReservePriceZAR);
+  const [isNoReserveAuction, setIsNoReserveAuction] = useState<boolean>(analyzerDraft?.isNoReserveAuction ?? false);
+  const [sheriffVatRegistered, setSheriffVatRegistered] = useState<boolean>(analyzerDraft?.sheriffVatRegistered ?? true);
+  const [privateAuctionCommissionPercent, setPrivateAuctionCommissionPercent] = useState<number>(analyzerDraft?.privateAuctionCommissionPercent ?? 10);
+  const [useUnknownArrearsBuffer, setUseUnknownArrearsBuffer] = useState<boolean>(analyzerDraft?.useUnknownArrearsBuffer ?? false);
+  const [sheriffOffice, setSheriffOffice] = useState<string>(analyzerDraft?.sheriffOffice ?? '');
+  const [auctionDate, setAuctionDate] = useState<string>(analyzerDraft?.auctionDate ?? '');
+  const [auctionRegistrationFee, setAuctionRegistrationFee] = useState<number | undefined>(analyzerDraft?.auctionRegistrationFeeZAR);
+  const [isAuctionCommissionManual, setIsAuctionCommissionManual] = useState<boolean>(false);
 
   // Occupant & Eviction Risk State (PIE Act)
   const [occupantRisk, setOccupantRisk] = useState<OccupantRiskProfile>(
@@ -599,6 +614,14 @@ export default function OpportunityAnalyzerPage() {
       setTargetExitPrice(analyzerDraft.targetExitPrice ?? 0);
       setAuctioneerCommission(analyzerDraft.auctioneerCommission ?? 0);
       setMunicipalArrears(analyzerDraft.municipalArrears ?? 0);
+      setAuctionReservePrice(analyzerDraft.auctionReservePriceZAR);
+      setIsNoReserveAuction(analyzerDraft.isNoReserveAuction ?? false);
+      setSheriffVatRegistered(analyzerDraft.sheriffVatRegistered ?? true);
+      setPrivateAuctionCommissionPercent(analyzerDraft.privateAuctionCommissionPercent ?? 10);
+      setUseUnknownArrearsBuffer(analyzerDraft.useUnknownArrearsBuffer ?? false);
+      setSheriffOffice(analyzerDraft.sheriffOffice ?? '');
+      setAuctionDate(analyzerDraft.auctionDate ?? '');
+      setAuctionRegistrationFee(analyzerDraft.auctionRegistrationFeeZAR);
       setDepositZAR(analyzerDraft.depositZAR ?? 0);
       setLoanToValue(analyzerDraft.loanToValue ?? 0);
       if (analyzerDraft.annualCapitalGrowthPercent !== undefined) setAnnualCapitalGrowth(analyzerDraft.annualCapitalGrowthPercent);
@@ -749,11 +772,15 @@ export default function OpportunityAnalyzerPage() {
     return () => window.removeEventListener('hashchange', syncWorkspaceTabWithHash);
   }, []);
 
-  const isDistressedSource = source === 'High-Street Auction' || source === 'Distressed Sale / Repo';
+  const isSheriffAuction = source === 'Sheriff Auction';
+  const isPrivateAuction = source === 'High-Street Auction';
+  const isAnyAuction = isSheriffAuction || isPrivateAuction;
+  const isDistressedSource = isAnyAuction || source === 'Distressed Sale / Repo';
 
   const handleSourceChange = (newSource: DealSource) => {
-    const isCurrentDistressed = source === 'High-Street Auction' || source === 'Distressed Sale / Repo';
-    const isNewDistressed = newSource === 'High-Street Auction' || newSource === 'Distressed Sale / Repo';
+    const isNewSheriff = newSource === 'Sheriff Auction';
+    const isNewPrivateAuction = newSource === 'High-Street Auction';
+    const isNewDistressed = isNewSheriff || isNewPrivateAuction || newSource === 'Distressed Sale / Repo';
     const isIGrowDeveloper = newSource === 'iGrow Rentals';
     const isLeavingIGrowDeveloper = source === 'iGrow Rentals' && !isIGrowDeveloper;
 
@@ -770,32 +797,93 @@ export default function OpportunityAnalyzerPage() {
       ? { isVatInclusiveDeveloperSale: false }
       : {};
 
-    if (isCurrentDistressed && !isNewDistressed) {
-      const hadFees = (auctioneerCommission || 0) > 0 || (municipalArrears || 0) > 0;
-      if (hadFees) {
-        setAuctioneerCommission(0);
-        setMunicipalArrears(0);
-        updateAnalyzerDraft({
-          source: newSource,
-          auctioneerCommission: 0,
-          municipalArrears: 0,
-          ...vatSalePatch,
-        });
+    if (!isNewDistressed) {
+      const hadFees =
+        (auctioneerCommission || 0) > 0 ||
+        (municipalArrears || 0) > 0;
+      const hadAnyDistressedData =
+        hadFees ||
+        (auctionReservePrice || 0) > 0 ||
+        useUnknownArrearsBuffer ||
+        isNoReserveAuction ||
+        (auctionRegistrationFee || 0) > 0 ||
+        Boolean(sheriffOffice) ||
+        Boolean(auctionDate);
+      setAuctioneerCommission(0);
+      setMunicipalArrears(0);
+      setUseUnknownArrearsBuffer(false);
+      setAuctionReservePrice(undefined);
+      setIsNoReserveAuction(false);
+      setAuctionRegistrationFee(undefined);
+      setSheriffOffice('');
+      setAuctionDate('');
+      setIsAuctionCommissionManual(false);
+      updateAnalyzerDraft({
+        source: newSource,
+        auctioneerCommission: 0,
+        municipalArrears: 0,
+        useUnknownArrearsBuffer: false,
+        auctionReservePriceZAR: undefined,
+        isNoReserveAuction: false,
+        auctionRegistrationFeeZAR: undefined,
+        sheriffOffice: undefined,
+        auctionDate: undefined,
+        ...vatSalePatch,
+      });
+      if (hadAnyDistressedData && hadFees) {
         setFeeResetToast(
           'Switched to standard retail channel. Auction commission and municipal arrears reset to R0.'
         );
-      } else {
-        updateAnalyzerDraft({
-          source: newSource,
-          ...vatSalePatch,
-        });
       }
-    } else {
+      return;
+    }
+
+    if (isNewSheriff) {
+      const nextVat = sheriffVatRegistered ?? true;
+      const nextFee = calculateSheriffCommissionZAR(purchasePrice, nextVat).total;
+      setIsAuctionCommissionManual(false);
+      setAuctioneerCommission(nextFee);
       updateAnalyzerDraft({
         source: newSource,
+        auctioneerCommission: nextFee,
+        sheriffVatRegistered: nextVat,
         ...vatSalePatch,
       });
+      return;
     }
+
+    if (isNewPrivateAuction) {
+      const nextPct = privateAuctionCommissionPercent ?? 10;
+      const nextFee = calculatePrivateAuctionCommissionZAR(purchasePrice, nextPct, true).total;
+      setIsAuctionCommissionManual(false);
+      setAuctioneerCommission(nextFee);
+      updateAnalyzerDraft({
+        source: newSource,
+        auctioneerCommission: nextFee,
+        privateAuctionCommissionPercent: nextPct,
+        ...vatSalePatch,
+      });
+      return;
+    }
+
+    // Distressed Sale / Repo: zero commission & clear auction-only reserve/registration fields, keep municipal arrears editable
+    setAuctioneerCommission(0);
+    setIsAuctionCommissionManual(false);
+    setAuctionReservePrice(undefined);
+    setIsNoReserveAuction(false);
+    setAuctionRegistrationFee(undefined);
+    setSheriffOffice('');
+    setAuctionDate('');
+    updateAnalyzerDraft({
+      source: newSource,
+      auctioneerCommission: 0,
+      auctionReservePriceZAR: undefined,
+      isNoReserveAuction: false,
+      auctionRegistrationFeeZAR: undefined,
+      sheriffOffice: undefined,
+      auctionDate: undefined,
+      ...vatSalePatch,
+    });
   };
 
   const nonDevSnapshotRef = useRef<StrategySwitchValues | null>(null);
@@ -891,7 +979,23 @@ export default function OpportunityAnalyzerPage() {
     // Preserve current LTV % and recalculate Deposit ZAR
     const updatedDeposit = Math.max(0, Math.round(safePrice * (1 - loanToValue / 100)));
     setDepositZAR(updatedDeposit);
-    updateAnalyzerDraft({ purchasePrice: safePrice, depositZAR: updatedDeposit });
+    const commissionPatch: { auctioneerCommission?: number } = {};
+    if (!isAuctionCommissionManual) {
+      if (source === 'Sheriff Auction') {
+        const fee = calculateSheriffCommissionZAR(safePrice, sheriffVatRegistered).total;
+        setAuctioneerCommission(fee);
+        commissionPatch.auctioneerCommission = fee;
+      } else if (source === 'High-Street Auction') {
+        const fee = calculatePrivateAuctionCommissionZAR(
+          safePrice,
+          privateAuctionCommissionPercent ?? 10,
+          true
+        ).total;
+        setAuctioneerCommission(fee);
+        commissionPatch.auctioneerCommission = fee;
+      }
+    }
+    updateAnalyzerDraft({ purchasePrice: safePrice, depositZAR: updatedDeposit, ...commissionPatch });
   };
 
   const handleDepositChange = (val: number) => {
@@ -1334,6 +1438,10 @@ export default function OpportunityAnalyzerPage() {
       bondInterestRatePercent: interestRate,
       roiBasis: 'cashInvested',
       includeHoldingBondInterest: true,
+      source,
+      sheriffVatRegistered,
+      privateAuctionCommissionPercent,
+      manualAuctionCommissionZAR: isAuctionCommissionManual ? auctioneerCommission : undefined,
     });
   }, [
     maoTargetExitPrice,
@@ -1353,6 +1461,11 @@ export default function OpportunityAnalyzerPage() {
     monthlyRates,
     loanToValue,
     interestRate,
+    source,
+    sheriffVatRegistered,
+    privateAuctionCommissionPercent,
+    isAuctionCommissionManual,
+    auctioneerCommission,
   ]);
 
   const computedRentalMao = useMemo(() => {
@@ -1375,6 +1488,11 @@ export default function OpportunityAnalyzerPage() {
       occupantRisk,
       bondLtvPercent: loanToValue,
       bondInterestRatePercent: interestRate,
+      source,
+      sheriffVatRegistered,
+      privateAuctionCommissionPercent,
+      manualAuctionCommissionZAR: isAuctionCommissionManual ? auctioneerCommission : undefined,
+      municipalClearanceZAR: municipalArrears,
     });
   }, [
     monthlyRent,
@@ -1395,7 +1513,56 @@ export default function OpportunityAnalyzerPage() {
     occupantRisk,
     loanToValue,
     interestRate,
+    source,
+    sheriffVatRegistered,
+    privateAuctionCommissionPercent,
+    isAuctionCommissionManual,
+    auctioneerCommission,
+    municipalArrears,
   ]);
+
+  const sheriffCommissionBreakdown = useMemo(
+    () => calculateSheriffCommissionZAR(purchasePrice, sheriffVatRegistered),
+    [purchasePrice, sheriffVatRegistered]
+  );
+
+  const totalAuctionOutlaysZAR = useMemo(
+    () => (auctioneerCommission || 0) + (municipalArrears || 0),
+    [auctioneerCommission, municipalArrears]
+  );
+
+  const activeMaoBid =
+    strategy === 'Flip'
+      ? computedFlipMao.maxAllowableBid
+      : strategy === 'Rental' || strategy === 'BRRRR'
+      ? computedRentalMao.maxAllowablePrice
+      : 0;
+
+  const effectiveReservePriceZAR = isNoReserveAuction ? 0 : auctionReservePrice ?? 0;
+
+  const targetBidHeadroom = useMemo(
+    () =>
+      calculateAuctionBidHeadroom({
+        openMarketValueZAR: openMarketValue,
+        reservePriceZAR: effectiveReservePriceZAR,
+        maxBidZAR: purchasePrice,
+        isNoReserve: isNoReserveAuction,
+      }),
+    [openMarketValue, effectiveReservePriceZAR, purchasePrice, isNoReserveAuction]
+  );
+
+  const maoBidHeadroom = useMemo(
+    () =>
+      activeMaoBid > 0
+        ? calculateAuctionBidHeadroom({
+            openMarketValueZAR: openMarketValue,
+            reservePriceZAR: effectiveReservePriceZAR,
+            maxBidZAR: activeMaoBid,
+            isNoReserve: isNoReserveAuction,
+          })
+        : null,
+    [openMarketValue, effectiveReservePriceZAR, activeMaoBid, isNoReserveAuction]
+  );
 
   const handleApplyMaoBid = (bidAmount: number) => {
     if (bidAmount <= 0) return;
@@ -1728,8 +1895,15 @@ export default function OpportunityAnalyzerPage() {
         label: 'Non-default OpEx reserves',
       },
       auctionDistressed: {
-        active: (auctioneerCommission || 0) > 0 || (municipalArrears || 0) > 0,
-        label: auctioneerCommission > 0 ? `Auction fee: ${formatZAR(auctioneerCommission)}` : `Municipal arrears: ${formatZAR(municipalArrears)}`,
+        active: (auctioneerCommission || 0) > 0 || (municipalArrears || 0) > 0 || isAnyAuction,
+        label:
+          auctioneerCommission > 0
+            ? `${isSheriffAuction ? 'Sheriff fee' : 'Auction fee'}: ${formatZAR(auctioneerCommission)}`
+            : municipalArrears > 0
+            ? `Municipal arrears: ${formatZAR(municipalArrears)}`
+            : isSheriffAuction
+            ? 'Sheriff Auction'
+            : 'Auction channel',
       },
       pieActRisk: {
         active: occupantRisk.occupancyStatus === 'unlawful_occupant' || (calculatedMetrics.totalOccupantCostZAR ?? 0) > 0,
@@ -1763,6 +1937,8 @@ export default function OpportunityAnalyzerPage() {
     annualSpvAdminAuditFeeZAR,
     auctioneerCommission,
     municipalArrears,
+    isAnyAuction,
+    isSheriffAuction,
     occupantRisk.occupancyStatus,
     calculatedMetrics.totalOccupantCostZAR,
     interestRateMargin,
@@ -1857,6 +2033,14 @@ export default function OpportunityAnalyzerPage() {
       costs: calculatedCosts,
       auctioneerCommissionZAR: auctioneerCommission,
       municipalArrearsZAR: municipalArrears,
+      auctionReservePriceZAR: isAnyAuction && !isNoReserveAuction ? auctionReservePrice : undefined,
+      isNoReserveAuction: isAnyAuction ? isNoReserveAuction : undefined,
+      sheriffVatRegistered: isSheriffAuction ? sheriffVatRegistered : undefined,
+      privateAuctionCommissionPercent: isPrivateAuction ? privateAuctionCommissionPercent : undefined,
+      useUnknownArrearsBuffer: isDistressedSource ? useUnknownArrearsBuffer : undefined,
+      sheriffOffice: isAnyAuction && sheriffOffice.trim() ? sheriffOffice.trim() : undefined,
+      auctionDate: isAnyAuction && auctionDate ? auctionDate : undefined,
+      auctionRegistrationFeeZAR: isAnyAuction ? auctionRegistrationFee : undefined,
       grossYield: calculatedMetrics.grossYield,
       capRate: calculatedMetrics.capRate,
       netRoi: calculatedMetrics.netRoi,
@@ -1924,6 +2108,15 @@ export default function OpportunityAnalyzerPage() {
     setStrategy(draft?.strategy ?? 'Rental');
     setAuctioneerCommission(draft?.auctioneerCommission ?? 0);
     setMunicipalArrears(draft?.municipalArrears ?? 0);
+    setAuctionReservePrice(draft?.auctionReservePriceZAR);
+    setIsNoReserveAuction(draft?.isNoReserveAuction ?? false);
+    setSheriffVatRegistered(draft?.sheriffVatRegistered ?? true);
+    setPrivateAuctionCommissionPercent(draft?.privateAuctionCommissionPercent ?? 10);
+    setUseUnknownArrearsBuffer(draft?.useUnknownArrearsBuffer ?? false);
+    setSheriffOffice(draft?.sheriffOffice ?? '');
+    setAuctionDate(draft?.auctionDate ?? '');
+    setAuctionRegistrationFee(draft?.auctionRegistrationFeeZAR);
+    setIsAuctionCommissionManual(false);
     setLoanToValue(draft?.loanToValue ?? 80);
     setDepositZAR(draft?.depositZAR ?? 250_000);
     setInterestRateMargin(nextMargin);
@@ -2023,6 +2216,27 @@ export default function OpportunityAnalyzerPage() {
     setTargetExitPrice(deal.targetExitPrice || 0);
     setAuctioneerCommission(deal.auctioneerCommissionZAR || 0);
     setMunicipalArrears(deal.municipalArrearsZAR || 0);
+    const loadedSheriffVat = deal.sheriffVatRegistered ?? true;
+    const loadedPrivatePct = deal.privateAuctionCommissionPercent ?? 10;
+    setAuctionReservePrice(deal.auctionReservePriceZAR);
+    setIsNoReserveAuction(deal.isNoReserveAuction ?? false);
+    setSheriffVatRegistered(loadedSheriffVat);
+    setPrivateAuctionCommissionPercent(loadedPrivatePct);
+    setUseUnknownArrearsBuffer(deal.useUnknownArrearsBuffer ?? false);
+    setSheriffOffice(deal.sheriffOffice ?? '');
+    setAuctionDate(deal.auctionDate ?? '');
+    setAuctionRegistrationFee(deal.auctionRegistrationFeeZAR);
+    if (deal.source === 'Sheriff Auction') {
+      const expected = calculateSheriffCommissionZAR(deal.purchasePrice, loadedSheriffVat).total;
+      const actual = deal.auctioneerCommissionZAR ?? 0;
+      setIsAuctionCommissionManual(actual > 0 && Math.abs(actual - expected) > 1);
+    } else if (deal.source === 'High-Street Auction') {
+      const expected = calculatePrivateAuctionCommissionZAR(deal.purchasePrice, loadedPrivatePct, true).total;
+      const actual = deal.auctioneerCommissionZAR ?? 0;
+      setIsAuctionCommissionManual(actual > 0 && Math.abs(actual - expected) > 1);
+    } else {
+      setIsAuctionCommissionManual(false);
+    }
     setStrategy(deal.strategy ?? 'Rental');
     setVacancyRate(deal.vacancyRatePercent ?? 6.0);
     setManagementFee(deal.managementFeePercent ?? 8.0);
@@ -2186,6 +2400,14 @@ export default function OpportunityAnalyzerPage() {
         monthlyHoldingCostZAR: (finalLevies || 0) + (monthlyRates || 0) + monthlyInsurance + (calculatedMetrics.monthlyBondPayment || 0) + (monthlyMaintenanceReserve || 0) + (monthlyPrepaidVendingFee || 0) + (monthlyCommunalServices || 0),
         auctioneerCommissionZAR: auctioneerCommission,
         municipalArrearsZAR: municipalArrears,
+        auctionReservePriceZAR: isAnyAuction && !isNoReserveAuction ? auctionReservePrice : undefined,
+        isNoReserveAuction: isAnyAuction ? isNoReserveAuction : undefined,
+        sheriffVatRegistered: isSheriffAuction ? sheriffVatRegistered : undefined,
+        privateAuctionCommissionPercent: isPrivateAuction ? privateAuctionCommissionPercent : undefined,
+        useUnknownArrearsBuffer: isDistressedSource ? useUnknownArrearsBuffer : undefined,
+        sheriffOffice: isAnyAuction && sheriffOffice.trim() ? sheriffOffice.trim() : undefined,
+        auctionDate: isAnyAuction && auctionDate ? auctionDate : undefined,
+        auctionRegistrationFeeZAR: isAnyAuction ? auctionRegistrationFee : undefined,
         loanToValuePercent: loanToValue,
         bondLTV: loanToValue,
         depositZAR,
@@ -2299,6 +2521,14 @@ export default function OpportunityAnalyzerPage() {
       monthlyHoldingCostZAR: (finalLevies || 0) + (monthlyRates || 0) + monthlyInsurance + (calculatedMetrics.monthlyBondPayment || 0) + (monthlyMaintenanceReserve || 0) + (monthlyPrepaidVendingFee || 0) + (monthlyCommunalServices || 0),
       auctioneerCommissionZAR: auctioneerCommission,
       municipalArrearsZAR: municipalArrears,
+      auctionReservePriceZAR: isAnyAuction && !isNoReserveAuction ? auctionReservePrice : undefined,
+      isNoReserveAuction: isAnyAuction ? isNoReserveAuction : undefined,
+      sheriffVatRegistered: isSheriffAuction ? sheriffVatRegistered : undefined,
+      privateAuctionCommissionPercent: isPrivateAuction ? privateAuctionCommissionPercent : undefined,
+      useUnknownArrearsBuffer: isDistressedSource ? useUnknownArrearsBuffer : undefined,
+      sheriffOffice: isAnyAuction && sheriffOffice.trim() ? sheriffOffice.trim() : undefined,
+      auctionDate: isAnyAuction && auctionDate ? auctionDate : undefined,
+      auctionRegistrationFeeZAR: isAnyAuction ? auctionRegistrationFee : undefined,
       loanToValuePercent: loanToValue,
       bondLTV: loanToValue,
       depositZAR,
@@ -2374,6 +2604,15 @@ export default function OpportunityAnalyzerPage() {
     setAnnualInsurance(0);
     setAuctioneerCommission(0);
     setMunicipalArrears(0);
+    setAuctionReservePrice(undefined);
+    setIsNoReserveAuction(false);
+    setSheriffVatRegistered(true);
+    setPrivateAuctionCommissionPercent(10);
+    setUseUnknownArrearsBuffer(false);
+    setSheriffOffice('');
+    setAuctionDate('');
+    setAuctionRegistrationFee(undefined);
+    setIsAuctionCommissionManual(false);
     setLoanToValue(analyzerDraft?.loanToValue ?? 80);
     setDepositZAR(analyzerDraft?.depositZAR ?? 250_000);
     setVatExemptAgent(investorProfile?.vatExemptAgent ?? false);
@@ -3927,46 +4166,118 @@ export default function OpportunityAnalyzerPage() {
       case 'auctionDistressed':
         if (!isDistressedSource) return null;
         return (
-          <div key="auctionDistressed" data-section-id="auctionDistressed" className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200/80 pb-2">
+          <div key="auctionDistressed" data-section-id="auctionDistressed" className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200/80 pb-2.5">
               <div className="flex items-center gap-2">
-                <Scale className="w-4 h-4 text-amber-700" />
+                <Gavel className="w-4 h-4 text-amber-700 shrink-0" />
                 <div>
                   <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Auction / Distressed Costs
+                    {isSheriffAuction
+                      ? 'Sheriff Auction (Sale in Execution) & Arrears'
+                      : isPrivateAuction
+                      ? 'Private Auction & Distressed Costs'
+                      : 'Distressed Sale / Repo Costs'}
                   </h4>
                   <span className="text-[10px] text-slate-500">
-                    Immediate Day-1 cash outlays: buyer&apos;s commission & municipal clearance debt
+                    {isSheriffAuction
+                      ? 'Statutory High Court Rule 68 commission, Section 118 arrears & reserve headroom'
+                      : isPrivateAuction
+                      ? "Buyer's premium commission, Section 118 municipal clearance debt & reserve headroom"
+                      : 'Optional admin fee & Section 118 municipal clearance debt'}
                   </span>
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-semibold text-slate-600">Total Auction Outlays:</span>
-                <span className="text-xs font-bold text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded border border-amber-300">
-                  {formatZAR((auctioneerCommission || 0) + (municipalArrears || 0))}
+                <span className="text-[11px] font-semibold text-slate-600">Total Distressed Outlays:</span>
+                <span className="text-xs font-bold text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded border border-amber-300 tabular-nums">
+                  {formatZAR(totalAuctionOutlaysZAR)}
                 </span>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* 1. Auctioneer Commission */}
+              {/* 1. Channel-Aware Commission Block */}
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
                   <label className="text-[11px] font-semibold text-slate-700">
-                    Auctioneer Commission / Buyer&apos;s Premium (ZAR)
+                    {isSheriffAuction
+                      ? 'Sheriff Commission (Rule 68 Statutory Tariff)'
+                      : isPrivateAuction
+                      ? "Buyer's Commission (% + 15% VAT)"
+                      : "Optional Buyer's / Admin Fee (ZAR)"}
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const fee = Math.round(purchasePrice * 0.10 * 1.15);
-                      setAuctioneerCommission(fee);
-                      updateAnalyzerDraft({ auctioneerCommission: fee });
-                    }}
-                    className="text-[10px] text-amber-900 hover:text-amber-950 font-bold bg-amber-100/90 hover:bg-amber-200 px-2 py-0.5 rounded border border-amber-300 transition-colors cursor-pointer"
-                    title="Auto-calculate standard SA auction commission: 10% + 15% VAT = 11.5% of hammer price"
-                  >
-                    Calc 10% + VAT
-                  </button>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {isSheriffAuction && (
+                      <span
+                        data-testid="sheriff-tariff-pill"
+                        className="text-[10px] font-bold px-2 py-0.5 rounded border bg-slate-100 text-slate-800 border-slate-300"
+                      >
+                        {sheriffCommissionBreakdown.isCapped
+                          ? sheriffVatRegistered
+                            ? 'Capped at R 46,000 incl. VAT'
+                            : 'Capped at R 40,000 ex VAT'
+                          : sheriffCommissionBreakdown.isFloorApplied
+                          ? sheriffVatRegistered
+                            ? 'Min R 3,450 incl. VAT'
+                            : 'Min R 3,000 ex VAT'
+                          : '6% / 3.5% / 1.5% Scale'}
+                      </span>
+                    )}
+                    {isPrivateAuction && (
+                      <div className="flex items-center gap-1">
+                        {[5, 7.5, 10].map((pct) => {
+                          const isSelected = !isAuctionCommissionManual && privateAuctionCommissionPercent === pct;
+                          return (
+                            <button
+                              key={pct}
+                              type="button"
+                              onClick={() => {
+                                const fee = calculatePrivateAuctionCommissionZAR(purchasePrice, pct, true).total;
+                                setPrivateAuctionCommissionPercent(pct);
+                                setIsAuctionCommissionManual(false);
+                                setAuctioneerCommission(fee);
+                                updateAnalyzerDraft({
+                                  privateAuctionCommissionPercent: pct,
+                                  auctioneerCommission: fee,
+                                });
+                              }}
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded border transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-amber-700 text-white border-amber-800'
+                                  : 'bg-amber-100/90 text-amber-900 border-amber-300 hover:bg-amber-200'
+                              }`}
+                              title={`Calculate ${pct}% + 15% VAT buyer's premium`}
+                            >
+                              {pct}%
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {isAnyAuction && isAuctionCommissionManual && (
+                      <button
+                        type="button"
+                        data-testid="commission-auto-reset"
+                        onClick={() => {
+                          setIsAuctionCommissionManual(false);
+                          const fee = isSheriffAuction
+                            ? calculateSheriffCommissionZAR(purchasePrice, sheriffVatRegistered).total
+                            : calculatePrivateAuctionCommissionZAR(
+                                purchasePrice,
+                                privateAuctionCommissionPercent ?? 10,
+                                true
+                              ).total;
+                          setAuctioneerCommission(fee);
+                          updateAnalyzerDraft({ auctioneerCommission: fee });
+                        }}
+                        className="inline-flex items-center gap-1 text-[10px] text-emerald-800 hover:text-emerald-950 font-bold bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300 transition-colors cursor-pointer"
+                        title="Reset to automatic formula calculation"
+                      >
+                        <RotateCcw className="w-2.5 h-2.5" />
+                        <span>Auto</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="relative">
                   <span className="absolute left-2.5 top-2 text-xs text-slate-400 font-bold">R</span>
@@ -3980,26 +4291,86 @@ export default function OpportunityAnalyzerPage() {
                     onChange={(e) => {
                       const val = Number(e.target.value);
                       setAuctioneerCommission(val);
+                      if (isAnyAuction) {
+                        setIsAuctionCommissionManual(true);
+                      }
                       updateAnalyzerDraft({ auctioneerCommission: val });
                     }}
                     placeholder="0"
                     className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-semibold text-slate-900 bg-white"
                   />
                 </div>
-                <span className="text-[10px] text-slate-500 mt-1 block">
-                  Mandatory buyer&apos;s premium payable immediately on auction day.
-                </span>
+                {isSheriffAuction ? (
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[10px] font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={sheriffVatRegistered}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setSheriffVatRegistered(checked);
+                          if (!isAuctionCommissionManual) {
+                            const fee = calculateSheriffCommissionZAR(purchasePrice, checked).total;
+                            setAuctioneerCommission(fee);
+                            updateAnalyzerDraft({ sheriffVatRegistered: checked, auctioneerCommission: fee });
+                          } else {
+                            updateAnalyzerDraft({ sheriffVatRegistered: checked });
+                          }
+                        }}
+                        className="rounded border-slate-300 text-amber-700 focus:ring-amber-500 w-3 h-3 cursor-pointer"
+                      />
+                      <span>VAT-Registered Sheriff (+15% VAT)</span>
+                    </label>
+                    <span className="text-[10px] text-slate-500 tabular-nums">
+                      {isAuctionCommissionManual ? 'Custom override active' : `Base ex VAT: ${formatZAR(sheriffCommissionBreakdown.baseExVat)}`}
+                    </span>
+                  </div>
+                ) : isPrivateAuction ? (
+                  <span className="text-[10px] text-slate-500 mt-1 block">
+                    {isAuctionCommissionManual
+                      ? 'Custom override active — click Auto to snap back to percentage formula.'
+                      : `Mandatory buyer's premium (${privateAuctionCommissionPercent}% + 15% VAT) payable on fall of hammer.`}
+                  </span>
+                ) : (
+                  <span className="text-[10px] text-slate-500 mt-1 block">
+                    Bank-assisted / PIP repos generally have R 0 buyer&apos;s premium.
+                  </span>
+                )}
               </div>
 
-              {/* 2. Municipal Arrears */}
+              {/* 2. Section 118 Municipal Arrears + Unknown Arrears Buffer */}
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
                   <label className="text-[11px] font-semibold text-slate-700">
-                    Municipal Arrears & Taxes Settlement (ZAR)
+                    Municipal Arrears (Section 118)
                   </label>
-                  <span className="text-[10px] text-amber-800 font-bold bg-amber-100 px-1.5 py-0.2 rounded">
-                    Section 118
-                  </span>
+                  <button
+                    type="button"
+                    data-testid="unknown-arrears-buffer-toggle"
+                    aria-pressed={useUnknownArrearsBuffer}
+                    onClick={() => {
+                      const next = !useUnknownArrearsBuffer;
+                      setUseUnknownArrearsBuffer(next);
+                      if (next) {
+                        const buffered = calculateUnknownArrearsBufferZAR(openMarketValue, 10);
+                        setMunicipalArrears(buffered);
+                        updateAnalyzerDraft({
+                          useUnknownArrearsBuffer: true,
+                          municipalArrears: buffered,
+                        });
+                      } else {
+                        updateAnalyzerDraft({ useUnknownArrearsBuffer: false });
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded border transition-colors cursor-pointer ${
+                      useUnknownArrearsBuffer
+                        ? 'bg-amber-700 text-white border-amber-800'
+                        : 'bg-amber-100/90 text-amber-900 border-amber-300 hover:bg-amber-200'
+                    }`}
+                  >
+                    <ShieldAlert className="w-2.5 h-2.5" />
+                    <span>Unknown Arrears Buffer (10% of OMV)</span>
+                  </button>
                 </div>
                 <div className="relative">
                   <span className="absolute left-2.5 top-2 text-xs text-slate-400 font-bold">R</span>
@@ -4013,17 +4384,208 @@ export default function OpportunityAnalyzerPage() {
                     onChange={(e) => {
                       const val = Number(e.target.value);
                       setMunicipalArrears(val);
-                      updateAnalyzerDraft({ municipalArrears: val });
+                      if (useUnknownArrearsBuffer) {
+                        setUseUnknownArrearsBuffer(false);
+                      }
+                      updateAnalyzerDraft({ municipalArrears: val, useUnknownArrearsBuffer: false });
                     }}
                     placeholder="0"
                     className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-semibold text-slate-900 bg-white"
                   />
                 </div>
                 <span className="text-[10px] text-slate-500 mt-1 block">
-                  Historical city council rates/water debt settlement required for transfer clearance.
+                  {useUnknownArrearsBuffer
+                    ? 'Conservative 10% OMV estimate until council clearance figures arrive'
+                    : 'Historical city council rates/water debt settlement required for transfer clearance.'}
                 </span>
               </div>
             </div>
+
+            {/* 3. Auction Reserve & Headroom Block (Shown ONLY for Sheriff & Private Auctions) */}
+            {isAnyAuction && (
+              <div className="pt-3 border-t border-amber-200/80 space-y-3">
+                <div className="flex items-center gap-1.5">
+                  <Landmark className="w-3.5 h-3.5 text-amber-800 shrink-0" />
+                  <h5 className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">
+                    Auction Reserve, Liquidity &amp; Bid Headroom
+                  </h5>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {/* Court / Auction Reserve Price */}
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label className="text-[11px] font-semibold text-slate-700">
+                        Court / Auction Reserve Price (ZAR)
+                      </label>
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-2.5 top-2 text-xs text-slate-400 font-bold">R</span>
+                      <input
+                        type="number"
+                        name="auctionReservePriceZAR"
+                        autoComplete="off"
+                        min="0"
+                        step="any"
+                        disabled={isNoReserveAuction}
+                        value={isNoReserveAuction ? '' : auctionReservePrice ?? ''}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const val = raw === '' ? undefined : Number(raw);
+                          setAuctionReservePrice(val);
+                          updateAnalyzerDraft({ auctionReservePriceZAR: val });
+                        }}
+                        placeholder={isNoReserveAuction ? 'No reserve' : '0'}
+                        className={`w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-semibold text-slate-900 ${
+                          isNoReserveAuction ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white'
+                        }`}
+                      />
+                    </div>
+                    <label className="mt-1.5 inline-flex items-center gap-1.5 cursor-pointer select-none text-[10px] font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={isNoReserveAuction}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setIsNoReserveAuction(checked);
+                          if (checked) {
+                            setAuctionReservePrice(undefined);
+                            updateAnalyzerDraft({ isNoReserveAuction: true, auctionReservePriceZAR: undefined });
+                          } else {
+                            updateAnalyzerDraft({ isNoReserveAuction: false });
+                          }
+                        }}
+                        className="rounded border-slate-300 text-amber-700 focus:ring-amber-500 w-3 h-3 cursor-pointer"
+                      />
+                      <span>No Reserve Sale</span>
+                    </label>
+                  </div>
+
+                  {/* Refundable Registration Fee */}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Refundable Registration Fee (ZAR)
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-2.5 top-2 text-xs text-slate-400 font-bold">R</span>
+                      <input
+                        type="number"
+                        name="auctionRegistrationFeeZAR"
+                        autoComplete="off"
+                        min="0"
+                        step="any"
+                        value={auctionRegistrationFee ?? ''}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const val = raw === '' ? undefined : Number(raw);
+                          setAuctionRegistrationFee(val);
+                          updateAnalyzerDraft({ auctionRegistrationFeeZAR: val });
+                        }}
+                        placeholder="0"
+                        className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-semibold text-slate-900 bg-white"
+                      />
+                    </div>
+                    <span className="text-[10px] text-slate-500 mt-1 block">
+                      Liquidity note only — refundable or applied to 10% deposit; excluded from Total Acquisition Cost.
+                    </span>
+                  </div>
+
+                  {/* Auction Date */}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Auction Date
+                    </label>
+                    <div className="relative">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+                      <input
+                        type="date"
+                        name="auctionDate"
+                        value={auctionDate}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAuctionDate(val);
+                          updateAnalyzerDraft({ auctionDate: val || undefined });
+                        }}
+                        className="w-full text-xs pl-8 pr-2.5 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-semibold text-slate-900 bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Sheriff District / Auction House */}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Sheriff District / Auction House
+                    </label>
+                    <input
+                      type="text"
+                      name="sheriffOffice"
+                      value={sheriffOffice}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSheriffOffice(val);
+                        updateAnalyzerDraft({ sheriffOffice: val || undefined });
+                      }}
+                      placeholder={isSheriffAuction ? 'e.g. Sheriff Johannesburg North' : 'e.g. High Street Auctions'}
+                      className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 font-medium text-slate-900 bg-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Live Reserve vs. Bid Headroom Strip (Factual Only — No Triage Badges) */}
+                <div
+                  data-testid="auction-reserve-headroom-strip"
+                  className="p-3 rounded-lg bg-white/90 border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Info className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    {targetBidHeadroom.isNoReserve ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-300">
+                        No Reserve
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-slate-700 tabular-nums">
+                        Reserve / OMV:{' '}
+                        <strong className="text-slate-900">
+                          {targetBidHeadroom.reserveToMarketPercent !== null
+                            ? `${formatPercent(targetBidHeadroom.reserveToMarketPercent)} of OMV`
+                            : 'N/A'}
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                    <span className="text-[11px] font-semibold text-slate-700">
+                      {targetBidHeadroom.isNoReserve ? 'Target Bid Ceiling:' : 'Bid Headroom (Target Bid - Reserve):'}{' '}
+                      <strong
+                        className={
+                          targetBidHeadroom.isNoReserve
+                            ? 'text-slate-900'
+                            : targetBidHeadroom.headroomZAR >= 0
+                            ? 'text-emerald-700'
+                            : 'text-rose-700'
+                        }
+                      >
+                        {formatZAR(targetBidHeadroom.headroomZAR)}
+                      </strong>
+                    </span>
+
+                    {maoBidHeadroom !== null && !maoBidHeadroom.isNoReserve && (
+                      <span className="text-[11px] font-semibold text-slate-600 pl-3 border-l border-amber-200">
+                        MAO Headroom:{' '}
+                        <strong
+                          className={
+                            maoBidHeadroom.headroomZAR >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                          }
+                        >
+                          {formatZAR(maoBidHeadroom.headroomZAR)}
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         );
 
@@ -5079,6 +5641,7 @@ export default function OpportunityAnalyzerPage() {
             rehabCost={rehabCost}
             auctioneerCommission={auctioneerCommission}
             municipalArrears={municipalArrears}
+            source={source}
             evictionLegalCostZAR={calculatedMetrics.evictionLegalCostZAR}
           />
         )}
@@ -5422,9 +5985,10 @@ export default function OpportunityAnalyzerPage() {
                   onChange={(e) => handleSourceChange(e.target.value as DealSource)}
                   className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 bg-white"
                 >
-                  <option value="iGrow Rentals">iGrow Rentals (Off-Plan/Sectional)</option>
-                  <option value="High-Street Auction">High-Street Auction</option>
+                  <option value="Sheriff Auction">Sheriff Auction (Sale in Execution)</option>
+                  <option value="High-Street Auction">Private / High-Street Auction</option>
                   <option value="Distressed Sale / Repo">Distressed Sale / Bank Repo</option>
+                  <option value="iGrow Rentals">iGrow Rentals (Off-Plan/Sectional)</option>
                   <option value="Private Agent">Private Agent / MLS</option>
                   <option value="Direct Owner">Direct Owner</option>
                 </select>
@@ -5868,7 +6432,13 @@ export default function OpportunityAnalyzerPage() {
                           const val = Number(e.target.value);
                           setTargetExitPrice(val);
                           setOpenMarketValue(val);
-                          updateAnalyzerDraft({ targetExitPrice: val, openMarketValue: val });
+                          if (useUnknownArrearsBuffer) {
+                            const buffered = calculateUnknownArrearsBufferZAR(val, 10);
+                            setMunicipalArrears(buffered);
+                            updateAnalyzerDraft({ targetExitPrice: val, openMarketValue: val, municipalArrears: buffered });
+                          } else {
+                            updateAnalyzerDraft({ targetExitPrice: val, openMarketValue: val });
+                          }
                         }}
                         className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 font-semibold text-slate-900 bg-white"
                       />
@@ -5944,7 +6514,13 @@ export default function OpportunityAnalyzerPage() {
                         onChange={(e) => {
                           const val = Number(e.target.value);
                           setOpenMarketValue(val);
-                          updateAnalyzerDraft({ openMarketValue: val });
+                          if (useUnknownArrearsBuffer) {
+                            const buffered = calculateUnknownArrearsBufferZAR(val, 10);
+                            setMunicipalArrears(buffered);
+                            updateAnalyzerDraft({ openMarketValue: val, municipalArrears: buffered });
+                          } else {
+                            updateAnalyzerDraft({ openMarketValue: val });
+                          }
                         }}
                         className="w-full text-xs pl-7 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-emerald-500 font-semibold text-slate-900 bg-white"
                       />
@@ -6268,7 +6844,11 @@ export default function OpportunityAnalyzerPage() {
 
             {/* Dynamic Modular Underwriting Sections (Hide, Show & Reorder) */}
             {analyzerSectionOrder
-              .filter((id) => !hiddenAnalyzerSections.includes(id))
+              .filter(
+                (id) =>
+                  !hiddenAnalyzerSections.includes(id) ||
+                  (id === 'auctionDistressed' && isDistressedSource)
+              )
               .map((sectionId) => renderModularSection(sectionId))}
 
             {/* Real-time Calculation Result Bar */}
@@ -6367,7 +6947,8 @@ export default function OpportunityAnalyzerPage() {
                     <>
                       <span className="text-slate-500">+</span>
                       <span className="bg-slate-800 px-2 py-0.5 rounded border border-amber-600/40 text-amber-200 tabular-nums">
-                        Auction Fee: <strong className="text-amber-300 font-semibold">{formatZAR(auctioneerCommission)}</strong>
+                        {isSheriffAuction ? 'Sheriff Fee:' : 'Auction Fee:'}{' '}
+                        <strong className="text-amber-300 font-semibold">{formatZAR(auctioneerCommission)}</strong>
                       </span>
                     </>
                   )}

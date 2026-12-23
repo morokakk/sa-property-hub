@@ -685,7 +685,12 @@ function PipelineDealCard({
                 </span>
                 {deal.auctioneerCommissionZAR !== undefined && deal.auctioneerCommissionZAR > 0 && (
                   <span className="text-amber-800 bg-amber-50 px-2 py-0.5 rounded font-semibold border border-amber-200">
-                    Auction Fee: <strong>{formatZAR(deal.auctioneerCommissionZAR)}</strong>
+                    {deal.source === 'Sheriff Auction'
+                      ? 'Sheriff Commission (Rule 68):'
+                      : deal.source === 'Distressed Sale / Repo'
+                      ? "Buyer's / Admin Fee:"
+                      : 'Auction Fee:'}{' '}
+                    <strong>{formatZAR(deal.auctioneerCommissionZAR)}</strong>
                   </span>
                 )}
                 {deal.municipalArrearsZAR !== undefined && deal.municipalArrearsZAR > 0 && (
@@ -724,7 +729,12 @@ function PipelineDealCard({
                 <span>Deeds Office: <strong className="text-slate-700">{formatZAR(deal.costs.deedsOfficeFee)}</strong></span>
                 {deal.auctioneerCommissionZAR !== undefined && deal.auctioneerCommissionZAR > 0 && (
                   <span className="text-amber-800 bg-amber-50 px-2 py-0.5 rounded font-semibold border border-amber-200">
-                    Auction Fee (10%+VAT): <strong>{formatZAR(deal.auctioneerCommissionZAR)}</strong>
+                    {deal.source === 'Sheriff Auction'
+                      ? 'Sheriff Commission (Rule 68):'
+                      : deal.source === 'Distressed Sale / Repo'
+                      ? "Buyer's / Admin Fee:"
+                      : 'Auction Fee:'}{' '}
+                    <strong>{formatZAR(deal.auctioneerCommissionZAR)}</strong>
                   </span>
                 )}
                 {deal.municipalArrearsZAR !== undefined && deal.municipalArrearsZAR > 0 && (

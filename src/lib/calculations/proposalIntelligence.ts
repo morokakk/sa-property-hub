@@ -152,7 +152,7 @@ function computeRiskAdjustedRate(
   if (ctx.seniorDebtZAR > 0) riskAddOn += 1.0;
   if (ctx.combinedLtvPercent > 65) riskAddOn += 0.75;
   if (ctx.isEviction) riskAddOn += 1.0;
-  if (ctx.dealSource === 'High-Street Auction') {
+  if (ctx.dealSource === 'High-Street Auction' || ctx.dealSource === 'Sheriff Auction') {
     riskAddOn += 0.5;
   }
   const rawRate = ctx.primeRatePercent + baseSpreadPercent + riskAddOn;
@@ -1071,8 +1071,10 @@ export function synthesizeStrengthsAndMitigants(params: {
     });
   }
 
-  // Risk B: High-Street Auction / Distressed Arrears
-  if (deal.source === 'High-Street Auction' || (deal.municipalArrears || 0) > 0) {
+  // Risk B: Sheriff / High-Street Auction / Distressed Arrears
+  if (deal.source === 'Sheriff Auction' || deal.source === 'High-Street Auction' || (deal.municipalArrears || 0) > 0) {
+    const commissionLabel =
+      deal.source === 'Sheriff Auction' ? 'statutory Sheriff commission' : "buyer's premium";
     riskMitigants.push({
       id: 'auction-municipal-clearance',
       riskTitle: 'Auction Guarantee Window & Section 118 Municipal Arrears',
@@ -1081,7 +1083,7 @@ export function synthesizeStrengthsAndMitigants(params: {
         (deal.municipalArrears || 0) > 0
           ? `${formatCompactZAR(deal.municipalArrears || 0)} Sec 118 Arrears`
           : '21-Day Guarantee Mandate',
-      mitigationDetail: `All Section 118 municipal clearance arrears (${formatCompactZAR(deal.municipalArrears || 0)}) and buyer's premium (${formatCompactZAR(deal.auctioneerCommission || 0)}) are ring-fenced in Day-1 acquisition outlays settled directly via conveyancing trust account.`,
+      mitigationDetail: `All Section 118 municipal clearance arrears (${formatCompactZAR(deal.municipalArrears || 0)}) and ${commissionLabel} (${formatCompactZAR(deal.auctioneerCommission || 0)}) are ring-fenced in Day-1 acquisition outlays settled directly via conveyancing trust account.`,
     });
   }
 

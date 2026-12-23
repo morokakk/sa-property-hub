@@ -1038,8 +1038,33 @@ export function parsePipelineRows(rawRows: unknown[][]): ParseResult<Opportunity
 
       const province = parseProvince(provinceRaw) ?? 'Gauteng';
 
-      const validSources: DealSource[] = ['Private Agent', 'Direct Owner', 'High-Street Auction', 'Distressed Sale / Repo', 'iGrow Rentals'];
-      const source = validSources.find((s) => s.toLowerCase() === sourceRaw.toLowerCase()) ?? 'Private Agent';
+      const validSources: DealSource[] = [
+        'Private Agent',
+        'Direct Owner',
+        'Sheriff Auction',
+        'High-Street Auction',
+        'Distressed Sale / Repo',
+        'iGrow Rentals',
+      ];
+      const lowerSource = sourceRaw.toLowerCase();
+      let source: DealSource = 'Private Agent';
+      if (
+        lowerSource.includes('sheriff') ||
+        lowerSource.includes('sale in execution') ||
+        lowerSource.includes('execution')
+      ) {
+        source = 'Sheriff Auction';
+      } else if (lowerSource.includes('igrow')) {
+        source = 'iGrow Rentals';
+      } else if (lowerSource.includes('auction')) {
+        source = 'High-Street Auction';
+      } else if (lowerSource.includes('distress') || lowerSource.includes('repo')) {
+        source = 'Distressed Sale / Repo';
+      } else if (lowerSource.includes('direct') || lowerSource.includes('owner')) {
+        source = 'Direct Owner';
+      } else {
+        source = validSources.find((s) => s.toLowerCase() === lowerSource) ?? 'Private Agent';
+      }
 
       const validStatuses: OpportunityDeal['status'][] = [
         'Screening',
@@ -1383,6 +1408,7 @@ export function parseRentalsRows(rawRows: unknown[][]): ParseResult<RentalProper
       'iGrow Rentals',
       'Private Agent',
       'Direct Owner',
+      'Sheriff Auction',
       'High-Street Auction',
       'Distressed Sale / Repo',
     ];
@@ -1392,6 +1418,12 @@ export function parseRentalsRows(rawRows: unknown[][]): ParseResult<RentalProper
       const lower = sourceRaw.toLowerCase();
       if (lower.includes('igrow')) {
         source = 'iGrow Rentals';
+      } else if (
+        lower.includes('sheriff') ||
+        lower.includes('sale in execution') ||
+        lower.includes('execution')
+      ) {
+        source = 'Sheriff Auction';
       } else if (lower.includes('auction')) {
         source = 'High-Street Auction';
       } else if (lower.includes('distress') || lower.includes('repo')) {

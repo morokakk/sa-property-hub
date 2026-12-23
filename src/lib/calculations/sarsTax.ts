@@ -326,3 +326,149 @@ export function evaluateSection13sexUiState(params: {
     helperCopy: `Platform currently sees ${totalTrackedUnits} of 5 required SA units. Tick to override if you own ≥5 total residential units in the same tax entity (including off-platform) and this unit is brand-new & unused.`,
   };
 }
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+export interface SheriffCommissionBreakdown {
+  baseExVat: number;
+  vat: number;
+  total: number;
+  isFloorApplied: boolean;
+  isCapped: boolean;
+}
+
+/**
+ * Statutory SA Sheriff Commission for Sales in Execution.
+ * Implements High Court Rule 68(5)(c)(xiv) & Magistrates' Court Annexure 2 Table C Item 2(d)(xvi):
+ * - 6% on the first R 100,000
+ * - 3.5% on R 100,001 to R 400,000
+ * - 1.5% on the balance above R 400,000
+ * - Minimum base commission: R 3,000 ex VAT (R 3,450 incl. 15% VAT) for any price > 0
+ * - Maximum cap: R 40,000 ex VAT (R 46,000 incl. 15% VAT; cap reached at R 1,966,666.67)
+ */
+export function calculateSheriffCommissionZAR(
+  purchasePriceZAR: number,
+  isVatRegistered = true
+): SheriffCommissionBreakdown {
+  if (!Number.isFinite(purchasePriceZAR) || purchasePriceZAR <= 0) {
+    return {
+      baseExVat: 0,
+      vat: 0,
+      total: 0,
+      isFloorApplied: false,
+      isCapped: false,
+    };
+  }
+
+  const tier1 = Math.min(purchasePriceZAR, 100_000) * 0.06;
+  const tier2 = Math.max(0, Math.min(purchasePriceZAR, 400_000) - 100_000) * 0.035;
+  const tier3 = Math.max(0, purchasePriceZAR - 400_000) * 0.015;
+  const rawBase = tier1 + tier2 + tier3;
+
+  const isFloorApplied = rawBase < 3_000;
+  const isCapped = rawBase > 40_000;
+  const baseExVat = round2(Math.min(40_000, Math.max(3_000, rawBase)));
+  const vat = isVatRegistered ? round2(baseExVat * SA_VAT_RATE) : 0;
+  const total = round2(baseExVat + vat);
+
+  return {
+    baseExVat,
+    vat,
+    total,
+    isFloorApplied,
+    isCapped,
+  };
+}
+
+export interface PrivateAuctionCommissionBreakdown {
+  baseExVat: number;
+  vat: number;
+  total: number;
+}
+
+/**
+ * Private / High-Street Auction buyer's premium commission calculator.
+ */
+export function calculatePrivateAuctionCommissionZAR(
+  purchasePriceZAR: number,
+  commissionPercent = 10,
+  includeVat = true
+): PrivateAuctionCommissionBreakdown {
+  if (!Number.isFinite(purchasePriceZAR) || purchasePriceZAR <= 0) {
+    return {
+      baseExVat: 0,
+      vat: 0,
+      total: 0,
+    };
+  }
+
+  const safePct = Math.max(0, Number.isFinite(commissionPercent) ? commissionPercent : 0);
+  const baseExVat = round2(purchasePriceZAR * (safePct / 100));
+  const vat = includeVat ? round2(baseExVat * SA_VAT_RATE) : 0;
+  const total = round2(baseExVat + vat);
+
+  return {
+    baseExVat,
+    vat,
+    total,
+  };
+}
+
+/**
+ * Conservative municipal arrears buffer based on a percentage (default 10%) of Open Market Value.
+ */
+export function calculateUnknownArrearsBufferZAR(
+  openMarketValueZAR: number,
+  percent = 10
+): number {
+  if (!Number.isFinite(openMarketValueZAR) || openMarketValueZAR <= 0) {
+    return 0;
+  }
+  const safePct = Number.isFinite(percent) ? Math.max(0, percent) : 0;
+  return Math.round(openMarketValueZAR * (safePct / 100));
+}
+
+export interface AuctionBidHeadroomResult {
+  reserveToMarketPercent: number | null;
+  headroomZAR: number;
+  isNoReserve: boolean;
+}
+
+/**
+ * Factual Reserve Price vs. Max Bid / Target Bid headroom calculation.
+ * Intentionally omits subjective triage bands so Buy Box Match remains the single verdict.
+ */
+export function calculateAuctionBidHeadroom(params: {
+  openMarketValueZAR: number;
+  reservePriceZAR: number;
+  maxBidZAR: number;
+  isNoReserve?: boolean;
+}): AuctionBidHeadroomResult {
+  const safeMaxBid = Number.isFinite(params.maxBidZAR) ? params.maxBidZAR : 0;
+
+  if (
+    params.isNoReserve ||
+    !Number.isFinite(params.reservePriceZAR) ||
+    params.reservePriceZAR <= 0
+  ) {
+    return {
+      reserveToMarketPercent: null,
+      headroomZAR: Math.round(safeMaxBid),
+      isNoReserve: true,
+    };
+  }
+
+  const safeOmv =
+    Number.isFinite(params.openMarketValueZAR) && params.openMarketValueZAR > 0
+      ? params.openMarketValueZAR
+      : 0;
+  const reserveToMarketPercent =
+    safeOmv > 0 ? Number(((params.reservePriceZAR / safeOmv) * 100).toFixed(1)) : null;
+  const headroomZAR = Math.round(safeMaxBid - params.reservePriceZAR);
+
+  return {
+    reserveToMarketPercent,
+    headroomZAR,
+    isNoReserve: false,
+  };
+}

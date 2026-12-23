@@ -290,6 +290,9 @@ export function buildDefaultExecutiveSummaryText(deal: {
   source?: DealSource;
   type: string;
 }): string {
+  if (deal.source === 'Sheriff Auction') {
+    return `The sponsor is acquiring ${deal.address}, ${deal.city} via High Court / Magistrates' Court Sale in Execution at a substantial discount below verified CMA valuation. Unlike private high-street auctions, Sheriff's commission is capped by statutory Rule 68 tariff (maximum R 46,000 incl. VAT), preserving equity while bridge/private funding secures the mandatory 10% fall-of-hammer deposit and balance guarantees.`;
+  }
   if (deal.source === 'High-Street Auction') {
     return `The sponsor has secured competitive bidding position for ${deal.address}, ${deal.city} on auction block at a significant discount below open market valuation. Private equity / bridge funding will secure the mandatory 10% fall-of-hammer cash deposit and 21-day balance guarantees, unlocking rapid capital uplift through targeted value-add renovations.`;
   }

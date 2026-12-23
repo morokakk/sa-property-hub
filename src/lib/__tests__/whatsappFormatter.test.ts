@@ -340,8 +340,56 @@ describe('whatsappFormatter - Strategy Adaptive Formatting', () => {
     });
 
     expect(output).toContain('Sourcing Channel: High-Street Auction (10% Cash Guarantee Secured)');
-    expect(output).toContain('Auctioneer Fee (10%+VAT):');
+    expect(output).toContain("Auctioneer Fee (Buyer's Premium + VAT):");
     expect(output).toContain('Municipal Clearance Arrears:');
+  });
+
+  it('formats Proposal Generator pitch and opportunity card with Sheriff Auction statutory Rule 68 commission', () => {
+    const pitch = formatProposalPitchForWhatsApp({
+      deal: {
+        id: 'deal-sheriff-1',
+        title: 'Parkhurst Distressed Sheriff Auction',
+        address: '42 4th Avenue, Parkhurst',
+        city: 'Johannesburg',
+        purchasePrice: 1_750_000,
+        acquisitionCosts: 95_000,
+        renovationBudget: 450_000,
+        targetExitPrice: 2_850_000,
+        strategy: 'Flip',
+        source: 'Sheriff Auction',
+        auctioneerCommission: 42_262.5,
+        municipalArrears: 45_000,
+        holdingDurationMonths: 6,
+        monthlyHoldingCost: 15_000,
+      },
+      strategy: 'Flip',
+      capitalRequested: 1_500_000,
+      fundingOfferType: 'Fixed Interest',
+      offeredRate: 15.0,
+      securityType: '2nd Mortgage Bond registered over title deed',
+      investorProfile: mockInvestorProfile,
+    });
+
+    expect(pitch).toContain('Sourcing Channel: Sheriff Auction (Sale in Execution • Statutory Rule 68 Tariff • 10% Deposit)');
+    expect(pitch).toContain('Sheriff Commission (Rule 68 Statutory):');
+    expect(pitch).toContain('Municipal Clearance Arrears:');
+
+    const oppMsg = formatOpportunityForWhatsApp(
+      {
+        ...baseFlipDeal,
+        source: 'Sheriff Auction',
+        strategy: 'Flip',
+        auctioneerCommissionZAR: 42_262.5,
+        municipalArrearsZAR: 45_000,
+        auctionReservePriceZAR: 1_200_000,
+        sheriffOffice: 'Sheriff Johannesburg North',
+      },
+      mockInvestorProfile
+    );
+    expect(oppMsg).toContain('Sheriff Auction (Sale in Execution) - Sheriff Johannesburg North');
+    expect(oppMsg).toContain('Sheriff Commission (Rule 68 Statutory):');
+    expect(oppMsg).toContain('Municipal Section 118 Arrears:');
+    expect(oppMsg).toContain('Auction Reserve Price:');
   });
 
   it('formats Proposal Generator pitch for iGrow Turnkey Rental with Section 13sex', () => {

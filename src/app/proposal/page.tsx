@@ -310,6 +310,14 @@ function ProposalGeneratorContent() {
         source: f.source ?? 'Private Agent',
         auctioneerCommission: 0,
         municipalArrears: 0,
+        auctionReservePriceZAR: undefined,
+        isNoReserveAuction: undefined,
+        sheriffVatRegistered: undefined,
+        privateAuctionCommissionPercent: undefined,
+        useUnknownArrearsBuffer: undefined,
+        sheriffOffice: undefined,
+        auctionDate: undefined,
+        auctionRegistrationFeeZAR: undefined,
         isSection13Eligible: false,
         holdingDurationMonths: f.estimatedDurationMonths ?? 6,
         exitCommissionPercent: f.exitCommissionPercent ?? 5.75,
@@ -420,6 +428,14 @@ function ProposalGeneratorContent() {
         source: o.source,
         auctioneerCommission: o.auctioneerCommissionZAR ?? 0,
         municipalArrears: o.municipalArrearsZAR ?? 0,
+        auctionReservePriceZAR: o.auctionReservePriceZAR,
+        isNoReserveAuction: o.isNoReserveAuction,
+        sheriffVatRegistered: o.sheriffVatRegistered,
+        privateAuctionCommissionPercent: o.privateAuctionCommissionPercent,
+        useUnknownArrearsBuffer: o.useUnknownArrearsBuffer,
+        sheriffOffice: o.sheriffOffice,
+        auctionDate: o.auctionDate,
+        auctionRegistrationFeeZAR: o.auctionRegistrationFeeZAR,
         isSection13Eligible: o.section13sex?.isEligible ?? false,
         section13Allowance: o.section13sex?.annualAllowanceZAR ?? 0,
         holdingDurationMonths: o.holdingPeriodMonths ?? 6,
@@ -548,6 +564,14 @@ function ProposalGeneratorContent() {
         source: r.source ?? 'Private Agent',
         auctioneerCommission: 0,
         municipalArrears: 0,
+        auctionReservePriceZAR: undefined,
+        isNoReserveAuction: undefined,
+        sheriffVatRegistered: undefined,
+        privateAuctionCommissionPercent: undefined,
+        useUnknownArrearsBuffer: undefined,
+        sheriffOffice: undefined,
+        auctionDate: undefined,
+        auctionRegistrationFeeZAR: undefined,
         isSection13Eligible: Boolean(r.section13sexAnnualShieldZAR && r.section13sexAnnualShieldZAR > 0),
         section13Allowance: r.section13sexAnnualShieldZAR ?? 0,
         holdingDurationMonths: 12,
@@ -2181,6 +2205,11 @@ function ProposalGeneratorContent() {
                   1. Executive Opportunity Summary & Sponsor Mandate
                 </h2>
                 <div className="flex items-center gap-1.5 flex-wrap">
+                  {deal.source === 'Sheriff Auction' && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-300 inline-flex items-center">
+                      <span>Sale in Execution • Statutory Rule 68 Tariff • 10% Deposit</span>
+                    </span>
+                  )}
                   {deal.source === 'High-Street Auction' && (
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200/80 inline-flex items-center">
                       <span>10% Cash Deposit Fall-of-Hammer • 21-Day Bank Guarantee</span>
@@ -2308,7 +2337,9 @@ function ProposalGeneratorContent() {
                 }}
                 renderDefaultPreview={() => (
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    {deal.source === 'High-Street Auction' ? (
+                    {deal.source === 'Sheriff Auction' ? (
+                      <>The sponsor is acquiring <strong>{deal.address}, {deal.city}</strong> via High Court / Magistrates&apos; Court Sale in Execution at a substantial discount below verified CMA valuation. Unlike private high-street auctions, Sheriff&apos;s commission is capped by statutory Rule 68 tariff (maximum R 46,000 incl. VAT), preserving equity while bridge/private funding secures the mandatory 10% fall-of-hammer deposit and balance guarantees.</>
+                    ) : deal.source === 'High-Street Auction' ? (
                       <>The sponsor has secured competitive bidding position for <strong>{deal.address}, {deal.city}</strong> on auction block at a significant discount below open market valuation. Private equity / bridge funding will secure the mandatory 10% fall-of-hammer cash deposit and 21-day balance guarantees, unlocking rapid capital uplift through targeted value-add renovations.</>
                     ) : deal.source === 'Distressed Sale / Repo' ? (
                       <>The sponsor has negotiated an urgent distressed acquisition for <strong>{deal.address}, {deal.city}</strong> under bank foreclosure / distressed liquidation terms. All municipal Section 118 clearance arrears have been factored into the project outlay, creating substantial built-in equity from day one.</>
@@ -2882,7 +2913,9 @@ function ProposalGeneratorContent() {
                   <tbody className="divide-y divide-slate-200 text-slate-800">
                     <tr>
                       <td className="p-2.5 font-medium">
-                        {deal.source === 'High-Street Auction'
+                        {deal.source === 'Sheriff Auction'
+                          ? 'Court Sale in Execution Knockdown Bid'
+                          : deal.source === 'High-Street Auction'
                           ? 'Knockdown Bid Price (Fall of the Hammer)'
                           : deal.source === 'iGrow Rentals'
                           ? 'Developer Unit Acquisition (VAT Inclusive)'
@@ -2895,7 +2928,9 @@ function ProposalGeneratorContent() {
                       <td className="p-2.5 font-bold">{formatZAR(deal.purchasePrice)}</td>
                       <td className="p-2.5">{formatPercent((deal.purchasePrice / totalProjectCost) * 100)}</td>
                       <td className="p-2.5 text-slate-500">
-                        {deal.source === 'High-Street Auction'
+                        {deal.source === 'Sheriff Auction'
+                          ? '10% Immediate Deposit + Sheriff Guarantee Period'
+                          : deal.source === 'High-Street Auction'
                           ? '10% Immediate Deposit + 21-Day Guarantees'
                           : 'Deeds Office Lodgement'}
                       </td>
@@ -2903,14 +2938,22 @@ function ProposalGeneratorContent() {
                     {auctioneerCommission > 0 && (
                       <tr className="bg-amber-50/50">
                         <td className="p-2.5 font-medium text-amber-950 flex items-center gap-1.5 flex-wrap">
-                          <span>Auctioneer's Commission (Buyer's Premium 10% + 15% VAT)</span>
+                          <span>
+                            {deal.source === 'Sheriff Auction'
+                              ? `Sheriff's Commission (Statutory Rule 68${(deal as any).sheriffVatRegistered === false ? ' ex VAT' : ' + 15% VAT'})`
+                              : "Auctioneer's Commission (Buyer's Premium + VAT)"}
+                          </span>
                           <span className="text-[10px] bg-amber-100 text-amber-900 font-bold px-1.5 py-0.2 rounded border border-amber-200">
-                            Auction Surcharge
+                            {deal.source === 'Sheriff Auction' ? 'Statutory Tariff' : 'Auction Surcharge'}
                           </span>
                         </td>
                         <td className="p-2.5 font-bold text-amber-900">{formatZAR(auctioneerCommission)}</td>
                         <td className="p-2.5 text-amber-900">{totalProjectCost > 0 ? formatPercent((auctioneerCommission / totalProjectCost) * 100) : '0%'}</td>
-                        <td className="p-2.5 text-slate-500">Payable to auction house on fall of hammer</td>
+                        <td className="p-2.5 text-slate-500">
+                          {deal.source === 'Sheriff Auction'
+                            ? 'Payable to Sheriff of the Court on fall of hammer'
+                            : 'Payable to auction house on fall of hammer'}
+                        </td>
                       </tr>
                     )}
                     {deal.type !== 'rental' && municipalArrears > 0 && (
@@ -3041,6 +3084,25 @@ function ProposalGeneratorContent() {
               </div>
 
               {/* Deal Source Contextual Callouts */}
+              {deal.source === 'Sheriff Auction' && (
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">Sheriff Auction (Sale in Execution) Terms &amp; Settlement Mechanics:</span>
+                    <span>
+                      {(deal as any).sheriffOffice ? `${(deal as any).sheriffOffice}. ` : ''}
+                      {(deal as any).auctionDate ? `Auction Date: ${formatDate((deal as any).auctionDate)}. ` : ''}
+                      {(deal as any).isNoReserveAuction
+                        ? 'No Reserve Sale. '
+                        : (deal as any).auctionReservePriceZAR > 0
+                        ? `Court Reserve Price: ${formatZAR((deal as any).auctionReservePriceZAR)}. `
+                        : ''}
+                      Requires an immediate 10% cash deposit (R{Math.round(deal.purchasePrice * 0.1).toLocaleString('en-ZA')}) plus statutory Rule 68 Sheriff&apos;s commission ({formatZAR(auctioneerCommission)}) payable on the fall of the hammer. The 90% balance must be secured via bank or private facility guarantee within the Conditions of Sale guarantee period (typically 21 days).
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {deal.source === 'High-Street Auction' && (
                 <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
                   <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />

@@ -501,6 +501,9 @@ export type Database = {
           annual_expense_inflation_percent: number | null
           annual_insurance_zar: number | null
           annual_rental_escalation_percent: number | null
+          auction_date?: string | null
+          auction_registration_fee_zar?: number | null
+          auction_reserve_price_zar?: number | null
           auctioneer_commission_zar: number | null
           bond_ltv: number | null
           bond_term_years: number | null
@@ -528,6 +531,7 @@ export type Database = {
           initial_capital_required_zar: number | null
           interest_rate_margin: number | null
           interest_rate_percent: number | null
+          is_no_reserve_auction?: boolean | null
           is_vat_inclusive_developer_sale?: boolean | null
           loan_term_years: number | null
           loan_to_value_percent: number | null
@@ -554,6 +558,7 @@ export type Database = {
           primary_funder_contact: string | null
           primary_funder_name: string | null
           primary_funder_type: string | null
+          private_auction_commission_percent?: number | null
           projected_flip_net_profit_zar: number | null
           projected_flip_roi: number | null
           promised_payout_schedule: string | null
@@ -564,6 +569,8 @@ export type Database = {
           purchase_price_zar: number | null
           section_13sex: Json | null
           security_offered: string | null
+          sheriff_office?: string | null
+          sheriff_vat_registered?: boolean | null
           source: string | null
           status: string
           strategy: string | null
@@ -571,6 +578,7 @@ export type Database = {
           tenant_placement_fee_percent?: number | null
           title: string
           updated_at: string
+          use_unknown_arrears_buffer?: boolean | null
           user_id: string
           vacancy_rate_percent: number | null
           vat_exempt_agent: boolean | null
@@ -585,6 +593,9 @@ export type Database = {
           annual_expense_inflation_percent?: number | null
           annual_insurance_zar?: number | null
           annual_rental_escalation_percent?: number | null
+          auction_date?: string | null
+          auction_registration_fee_zar?: number | null
+          auction_reserve_price_zar?: number | null
           auctioneer_commission_zar?: number | null
           bond_ltv?: number | null
           bond_term_years?: number | null
@@ -612,6 +623,7 @@ export type Database = {
           initial_capital_required_zar?: number | null
           interest_rate_margin?: number | null
           interest_rate_percent?: number | null
+          is_no_reserve_auction?: boolean | null
           is_vat_inclusive_developer_sale?: boolean | null
           loan_term_years?: number | null
           loan_to_value_percent?: number | null
@@ -638,6 +650,7 @@ export type Database = {
           primary_funder_contact?: string | null
           primary_funder_name?: string | null
           primary_funder_type?: string | null
+          private_auction_commission_percent?: number | null
           projected_flip_net_profit_zar?: number | null
           projected_flip_roi?: number | null
           promised_payout_schedule?: string | null
@@ -648,6 +661,8 @@ export type Database = {
           purchase_price_zar?: number | null
           section_13sex?: Json | null
           security_offered?: string | null
+          sheriff_office?: string | null
+          sheriff_vat_registered?: boolean | null
           source?: string | null
           status?: string
           strategy?: string | null
@@ -655,6 +670,7 @@ export type Database = {
           tenant_placement_fee_percent?: number | null
           title: string
           updated_at?: string
+          use_unknown_arrears_buffer?: boolean | null
           user_id?: string
           vacancy_rate_percent?: number | null
           vat_exempt_agent?: boolean | null
@@ -669,6 +685,9 @@ export type Database = {
           annual_expense_inflation_percent?: number | null
           annual_insurance_zar?: number | null
           annual_rental_escalation_percent?: number | null
+          auction_date?: string | null
+          auction_registration_fee_zar?: number | null
+          auction_reserve_price_zar?: number | null
           auctioneer_commission_zar?: number | null
           bond_ltv?: number | null
           bond_term_years?: number | null
@@ -696,6 +715,7 @@ export type Database = {
           initial_capital_required_zar?: number | null
           interest_rate_margin?: number | null
           interest_rate_percent?: number | null
+          is_no_reserve_auction?: boolean | null
           is_vat_inclusive_developer_sale?: boolean | null
           loan_term_years?: number | null
           loan_to_value_percent?: number | null
@@ -722,6 +742,7 @@ export type Database = {
           primary_funder_contact?: string | null
           primary_funder_name?: string | null
           primary_funder_type?: string | null
+          private_auction_commission_percent?: number | null
           projected_flip_net_profit_zar?: number | null
           projected_flip_roi?: number | null
           promised_payout_schedule?: string | null
@@ -732,6 +753,8 @@ export type Database = {
           purchase_price_zar?: number | null
           section_13sex?: Json | null
           security_offered?: string | null
+          sheriff_office?: string | null
+          sheriff_vat_registered?: boolean | null
           source?: string | null
           status?: string
           strategy?: string | null
@@ -739,6 +762,7 @@ export type Database = {
           tenant_placement_fee_percent?: number | null
           title?: string
           updated_at?: string
+          use_unknown_arrears_buffer?: boolean | null
           user_id?: string
           vacancy_rate_percent?: number | null
           vat_exempt_agent?: boolean | null

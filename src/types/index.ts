@@ -2,7 +2,13 @@ export type PropertyType = 'rental' | 'flip' | 'opportunity' | 'development';
 export type DealStrategy = 'Flip' | 'Rental' | 'BRRRR' | 'Development';
 export type DevelopmentExitMode = 'Build-to-Sell' | 'Split-Exit Hybrid' | 'Build-to-Rent Hold';
 
-export type DealSource = 'iGrow Rentals' | 'High-Street Auction' | 'Distressed Sale / Repo' | 'Private Agent' | 'Direct Owner';
+export type DealSource =
+  | 'iGrow Rentals'
+  | 'Sheriff Auction'
+  | 'High-Street Auction'
+  | 'Distressed Sale / Repo'
+  | 'Private Agent'
+  | 'Direct Owner';
 
 export type FundingType =
   | 'Proposal-backed'
@@ -281,6 +287,14 @@ export interface OpportunityDeal {
   // Auction Outlays & Distressed Arrears
   auctioneerCommissionZAR?: number;
   municipalArrearsZAR?: number;
+  auctionReservePriceZAR?: number;
+  isNoReserveAuction?: boolean;
+  sheriffVatRegistered?: boolean;
+  privateAuctionCommissionPercent?: number;
+  useUnknownArrearsBuffer?: boolean;
+  sheriffOffice?: string;
+  auctionDate?: string; // ISO YYYY-MM-DD
+  auctionRegistrationFeeZAR?: number;
   // Occupancy & PIE Act Eviction Risk Profile
   occupantRisk?: OccupantRiskProfile;
   // Section 13sex Tax Incentive
@@ -1199,6 +1213,14 @@ export interface AnalyzerDraft {
   earlyTerminationPenaltyZAR?: number;
   auctioneerCommission: number;
   municipalArrears: number;
+  auctionReservePriceZAR?: number;
+  isNoReserveAuction?: boolean;
+  sheriffVatRegistered?: boolean;
+  privateAuctionCommissionPercent?: number;
+  useUnknownArrearsBuffer?: boolean;
+  sheriffOffice?: string;
+  auctionDate?: string; // ISO YYYY-MM-DD
+  auctionRegistrationFeeZAR?: number;
   depositZAR: number;
   loanToValue: number;
   extraMonthlyPaymentZAR?: number;

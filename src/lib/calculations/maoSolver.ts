@@ -7,10 +7,112 @@
  * 3. PIE Act Risk Adjustments: Closed-form deduction for legal litigation reserves, interim rates/levies/security carrying burn, and debt carrying costs during eviction delays.
  */
 
-import { OccupantRiskProfile } from '@/types';
+import { DealSource, OccupantRiskProfile } from '@/types';
 import { isEvictionActive } from './occupantRisk';
+import {
+  SA_VAT_RATE,
+  calculateSheriffCommissionZAR,
+  calculatePrivateAuctionCommissionZAR,
+} from './sarsTax';
 
 export const DAYS_PER_MONTH = 30.416;
+
+interface AuctionCommissionSegment {
+  minExclusive: number;
+  maxInclusive: number;
+  a: number;
+  b: number;
+}
+
+const SHERIFF_CAP_THRESHOLD_ZAR = 400_000 + (40_000 - 16_500) / 0.015; // 1,966,666.6666666667
+
+function getAuctionCommissionSegments(params: {
+  source?: DealSource;
+  sheriffVatRegistered?: boolean;
+  privateAuctionCommissionPercent?: number;
+  manualAuctionCommissionZAR?: number;
+}): AuctionCommissionSegment[] {
+  if (params.manualAuctionCommissionZAR !== undefined) {
+    return [
+      {
+        minExclusive: 0,
+        maxInclusive: Infinity,
+        a: Math.max(0, params.manualAuctionCommissionZAR),
+        b: 0,
+      },
+    ];
+  }
+
+  if (params.source === 'Sheriff Auction') {
+    const v = params.sheriffVatRegistered !== false ? 1 + SA_VAT_RATE : 1;
+    return [
+      { minExclusive: 0, maxInclusive: 50_000, a: 3_000 * v, b: 0 },
+      { minExclusive: 50_000, maxInclusive: 100_000, a: 0, b: 0.06 * v },
+      { minExclusive: 100_000, maxInclusive: 400_000, a: 2_500 * v, b: 0.035 * v },
+      { minExclusive: 400_000, maxInclusive: SHERIFF_CAP_THRESHOLD_ZAR, a: 10_500 * v, b: 0.015 * v },
+      { minExclusive: SHERIFF_CAP_THRESHOLD_ZAR, maxInclusive: Infinity, a: 40_000 * v, b: 0 },
+    ];
+  }
+
+  if (params.source === 'High-Street Auction') {
+    const pct = Math.max(0, params.privateAuctionCommissionPercent ?? 10) / 100;
+    return [
+      {
+        minExclusive: 0,
+        maxInclusive: Infinity,
+        a: 0,
+        b: pct * (1 + SA_VAT_RATE),
+      },
+    ];
+  }
+
+  return [{ minExclusive: 0, maxInclusive: Infinity, a: 0, b: 0 }];
+}
+
+function solvePiecewiseBid(
+  segments: AuctionCommissionSegment[],
+  solveForSegment: (a: number, b: number) => number
+): number {
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const seg = segments[i];
+    const candidate = solveForSegment(seg.a, seg.b);
+    if (
+      Number.isFinite(candidate) &&
+      candidate > 0 &&
+      candidate >= seg.minExclusive - 1e-6 &&
+      candidate <= seg.maxInclusive + 1e-6
+    ) {
+      return Math.max(0, Math.round(candidate));
+    }
+  }
+  return 0;
+}
+
+function evaluateAuctionCommissionAtBid(
+  bidZAR: number,
+  params: {
+    source?: DealSource;
+    sheriffVatRegistered?: boolean;
+    privateAuctionCommissionPercent?: number;
+    manualAuctionCommissionZAR?: number;
+  }
+): number {
+  if (bidZAR <= 0) return 0;
+  if (params.manualAuctionCommissionZAR !== undefined) {
+    return Math.max(0, params.manualAuctionCommissionZAR);
+  }
+  if (params.source === 'Sheriff Auction') {
+    return calculateSheriffCommissionZAR(bidZAR, params.sheriffVatRegistered !== false).total;
+  }
+  if (params.source === 'High-Street Auction') {
+    return calculatePrivateAuctionCommissionZAR(
+      bidZAR,
+      params.privateAuctionCommissionPercent ?? 10,
+      true
+    ).total;
+  }
+  return 0;
+}
 
 export interface FlipMaoParams {
   targetExitPrice: number;
@@ -38,6 +140,11 @@ export interface FlipMaoParams {
   bondInterestRatePercent?: number;
   roiBasis?: 'totalCost' | 'cashInvested';
   includeHoldingBondInterest?: boolean;
+  // Auction Commission Scaling
+  source?: DealSource;
+  sheriffVatRegistered?: boolean;
+  privateAuctionCommissionPercent?: number;
+  manualAuctionCommissionZAR?: number;
 }
 
 export interface FlipMaoResult {
@@ -48,6 +155,7 @@ export interface FlipMaoResult {
   occupantRiskReductionZAR: number;
   evictionCostAtMaoZAR: number;
   riskFreeMaxBid: number;
+  auctionCommissionAtMaoZAR?: number;
 }
 
 export interface RentalMaoParams {
@@ -76,6 +184,12 @@ export interface RentalMaoParams {
   bondInterestRatePercent?: number;
   roiBasis?: 'totalCost' | 'cashInvested';
   includeHoldingBondInterest?: boolean;
+  // Auction Commission & Section 118 Clearance Parity
+  source?: DealSource;
+  sheriffVatRegistered?: boolean;
+  privateAuctionCommissionPercent?: number;
+  manualAuctionCommissionZAR?: number;
+  municipalClearanceZAR?: number;
 }
 
 export interface RentalMaoResult {
@@ -92,6 +206,7 @@ export interface RentalMaoResult {
   occupantRiskReductionZAR: number;
   evictionCostAtMaoZAR: number;
   riskFreeMaxPrice: number;
+  auctionCommissionAtMaoZAR?: number;
 }
 
 /**
@@ -142,6 +257,7 @@ export function calculateFlipMao(params: FlipMaoParams): FlipMaoResult {
       occupantRiskReductionZAR: 0,
       evictionCostAtMaoZAR: 0,
       riskFreeMaxBid: 0,
+      auctionCommissionAtMaoZAR: 0,
     };
   }
 
@@ -200,51 +316,62 @@ export function calculateFlipMao(params: FlipMaoParams): FlipMaoResult {
     ? (ltv / 100) * (rate / 100) * (90 / 365)
     : 0;
 
+  const commissionSegments = getAuctionCommissionSegments(params);
+
   if (params.roiBasis === 'cashInvested') {
     const fixedCashRiskFree = rehabCost + resolvedHoldingCost + municipalClearance;
     const fixedCostRiskFree = fixedCashRiskFree + exitCommission + bondCancellation + fixedPenalty;
     const cCashRiskFree = (1 - ltv / 100) + acqRate + kHoldBond;
     const cCostRiskFree = 1 + acqRate + kHoldBond + kPenalty;
-    const denomRiskFree = cCostRiskFree + roiDecimal * cCashRiskFree;
-    const numRiskFree = targetExitPrice - fixedCostRiskFree - roiDecimal * fixedCashRiskFree;
-    const riskFreeMaxBid = denomRiskFree > 0 && numRiskFree > 0
-      ? Math.max(0, Math.round(numRiskFree / denomRiskFree))
-      : 0;
+    const riskFreeMaxBid = solvePiecewiseBid(commissionSegments, (a, b) => {
+      const denomRF = cCostRiskFree + b + roiDecimal * (cCashRiskFree + b);
+      const numRF = targetExitPrice - (fixedCostRiskFree + a) - roiDecimal * (fixedCashRiskFree + a);
+      return denomRF > 0 ? numRF / denomRF : 0;
+    });
 
     const fixedCash = fixedCashRiskFree + fixedEvictionCost;
     const fixedCost = fixedCostRiskFree + fixedEvictionCost;
     const cCash = cCashRiskFree + kEviction;
     const cCost = cCostRiskFree + kEviction;
-    const denom = cCost + roiDecimal * cCash;
-    const num = targetExitPrice - fixedCost - roiDecimal * fixedCash;
-    const finalMaxBid = denom > 0 && num > 0
-      ? Math.max(0, Math.round(num / denom))
-      : 0;
+    const finalMaxBid = solvePiecewiseBid(commissionSegments, (a, b) => {
+      const denom = cCost + b + roiDecimal * (cCash + b);
+      const num = targetExitPrice - (fixedCost + a) - roiDecimal * (fixedCash + a);
+      return denom > 0 ? num / denom : 0;
+    });
 
+    const auctionCommissionAtMaoZAR = evaluateAuctionCommissionAtBid(finalMaxBid, params);
     const hasEvictionFactor = legal > 0 || delayDays > 0 || kEviction > 0;
     const occupantRiskReductionZAR = hasEvictionFactor ? Math.max(0, riskFreeMaxBid - finalMaxBid) : 0;
     const evictionCostAtMaoZAR = hasEvictionFactor
       ? Math.round(fixedEvictionCost + finalMaxBid * kEviction)
       : 0;
-    const cashInvestedAtMao = fixedCash + finalMaxBid * cCash;
-    const totalCostsAtMao = fixedCost + finalMaxBid * cCost;
-    const projectedProfitAtMao = finalMaxBid > 0 ? Math.round(targetExitPrice - totalCostsAtMao) : Math.round(targetExitPrice - totalAllowableOutlay);
-    const effectiveTotalOutlay = finalMaxBid > 0 ? Math.round(targetExitPrice - roiDecimal * cashInvestedAtMao) : totalAllowableOutlay;
+    const cashInvestedAtMao = fixedCash + auctionCommissionAtMaoZAR + finalMaxBid * cCash;
+    const totalCostsAtMao = fixedCost + auctionCommissionAtMaoZAR + finalMaxBid * cCost;
+    const projectedProfitAtMao =
+      finalMaxBid > 0
+        ? Math.round(targetExitPrice - totalCostsAtMao)
+        : Math.round(targetExitPrice - totalAllowableOutlay);
+    const effectiveTotalOutlay =
+      finalMaxBid > 0
+        ? Math.round(targetExitPrice - roiDecimal * cashInvestedAtMao)
+        : totalAllowableOutlay;
 
     return {
       maxAllowableBid: finalMaxBid,
       totalAllowableOutlay: effectiveTotalOutlay,
-      nonPurchaseCosts: Math.round(nonPurchaseCosts + finalMaxBid * kHoldBond),
+      nonPurchaseCosts: Math.round(nonPurchaseCosts + finalMaxBid * kHoldBond + auctionCommissionAtMaoZAR),
       projectedProfitAtMao,
       occupantRiskReductionZAR,
       evictionCostAtMaoZAR,
       riskFreeMaxBid,
+      auctionCommissionAtMaoZAR: Math.round(auctionCommissionAtMaoZAR * 100) / 100,
     };
   }
 
-  const riskFreeMaxBid = allowableForAcquisition > 0
-    ? Math.round(allowableForAcquisition / (1 + acqRate + kHoldBond))
-    : 0;
+  const riskFreeMaxBid = solvePiecewiseBid(commissionSegments, (a, b) => {
+    const netRF = allowableForAcquisition - a;
+    return netRF > 0 ? netRF / (1 + acqRate + kHoldBond + b) : 0;
+  });
 
   let finalMaxBid = Math.max(0, riskFreeMaxBid);
   let occupantRiskReductionZAR = 0;
@@ -255,9 +382,10 @@ export function calculateFlipMao(params: FlipMaoParams): FlipMaoResult {
   if (legal > 0 || delayDays > 0 || totalK > 0) {
     const netAllowable = allowableForAcquisition - fixedEvictionCost;
 
-    finalMaxBid = netAllowable > 0
-      ? Math.max(0, Math.round(netAllowable / (1 + acqRate + totalK)))
-      : 0;
+    finalMaxBid = solvePiecewiseBid(commissionSegments, (a, b) => {
+      const rem = netAllowable - a;
+      return rem > 0 ? rem / (1 + acqRate + totalK + b) : 0;
+    });
 
     occupantRiskReductionZAR = legal > 0 || delayDays > 0 || kEviction > 0
       ? Math.max(0, riskFreeMaxBid - finalMaxBid)
@@ -268,16 +396,18 @@ export function calculateFlipMao(params: FlipMaoParams): FlipMaoResult {
       : 0;
   }
 
+  const auctionCommissionAtMaoZAR = evaluateAuctionCommissionAtBid(finalMaxBid, params);
   const projectedProfitAtMao = targetExitPrice - totalAllowableOutlay;
 
   return {
     maxAllowableBid: finalMaxBid,
     totalAllowableOutlay,
-    nonPurchaseCosts: Math.round(nonPurchaseCosts),
+    nonPurchaseCosts: Math.round(nonPurchaseCosts + auctionCommissionAtMaoZAR),
     projectedProfitAtMao,
     occupantRiskReductionZAR,
     evictionCostAtMaoZAR,
     riskFreeMaxBid,
+    auctionCommissionAtMaoZAR: Math.round(auctionCommissionAtMaoZAR * 100) / 100,
   };
 }
 
@@ -353,17 +483,21 @@ export function calculateRentalMao(params: RentalMaoParams): RentalMaoResult {
       occupantRiskReductionZAR: 0,
       evictionCostAtMaoZAR: 0,
       riskFreeMaxPrice: 0,
+      auctionCommissionAtMaoZAR: 0,
     };
   }
 
   // All-in cost matches Buy Box capRate definition:
   // capRate = (stressTestedNoi / totalAllInCost) * 100 = targetNetYieldPercent
   const totalAllowableCost = Math.round(stressTestedNoi / (targetNetYieldPercent / 100));
-  const allowableAcquisition = totalAllowableCost - Math.max(0, rehabCost);
+  const municipalClearance = Math.max(0, params.municipalClearanceZAR || 0);
+  const allowableAcquisition = totalAllowableCost - Math.max(0, rehabCost) - municipalClearance;
   const acqRate = Math.max(0, estimatedAcquisitionCostRate);
-  const riskFreeMaxPrice = allowableAcquisition > 0
-    ? Math.max(0, Math.round(allowableAcquisition / (1 + acqRate)))
-    : 0;
+  const commissionSegments = getAuctionCommissionSegments(params);
+  const riskFreeMaxPrice = solvePiecewiseBid(commissionSegments, (a, b) => {
+    const rem = allowableAcquisition - a;
+    return rem > 0 ? rem / (1 + acqRate + b) : 0;
+  });
 
   // PIE Act Risk Adjustments
   const riskActive = params.occupantRisk ? isEvictionActive(params.occupantRisk) : false;
@@ -391,14 +525,17 @@ export function calculateRentalMao(params: RentalMaoParams): RentalMaoResult {
     const k = (ltv / 100) * (rate / 100 / 12) * evictionMonths;
     const netAllowable = allowableAcquisition - fixedEvictionCost;
 
-    finalMaxPrice = netAllowable > 0
-      ? Math.max(0, Math.round(netAllowable / (1 + acqRate + k)))
-      : 0;
+    finalMaxPrice = solvePiecewiseBid(commissionSegments, (a, b) => {
+      const rem = netAllowable - a;
+      return rem > 0 ? rem / (1 + acqRate + k + b) : 0;
+    });
 
     occupantRiskReductionZAR = Math.max(0, riskFreeMaxPrice - finalMaxPrice);
     const bondInterestAtMao = finalMaxPrice * k;
     evictionCostAtMaoZAR = Math.round(fixedEvictionCost + bondInterestAtMao);
   }
+
+  const auctionCommissionAtMaoZAR = evaluateAuctionCommissionAtBid(finalMaxPrice, params);
 
   return {
     maxAllowablePrice: finalMaxPrice,
@@ -414,5 +551,6 @@ export function calculateRentalMao(params: RentalMaoParams): RentalMaoResult {
     occupantRiskReductionZAR,
     evictionCostAtMaoZAR,
     riskFreeMaxPrice,
+    auctionCommissionAtMaoZAR: Math.round(auctionCommissionAtMaoZAR * 100) / 100,
   };
 }

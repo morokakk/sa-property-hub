@@ -634,6 +634,23 @@ export function unmapOpportunities(
       customBondReg: toNullableNum(opp.custom_bond_reg_zar),
       auctioneerCommissionZAR: toNum(opp.auctioneer_commission_zar, 0),
       municipalArrearsZAR: toNum(opp.municipal_arrears_zar, 0),
+      auctionReservePriceZAR: toNullableNum(opp.auction_reserve_price_zar),
+      isNoReserveAuction:
+        opp.is_no_reserve_auction !== null && opp.is_no_reserve_auction !== undefined
+          ? Boolean(opp.is_no_reserve_auction)
+          : undefined,
+      sheriffVatRegistered:
+        opp.sheriff_vat_registered !== null && opp.sheriff_vat_registered !== undefined
+          ? Boolean(opp.sheriff_vat_registered)
+          : undefined,
+      privateAuctionCommissionPercent: toNullableNum(opp.private_auction_commission_percent),
+      useUnknownArrearsBuffer:
+        opp.use_unknown_arrears_buffer !== null && opp.use_unknown_arrears_buffer !== undefined
+          ? Boolean(opp.use_unknown_arrears_buffer)
+          : undefined,
+      sheriffOffice: opp.sheriff_office || undefined,
+      auctionDate: opp.auction_date || undefined,
+      auctionRegistrationFeeZAR: toNullableNum(opp.auction_registration_fee_zar),
       grossYield: toNum(opp.gross_yield, 0),
       capRate: toNum(opp.cap_rate, 0),
       netRoi: toNum(opp.net_roi, 0),

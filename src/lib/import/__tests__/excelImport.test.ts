@@ -922,6 +922,35 @@ describe('Excel Import Engine Unit Tests', () => {
         vacantZeroRent.leases[0].leaseEndDate
       );
     });
+
+    it('detects Sheriff Auction / Sale in Execution before High-Street Auction without fabricating blank commission fees', () => {
+      const oppHeaders = [
+        'Deal Title',
+        'Address',
+        'City',
+        'Province',
+        'Source',
+        'Target Purchase Price (ZAR)',
+        'Open Market Value (ZAR)',
+        'Auctioneer Commission',
+      ];
+      const oppRows = [
+        oppHeaders,
+        ['Sheriff House A', '10 Main St', 'Johannesburg', 'Gauteng', 'Sheriff Auction', 1_750_000, 2_200_000, ''],
+        ['Execution Unit B', '12 Main St', 'Johannesburg', 'Gauteng', 'High Court Sale in Execution', 1_500_000, 2_000_000, ''],
+        ['Private Auction C', '14 Main St', 'Johannesburg', 'Gauteng', 'High-Street Auction', 1_500_000, 2_000_000, 172_500],
+      ];
+
+      const oppResult = parsePipelineRows(oppRows);
+      expect(oppResult.success).toBe(true);
+      expect(oppResult.data).toHaveLength(3);
+      expect(oppResult.data[0].source).toBe('Sheriff Auction');
+      expect(oppResult.data[0].auctioneerCommissionZAR).toBeUndefined();
+      expect(oppResult.data[1].source).toBe('Sheriff Auction');
+      expect(oppResult.data[1].auctioneerCommissionZAR).toBeUndefined();
+      expect(oppResult.data[2].source).toBe('High-Street Auction');
+      expect(oppResult.data[2].auctioneerCommissionZAR).toBe(172_500);
+    });
   });
 });
 

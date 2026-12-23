@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { formatZAR, formatPercent } from '@/lib/formatters';
 import { Plus, Check, ArrowDownCircle, ChevronUp, Coins, X } from 'lucide-react';
-import { DealStrategy } from '@/types';
+import { DealSource, DealStrategy } from '@/types';
 import { useViewportDropdownPosition } from '@/hooks/useViewportDropdownPosition';
 
 export interface AnalyzerStickyRibbonProps {
@@ -48,6 +48,7 @@ export interface AnalyzerStickyRibbonProps {
   rehabCost?: number;
   auctioneerCommission?: number;
   municipalArrears?: number;
+  source?: DealSource;
   evictionLegalCostZAR?: number;
 }
 
@@ -91,6 +92,7 @@ export function AnalyzerStickyRibbon({
   rehabCost,
   auctioneerCommission,
   municipalArrears,
+  source,
   evictionLegalCostZAR,
 }: AnalyzerStickyRibbonProps) {
   const [showBreakdownPopover, setShowBreakdownPopover] = useState(false);
@@ -350,7 +352,7 @@ export function AnalyzerStickyRibbon({
                     )}
                     {auctioneerCommission !== undefined && auctioneerCommission > 0 && (
                       <div className="flex justify-between text-amber-300">
-                        <span>Auctioneer Commission:</span>
+                        <span>{source === 'Sheriff Auction' ? 'Sheriff Commission:' : 'Auctioneer Commission:'}</span>
                         <span className="font-semibold font-mono">{formatZAR(auctioneerCommission)}</span>
                       </div>
                     )}
