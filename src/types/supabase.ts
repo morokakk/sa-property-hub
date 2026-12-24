@@ -14,6 +14,102 @@ export type Database = {
   }
   public: {
     Tables: {
+      auction_listings: {
+        Row: {
+          attorney_contact: string | null
+          auction_channel: string
+          auction_date: string
+          auction_time: string | null
+          auction_venue: string | null
+          case_or_master_ref: string | null
+          city_suburb: string
+          created_at: string
+          dedupe_key: string
+          erf_or_scheme_desc: string | null
+          est_monthly_rent_zar: number | null
+          est_omv_zar: number | null
+          extent_sqm: number
+          gazette_number: string
+          gazette_pdf_name: string | null
+          gazette_pub_date: string | null
+          guarantee_days: number
+          id: string
+          improvements_summary: string | null
+          known_arrears_zar: number
+          physical_address: string
+          property_type: string
+          province: string
+          registration_fee_zar: number
+          reserve_price_zar: number
+          reserve_status: string
+          sheriff_or_auctioneer: string
+          sync_status: string
+          updated_at: string
+        }
+        Insert: {
+          attorney_contact?: string | null
+          auction_channel: string
+          auction_date: string
+          auction_time?: string | null
+          auction_venue?: string | null
+          case_or_master_ref?: string | null
+          city_suburb: string
+          created_at?: string
+          dedupe_key: string
+          erf_or_scheme_desc?: string | null
+          est_monthly_rent_zar?: number | null
+          est_omv_zar?: number | null
+          extent_sqm?: number
+          gazette_number: string
+          gazette_pdf_name?: string | null
+          gazette_pub_date?: string | null
+          guarantee_days?: number
+          id?: string
+          improvements_summary?: string | null
+          known_arrears_zar?: number
+          physical_address: string
+          property_type: string
+          province: string
+          registration_fee_zar?: number
+          reserve_price_zar?: number
+          reserve_status: string
+          sheriff_or_auctioneer: string
+          sync_status?: string
+          updated_at?: string
+        }
+        Update: {
+          attorney_contact?: string | null
+          auction_channel?: string
+          auction_date?: string
+          auction_time?: string | null
+          auction_venue?: string | null
+          case_or_master_ref?: string | null
+          city_suburb?: string
+          created_at?: string
+          dedupe_key?: string
+          erf_or_scheme_desc?: string | null
+          est_monthly_rent_zar?: number | null
+          est_omv_zar?: number | null
+          extent_sqm?: number
+          gazette_number?: string
+          gazette_pdf_name?: string | null
+          gazette_pub_date?: string | null
+          guarantee_days?: number
+          id?: string
+          improvements_summary?: string | null
+          known_arrears_zar?: number
+          physical_address?: string
+          property_type?: string
+          province?: string
+          registration_fee_zar?: number
+          reserve_price_zar?: number
+          reserve_status?: string
+          sheriff_or_auctioneer?: string
+          sync_status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       boq_items: {
         Row: {
           actual_cash_outflow_zar: number | null
@@ -1630,6 +1726,10 @@ export type Database = {
       get_public_tenant_statement: {
         Args: { p_lease_id: string }
         Returns: Json
+      }
+      get_upcoming_auction_count: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       get_schema_columns: {
         Args: { target_table?: string }

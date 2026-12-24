@@ -1265,6 +1265,7 @@ export interface AnalyzerDraft {
   sCurveUtilizationPercent?: number;
   preSalesHurdlePercent?: number;
   zoningProfile?: ZoningProfile;
+  notes?: string;
 }
 
 // Client-side BYOK AI Integration Settings
@@ -1492,5 +1493,45 @@ export interface ProposalCopyOverrides {
   facilityTermMonths?: number;
   fundingPosition?: 'first_charge' | 'second_charge';
   drawdownMode?: 'lump_sum' | 'phased_scurve';
+  updatedAt?: string;
+}
+
+// ==========================================
+// P2: SA Auctions Directory (GPW Legal B Feed)
+// ==========================================
+
+export type AuctionChannel = 'Sheriff Auction' | 'High-Street Auction';
+export type AuctionReserveStatus = 'Reserve Set' | 'No Reserve' | 'Undisclosed';
+export type AuctionSyncStatus = 'New' | 'Verified' | 'Published' | 'Expired' | 'Cancelled';
+
+export interface AuctionListing {
+  id: string;
+  dedupeKey: string;
+  gazetteNumber: string;
+  gazettePubDate?: string | null;
+  gazettePdfName?: string | null;
+  auctionChannel: AuctionChannel;
+  caseOrMasterRef?: string | null;
+  auctionDate: string; // ISO YYYY-MM-DD
+  auctionTime?: string | null;
+  province: string;
+  citySuburb: string;
+  physicalAddress: string;
+  erfOrSchemeDesc?: string | null;
+  propertyType: string;
+  extentSqm: number;
+  improvementsSummary?: string | null;
+  sheriffOrAuctioneer: string;
+  auctionVenue?: string | null;
+  reservePriceZAR: number;
+  reserveStatus: AuctionReserveStatus;
+  registrationFeeZAR: number;
+  guaranteeDays: number;
+  knownArrearsZAR: number;
+  estOmvZAR?: number | null;
+  estMonthlyRentZAR?: number | null;
+  attorneyContact?: string | null;
+  syncStatus: AuctionSyncStatus;
+  createdAt?: string;
   updatedAt?: string;
 }

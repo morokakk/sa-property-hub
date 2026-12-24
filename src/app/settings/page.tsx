@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo, useCallback, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import TopHeader from '@/components/navigation/TopHeader';
 import PublishLinkGuidanceBanner from '@/components/rentals/PublishLinkGuidanceBanner';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
@@ -45,6 +45,7 @@ import {
   RotateCcw,
   BookOpen,
   ExternalLink,
+  Gavel,
 } from 'lucide-react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
@@ -87,9 +88,11 @@ const ACTIVE_LSSA_GUIDELINE_LABEL = formatEffectiveMonthYear(LSSA_FEE_GUIDELINE_
 type SettingsTab = 'entity' | 'underwriting' | 'ai';
 
 function SettingsContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const actionParam = searchParams.get('action');
   const returnToParam = searchParams.get('returnTo');
+  const hasRedirectedAfterAuthRef = useRef(false);
 
   const investorProfile = usePortfolioStore((state) => state.investorProfile);
   const updateInvestorProfile = usePortfolioStore((state) => state.updateInvestorProfile);
@@ -366,7 +369,8 @@ function SettingsContent() {
         } else if (
           actionParam === 'signin' ||
           actionParam === 'cloud' ||
-          actionParam === 'publish_link'
+          actionParam === 'publish_link' ||
+          actionParam === 'unlock_auctions'
         ) {
           setIsAuthExpanded(true);
         }
@@ -406,6 +410,21 @@ function SettingsContent() {
       subscription.unsubscribe();
     };
   }, [actionParam]);
+
+  // Auto-redirect signed-in users returning from the SA Auctions sign-in gate
+  // (works identically for Email/Password sign-in and Google OAuth callbacks).
+  useEffect(() => {
+    if (authLoading || !currentUser || actionParam !== 'unlock_auctions') return;
+    if (hasRedirectedAfterAuthRef.current) return;
+    hasRedirectedAfterAuthRef.current = true;
+    const safeTarget =
+      returnToParam && !returnToParam.startsWith('//') && !returnToParam.includes('://')
+        ? returnToParam.startsWith('/')
+          ? returnToParam
+          : `/${returnToParam}`
+        : '/auctions';
+    router.replace(safeTarget);
+  }, [authLoading, currentUser, actionParam, returnToParam, router]);
 
   // Compute dirty changes state
   const isDirty = useMemo(() => {
@@ -994,6 +1013,26 @@ function SettingsContent() {
           returnTo={returnToParam}
           currentUser={currentUser}
         />
+
+        {/* SA Auctions Unlock Guidance Banner */}
+        {actionParam === 'unlock_auctions' && !currentUser && (
+          <div
+            data-testid="unlock-auctions-guidance-banner"
+            className="bg-amber-50 border border-amber-200 rounded-xl p-4 sm:p-5 text-xs text-slate-900 flex items-start sm:items-center gap-3 animate-in fade-in"
+          >
+            <div className="p-2 bg-amber-100 text-amber-800 rounded-lg shrink-0">
+              <Gavel className="w-5 h-5" />
+            </div>
+            <div className="space-y-0.5 min-w-0">
+              <h3 className="font-bold text-sm text-slate-900">
+                Unlock SA Auctions Directory
+              </h3>
+              <p className="text-amber-900">
+                Sign in or continue with Google below to view live weekly South African Sheriff Sales in Execution and Public Auctions. You will be redirected straight back to SA Auctions after signing in.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Compact Cloud Database Synchronization Bar */}
         <div

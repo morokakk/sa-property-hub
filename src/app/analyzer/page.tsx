@@ -323,6 +323,7 @@ export default function OpportunityAnalyzerPage() {
   const [sheriffOffice, setSheriffOffice] = useState<string>(analyzerDraft?.sheriffOffice ?? '');
   const [auctionDate, setAuctionDate] = useState<string>(analyzerDraft?.auctionDate ?? '');
   const [auctionRegistrationFee, setAuctionRegistrationFee] = useState<number | undefined>(analyzerDraft?.auctionRegistrationFeeZAR);
+  const [notes, setNotes] = useState<string>(analyzerDraft?.notes ?? '');
   const [isAuctionCommissionManual, setIsAuctionCommissionManual] = useState<boolean>(false);
 
   // Occupant & Eviction Risk State (PIE Act)
@@ -626,6 +627,7 @@ export default function OpportunityAnalyzerPage() {
       setSheriffOffice(analyzerDraft.sheriffOffice ?? '');
       setAuctionDate(analyzerDraft.auctionDate ?? '');
       setAuctionRegistrationFee(analyzerDraft.auctionRegistrationFeeZAR);
+      if (analyzerDraft.notes !== undefined) setNotes(analyzerDraft.notes);
       setDepositZAR(analyzerDraft.depositZAR ?? 0);
       setLoanToValue(analyzerDraft.loanToValue ?? 0);
       if (analyzerDraft.annualCapitalGrowthPercent !== undefined) setAnnualCapitalGrowth(analyzerDraft.annualCapitalGrowthPercent);
@@ -821,6 +823,7 @@ export default function OpportunityAnalyzerPage() {
       setAuctionRegistrationFee(undefined);
       setSheriffOffice('');
       setAuctionDate('');
+      setNotes('');
       setIsAuctionCommissionManual(false);
       updateAnalyzerDraft({
         source: newSource,
@@ -832,6 +835,7 @@ export default function OpportunityAnalyzerPage() {
         auctionRegistrationFeeZAR: undefined,
         sheriffOffice: undefined,
         auctionDate: undefined,
+        notes: undefined,
         ...vatSalePatch,
       });
       if (hadAnyDistressedData && hadFees) {
@@ -2120,6 +2124,7 @@ export default function OpportunityAnalyzerPage() {
     setSheriffOffice(draft?.sheriffOffice ?? '');
     setAuctionDate(draft?.auctionDate ?? '');
     setAuctionRegistrationFee(draft?.auctionRegistrationFeeZAR);
+    setNotes(draft?.notes ?? '');
     setIsAuctionCommissionManual(false);
     setLoanToValue(draft?.loanToValue ?? 80);
     setDepositZAR(draft?.depositZAR ?? 250_000);
@@ -2297,6 +2302,7 @@ export default function OpportunityAnalyzerPage() {
     setSheriffOffice(deal.sheriffOffice ?? '');
     setAuctionDate(deal.auctionDate ?? '');
     setAuctionRegistrationFee(deal.auctionRegistrationFeeZAR);
+    setNotes(deal.notes ?? '');
     if (deal.source === 'Sheriff Auction') {
       const expected = calculateSheriffCommissionZAR(deal.purchasePrice, loadedSheriffVat).total;
       const actual = deal.auctioneerCommissionZAR ?? 0;
@@ -2479,6 +2485,7 @@ export default function OpportunityAnalyzerPage() {
         sheriffOffice: isAnyAuction && sheriffOffice.trim() ? sheriffOffice.trim() : undefined,
         auctionDate: isAnyAuction && auctionDate ? auctionDate : undefined,
         auctionRegistrationFeeZAR: isAnyAuction ? auctionRegistrationFee : undefined,
+        notes: notes.trim() ? notes.trim() : undefined,
         loanToValuePercent: loanToValue,
         bondLTV: loanToValue,
         depositZAR,
@@ -2600,6 +2607,7 @@ export default function OpportunityAnalyzerPage() {
       sheriffOffice: isAnyAuction && sheriffOffice.trim() ? sheriffOffice.trim() : undefined,
       auctionDate: isAnyAuction && auctionDate ? auctionDate : undefined,
       auctionRegistrationFeeZAR: isAnyAuction ? auctionRegistrationFee : undefined,
+      notes: notes.trim() ? notes.trim() : undefined,
       loanToValuePercent: loanToValue,
       bondLTV: loanToValue,
       depositZAR,
@@ -2683,6 +2691,7 @@ export default function OpportunityAnalyzerPage() {
     setSheriffOffice('');
     setAuctionDate('');
     setAuctionRegistrationFee(undefined);
+    setNotes('');
     setIsAuctionCommissionManual(false);
     setLoanToValue(analyzerDraft?.loanToValue ?? 80);
     setDepositZAR(analyzerDraft?.depositZAR ?? 250_000);
@@ -4661,6 +4670,31 @@ export default function OpportunityAnalyzerPage() {
                     </div>
                   )}
                 </div>
+
+                {/* Deal / Gazette Notes (Auto-populated from /auctions handoff) */}
+                {(isAnyAuction || Boolean(notes)) && (
+                  <div className="pt-2 border-t border-slate-100">
+                    <label
+                      htmlFor="auction-gazette-notes"
+                      className="block text-[11px] font-semibold text-slate-700 mb-1"
+                    >
+                      Deal / Gazette Notes
+                    </label>
+                    <textarea
+                      id="auction-gazette-notes"
+                      name="notes"
+                      rows={4}
+                      value={notes}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNotes(val);
+                        updateAnalyzerDraft({ notes: val || undefined });
+                      }}
+                      placeholder="Gazette no., case reference, deed description, venue, guarantee period, and attorney contact..."
+                      className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-1 focus:ring-slate-400 font-medium text-slate-900 bg-white resize-y"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>

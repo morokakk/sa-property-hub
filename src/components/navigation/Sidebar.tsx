@@ -27,6 +27,7 @@ import {
   MessageSquarePlus,
   Home,
   HardHat,
+  Gavel,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -303,6 +304,12 @@ function SidebarContent({
       href: '/analyzer',
       icon: Calculator,
       badge: isMounted && pendingOpportunitiesCount > 0 ? `${pendingOpportunitiesCount}` : null,
+    },
+    {
+      name: 'SA Auctions',
+      href: '/auctions',
+      icon: Gavel,
+      badge: null,
     },
     {
       name: 'Funding & Capital',

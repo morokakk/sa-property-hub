@@ -17,6 +17,8 @@ const filesToAudit = [
   'src/components/developments/DevelopmentProjectModal.tsx',
   'src/components/developments/DevelopmentUnitInventoryTab.tsx',
   'src/components/proposal/DevelopmentFeasibilitySection.tsx',
+  'src/app/auctions/page.tsx',
+  'src/components/auctions/AuctionListingCard.tsx',
 ];
 
 const emojiAuditFiles = [
@@ -25,6 +27,8 @@ const emojiAuditFiles = [
   'src/lib/calculations/developments.ts',
   'src/lib/store/slices/developmentSlice.ts',
   'src/lib/store/utils/taskSync.ts',
+  'src/lib/auctions/auctionDirectory.ts',
+  'src/lib/auctions/auctionListingMapper.ts',
 ];
 
 const emojiRegex = /[\u{1F300}-\u{1F5FF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F900}-\u{1F9FF}\u{1F1E0}-\u{1F1FF}]/u;
