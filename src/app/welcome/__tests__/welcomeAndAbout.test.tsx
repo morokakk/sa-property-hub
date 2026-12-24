@@ -65,14 +65,21 @@ describe('Root Welcome Landing Page (/) & /welcome Redirect', () => {
     expect(html).toContain('Open Rental Portfolio ➔');
     expect(html).toContain('href="/rentals"');
 
-    // Verify all 4 Life Goal Switcher tab copy entries in page.tsx source
+    // Verify all 4 Life Goal Switcher tab copy entries and secondary links in page.tsx source
     const welcomeSource = fs.readFileSync(path.resolve(__dirname, '../../page.tsx'), 'utf-8');
     expect(welcomeSource).toContain(
-      'Manage itemized renovation budgets, stage-based contractor payments, municipal clearance timelines, and monthly holding costs on-site.'
+      'Turn renovations, flips, and small builds into cash to pay off debt or fund your next property.'
     );
     expect(welcomeSource).toContain(
-      'Instantly calculate SARS transfer duty, attorney and bond registration fees, municipal arrears buffers, and your maximum offer price.'
+      'Track build and renovation budgets, contractor drawdowns, unit sales, and monthly holding costs on-site, from a single flip to a multi-unit development.'
     );
+    expect(welcomeSource).toContain('Or open Developments →');
+    expect(welcomeSource).toContain("secondaryCtaHref: '/developments'");
+    expect(welcomeSource).toContain(
+      'Before you sign an OTP or bid at an auction, check transfer duty, auctioneer commission, unpaid municipal rates, and your walk-away max bid.'
+    );
+    expect(welcomeSource).toContain('Or browse Auctions →');
+    expect(welcomeSource).toContain("secondaryCtaHref: '/auctions'");
     expect(welcomeSource).toContain(
       'Build debt-free equity over 20 years, unlock equity to buy your next property, and raise private funding.'
     );

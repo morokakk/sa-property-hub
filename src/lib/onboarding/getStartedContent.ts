@@ -12,6 +12,7 @@
 export type GuideRoute =
   | '/dashboard'
   | '/analyzer'
+  | '/auctions'
   | '/funding'
   | '/developments'
   | '/flips'
@@ -24,6 +25,7 @@ export type GuideRoute =
 export const GUIDE_ROUTES: readonly GuideRoute[] = [
   '/dashboard',
   '/analyzer',
+  '/auctions',
   '/funding',
   '/developments',
   '/flips',
@@ -235,6 +237,23 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
               'Compare the same property as a Flip and as a BRRRR rental. SARS usually taxes flip profit as revenue income at your full marginal rate, while a long-term hold can qualify for CGT treatment on exit.',
             href: '/analyzer#analyzer-pipeline',
             ctaLabel: 'Compare deals',
+          },
+          {
+            id: 'analyzer-auctions',
+            title: 'Sheriff & Private Auctions',
+            summary:
+              'Browse verified South African sheriff auctions, check statutory Rule 68 fees, and calculate your walk-away bid before auction day.',
+            powers:
+              'Finding discounted lots in /auctions and underwriting true Day-1 auction cash in the Opportunity Analyzer (Rule 68 Sheriff commission vs. private auctioneer fee, unknown arrears buffer, and reserve vs. max bid headroom).',
+            howTo: [
+              'Open SA Auctions from the sidebar to filter upcoming verified lots by province, city, or reserve price.',
+              'Click Analyze in Calculator (or Analyze in Ledger view, or pick Sheriff Auction / High-Street Auction inside the Opportunity Analyzer) to load statutory commission and registration fees automatically.',
+              'Enter the court reserve price, toggle the 10% Unknown Arrears Buffer if municipal debt is undisclosed, and check your Bid Headroom before attending.',
+            ],
+            proTip:
+              'Sheriff auctions follow the statutory Rule 68 sliding scale (capped at R40,000 + VAT), which is much lower than a private auctioneer\'s 10% + VAT fee, while unpaid municipal rates and vacant possession risk stay on the buyer.',
+            href: '/auctions',
+            ctaLabel: 'Browse SA Auctions',
           },
         ],
       },

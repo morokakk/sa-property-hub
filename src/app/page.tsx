@@ -11,6 +11,8 @@ interface LifeGoalOption {
   howClearsWay: string;
   ctaLabel: string;
   ctaHref: string;
+  secondaryCtaLabel?: string;
+  secondaryCtaHref?: string;
 }
 
 const LIFE_GOALS: LifeGoalOption[] = [
@@ -26,20 +28,24 @@ const LIFE_GOALS: LifeGoalOption[] = [
   {
     id: 'flips',
     title: 'Build a Lump-Sum War Chest',
-    humanGoal: 'Turn renovations and flips into cash to pay off debt or fund your next acquisition.',
+    humanGoal: 'Turn renovations, flips, and small builds into cash to pay off debt or fund your next property.',
     howClearsWay:
-      'Manage itemized renovation budgets, stage-based contractor payments, municipal clearance timelines, and monthly holding costs on-site.',
+      'Track build and renovation budgets, contractor drawdowns, unit sales, and monthly holding costs on-site, from a single flip to a multi-unit development.',
     ctaLabel: 'Open Buy-and-Flip Manager ➔',
     ctaHref: '/flips',
+    secondaryCtaLabel: 'Or open Developments →',
+    secondaryCtaHref: '/developments',
   },
   {
     id: 'vetting',
     title: 'Vet a Deal Before You Sign',
     humanGoal: "Know your true Day-1 cash requirement and net return before committing your family's capital.",
     howClearsWay:
-      'Instantly calculate SARS transfer duty, attorney and bond registration fees, municipal arrears buffers, and your maximum offer price.',
+      'Before you sign an OTP or bid at an auction, check transfer duty, auctioneer commission, unpaid municipal rates, and your walk-away max bid.',
     ctaLabel: 'Open Opportunity Analyzer ➔',
     ctaHref: '/analyzer',
+    secondaryCtaLabel: 'Or browse Auctions →',
+    secondaryCtaHref: '/auctions',
   },
   {
     id: 'wealth',
@@ -221,13 +227,22 @@ export default function WelcomePage() {
                 </div>
               </div>
 
-              <div className="pt-2">
+              <div className="pt-2 flex flex-wrap items-center gap-4">
                 <Link
                   href={activeGoal.ctaHref}
                   className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg shadow-xs transition-colors"
                 >
                   <span>{activeGoal.ctaLabel}</span>
                 </Link>
+
+                {activeGoal.secondaryCtaHref && activeGoal.secondaryCtaLabel && (
+                  <Link
+                    href={activeGoal.secondaryCtaHref}
+                    className="text-sm font-semibold text-slate-600 hover:text-emerald-700 transition-colors"
+                  >
+                    {activeGoal.secondaryCtaLabel}
+                  </Link>
+                )}
               </div>
             </div>
           </div>

@@ -114,6 +114,29 @@ describe('Get Started content integrity', () => {
     expect(GO_LIVE_STEP.howTo.join(' ')).toMatch(/Clear Demo/);
   });
 
+  it('documents Sheriff & Private Auctions in Step 1 (Find) using live UI labels and Rule 68 pro tip', () => {
+    expect(GUIDE_ROUTES).toContain('/auctions');
+    const analyzerMod = GET_STARTED_STAGES[1].modules[0];
+    const auctionsFeature = analyzerMod.features.find((f) => f.id === 'analyzer-auctions');
+    expect(auctionsFeature).toBeDefined();
+    expect(auctionsFeature!.title).toBe('Sheriff & Private Auctions');
+    expect(auctionsFeature!.href).toBe('/auctions');
+    expect(auctionsFeature!.powers).toBeTruthy();
+
+    const text = [
+      auctionsFeature!.title,
+      auctionsFeature!.summary,
+      auctionsFeature!.powers!,
+      ...auctionsFeature!.howTo,
+      auctionsFeature!.proTip,
+    ].join(' ');
+    expect(text).toContain('SA Auctions');
+    expect(text).toContain('Analyze in Calculator');
+    expect(text).toContain('High-Street Auction');
+    expect(text).toContain('R40,000 + VAT');
+    expect(text).not.toContain('—');
+  });
+
   it('documents Developments Team Ledger, Export Team Excel (.xlsx), Public Deal Room, and Tasks sync', () => {
     const devMod = GET_STARTED_STAGES[3].modules.find((m) => m.id === 'developments');
     expect(devMod).toBeDefined();
