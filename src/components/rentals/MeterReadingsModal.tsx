@@ -46,6 +46,7 @@ import dynamic from 'next/dynamic';
 const DisputeLetterModal = dynamic(() => import('./DisputeLetterModal'), { ssr: false });
 import PropertyMeterRegistryModal from './PropertyMeterRegistryModal';
 import MunicipalDirectoryModal from './MunicipalDirectoryModal';
+import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 interface MeterReadingsModalProps {
   propertyId: string | null;
@@ -492,6 +493,13 @@ export default function MeterReadingsModal({
           setFormError(res.error || 'Failed to save meter reading.');
           return;
         }
+        trackPrivacySafeEvent('utility_reconciled', {
+          hasSubMeter: Boolean(
+            (rental.meterRegistry?.length ?? 0) > 0 || Boolean(newReading.meterNumber)
+          ),
+          hasDispute: Boolean(isDisputed),
+          method: 'manual',
+        });
         setReadingValue('');
         setNotes('');
         setPhotoUrl('');
@@ -504,6 +512,13 @@ export default function MeterReadingsModal({
     }
 
     addMeterReading(rental.id, newReading);
+    trackPrivacySafeEvent('utility_reconciled', {
+      hasSubMeter: Boolean(
+        (rental.meterRegistry?.length ?? 0) > 0 || Boolean(newReading.meterNumber)
+      ),
+      hasDispute: Boolean(isDisputed),
+      method: 'manual',
+    });
 
     // Reset inputs
     setReadingValue('');

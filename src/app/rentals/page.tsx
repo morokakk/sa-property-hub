@@ -87,6 +87,7 @@ import { usePortfolioStore, countMissingRentalReminders } from '@/lib/store/useP
 import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
 import { formatDateParts } from '@/lib/calculations/recurrence';
 import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
+import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 function matchesRentalQuery(property: RentalProperty, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -436,6 +437,10 @@ export default function RentalPortfolioPage() {
       return;
     }
     appendManagedPaymentRecord(propertyId, res.payment as TenantPaymentRecord, mandateId);
+    trackPrivacySafeEvent('lease_payment_logged', {
+      isMultiLet: (targetProp.leases?.length ?? 0) > 1,
+      hasPaymentRef: Boolean(payload.reference && payload.reference.trim().length > 0),
+    });
     setManagedPaymentTarget(null);
     showToast(`Payment of ${formatZAR(payload.amountReceivedZAR)} recorded.`);
   };
@@ -1753,7 +1758,7 @@ export default function RentalPortfolioPage() {
           modals.openNoticeModal(prop, leaseId, prefill);
         }}
       />
-      <PaymentModal isOpen={paymentModal.isOpen && Boolean(paymentModal.property)} property={paymentModal.property} editingPayment={paymentModal.editingPayment} initialLeaseId={paymentModal.initialLeaseId} initialMonth={paymentModal.initialMonth} initialAmount={paymentModal.initialAmount} initialAllocations={paymentModal.initialAllocations} onClose={paymentModal.closePaymentModal} onSave={(p, eId) => { if (!paymentModal.property) return; if (eId) { usePortfolioStore.getState().updateTenantPayment(paymentModal.property.id, eId, p); showToast('Payment updated'); } else { usePortfolioStore.getState().recordTenantPayment(paymentModal.property.id, p); showToast('Payment recorded'); } paymentModal.closePaymentModal(); }} />
+      <PaymentModal isOpen={paymentModal.isOpen && Boolean(paymentModal.property)} property={paymentModal.property} editingPayment={paymentModal.editingPayment} initialLeaseId={paymentModal.initialLeaseId} initialMonth={paymentModal.initialMonth} initialAmount={paymentModal.initialAmount} initialAllocations={paymentModal.initialAllocations} onClose={paymentModal.closePaymentModal} onSave={(p, eId) => { if (!paymentModal.property) return; if (eId) { usePortfolioStore.getState().updateTenantPayment(paymentModal.property.id, eId, p); showToast('Payment updated'); } else { usePortfolioStore.getState().recordTenantPayment(paymentModal.property.id, p); showToast('Payment recorded'); } trackPrivacySafeEvent('lease_payment_logged', { isMultiLet: (paymentModal.property.leases?.length ?? 0) > 1, hasPaymentRef: Boolean(p.reference && p.reference.trim().length > 0) }); paymentModal.closePaymentModal(); }} />
       <WriteOffModal isOpen={writeOffModal.isOpen && Boolean(writeOffModal.property)} property={writeOffModal.property} initialLeaseId={writeOffModal.initialLeaseId} initialAmount={writeOffModal.initialAmount} initialAllocations={writeOffModal.initialAllocations} onClose={writeOffModal.closeWriteOffModal} onSave={(p) => { if (!writeOffModal.property) return; usePortfolioStore.getState().recordArrearsWriteOff(writeOffModal.property.id, p); showToast(`Written off ${formatZAR(p.amountZAR)}`); writeOffModal.closeWriteOffModal(); }} />
       <ValidationErrorModal
         isOpen={errorModalOpen}

@@ -153,6 +153,9 @@ function isPostHogReady(): boolean {
   return Boolean(client && client.__loaded);
 }
 
+const SENSITIVE_KEY_SUBSTRING_REGEX =
+  /(zar|price|rent|amount|value|balance|address|email|phone|tenant|lender|attorney|name|token|api_?key|secret|password|bank|account|landlord)/i;
+
 export function sanitizeTelemetryProperties(
   properties?: Record<string, string | number | boolean | null | undefined>
 ): Record<string, string | number | boolean | null> {
@@ -161,9 +164,12 @@ export function sanitizeTelemetryProperties(
 
   for (const [key, value] of Object.entries(properties)) {
     if (value === undefined) continue;
-    if (SENSITIVE_PROPERTY_KEYS.has(key)) continue;
-    // Guard against accidental sensitive key patterns
-    if (/^(tenant|landlord|bank|account|address|email|phone|api_?key|secret|token|password|zar|rent_amount|price)/i.test(key)) {
+    // Apply custom-key blocklists strictly to non-`$`-prefixed keys so PostHog system keys
+    // (e.g. $current_url, $pathname, $prev_pageview_pathname) are never stripped.
+    if (
+      !key.startsWith('$') &&
+      (SENSITIVE_PROPERTY_KEYS.has(key) || SENSITIVE_KEY_SUBSTRING_REGEX.test(key))
+    ) {
       continue;
     }
     if (typeof value === 'string') {

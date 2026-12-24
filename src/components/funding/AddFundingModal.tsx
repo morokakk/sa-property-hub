@@ -8,6 +8,7 @@ import { FundingSource, FundingTranche, FundingType, ReturnTermType } from '@/ty
 import { buildFourPhaseBoqTranches, BOQ_MILESTONE_PHASE_CONFIG } from '@/lib/calculations/flips';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
+import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 function scaleTranchesToPrincipal(
   tranches: FundingTranche[],
@@ -375,6 +376,20 @@ export default function AddFundingModal({
         developmentFacilityDrawnZAR: drawnAmount,
       });
     }
+    const linkedDealType: 'opportunity' | 'flip' | 'rental' | 'development' | 'unlinked' = linkedDev
+      ? 'development'
+      : flips.some((f) => f.id === linkedDealId)
+      ? 'flip'
+      : rentals.some((r) => r.id === linkedDealId)
+      ? 'rental'
+      : opportunities.some((o) => o.id === linkedDealId)
+      ? 'opportunity'
+      : 'unlinked';
+    trackPrivacySafeEvent('funding_facility_created', {
+      linkedDealType,
+      fundingType,
+      hasMilestones: Boolean(finalTranches && finalTranches.length > 0),
+    });
     onSuccess?.(newSource);
     onClose();
   };

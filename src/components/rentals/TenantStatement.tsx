@@ -467,6 +467,15 @@ export default function TenantStatement({
         });
       } else {
         addUtilityStatement(rental.id, result.statement);
+        trackPrivacySafeEvent('utility_reconciled', {
+          hasSubMeter: Boolean(
+            (rental.meterRegistry?.length ?? 0) > 0 ||
+              (rental.meterReadings?.length ?? 0) > 0 ||
+              (result.statement.extractedMeterReadings?.length ?? 0) > 0
+          ),
+          hasDispute: Boolean((rental.meterReadings || []).some((m) => m.isDisputed)),
+          method: result.parsedVia === 'byok-llm' ? 'ai_ocr' : 'regex',
+        });
         setStatusMessage({
           text: `Successfully parsed ${result.statement.provider} statement (${result.statement.billingPeriod || result.statement.statementDate}) via ${result.parsedVia === 'byok-llm' ? 'AI extraction' : 'Regex Fallback'}!`,
         });
@@ -498,10 +507,13 @@ export default function TenantStatement({
   };
 
   // WhatsApp 1-Click Copy
-  const handleCopyWhatsApp = async () => {
+  const handleCopyWhatsApp = async (options?: { isCloudSyncedOverride?: boolean }) => {
     const periodStr =
       currentStatement?.billingPeriod ||
       formatMonthLabel(activePeriodMonth);
+    const isCloudSynced =
+      options?.isCloudSyncedOverride ??
+      Boolean(!isDemoRentalProperty(rental.id) && (!isOwner || selectedLease?.statementToken));
 
     // 1. COMMERCIAL ANCILLARY CONTRACT INVOICE
     if (isCommercial && selectedAncillary) {
@@ -519,6 +531,10 @@ export default function TenantStatement({
       try {
         if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(text);
       } catch {}
+      trackPrivacySafeEvent('statement_link_shared', {
+        channel: 'whatsapp_fallback',
+        isCloudSynced,
+      });
       setCopiedToastMessage('WhatsApp Statement copied to clipboard!');
       setCopiedToast(true);
       setTimeout(() => setCopiedToast(false), 3000);
@@ -539,6 +555,10 @@ export default function TenantStatement({
       try {
         if (navigator?.clipboard?.writeText) await navigator.clipboard.writeText(text);
       } catch {}
+      trackPrivacySafeEvent('statement_link_shared', {
+        channel: 'whatsapp_fallback',
+        isCloudSynced,
+      });
       setCopiedToastMessage('WhatsApp Statement copied to clipboard!');
       setCopiedToast(true);
       setTimeout(() => setCopiedToast(false), 3000);
@@ -559,6 +579,10 @@ export default function TenantStatement({
       }
     } catch {}
 
+    trackPrivacySafeEvent('statement_link_shared', {
+      channel: 'whatsapp_fallback',
+      isCloudSynced,
+    });
     setCopiedToastMessage('WhatsApp Statement copied to clipboard!');
     setCopiedToast(true);
     setTimeout(() => setCopiedToast(false), 3000);
@@ -597,6 +621,10 @@ export default function TenantStatement({
         }
       } catch {}
 
+      trackPrivacySafeEvent('statement_link_shared', {
+        channel: 'copy_link',
+        isCloudSynced: false,
+      });
       setCopiedToastMessage('Secure Tenant Link copied to clipboard!');
       setCopiedToast(true);
       setTimeout(() => setCopiedToast(false), 3000);
@@ -613,6 +641,10 @@ export default function TenantStatement({
           await navigator.clipboard.writeText(shareUrl);
         }
       } catch {}
+      trackPrivacySafeEvent('statement_link_shared', {
+        channel: 'copy_link',
+        isCloudSynced: true,
+      });
       setCopiedToastMessage('Tenant Statement link copied to clipboard!');
       setCopiedToast(true);
       setTimeout(() => setCopiedToast(false), 3000);
@@ -669,6 +701,10 @@ export default function TenantStatement({
         }
       } catch {}
 
+      trackPrivacySafeEvent('statement_link_shared', {
+        channel: 'copy_link',
+        isCloudSynced: true,
+      });
       setCopiedToastMessage('Secure Tenant Link published & copied to clipboard!');
       setCopiedToast(true);
       setTimeout(() => setCopiedToast(false), 3000);
@@ -820,6 +856,10 @@ export default function TenantStatement({
         }
       } catch {}
 
+      trackPrivacySafeEvent('statement_link_shared', {
+        channel: 'email_and_copy',
+        isCloudSynced: !isDemo,
+      });
       setCopiedToastMessage('Statement emailed to tenant and link copied!');
       setCopiedToast(true);
       setTimeout(() => setCopiedToast(false), 4000);
@@ -1171,7 +1211,9 @@ export default function TenantStatement({
               )}
               <button
                 type="button"
-                onClick={handleCopyWhatsApp}
+                onClick={() => {
+                  void handleCopyWhatsApp();
+                }}
                 className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition-colors cursor-pointer shrink-0"
                 title="Copy WhatsApp statement to clipboard"
               >
@@ -2536,7 +2578,7 @@ export default function TenantStatement({
         onClose={() => setShowCloudPublishModal(false)}
         onCopyWhatsApp={async () => {
           setShowCloudPublishModal(false);
-          await handleCopyWhatsApp();
+          await handleCopyWhatsApp({ isCloudSyncedOverride: false });
         }}
       />
     </>

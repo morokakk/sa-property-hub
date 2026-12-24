@@ -996,6 +996,13 @@ export default function DevelopmentsPage() {
           } else if (activeDev) {
             usePortfolioStore.getState().updateDevelopment(activeDev.id, project);
           }
+          const unitCount = isNew
+            ? (project.units?.length ?? 0)
+            : (project.units?.length ?? activeDev?.units?.length ?? 0);
+          trackPrivacySafeEvent('development_project_saved', {
+            mode: isNew ? 'create' : 'edit',
+            unitCount,
+          });
         }}
       />
 

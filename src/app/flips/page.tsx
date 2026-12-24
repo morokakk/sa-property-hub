@@ -24,6 +24,11 @@ import type { BOQItem, FlipProject } from '@/types';
 import { exportFlipBOQCSV } from '@/lib/export/csvExport';
 import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
 import { formatDateParts } from '@/lib/calculations/recurrence';
+import {
+  calculateMilestonePhaseTargets,
+  getEffectiveBoqItemCostZAR,
+} from '@/lib/calculations/flips';
+import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 export default function FlipsManagerPage() {
   const selection = useFlipSelection();
@@ -136,10 +141,71 @@ export default function FlipsManagerPage() {
             }}
             onUpdatePhase={(phase) => active && usePortfolioStore.getState().updateFlip(active.id, { currentPhase: phase })}
             onUpdateFlip={(u) => active && usePortfolioStore.getState().updateFlip(active.id, u)}
-            onUpdateBOQItem={(id, u) => active && usePortfolioStore.getState().updateBOQItem(active.id, id, u)}
+            onUpdateBOQItem={(id, u) => {
+              if (!active) return;
+              usePortfolioStore.getState().updateBOQItem(active.id, id, u);
+              const existingItem = (active.boq || []).find((item) => item.id === id);
+              const mergedItem: BOQItem | undefined = existingItem
+                ? { ...existingItem, ...u }
+                : undefined;
+              const milestonePhase =
+                u.milestonePhase || mergedItem?.milestonePhase || 'First Fix / Wet Works';
+              const itemBaseline = mergedItem
+                ? (mergedItem.quantity || 0) * (mergedItem.baselineUnitCostZAR || 0)
+                : 0;
+              const itemActual = mergedItem ? getEffectiveBoqItemCostZAR(mergedItem) : 0;
+              const updatedBoq = (active.boq || []).map((item) =>
+                item.id === id ? { ...item, ...u } : item
+              );
+              const totalActual = updatedBoq.reduce(
+                (sum, item) => sum + getEffectiveBoqItemCostZAR(item),
+                0
+              );
+              const hasOverrun =
+                itemActual > itemBaseline ||
+                totalActual > (active.baselineRenovationBudgetZAR || 0);
+              trackPrivacySafeEvent('boq_drawdown_updated', {
+                milestonePhase,
+                hasOverrun,
+              });
+            }}
             onDeleteBOQItem={(id) => active && usePortfolioStore.getState().deleteBOQItem(active.id, id)}
             onExportBOQCSV={() => active && exportFlipBOQCSV(active)}
-            onToggleDrawPhase={(k) => active && usePortfolioStore.getState().updateFlip(active.id, { drawSchedule: { ...active.drawSchedule, [k]: !active.drawSchedule?.[k] } as any })}
+            onToggleDrawPhase={(k) => {
+              if (!active) return;
+              usePortfolioStore.getState().updateFlip(active.id, {
+                drawSchedule: {
+                  ...active.drawSchedule,
+                  [k]: !active.drawSchedule?.[k],
+                } as any,
+              });
+              const phaseMap: Record<
+                keyof NonNullable<FlipProject['drawSchedule']>,
+                { label: string; key: 'deposit' | 'firstFix' | 'finishes' | 'retention' }
+              > = {
+                depositPaid: { label: 'Deposit', key: 'deposit' },
+                firstFixApproved: { label: 'First Fix / Wet Works', key: 'firstFix' },
+                finishesApproved: { label: 'Finishes', key: 'finishes' },
+                retentionReleased: { label: 'Retention', key: 'retention' },
+              };
+              const mapped = phaseMap[k];
+              const targets = calculateMilestonePhaseTargets(
+                active.baselineRenovationBudgetZAR || 0
+              );
+              const phaseActual = financials?.milestoneDraws?.[mapped.key] ?? 0;
+              const phaseTarget = targets[mapped.key];
+              const totalBoqActual = (active.boq || []).reduce(
+                (sum, item) => sum + getEffectiveBoqItemCostZAR(item),
+                0
+              );
+              const hasOverrun =
+                phaseActual > phaseTarget ||
+                totalBoqActual > (active.baselineRenovationBudgetZAR || 0);
+              trackPrivacySafeEvent('boq_drawdown_updated', {
+                milestonePhase: mapped.label,
+                hasOverrun,
+              });
+            }}
             onSyncLedgerToDeal={() => {
               if (!active) return;
               const activeCount = fundingSummary?.activeFacilitiesCount ?? 0;
@@ -180,7 +246,7 @@ export default function FlipsManagerPage() {
           />
         )}
       </main>
-      <FlipProjectModal isOpen={modals.isOpen('addFlip') || modals.isOpen('editFlip')} editingFlip={modals.isOpen('editFlip') ? active : null} onClose={modals.closeModal} onSave={(p, isNew) => { if (isNew) { const id = p.id || `flip-${Date.now()}`; usePortfolioStore.getState().addFlip({ ...p, id } as any); selection.setSelectedFlipId(id); } else if (active) { usePortfolioStore.getState().updateFlip(active.id, p); } modals.closeModal(); }} />
+      <FlipProjectModal isOpen={modals.isOpen('addFlip') || modals.isOpen('editFlip')} editingFlip={modals.isOpen('editFlip') ? active : null} onClose={modals.closeModal} onSave={(p, isNew) => { if (isNew) { const id = p.id || `flip-${Date.now()}`; usePortfolioStore.getState().addFlip({ ...p, id } as any); selection.setSelectedFlipId(id); } else if (active) { usePortfolioStore.getState().updateFlip(active.id, p); } const boqCount = isNew ? (p.boq?.length ?? 0) : (p.boq?.length ?? active?.boq?.length ?? 0); trackPrivacySafeEvent('flip_project_saved', { mode: isNew ? 'create' : 'edit', hasBoqItems: boqCount > 0 }); modals.closeModal(); }} />
       <AddBOQItemModal
         isOpen={modals.isOpen('addBOQ') && Boolean(active)}
         flipId={active ? active.id : selection.selectedFlipId}

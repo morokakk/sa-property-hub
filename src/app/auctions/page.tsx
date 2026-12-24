@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -38,6 +38,7 @@ import {
 } from '@/lib/auctions/auctionDirectory';
 import { mapDbRowToAuctionListing } from '@/lib/auctions/auctionListingMapper';
 import { formatDate } from '@/lib/formatters';
+import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 function parseOptionalNumberInput(raw: string): number | null {
   const cleaned = raw.replace(/[\s,]/g, '').trim();
@@ -68,6 +69,7 @@ export default function AuctionsPage() {
   const [minPriceText, setMinPriceText] = useState('');
   const [maxPriceText, setMaxPriceText] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const gateViewedTrackedRef = useRef(false);
 
   // Track Supabase Auth session
   useEffect(() => {
@@ -109,6 +111,18 @@ export default function AuctionsPage() {
       active = false;
     };
   }, [authLoading, userId]);
+
+  // Fire auction_gate_viewed once per mount when signed-out visitor views locked preview
+  useEffect(() => {
+    if (authLoading || userId || upcomingTeaserCount === null || gateViewedTrackedRef.current) {
+      return;
+    }
+    gateViewedTrackedRef.current = true;
+    trackPrivacySafeEvent('auction_gate_viewed', {
+      isAuthenticated: false,
+      upcomingListingCount: upcomingTeaserCount,
+    });
+  }, [authLoading, userId, upcomingTeaserCount]);
 
   // Fetch published/verified auction listings when signed in
   useEffect(() => {
@@ -163,6 +177,10 @@ export default function AuctionsPage() {
     : 'Awaiting sync';
 
   const handleAnalyze = (listing: AuctionListing) => {
+    trackPrivacySafeEvent('auction_listing_analyzed', {
+      channel: listing.auctionChannel,
+      reserveStatus: listing.reserveStatus,
+    });
     const draftPatch = buildAnalyzerDraftFromAuctionListing(listing);
     updateAnalyzerDraft(draftPatch);
     router.push('/analyzer');
@@ -170,6 +188,10 @@ export default function AuctionsPage() {
 
   const handleSaveToPipeline = (listing: AuctionListing) => {
     if (isAuctionListingInPipeline(listing, opportunities)) return;
+    trackPrivacySafeEvent('auction_listing_saved', {
+      channel: listing.auctionChannel,
+      reserveStatus: listing.reserveStatus,
+    });
     const opportunity = buildScreeningOpportunityFromAuctionListing(
       listing,
       defaultPrimeRate
@@ -296,6 +318,11 @@ export default function AuctionsPage() {
                 <Link
                   href="/settings?action=unlock_auctions&returnTo=auctions"
                   data-testid="unlock-auctions-cta"
+                  onClick={() =>
+                    trackPrivacySafeEvent('auction_gate_cta_clicked', {
+                      target: 'sign_in_unlock',
+                    })
+                  }
                   className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-lg shadow-xs transition-colors"
                 >
                   <Gavel className="w-4 h-4 shrink-0" />

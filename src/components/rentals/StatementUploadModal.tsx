@@ -30,6 +30,7 @@ import {
 } from '@/lib/ai/anthropicParser';
 import { parseUtilityPdf } from '@/lib/utilities/pdfParser';
 import { formatZAR, formatDate } from '@/lib/formatters';
+import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 interface StatementUploadModalProps {
   isOpen: boolean;
@@ -366,6 +367,26 @@ export default function StatementUploadModal({
         }
       }
     }
+
+    const targetRental =
+      targetPropertyId !== '__NEW__'
+        ? activeRentals.find((r) => r.id === targetPropertyId)
+        : undefined;
+    const method: 'manual' | 'ai_ocr' | 'regex' =
+      parsedUtility.parsedVia === 'byok-llm'
+        ? 'ai_ocr'
+        : parsedUtility.parsedVia === 'regex-fallback'
+        ? 'regex'
+        : 'manual';
+    trackPrivacySafeEvent('utility_reconciled', {
+      hasSubMeter: Boolean(
+        (targetRental?.meterRegistry?.length ?? 0) > 0 ||
+          (targetRental?.meterReadings?.length ?? 0) > 0 ||
+          (parsedUtility.extractedMeterReadings?.length ?? 0) > 0
+      ),
+      hasDispute: Boolean(targetRental?.meterReadings?.some((m) => m.isDisputed)),
+      method,
+    });
 
     setUtilitySavedSuccess(true);
   };

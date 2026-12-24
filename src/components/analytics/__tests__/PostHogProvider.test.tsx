@@ -282,4 +282,69 @@ describe('PostHogProvider Client-Side Telemetry & POPIA Privacy Masking', () => 
       method: 'email',
     });
   });
+
+  it('strips custom property keys matching sensitive substrings while passing allowed POC metrics and preserving $-prefixed system keys', () => {
+    trackPrivacySafeEvent('poc_sanitizer_check', {
+      purchasePriceZAR: 1500000,
+      monthlyRent: 12000,
+      netAmount: 4500,
+      propertyValue: 2000000,
+      arrearsBalance: 8500,
+      streetAddress: '12 Main Rd',
+      lenderEmail: 'lender@example.co.za',
+      tenantPhone: '+27820000000',
+      tenantName: 'Jane Doe',
+      lenderName: 'Acme Capital',
+      attorneyName: 'Law Inc',
+      statementToken: 'secret-uuid-token',
+      geminiApiKey: 'AIza-secret',
+      // Allowed zero-PII POC properties
+      format: 'pdf',
+      dealType: 'flip',
+      hasTargetRaise: true,
+      unitCount: 6,
+      totalRows: 24,
+      upcomingListingCount: 11,
+      channel: 'Sheriff Auction',
+      reserveStatus: 'Reserve Set',
+      hasOverrun: false,
+      isMultiLet: true,
+      meetsBuyBox: true,
+      // PostHog $-prefixed system keys must NOT be stripped by custom-key blocklist
+      $current_url: 'https://moremela.co.za/statement/secret-123?tab=overview',
+      $pathname: '/deal-room/token-456',
+      $prev_pageview_pathname: '/rentals',
+    });
+
+    expect(posthog.capture).toHaveBeenCalledWith('poc_sanitizer_check', {
+      format: 'pdf',
+      dealType: 'flip',
+      hasTargetRaise: true,
+      unitCount: 6,
+      totalRows: 24,
+      upcomingListingCount: 11,
+      channel: 'Sheriff Auction',
+      reserveStatus: 'Reserve Set',
+      hasOverrun: false,
+      isMultiLet: true,
+      meetsBuyBox: true,
+      $current_url: 'https://moremela.co.za/statement/[redacted_token]?tab=overview',
+      $pathname: '/deal-room/[redacted_token]',
+      $prev_pageview_pathname: '/rentals',
+    });
+  });
+
+  it('safely no-ops when PostHog is uninitialized (__loaded is false)', () => {
+    (posthog as unknown as { __loaded?: boolean }).__loaded = false;
+
+    expect(() =>
+      trackPrivacySafeEvent('proposal_exported', {
+        format: 'pdf',
+        dealType: 'flip',
+        hasTargetRaise: true,
+      })
+    ).not.toThrow();
+
+    expect(posthog.capture).not.toHaveBeenCalled();
+  });
 });

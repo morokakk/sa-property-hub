@@ -87,6 +87,7 @@ import {
 } from '@/lib/calculations/proposalIntelligence';
 import { FacilityStructurerPanel } from '@/components/proposal/FacilityStructurerPanel';
 import { findInvestmentNode } from '@/lib/constants/investmentNodes';
+import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 function getSafeLogoUri(uri?: string): string {
   if (!uri) return '';
@@ -1546,8 +1547,25 @@ function ProposalGeneratorContent() {
     });
   }, [deal, pitchStrategy, capitalRequested, fundingOfferType, offeredRate, securityType, resolvedDealThesisQuote, activeOverrides?.customConditionsNote, investorProfile, auctioneerCommission, municipalArrears, exitCommissionPercent]);
 
+  const trackProposalExported = (format: 'pdf' | 'whatsapp') => {
+    if (!deal) return;
+    const dealType: 'opportunity' | 'flip' | 'rental' | 'development' =
+      deal.type === 'opportunity' ||
+      deal.type === 'flip' ||
+      deal.type === 'rental' ||
+      deal.type === 'development'
+        ? deal.type
+        : 'opportunity';
+    trackPrivacySafeEvent('proposal_exported', {
+      format,
+      dealType,
+      hasTargetRaise: capitalRequested > 0,
+    });
+  };
+
   const handleCopyPitchWhatsApp = async () => {
     if (!pitchWhatsAppText) return;
+    trackProposalExported('whatsapp');
     try {
       if (navigator?.clipboard?.writeText) {
         await navigator.clipboard.writeText(pitchWhatsAppText);
@@ -1560,6 +1578,7 @@ function ProposalGeneratorContent() {
   };
 
   const handlePrint = () => {
+    trackProposalExported('pdf');
     window.print();
   };
 
@@ -1640,6 +1659,7 @@ function ProposalGeneratorContent() {
               href={`https://wa.me/?text=${encodeURIComponent(pitchWhatsAppText)}`}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => trackProposalExported('whatsapp')}
               className="inline-flex items-center p-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg shadow-sm transition-colors whitespace-nowrap shrink-0"
               title="Share pitch directly via WhatsApp Web/App"
             >

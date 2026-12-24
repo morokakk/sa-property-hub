@@ -7,6 +7,7 @@ import { Plus, Pencil, Gift } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
+import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 export interface AddBOQItemModalProps {
   isOpen: boolean;
@@ -234,11 +235,19 @@ export const AddBOQItemModal: React.FC<AddBOQItemModalProps> = ({
         onUpdate(editingItem.id, boqData);
       } else if (flipId) {
         updateBOQItemStore(flipId, editingItem.id, boqData);
+        trackPrivacySafeEvent('boq_drawdown_updated', {
+          milestonePhase,
+          hasOverrun: finalActual > baselineTotal,
+        });
       }
     } else if (onAdd) {
       onAdd(boqData);
     } else if (flipId) {
       addBOQItemStore(flipId, boqData);
+      trackPrivacySafeEvent('boq_drawdown_updated', {
+        milestonePhase,
+        hasOverrun: finalActual > baselineTotal,
+      });
     }
 
     resetLocalForm();

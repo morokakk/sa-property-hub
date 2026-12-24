@@ -34,6 +34,7 @@ import {
 import { UnifiedParsedStatementResult, findMatchingRental, parseRentalPdfStatement } from '@/lib/utilities/pdfParser';
 import { formatZAR, formatDate } from '@/lib/formatters';
 import AiApiKeyGuardrailBanner from '@/components/ai/AiApiKeyGuardrailBanner';
+import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 export type VerificationStatementItem = UnifiedParsedStatementResult & {
   fileName?: string;
@@ -447,6 +448,19 @@ export default function UnifiedPdfVerificationModal({
             utilityStatements: data.utilityStatement ? [data.utilityStatement] : [],
           };
           addRental(newRental);
+          if (data.utilityStatement) {
+            const method: 'manual' | 'ai_ocr' | 'regex' =
+              data.utilityStatement.parsedVia === 'byok-llm'
+                ? 'ai_ocr'
+                : data.utilityStatement.parsedVia === 'regex-fallback'
+                ? 'regex'
+                : 'manual';
+            trackPrivacySafeEvent('utility_reconciled', {
+              hasSubMeter: Boolean((data.utilityStatement.extractedMeterReadings?.length ?? 0) > 0),
+              hasDispute: false,
+              method,
+            });
+          }
         } else {
           // Update existing rental
           const updates: Partial<RentalProperty> = {
@@ -521,6 +535,21 @@ export default function UnifiedPdfVerificationModal({
               bundledUtilitiesZAR: bundledUtilitiesZAR ?? data.utilityStatement.bundledUtilitiesZAR,
               propertyRatesZAR: municipalRatesZAR,
               totalDueZAR: (bundledUtilitiesZAR || 0) + (municipalRatesZAR || 0),
+            });
+            const method: 'manual' | 'ai_ocr' | 'regex' =
+              data.utilityStatement.parsedVia === 'byok-llm'
+                ? 'ai_ocr'
+                : data.utilityStatement.parsedVia === 'regex-fallback'
+                ? 'regex'
+                : 'manual';
+            trackPrivacySafeEvent('utility_reconciled', {
+              hasSubMeter: Boolean(
+                (matchedRental?.meterRegistry?.length ?? 0) > 0 ||
+                  (matchedRental?.meterReadings?.length ?? 0) > 0 ||
+                  (data.utilityStatement.extractedMeterReadings?.length ?? 0) > 0
+              ),
+              hasDispute: Boolean(matchedRental?.meterReadings?.some((m) => m.isDisputed)),
+              method,
             });
           }
         }
@@ -620,6 +649,17 @@ export default function UnifiedPdfVerificationModal({
             })) || [],
           };
           addRental(newRental);
+          const method: 'manual' | 'ai_ocr' | 'regex' =
+            updatedUtilStatement.parsedVia === 'byok-llm'
+              ? 'ai_ocr'
+              : updatedUtilStatement.parsedVia === 'regex-fallback'
+              ? 'regex'
+              : 'manual';
+          trackPrivacySafeEvent('utility_reconciled', {
+            hasSubMeter: Boolean((updatedUtilStatement.extractedMeterReadings?.length ?? 0) > 0),
+            hasDispute: false,
+            method,
+          });
         } else {
           // Update existing rental rates and append statement + meter readings
           const updates: Partial<RentalProperty> = {};
@@ -644,6 +684,21 @@ export default function UnifiedPdfVerificationModal({
             updateRental(targetPropertyId, updates);
           }
           addUtilityStatement(targetPropertyId, updatedUtilStatement);
+          const method: 'manual' | 'ai_ocr' | 'regex' =
+            updatedUtilStatement.parsedVia === 'byok-llm'
+              ? 'ai_ocr'
+              : updatedUtilStatement.parsedVia === 'regex-fallback'
+              ? 'regex'
+              : 'manual';
+          trackPrivacySafeEvent('utility_reconciled', {
+            hasSubMeter: Boolean(
+              (matchedRental?.meterRegistry?.length ?? 0) > 0 ||
+                (matchedRental?.meterReadings?.length ?? 0) > 0 ||
+                (updatedUtilStatement.extractedMeterReadings?.length ?? 0) > 0
+            ),
+            hasDispute: Boolean(matchedRental?.meterReadings?.some((m) => m.isDisputed)),
+            method,
+          });
         }
       }
 

@@ -45,6 +45,7 @@ import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import { sanitizeSafeExternalUrl } from '@/lib/utils/urlSanitizer';
+import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 export interface BatchDealScoutModalProps {
   isOpen: boolean;
@@ -195,6 +196,21 @@ export default function BatchDealScoutModal({
         setParsedResult(result);
         setSelectedIds(new Set());
         setFilterState(DEFAULT_FILTER_STATE);
+        const initialScored = scoreBatchDeals(result.rows, {
+          strategy,
+          investorProfile: scoringProfile,
+          applyUnknownArrearsBuffer,
+          sheriffVatRegistered: true,
+          defaultLtvPercent: ltvPercent,
+          existingOpportunities,
+        });
+        const initialSummary = summarizeBatchDeals(initialScored, new Set());
+        trackPrivacySafeEvent('batch_scout_parsed', {
+          totalRows: initialSummary.totalCount,
+          buyBoxWinnerCount: initialSummary.buyBoxWinnerCount,
+          hasDistressedRows: initialSummary.hasDistressedRows,
+          strategy,
+        });
       }
     } catch (err) {
       const message =
@@ -272,10 +288,20 @@ export default function BatchDealScoutModal({
         })
       );
     if (toImport.length === 0) return;
+    trackPrivacySafeEvent('batch_scout_promoted', {
+      importedCount: toImport.length,
+      totalRowsInBatch: summary.totalCount,
+      usedArrearsBuffer: summary.hasDistressedRows && applyUnknownArrearsBuffer,
+      strategy,
+    });
     onImportSelected(toImport);
   };
 
   const handleAnalyzeClick = (row: ScoredBatchDealRow) => {
+    trackPrivacySafeEvent('batch_scout_single_analyzed', {
+      channel: row.input.source,
+      meetsBuyBox: Boolean(row.buyBox.meetsBuyBox),
+    });
     const patch = buildAnalyzerDraftPatchFromBatchRow(row, {
       strategy,
       sheriffVatRegistered: true,

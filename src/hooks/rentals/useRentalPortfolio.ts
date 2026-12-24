@@ -164,6 +164,10 @@ export function useRentalPortfolio(): UseRentalPortfolioReturn {
           reference: `${lease?.unitName || 'Rent'} Paid in Full`,
           notes: `Paid in full for ${month} (${lease?.tenantName || 'Tenant'})`,
         });
+        trackPrivacySafeEvent('lease_payment_logged', {
+          isMultiLet: (prop.leases?.length ?? 0) > 1,
+          hasPaymentRef: true,
+        });
         showToast(`Marked ${lease?.unitName || 'unit'} as Paid in Full (${formatZAR(amountDue)})`);
       } else if ((prop.leases || []).length > 0) {
         const entries = buildConsolidatedMonthPaidEntries(prop, month);
@@ -185,6 +189,10 @@ export function useRentalPortfolio(): UseRentalPortfolioReturn {
           });
           totalRecordedZAR += entry.amountDueZAR;
         });
+        trackPrivacySafeEvent('lease_payment_logged', {
+          isMultiLet: (prop.leases?.length ?? 0) > 1,
+          hasPaymentRef: true,
+        });
         showToast(`Marked ${entries.length} lease(s) as Paid in Full (${formatZAR(totalRecordedZAR)})`);
       } else {
         recordTenantPayment(propertyId, {
@@ -194,6 +202,10 @@ export function useRentalPortfolio(): UseRentalPortfolioReturn {
           paymentMethod: 'EFT',
           reference: 'Full Rent & Utilities',
           notes: `Paid in full for ${month}`,
+        });
+        trackPrivacySafeEvent('lease_payment_logged', {
+          isMultiLet: (prop.leases?.length ?? 0) > 1,
+          hasPaymentRef: true,
         });
         showToast(`Marked ${month} as Paid in Full (${formatZAR(amountDue)})`);
       }
@@ -260,9 +272,30 @@ export function useRentalPortfolio(): UseRentalPortfolioReturn {
           transactions: payload.transactions,
         };
         addRental(newUnit);
+        trackPrivacySafeEvent('rental_property_saved', {
+          mode: 'create',
+          isMultiLet: (newUnit.leases?.length ?? 0) > 1 || (newUnit.numberOfUnits ?? 1) > 1,
+          hasVettingScorecard: Boolean(
+            (newUnit.leases || []).some((l) => Boolean(l.vettingScorecard)) ||
+              (payload.applicants || []).some((a) => Boolean(a.vettingScorecard))
+          ),
+        });
         showToast(`Added rental property "${newUnit.title}"`);
       } else if (editingPropertyId) {
+        const existingProp = rentals.find((r) => r.id === editingPropertyId);
+        const effectiveLeases = payload.leases ?? existingProp?.leases ?? [];
+        const effectiveApplicants = payload.applicants ?? existingProp?.applicants ?? [];
         updateRental(editingPropertyId, payload);
+        trackPrivacySafeEvent('rental_property_saved', {
+          mode: 'edit',
+          isMultiLet:
+            effectiveLeases.length > 1 ||
+            (payload.numberOfUnits ?? existingProp?.numberOfUnits ?? 1) > 1,
+          hasVettingScorecard: Boolean(
+            effectiveLeases.some((l) => Boolean(l.vettingScorecard)) ||
+              effectiveApplicants.some((a) => Boolean(a.vettingScorecard))
+          ),
+        });
         showToast('Updated rental property successfully');
       }
     },
