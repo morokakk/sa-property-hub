@@ -275,7 +275,7 @@ export default function AuctionListingCard({
           onClick={() => onAnalyze(listing)}
           className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shadow-xs transition-colors cursor-pointer"
         >
-          <span>Analyze in Calculator →</span>
+          <span>Analyze in Calculator</span>
           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
         </button>
 

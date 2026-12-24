@@ -19,6 +19,7 @@ const filesToAudit = [
   'src/components/proposal/DevelopmentFeasibilitySection.tsx',
   'src/app/auctions/page.tsx',
   'src/components/auctions/AuctionListingCard.tsx',
+  'src/components/auctions/AuctionListingLedger.tsx',
 ];
 
 const emojiAuditFiles = [
