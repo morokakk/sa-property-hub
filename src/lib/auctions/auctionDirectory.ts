@@ -11,6 +11,7 @@ import {
 import {
   calculatePrivateAuctionCommissionZAR,
   calculateSheriffCommissionZAR,
+  calculateUnknownArrearsBufferZAR,
   computeAcquisitionCosts,
 } from '@/lib/calculations/sarsTax';
 import { findInvestmentNode } from '@/lib/constants/investmentNodes';
@@ -397,6 +398,14 @@ export function buildAnalyzerDraftFromAuctionListing(
     mappedPropertyType === 'Townhouse / Cluster'
       ? listing.extentSqm || 0
       : 0;
+  const estOmv = listing.estOmvZAR && listing.estOmvZAR > 0 ? listing.estOmvZAR : 0;
+  const hasKnownArrears = listing.knownArrearsZAR > 0;
+  const useUnknownArrearsBuffer = !hasKnownArrears && estOmv > 0;
+  const municipalArrears = hasKnownArrears
+    ? listing.knownArrearsZAR
+    : useUnknownArrearsBuffer
+    ? calculateUnknownArrearsBufferZAR(estOmv, 10)
+    : 0;
 
   return {
     ...EMPTY_ANALYZER_DRAFT,
@@ -430,8 +439,8 @@ export function buildAnalyzerDraftFromAuctionListing(
     sheriffVatRegistered: true,
     privateAuctionCommissionPercent: 10,
     auctioneerCommission,
-    municipalArrears: listing.knownArrearsZAR,
-    useUnknownArrearsBuffer: listing.knownArrearsZAR <= 0,
+    municipalArrears,
+    useUnknownArrearsBuffer,
     auctionRegistrationFeeZAR: listing.registrationFeeZAR,
     auctionDate: listing.auctionDate,
     sheriffOffice: listing.sheriffOrAuctioneer,

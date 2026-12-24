@@ -7,6 +7,7 @@ import {
   parseProvince,
 } from '@/lib/import/excelImport';
 import { findInvestmentNode } from '@/lib/constants/investmentNodes';
+import { sanitizeSafeExternalUrl } from '@/lib/utils/urlSanitizer';
 
 export const BATCH_DEAL_TEMPLATE_HEADERS = [
   'Property / Address',
@@ -56,7 +57,7 @@ export interface BatchDealRowInput {
   isNoReserve: boolean;
   openMarketValueZAR: number;
   estMonthlyRentZAR?: number;
-  knownArrearsZAR: number;
+  knownArrearsZAR: number | null;
   estRehabCostZAR: number;
   notes?: string;
   listingUrl?: string;
@@ -476,7 +477,7 @@ export function parseBatchDealMatrix(
 
     const parsedArrears = parseNumber(cellVal(row, 'arrears'));
     const knownArrearsZAR =
-      parsedArrears !== null && parsedArrears > 0 ? Math.round(parsedArrears) : 0;
+      parsedArrears !== null && parsedArrears >= 0 ? Math.round(parsedArrears) : null;
 
     const parsedRehab = parseNumber(cellVal(row, 'rehab'));
     const estRehabCostZAR =
@@ -485,7 +486,7 @@ export function parseBatchDealMatrix(
     const notesRaw = cellStr(row, 'notes');
     const notesCol = colIdx('notes');
     const propCol = colIdx('property');
-    const hyperlink =
+    const rawHyperlink =
       (notesCol !== undefined
         ? hyperlinksByCell?.get(`${r}:${notesCol}`)
         : undefined) ??
@@ -493,6 +494,7 @@ export function parseBatchDealMatrix(
         ? hyperlinksByCell?.get(`${r}:${propCol}`)
         : undefined) ??
       (notesRaw ? extractUrlFromText(notesRaw) : undefined);
+    const hyperlink = sanitizeSafeExternalUrl(rawHyperlink);
 
     parsedRows.push({
       id: `batch-row-${displayRowNum}-${parsedRows.length + 1}`,
@@ -659,8 +661,11 @@ export async function parseBatchDealFile(
         const cell = chosenWs[addr];
         const target = cell?.l?.Target;
         if (typeof target === 'string' && target.trim().length > 0) {
-          // Adjust relative to range.s.r / range.s.c since sheet_to_json starts from range start
-          hyperlinksByCell.set(`${r - range.s.r}:${c - range.s.c}`, target.trim());
+          const safeTarget = sanitizeSafeExternalUrl(target.trim());
+          if (safeTarget) {
+            // Adjust relative to range.s.r / range.s.c since sheet_to_json starts from range start
+            hyperlinksByCell.set(`${r - range.s.r}:${c - range.s.c}`, safeTarget);
+          }
         }
       }
     }

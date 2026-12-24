@@ -4,6 +4,7 @@ import {
   downloadBatchDealScoutTemplate,
   parseBatchDealMatrix,
 } from '../batchDealImport';
+import { parseNumber } from '../excelImport';
 
 const writeFileMock = vi.fn();
 
@@ -148,5 +149,39 @@ describe('Universal Batch Deal Scout Importer', () => {
     expect(result.rows[0].knownArrearsZAR).toBe(45_000);
     expect(result.skippedCount).toBe(2);
     expect(result.warnings).toHaveLength(2);
+  });
+
+  it('distinguishes explicit 0 known arrears from blank arrears and rejects non-finite numbers', () => {
+    const matrix: unknown[][] = [
+      ['Property / Address', 'Suburb / City', 'Open Market Value (ZAR)', 'Known Arrears (ZAR)'],
+      ['1 Zero Arrears Ave', 'Sandton', 1_500_000, 0],
+      ['2 Blank Arrears Ave', 'Sandton', 1_500_000, ''],
+      ['3 String Zero Ave', 'Sandton', 1_500_000, 'R0'],
+    ];
+
+    const result = parseBatchDealMatrix(matrix);
+    expect(result.rows.map((r) => r.knownArrearsZAR)).toEqual([0, null, 0]);
+    expect(parseNumber('Infinity')).toBeNull();
+    expect(parseNumber('-Infinity')).toBeNull();
+    expect(parseNumber(Infinity)).toBeNull();
+  });
+
+  it('sanitizes malicious Excel hyperlinks and normalizes bare domains to https', () => {
+    const matrix: unknown[][] = [
+      ['Property / Address', 'Suburb / City', 'Open Market Value (ZAR)', 'Listing Link / Notes'],
+      ['1 Bad JS', 'Sandton', 1_500_000, 'lot link'],
+      ['2 Bad Data', 'Sandton', 1_500_000, 'lot link'],
+      ['3 Bare Domain', 'Sandton', 1_500_000, 'lot link'],
+    ];
+    const hyperlinks = new Map<string, string>([
+      ['1:3', 'javascript:alert(1)'],
+      ['2:3', 'data:text/html,<script>alert(1)</script>'],
+      ['3:3', 'www.property24.com/lot'],
+    ]);
+
+    const result = parseBatchDealMatrix(matrix, hyperlinks);
+    expect(result.rows[0].listingUrl).toBeUndefined();
+    expect(result.rows[1].listingUrl).toBeUndefined();
+    expect(result.rows[2].listingUrl).toBe('https://www.property24.com/lot');
   });
 });

@@ -304,9 +304,9 @@ async function main() {
   }
 
   let publishableRows = [];
+  let statusUpdateRows = [];
   let rawCount = 0;
   let skippedInvalid = 0;
-  let skippedStatus = 0;
 
   if (!args.expireOnly) {
     const resolvedInput = path.resolve(process.cwd(), args.input);
@@ -335,40 +335,56 @@ async function main() {
         skippedInvalid++;
         continue;
       }
-      if (normalized.sync_status !== 'Verified' && normalized.sync_status !== 'Published') {
-        skippedStatus++;
-        continue;
-      }
+      // Last entry wins across all valid statuses so a later Cancelled/Expired/New
+      // row supersedes an earlier Published/Verified row for the same dedupe_key.
       byKey.set(normalized.dedupe_key, normalized);
     }
 
-    publishableRows = Array.from(byKey.values());
+    for (const row of byKey.values()) {
+      if (row.sync_status === 'Verified' || row.sync_status === 'Published') {
+        publishableRows.push(row);
+      } else {
+        statusUpdateRows.push(row);
+      }
+    }
   }
 
   console.log('====================================================');
   console.log('SA AUCTIONS SYNC (GPW LEGAL B -> SUPABASE)');
   console.log('====================================================');
   console.log(`SAST Today: ${sastToday}`);
-  console.log(`Mode: ${args.dryRun ? 'DRY-RUN (no writes)' : args.expireOnly ? 'EXPIRE-ONLY' : 'LIVE UPSERT + EXPIRE'}`);
+  console.log(`Mode: ${args.dryRun ? 'DRY-RUN (no writes)' : args.expireOnly ? 'EXPIRE-ONLY' : 'LIVE UPSERT + STATUS SYNC + EXPIRE'}`);
 
   if (!args.expireOnly) {
     console.log(`Raw Rows Parsed: ${rawCount}`);
     console.log(`Publishable (Verified/Published, deduped): ${publishableRows.length}`);
-    console.log(`Skipped (invalid/incomplete): ${skippedInvalid}`);
-    console.log(`Skipped (non-publishable status): ${skippedStatus}\n`);
-    console.table(
-      publishableRows.map((r) => ({
-        dedupe_key: r.dedupe_key,
-        date: r.auction_date,
-        channel: r.auction_channel,
-        province: r.province,
-        reserve_zar: r.reserve_price_zar,
-        status: r.reserve_status,
-        extent_sqm: r.extent_sqm,
-        omv: r.est_omv_zar,
-        rent: r.est_monthly_rent_zar,
-      }))
-    );
+    console.log(`Status transitions (Cancelled/Expired/New, existing rows only): ${statusUpdateRows.length}`);
+    console.log(`Skipped (invalid/incomplete): ${skippedInvalid}\n`);
+    if (publishableRows.length > 0) {
+      console.table(
+        publishableRows.map((r) => ({
+          dedupe_key: r.dedupe_key,
+          date: r.auction_date,
+          channel: r.auction_channel,
+          province: r.province,
+          reserve_zar: r.reserve_price_zar,
+          status: r.reserve_status,
+          extent_sqm: r.extent_sqm,
+          omv: r.est_omv_zar,
+          rent: r.est_monthly_rent_zar,
+        }))
+      );
+    }
+    if (statusUpdateRows.length > 0) {
+      console.log('Status transitions to apply to existing rows:');
+      console.table(
+        statusUpdateRows.map((r) => ({
+          dedupe_key: r.dedupe_key,
+          date: r.auction_date,
+          target_status: r.sync_status,
+        }))
+      );
+    }
   }
 
   if (args.dryRun) {
@@ -401,6 +417,34 @@ async function main() {
     console.log(`Upserted ${publishableRows.length} auction row(s) on conflict dedupe_key.`);
   }
 
+  let statusUpdatedCount = 0;
+  if (!args.expireOnly && statusUpdateRows.length > 0) {
+    const keysByStatus = new Map();
+    for (const row of statusUpdateRows) {
+      const existing = keysByStatus.get(row.sync_status) ?? [];
+      existing.push(row.dedupe_key);
+      keysByStatus.set(row.sync_status, existing);
+    }
+
+    for (const [targetStatus, keys] of keysByStatus.entries()) {
+      const { data: updatedRows, error: statusError } = await supabase
+        .from('auction_listings')
+        .update({ sync_status: targetStatus })
+        .in('dedupe_key', keys)
+        .neq('sync_status', targetStatus)
+        .select('id');
+
+      if (statusError) {
+        console.error(`Status transition update failed for ${targetStatus}:`, statusError.message);
+        process.exit(1);
+      }
+
+      const count = updatedRows ? updatedRows.length : 0;
+      statusUpdatedCount += count;
+      console.log(`Updated ${count} existing auction row(s) to sync_status='${targetStatus}'.`);
+    }
+  }
+
   const { data: expiredRows, error: expireError } = await supabase
     .from('auction_listings')
     .update({ sync_status: 'Expired' })
@@ -413,6 +457,7 @@ async function main() {
     process.exit(1);
   }
 
+  console.log(`Status transitions applied: ${statusUpdatedCount}`);
   console.log(`Marked ${expiredRows ? expiredRows.length : 0} past listing(s) as Expired.`);
   console.log('SYNC COMPLETE.');
 }

@@ -601,10 +601,22 @@ export default function OpportunityAnalyzerPage() {
   const prevDraftOpenMarketRef = useRef<number>(analyzerDraft?.openMarketValue ?? 0);
   const prevDraftMonthlyRentRef = useRef<number>(analyzerDraft?.monthlyRent ?? 0);
   const prevDraftRehabCostRef = useRef<number>(analyzerDraft?.rehabCost ?? 0);
+  const prevSyncedDraftRef = useRef<AnalyzerDraft | undefined>(analyzerDraft);
 
   // Synchronize scratchpad calculator inputs when store draft changes (e.g. Clear Demo Data or Reset Demo)
   useEffect(() => {
     if (analyzerDraft && !isEditingDealRef.current) {
+      const draftReferenceChanged = prevSyncedDraftRef.current !== analyzerDraft;
+      prevSyncedDraftRef.current = analyzerDraft;
+      if (draftReferenceChanged) {
+        setTitle(analyzerDraft.title ?? '');
+        setAddress(analyzerDraft.address ?? '');
+        setCity(analyzerDraft.city ?? 'Johannesburg');
+        setProvince((analyzerDraft.province as Province) ?? 'Gauteng');
+        setPropertyType(analyzerDraft.propertyType ?? 'Sectional Title Apartment');
+        setAgmDate(analyzerDraft.agmDate ?? '');
+        setNotes(analyzerDraft.notes ?? '');
+      }
       if (analyzerDraft.strategy) setStrategy(analyzerDraft.strategy);
       if (analyzerDraft.source) setSource(analyzerDraft.source);
       setOpenMarketValue(analyzerDraft.openMarketValue ?? 0);
@@ -627,7 +639,6 @@ export default function OpportunityAnalyzerPage() {
       setSheriffOffice(analyzerDraft.sheriffOffice ?? '');
       setAuctionDate(analyzerDraft.auctionDate ?? '');
       setAuctionRegistrationFee(analyzerDraft.auctionRegistrationFeeZAR);
-      if (analyzerDraft.notes !== undefined) setNotes(analyzerDraft.notes);
       setDepositZAR(analyzerDraft.depositZAR ?? 0);
       setLoanToValue(analyzerDraft.loanToValue ?? 0);
       if (analyzerDraft.annualCapitalGrowthPercent !== undefined) setAnnualCapitalGrowth(analyzerDraft.annualCapitalGrowthPercent);
@@ -793,6 +804,8 @@ export default function OpportunityAnalyzerPage() {
     setSource(newSource);
     if (isIGrowDeveloper) {
       setIsVatInclusiveDeveloperSale(true);
+      setOverrideTax(false);
+      setCustomTransferDuty(0);
     } else if (isLeavingIGrowDeveloper) {
       setIsVatInclusiveDeveloperSale(false);
     }
@@ -2237,6 +2250,31 @@ export default function OpportunityAnalyzerPage() {
     if (draftPatch.isVatInclusiveDeveloperSale !== undefined) {
       setIsVatInclusiveDeveloperSale(draftPatch.isVatInclusiveDeveloperSale);
     }
+    setNumberOfUnits(draftPatch.numberOfUnits ?? 1);
+    setFloorAreaSqm(draftPatch.floorAreaSqm ?? 0);
+    setHoldingPeriodMonths(draftPatch.holdingPeriodMonths ?? 6);
+    setManagementFee(draftPatch.managementFeePercent ?? 8.0);
+    setAgencyVatApplicable(draftPatch.agencyVatApplicable ?? true);
+    setMonthlyMaintenanceReserve(draftPatch.monthlyMaintenanceReserveZAR ?? 800);
+    setMonthlyPrepaidVendingFee(draftPatch.monthlyPrepaidVendingFeeZAR ?? 150);
+    setMonthlyCommunalServices(draftPatch.monthlyCommunalServicesZAR ?? 0);
+    setTenantPlacementFeePercent(draftPatch.tenantPlacementFeePercent ?? 0);
+    setAnnualSpvAdminAuditFeeZAR(draftPatch.annualSpvAdminAuditFeeZAR ?? 0);
+    setRefinanceLtvPercent(draftPatch.refinanceLtvPercent ?? 75);
+    setExtraMonthlyPayment(draftPatch.extraMonthlyPaymentZAR ?? 0);
+    setEarlyTerminationNoticeGiven(draftPatch.earlyTerminationNoticeGiven ?? true);
+    setEarlyTerminationPenalty(draftPatch.earlyTerminationPenaltyZAR);
+    setBondCancellationFee(draftPatch.bondCancellationFeeZAR);
+    setOverrideTax(false);
+    setCustomTransferDuty(0);
+    setOverrideLegal(false);
+    setCustomConveyancing(0);
+    setIsSection13Eligible(false);
+    setIsFiveYearExitOverridden(false);
+    setAgmDate('');
+    setOccupantRisk(getOccupantRiskDefaults('vacant'));
+    setZoningProfile(undefined);
+    setNotes(draftPatch.notes ?? '');
     setAuctioneerCommission(draftPatch.auctioneerCommission ?? 0);
     setMunicipalArrears(draftPatch.municipalArrears ?? 0);
     setUseUnknownArrearsBuffer(draftPatch.useUnknownArrearsBuffer ?? false);
@@ -2282,12 +2320,12 @@ export default function OpportunityAnalyzerPage() {
     setSource(deal.source);
     setPropertyType(deal.propertyType || 'Sectional Title Apartment');
     setAgmDate(deal.agmDate || '');
-    setOpenMarketValue(deal.openMarketValueZAR || Math.round(deal.purchasePrice * 1.2));
+    setOpenMarketValue(deal.openMarketValueZAR ?? Math.round(deal.purchasePrice * 1.2));
     setPurchasePrice(deal.purchasePrice);
     setRehabCost(deal.estimatedRehabCost || 0);
     setMonthlyRent(deal.monthlyRentalEstimate);
     setMonthlyLevies(deal.propertyType === 'Freehold House' ? 0 : deal.monthlyLevies);
-    setAnnualInsurance(deal.propertyType === 'Freehold House' ? (deal.annualInsurance || 7_200) : 0);
+    setAnnualInsurance(deal.propertyType === 'Freehold House' ? (deal.annualInsurance ?? 7_200) : 0);
     setMonthlyRates(deal.monthlyRatesTaxes);
     setTargetExitPrice(deal.targetExitPrice || 0);
     setAuctioneerCommission(deal.auctioneerCommissionZAR || 0);

@@ -28,6 +28,8 @@ import {
   OpportunityMetricsResult,
 } from './propertyMetrics';
 import { calculateFlipMao, calculateRentalMao } from './maoSolver';
+import { EMPTY_ANALYZER_DRAFT } from '@/lib/store/initialData';
+import { sanitizeSafeExternalUrl } from '@/lib/utils/urlSanitizer';
 
 export type BatchScoutStrategy = 'Rental' | 'Flip' | 'BRRRR';
 
@@ -224,9 +226,9 @@ export function scoreBatchDeals(
     let effectiveArrearsZAR = 0;
     let arrearsSource: ScoredBatchDealRow['arrearsSource'] = 'none';
     if (isDistressed) {
-      if (row.knownArrearsZAR > 0) {
-        effectiveArrearsZAR = Math.round(row.knownArrearsZAR);
-        arrearsSource = 'known';
+      if (row.knownArrearsZAR !== null) {
+        effectiveArrearsZAR = Math.max(0, Math.round(row.knownArrearsZAR));
+        arrearsSource = effectiveArrearsZAR > 0 ? 'known' : 'none';
       } else if (applyUnknownArrearsBuffer) {
         effectiveArrearsZAR = calculateUnknownArrearsBufferZAR(
           row.openMarketValueZAR,
@@ -383,6 +385,10 @@ export function scoreBatchDeals(
   });
 }
 
+function getSortableHeadroomZAR(row: ScoredBatchDealRow): number {
+  return row.effectiveIsNoReserve ? row.maoZAR - row.evalPriceZAR : row.maoHeadroomZAR;
+}
+
 export function filterAndSortBatchDeals(
   scoredRows: ScoredBatchDealRow[],
   filterState: BatchDealFilterState
@@ -399,7 +405,10 @@ export function filterAndSortBatchDeals(
     if (filterState.onlyBuyBoxPass && !row.buyBox.meetsBuyBox) {
       return false;
     }
-    if (filterState.onlyPositiveHeadroom && row.maoHeadroomZAR < 0) {
+    if (
+      filterState.onlyPositiveHeadroom &&
+      (row.maoZAR <= 0 || row.maoHeadroomZAR <= 0)
+    ) {
       return false;
     }
     if (query) {
@@ -421,7 +430,7 @@ export function filterAndSortBatchDeals(
   return [...filtered].sort((a, b) => {
     switch (filterState.sortBy) {
       case 'maoHeadroom':
-        return b.maoHeadroomZAR - a.maoHeadroomZAR;
+        return getSortableHeadroomZAR(b) - getSortableHeadroomZAR(a);
       case 'priceToOmv': {
         if (a.priceToOmvPercent === null && b.priceToOmvPercent === null) return 0;
         if (a.priceToOmvPercent === null) return 1;
@@ -448,7 +457,7 @@ export function filterAndSortBatchDeals(
         const ratioB =
           b.buyBox.totalCount > 0 ? b.buyBox.passedCount / b.buyBox.totalCount : 0;
         if (ratioA !== ratioB) return ratioB - ratioA;
-        return b.maoHeadroomZAR - a.maoHeadroomZAR;
+        return getSortableHeadroomZAR(b) - getSortableHeadroomZAR(a);
       }
     }
   });
@@ -520,6 +529,7 @@ export function buildOpportunityFromBatchRow(
   if (scoredRow.arrearsSource === 'assumed_10pct') {
     notesParts.push('Includes conservative 10% OMV municipal arrears buffer.');
   }
+  const safeListingUrl = sanitizeSafeExternalUrl(input.listingUrl);
 
   return {
     id: `opp-scout-${Date.now()}-${input.rowNumber}-${Math.random().toString(36).slice(2, 6)}`,
@@ -582,8 +592,8 @@ export function buildOpportunityFromBatchRow(
       : undefined,
     sheriffOffice: scoredRow.isAnyAuction ? input.sheriffOffice : undefined,
     auctionDate: scoredRow.isAnyAuction ? input.auctionDate : undefined,
-    driveVault: input.listingUrl
-      ? { masterFolderUrl: input.listingUrl }
+    driveVault: safeListingUrl
+      ? { masterFolderUrl: safeListingUrl }
       : undefined,
     costs: scoredRow.costs,
     grossYield: scoredRow.metrics.grossYield,
@@ -609,13 +619,25 @@ export function buildAnalyzerDraftPatchFromBatchRow(
   const { input } = scoredRow;
   const isSheriff = input.source === 'Sheriff Auction';
   const isPrivateAuction = input.source === 'High-Street Auction';
+  const safeListingUrl = sanitizeSafeExternalUrl(input.listingUrl);
+  const rawNotes = input.notes?.trim() ?? '';
+  const notes =
+    safeListingUrl && !rawNotes.includes(safeListingUrl)
+      ? rawNotes
+        ? `${rawNotes}\nListing URL: ${safeListingUrl}`
+        : `Listing URL: ${safeListingUrl}`
+      : rawNotes;
 
   return {
+    ...EMPTY_ANALYZER_DRAFT,
     title: input.title,
     address: input.address,
     city: scoredRow.matchedNodeName || input.suburbCity,
     province: scoredRow.province,
     propertyType: input.propertyType,
+    agmDate: undefined,
+    numberOfUnits: 1,
+    floorAreaSqm: 0,
     source: input.source,
     strategy: options.strategy,
     openMarketValue: input.openMarketValueZAR,
@@ -626,9 +648,17 @@ export function buildAnalyzerDraftPatchFromBatchRow(
     monthlyRates: scoredRow.monthlyRatesZAR,
     annualInsurance: scoredRow.annualInsuranceZAR,
     targetExitPrice: input.openMarketValueZAR,
+    holdingPeriodMonths: 6,
     vacancyRatePercent: scoredRow.vacancyRatePercent,
     managementFeePercent: 8.0,
     agencyVatApplicable: true,
+    monthlyMaintenanceReserveZAR: 800,
+    monthlyPrepaidVendingFeeZAR: 150,
+    monthlyCommunalServicesZAR: 0,
+    tenantPlacementFeePercent: 0,
+    annualSpvAdminAuditFeeZAR: 0,
+    refinanceLtvPercent: 75,
+    extraMonthlyPaymentZAR: 0,
     isVatInclusiveDeveloperSale: scoredRow.isVatInclusiveDeveloperSale,
     loanToValue: scoredRow.ltvPercent,
     depositZAR: scoredRow.depositZAR,
@@ -649,5 +679,27 @@ export function buildAnalyzerDraftPatchFromBatchRow(
     sheriffOffice: scoredRow.isAnyAuction ? input.sheriffOffice : undefined,
     auctionDate: scoredRow.isAnyAuction ? input.auctionDate : undefined,
     auctionRegistrationFeeZAR: undefined,
+    occupantRisk: undefined,
+    zoningProfile: undefined,
+    bondCancellationFeeZAR: undefined,
+    earlyTerminationNoticeGiven: true,
+    earlyTerminationPenaltyZAR: undefined,
+    exitCommissionPercent: undefined,
+    developmentType: undefined,
+    developmentExitMode: undefined,
+    unitsRetainedCount: undefined,
+    hardCostPerSqmZAR: undefined,
+    contingencyPercent: undefined,
+    softCostAllowancePercent: undefined,
+    useCustomSoftCosts: undefined,
+    softCosts: undefined,
+    preApprovalMonths: undefined,
+    constructionMonths: undefined,
+    monthlyPreApprovalBurnZAR: undefined,
+    monthlyConstructionBurnZAR: undefined,
+    seniorDebtLtcPercent: undefined,
+    sCurveUtilizationPercent: undefined,
+    preSalesHurdlePercent: undefined,
+    notes,
   };
 }

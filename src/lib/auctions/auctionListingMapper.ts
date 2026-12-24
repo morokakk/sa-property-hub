@@ -278,6 +278,38 @@ export function normalizeSheetRowToDbInsert(
   };
 }
 
+export interface PartitionedAuctionSyncRows {
+  publishableRows: AuctionListingDbInsert[];
+  statusUpdateRows: AuctionListingDbInsert[];
+}
+
+/**
+ * Deduplicates all valid normalized rows by dedupe_key (last entry wins across all statuses)
+ * and partitions them into publishable upserts (Verified/Published) vs. status transitions
+ * for already-existing rows (Cancelled/Expired/New).
+ */
+export function partitionSyncNormalizedRows(
+  rows: readonly AuctionListingDbInsert[]
+): PartitionedAuctionSyncRows {
+  const byKey = new Map<string, AuctionListingDbInsert>();
+  for (const row of rows) {
+    byKey.set(row.dedupe_key, row);
+  }
+
+  const publishableRows: AuctionListingDbInsert[] = [];
+  const statusUpdateRows: AuctionListingDbInsert[] = [];
+
+  for (const row of byKey.values()) {
+    if (row.sync_status === 'Verified' || row.sync_status === 'Published') {
+      publishableRows.push(row);
+    } else {
+      statusUpdateRows.push(row);
+    }
+  }
+
+  return { publishableRows, statusUpdateRows };
+}
+
 /**
  * Keeps only Verified/Published rows and deduplicates by dedupe_key (last entry wins).
  */

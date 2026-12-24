@@ -72,14 +72,14 @@ export function normalizeHeader(header: string): string {
  */
 export function parseNumber(val: unknown): number | null {
   if (val === undefined || val === null || val === '') return null;
-  if (typeof val === 'number') return isNaN(val) ? null : val;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
   const cleaned = val
     .toString()
     .replace(/[R\s,ZAR%]/gi, '')
     .trim();
   if (cleaned === '') return null;
   const num = Number(cleaned);
-  return isNaN(num) ? null : num;
+  return Number.isFinite(num) ? num : null;
 }
 
 /**

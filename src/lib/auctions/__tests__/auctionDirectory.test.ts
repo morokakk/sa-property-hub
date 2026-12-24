@@ -18,6 +18,7 @@ import {
   parseOptionalZarAmount,
   parseSheetPayloadToRowObjects,
   parseZarAmount,
+  partitionSyncNormalizedRows,
 } from '../auctionListingMapper';
 import {
   calculatePrivateAuctionCommissionZAR,
@@ -267,14 +268,15 @@ describe('auctionDirectory helpers', () => {
   });
 
   it('builds AnalyzerDraft accurately for Sheriff Reserve Set, No Reserve + OMV, Undisclosed zero-price, High-Street, and Vacant Land', () => {
-    // 1. Sheriff Auction with Reserve Set
+    // 1. Sheriff Auction with Reserve Set (estOmvZAR is null -> buffer OFF, arrears 0)
     const sheriffDraft = buildAnalyzerDraftFromAuctionListing(BASE_LISTINGS[0]);
     expect(sheriffDraft.source).toBe('Sheriff Auction');
     expect(sheriffDraft.purchasePrice).toBe(500_000);
     expect(sheriffDraft.auctionReservePriceZAR).toBe(500_000);
     expect(sheriffDraft.isNoReserveAuction).toBe(false);
     expect(sheriffDraft.sheriffVatRegistered).toBe(true);
-    expect(sheriffDraft.useUnknownArrearsBuffer).toBe(true);
+    expect(sheriffDraft.useUnknownArrearsBuffer).toBe(false);
+    expect(sheriffDraft.municipalArrears).toBe(0);
     expect(sheriffDraft.auctioneerCommission).toBe(
       calculateSheriffCommissionZAR(500_000, true).total
     );
@@ -298,12 +300,14 @@ describe('auctionDirectory helpers', () => {
     expect(zeroDraft.purchasePrice).toBe(0);
     expect(zeroDraft.auctioneerCommission).toBe(0);
 
-    // 4. No Reserve with Est. OMV -> 70% fallback, node matched city
+    // 4. No Reserve with Est. OMV -> 70% fallback, node matched city, 10% OMV arrears buffer applied immediately
     const noReserveDraft = buildAnalyzerDraftFromAuctionListing(BASE_LISTINGS[3]);
     expect(noReserveDraft.isNoReserveAuction).toBe(true);
     expect(noReserveDraft.auctionReservePriceZAR).toBe(0);
     expect(noReserveDraft.purchasePrice).toBe(1_050_000);
     expect(noReserveDraft.city).toBe('Sandton & Bryanston');
+    expect(noReserveDraft.useUnknownArrearsBuffer).toBe(true);
+    expect(noReserveDraft.municipalArrears).toBe(150_000);
     expect(noReserveDraft.auctioneerCommission).toBe(
       calculateSheriffCommissionZAR(1_050_000, true).total
     );
@@ -388,6 +392,14 @@ describe('auctionDirectory helpers', () => {
     const rentOpp = buildScreeningOpportunityFromAuctionListing(BASE_LISTINGS[3], 10.75);
     expect(rentOpp.strategy).toBe('Rental');
     expect(rentOpp.monthlyRentalEstimate).toBe(13_500);
+    expect(rentOpp.useUnknownArrearsBuffer).toBe(true);
+    expect(rentOpp.municipalArrearsZAR).toBe(150_000);
+    expect(rentOpp.initialCapitalRequired).toBe(
+      rentOpp.costs.totalAcquisitionCost + rentOpp.auctioneerCommissionZAR! + 150_000
+    );
+
+    expect(opp.useUnknownArrearsBuffer).toBe(false);
+    expect(opp.municipalArrearsZAR).toBe(0);
   });
 });
 
@@ -526,5 +538,38 @@ describe('auctionListingMapper helpers', () => {
     });
     expect(mapped.reservePriceZAR).toBe(791_592);
     expect(mapped.estOmvZAR).toBeNull();
+  });
+
+  it('partitions Cancelled, Expired, and New rows into statusUpdateRows and lets later Cancelled supersede earlier Published', () => {
+    const base = {
+      gazette_number: '55917',
+      gazette_pub_date: '2026-12-18',
+      auction_channel: 'Sheriff Auction' as const,
+      auction_date: '2027-02-15',
+      province: 'Gauteng',
+      city_suburb: 'Sandton',
+      physical_address: '1 Test St',
+      property_type: 'Freehold House',
+      sheriff_or_auctioneer: 'Sheriff Sandton',
+      reserve_status: 'Reserve Set' as const,
+      reserve_price_zar: 500_000,
+    };
+
+    const partitioned = partitionSyncNormalizedRows([
+      { ...base, dedupe_key: 'K1', sync_status: 'Published' },
+      { ...base, dedupe_key: 'K2', sync_status: 'Verified' },
+      { ...base, dedupe_key: 'K1', sync_status: 'Cancelled' },
+      { ...base, dedupe_key: 'K3', sync_status: 'Expired' },
+      { ...base, dedupe_key: 'K4', sync_status: 'New' },
+    ]);
+
+    expect(partitioned.publishableRows.map((r) => r.dedupe_key)).toEqual(['K2']);
+    expect(
+      partitioned.statusUpdateRows.map((r) => ({ key: r.dedupe_key, status: r.sync_status }))
+    ).toEqual([
+      { key: 'K1', status: 'Cancelled' },
+      { key: 'K3', status: 'Expired' },
+      { key: 'K4', status: 'New' },
+    ]);
   });
 });
