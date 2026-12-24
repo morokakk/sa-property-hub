@@ -45,6 +45,7 @@ export interface FlipActivePipelineProps {
   onExportBOQCSV?: () => void;
   onToggleDrawPhase?: (phaseKey: keyof NonNullable<FlipProject['drawSchedule']>) => void;
   onSyncLedgerToDeal?: () => void;
+  onDeleteFlip?: () => void;
   onSwitchToArchive?: () => void;
   soldFlipsCount?: number;
   openTasksCount?: number;
@@ -68,6 +69,7 @@ export function FlipActivePipeline({
   onExportBOQCSV = () => {},
   onToggleDrawPhase = () => {},
   onSyncLedgerToDeal,
+  onDeleteFlip,
   onSwitchToArchive,
   soldFlipsCount = 0,
   openTasksCount = 0,
@@ -137,6 +139,7 @@ export function FlipActivePipeline({
         onOpenEdit={() => onOpenModal('editFlip')}
         onOpenExit={() => onOpenModal('exit')}
         onOpenConvert={() => onOpenModal('convert')}
+        onOpenDelete={onDeleteFlip}
         openTasksCount={openTasksCount}
         overdueTasksCount={overdueTasksCount}
         onOpenTasks={() => onOpenModal('tasks')}

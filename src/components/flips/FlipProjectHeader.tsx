@@ -18,6 +18,7 @@ import {
   ChevronDown,
   Coins,
   ListTodo,
+  Trash2,
 } from 'lucide-react';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { formatZoningTransitionLabel } from '@/lib/calculations/zoning';
@@ -29,6 +30,7 @@ export interface FlipProjectHeaderProps {
   onOpenEdit: () => void;
   onOpenExit: () => void;
   onOpenConvert: () => void;
+  onOpenDelete?: () => void;
   openTasksCount?: number;
   overdueTasksCount?: number;
   onOpenTasks?: () => void;
@@ -43,6 +45,7 @@ export function FlipProjectHeader({
   onOpenEdit,
   onOpenExit,
   onOpenConvert,
+  onOpenDelete,
   openTasksCount = 0,
   overdueTasksCount = 0,
   onOpenTasks,
@@ -417,6 +420,29 @@ export function FlipProjectHeader({
                   </div>
                 </div>
               </button>
+
+              {onOpenDelete && (
+                <>
+                  <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    data-testid="flips-delete-project-btn"
+                    onClick={() => {
+                      setIsExitMenuOpen(false);
+                      onOpenDelete();
+                    }}
+                    className="w-full text-left px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
+                    <div>
+                      <div className="font-bold text-rose-700">Delete Project</div>
+                      <div className="text-[10px] text-slate-500 font-normal">
+                        Permanently remove flip &amp; linked tasks
+                      </div>
+                    </div>
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

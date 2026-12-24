@@ -17,9 +17,10 @@ const SupplierDirectoryModal = dynamic(() => import('@/components/common/Supplie
 const DelayMatrixModal = dynamic(() => import('@/components/flips/DelayMatrixModal'), { ssr: false });
 const ProjectTasksModal = dynamic(() => import('@/components/common/ProjectTasksModal'), { ssr: false });
 import ImportDropdown from '@/components/common/ImportDropdown';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import { Plus, Store } from 'lucide-react';
 import { usePortfolioStore, countMissingFlipReminders } from '@/lib/store/usePortfolioStore';
-import type { BOQItem } from '@/types';
+import type { BOQItem, FlipProject } from '@/types';
 import { exportFlipBOQCSV } from '@/lib/export/csvExport';
 import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
 import { formatDateParts } from '@/lib/calculations/recurrence';
@@ -38,6 +39,7 @@ export default function FlipsManagerPage() {
   const [convertedRentalId, setConvertedRentalId] = React.useState<string | null>(null);
   const [editingBoqItem, setEditingBoqItem] = React.useState<BOQItem | null>(null);
   const [syncNotice, setSyncNotice] = React.useState<string | null>(null);
+  const [pendingDeleteFlip, setPendingDeleteFlip] = React.useState<FlipProject | null>(null);
 
   const showSyncNotice = React.useCallback((message: string) => {
     setSyncNotice(message);
@@ -153,6 +155,7 @@ export default function FlipsManagerPage() {
                 `Synced Capital Raised to R ${committed.toLocaleString('en-ZA')} from ${activeCount} active ledger ${activeCount === 1 ? 'facility' : 'facilities'}.`
               );
             }}
+            onDeleteFlip={() => active && setPendingDeleteFlip(active)}
             onSwitchToArchive={() => selection.setViewTab('archive')}
             soldFlipsCount={selection.completedFlips.length}
             openTasksCount={activeFlipTasksMeta.openCount}
@@ -239,6 +242,29 @@ export default function FlipsManagerPage() {
         </>
       )}
       <SupplierDirectoryModal isOpen={modals.isOpen('supplier')} onClose={modals.closeModal} />
+      <ConfirmActionModal
+        isOpen={Boolean(pendingDeleteFlip)}
+        title="Delete Flip Project"
+        message={
+          pendingDeleteFlip
+            ? `Permanently delete "${pendingDeleteFlip.title}"? This removes the flip project, its BOQ, and linked tasks. Any linked funding facilities will be unlinked.`
+            : ''
+        }
+        confirmLabel="Delete Project"
+        cancelLabel="Cancel"
+        tone="danger"
+        onCancel={() => setPendingDeleteFlip(null)}
+        onConfirm={() => {
+          if (!pendingDeleteFlip) return;
+          const deleteId = pendingDeleteFlip.id;
+          const deletedTitle = pendingDeleteFlip.title;
+          const remainingActive = selection.activeFlips.filter((f) => f.id !== deleteId);
+          usePortfolioStore.getState().deleteFlip(deleteId);
+          selection.setSelectedFlipId(remainingActive[0]?.id ?? '');
+          setPendingDeleteFlip(null);
+          showSyncNotice(`Deleted flip project "${deletedTitle}".`);
+        }}
+      />
     </div>
   );
 }
