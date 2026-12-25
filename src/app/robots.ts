@@ -4,8 +4,8 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: '*',
-      allow: ['/', '/welcome', '/analyzer', '/privacy', '/get-started'],
-      disallow: ['/dashboard', '/settings', '/funding', '/tasks', '/statement/', '/deal-room/', '/about'],
+      allow: ['/', '/analyzer', '/auctions', '/privacy', '/get-started'],
+      disallow: ['/dashboard', '/settings', '/funding', '/tasks', '/statement/', '/deal-room/', '/invite/', '/about'],
     },
     sitemap: 'https://www.moremelaproperties.co.za/sitemap.xml',
   };

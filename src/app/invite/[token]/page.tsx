@@ -6,8 +6,8 @@ import MandateInviteClient from '@/components/mandates/MandateInviteClient';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Property Management Mandate Invitation | MoreMela Property Hub',
-  description: 'Review and accept a property management mandate on MoreMela Property Hub.',
+  title: 'Property Management Mandate Invitation | Moremela Property Hub',
+  description: 'Review and accept a property management mandate on Moremela Property Hub.',
   robots: {
     index: false,
     follow: false,

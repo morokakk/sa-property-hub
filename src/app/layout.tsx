@@ -16,10 +16,11 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://www.moremelaproperties.co.za'),
   title: 'Moremela Property Investment Hub | Real Estate Portfolio Dashboard',
   description:
-    'Unified South African real estate investment dashboard for flips, rentals, capital sourcing, and deal flow with ZAR formatting and SARS tax calculations.',
+    'South African property underwriting for Sheriff & private auctions, rentals, flips, developments, and manager mandates in ZAR.',
   openGraph: {
     title: 'Moremela Property Investment Hub',
-    description: 'South African real estate underwriting, flips, rentals & deal flow in ZAR.',
+    description:
+      'South African property underwriting for Sheriff & private auctions, rentals, flips, developments, and manager mandates in ZAR.',
     url: 'https://www.moremelaproperties.co.za',
     siteName: 'Moremela Properties',
     images: [{ url: '/apple-icon.png', width: 180, height: 180, alt: 'Moremela Properties' }],
@@ -29,6 +30,8 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary',
     title: 'Moremela Property Investment Hub',
+    description:
+      'South African property underwriting for Sheriff & private auctions, rentals, flips, developments, and manager mandates in ZAR.',
     images: ['/apple-icon.png'],
   },
   icons: {
@@ -58,7 +61,14 @@ const softwareApplicationJsonLd = {
     logo: 'https://www.moremelaproperties.co.za/icon-192.png',
   },
   description:
-    'South African property underwriting for SARS transfer duty, LSSA conveyancing tariffs, flips, and rentals.',
+    'South African property underwriting for SARS transfer duty, LSSA conveyancing tariffs, Rule 68 Sheriff auction commission & MAO solver, rental portfolio & managing-agent commission invoicing, buy-and-flip BOQ, and property development feasibility.',
+  featureList: [
+    'SARS transfer duty and LSSA conveyancing tariffs',
+    'Rule 68 Sheriff auction commission and MAO walk-away bid solver',
+    'Rental portfolio tracking and managing-agent commission invoicing',
+    'Buy-and-flip BOQ and holding-cost tracking',
+    'Property development feasibility and funding tracker',
+  ],
 };
 
 export default function RootLayout({
