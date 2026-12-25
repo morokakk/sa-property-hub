@@ -21,6 +21,7 @@ import {
   sanitizeFeedbackRoute,
   sanitizeFeedbackUserId,
 } from '@/lib/feedback/sanitizeFeedbackRoute';
+import { checkPersistentRateLimit } from '@/lib/security/persistentRateLimit';
 
 export type {
   FeedbackDiagnosticsPayload,
@@ -34,32 +35,12 @@ export interface SendFeedbackEmailResult {
   error?: string;
 }
 
-// In-memory rate limiting maps (IP/client -> timestamp array)
-const rateLimitMap = new Map<string, number[]>();
-const voiceRateLimitMap = new Map<string, number[]>();
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const RATE_LIMIT_WINDOW_SECONDS = 15 * 60; // 15 minutes
 const MAX_REQUESTS_PER_WINDOW = 10;
 const MAX_VOICE_REQUESTS_PER_WINDOW = 3;
-const MAX_RATE_LIMIT_KEYS = 500;
 const MAX_MESSAGE_LENGTH = 5000;
 const MAX_DIAGNOSTIC_VALUE_LENGTH = 500;
 const MAX_DIAGNOSTICS_KEYS = 10;
-
-function pruneRateLimitMap(map: Map<string, number[]>, now: number): void {
-  for (const [key, timestamps] of map.entries()) {
-    const valid = timestamps.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
-    if (valid.length === 0) {
-      map.delete(key);
-    } else if (valid.length !== timestamps.length) {
-      map.set(key, valid);
-    }
-  }
-  while (map.size >= MAX_RATE_LIMIT_KEYS) {
-    const oldestKey = map.keys().next().value;
-    if (oldestKey === undefined) break;
-    map.delete(oldestKey);
-  }
-}
 
 function sanitizeDiagnostics(
   diagnostics?: SendFeedbackEmailPayload['diagnostics']
@@ -105,39 +86,30 @@ export async function sendFeedbackEmail(
         // Fallback when headers context is unavailable
       }
 
-      const now = Date.now();
-      pruneRateLimitMap(rateLimitMap, now);
-      pruneRateLimitMap(voiceRateLimitMap, now);
+      if (hasVoiceAttachment) {
+        const voiceLimit = await checkPersistentRateLimit({
+          bucketKey: `feedback:voice:${clientIp}`,
+          maxRequests: MAX_VOICE_REQUESTS_PER_WINDOW,
+          windowSeconds: RATE_LIMIT_WINDOW_SECONDS,
+        });
+        if (!voiceLimit.allowed) {
+          return {
+            success: false,
+            error: 'Voice feedback rate limit exceeded. Please wait a few minutes or submit typed feedback instead.',
+          };
+        }
+      }
 
-      const timestamps = (rateLimitMap.get(clientIp) || []).filter(
-        (ts) => now - ts < RATE_LIMIT_WINDOW_MS
-      );
-
-      if (timestamps.length >= MAX_REQUESTS_PER_WINDOW) {
+      const generalLimit = await checkPersistentRateLimit({
+        bucketKey: `feedback:all:${clientIp}`,
+        maxRequests: MAX_REQUESTS_PER_WINDOW,
+        windowSeconds: RATE_LIMIT_WINDOW_SECONDS,
+      });
+      if (!generalLimit.allowed) {
         return {
           success: false,
           error: 'Rate limit exceeded. Please wait a few minutes before submitting additional feedback.',
         };
-      }
-
-      const voiceTimestamps = hasVoiceAttachment
-        ? (voiceRateLimitMap.get(clientIp) || []).filter(
-            (ts) => now - ts < RATE_LIMIT_WINDOW_MS
-          )
-        : [];
-
-      if (hasVoiceAttachment && voiceTimestamps.length >= MAX_VOICE_REQUESTS_PER_WINDOW) {
-        return {
-          success: false,
-          error: 'Voice feedback rate limit exceeded. Please wait a few minutes or submit typed feedback instead.',
-        };
-      }
-
-      timestamps.push(now);
-      rateLimitMap.set(clientIp, timestamps);
-      if (hasVoiceAttachment) {
-        voiceTimestamps.push(now);
-        voiceRateLimitMap.set(clientIp, voiceTimestamps);
       }
     }
 

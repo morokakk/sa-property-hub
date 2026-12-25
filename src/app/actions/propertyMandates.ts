@@ -26,6 +26,10 @@ import {
   generateMandateInviteEmailHtml,
 } from '@/lib/email/mandateInviteEmailTemplate';
 import { resolveTrustedAppOrigin } from '@/lib/url/resolveTrustedAppOrigin';
+import {
+  checkPersistentRateLimit,
+  type PersistentRateLimitResult,
+} from '@/lib/security/persistentRateLimit';
 
 const VALID_ACCESS_LEVELS = new Set<MandateAccessLevel>(['ops_manager', 'full_agent']);
 const VALID_COLLECTION_MODELS = new Set<MandateCollectionModel>(['owner_direct', 'agency_trust']);
@@ -37,23 +41,26 @@ const VALID_COMMISSION_BASES = new Set<MandateCommissionBasis>([
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const inviteEmailRateMap = new Map<string, number[]>();
 const INVITE_EMAIL_MAX_PER_HOUR = 3;
-const ONE_HOUR_MS = 60 * 60 * 1000;
+const INVITE_EMAIL_WINDOW_SECONDS = 60 * 60;
 
-function checkInviteEmailRateLimit(mandateId: string): boolean {
-  if (process.env.NODE_ENV === 'test') {
-    return true;
+async function checkInviteEmailRateLimit(key: string): Promise<PersistentRateLimitResult> {
+  if (
+    process.env.NODE_ENV === 'test' &&
+    process.env.ENABLE_MANDATE_RATE_LIMIT_IN_TEST !== 'true'
+  ) {
+    return {
+      allowed: true,
+      remaining: INVITE_EMAIL_MAX_PER_HOUR,
+      retryAfterSeconds: 0,
+      backend: 'memory',
+    };
   }
-  const now = Date.now();
-  const recent = (inviteEmailRateMap.get(mandateId) || []).filter((ts) => now - ts < ONE_HOUR_MS);
-  if (recent.length >= INVITE_EMAIL_MAX_PER_HOUR) {
-    inviteEmailRateMap.set(mandateId, recent);
-    return false;
-  }
-  recent.push(now);
-  inviteEmailRateMap.set(mandateId, recent);
-  return true;
+  return checkPersistentRateLimit({
+    bucketKey: `invite:${key}`,
+    maxRequests: INVITE_EMAIL_MAX_PER_HOUR,
+    windowSeconds: INVITE_EMAIL_WINDOW_SECONDS,
+  });
 }
 
 function buildInviteUrl(inviteToken: string, appOrigin?: string): string {
@@ -92,7 +99,8 @@ async function dispatchMandateInviteEmail(params: {
   expiresAt: string;
   inviteUrl: string;
 }): Promise<{ emailSent: boolean; emailError?: string }> {
-  if (!checkInviteEmailRateLimit(params.mandateId)) {
+  const rateLimit = await checkInviteEmailRateLimit(params.mandateId);
+  if (!rateLimit.allowed) {
     return {
       emailSent: false,
       emailError: 'Rate limit reached: maximum 3 invite emails per hour for this mandate.',
@@ -641,7 +649,8 @@ export async function bulkCreatePropertyMandates(
 
   if (createdEmailItems.length > 0) {
     const rateKey = `bulk:${user.id}:${normalizedEmail}`;
-    if (!checkInviteEmailRateLimit(rateKey)) {
+    const rateLimit = await checkInviteEmailRateLimit(rateKey);
+    if (!rateLimit.allowed) {
       emailSent = false;
       emailError = 'Rate limit reached: maximum 3 bulk invite emails per hour for this manager.';
     } else {

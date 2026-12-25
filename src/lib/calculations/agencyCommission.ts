@@ -135,27 +135,116 @@ export function sumContractualRentForProperty(
   return round2(clampNonNegative(Number(fallbackMonthlyGrossRentZAR ?? 0)));
 }
 
+export interface SumCollectedRentOptions {
+  leases?: ReadonlyArray<{ id?: string | null; monthlyRentZAR?: number | null; status?: string | null }> | null;
+  archivedLeases?: ReadonlyArray<{ id?: string | null; monthlyRentZAR?: number | null }> | null;
+  monthlyGrossRentZAR?: number | null;
+}
+
+export interface CommissionPaymentAllocationInput {
+  periodMonth?: string | null;
+  month?: string | null;
+  amountZAR?: number | null;
+  category?: string | null;
+  type?: string | null;
+}
+
+export interface CommissionPaymentRecordInput {
+  leaseId?: string | null;
+  periodMonth?: string | null;
+  amountReceivedZAR?: number | null;
+  allocations?: ReadonlyArray<CommissionPaymentAllocationInput> | null;
+}
+
 /**
- * Sums positive `amountReceivedZAR` payment records whose `periodMonth` matches `billingMonth` (YYYY-MM).
+ * Sums rent-only collected payments for `billingMonth` (YYYY-MM).
+ *
+ * Parity rule with server-side `public.manager_create_commission_invoice`:
+ * 1. When a payment record has a non-empty `allocations` array, attribute each non-utility
+ *    allocation's `amountZAR` to its target `periodMonth` (or legacy `month`, falling back to
+ *    parent `periodMonth`). Fall back to top-level `periodMonth` + `amountReceivedZAR` only
+ *    when `allocations` is absent or empty.
+ * 2. When `options` is provided, group attributed amounts per `leaseId` (or `'__unassigned__'`)
+ *    and cap each bucket at that lease's contractual `monthlyRentZAR` (`leases` -> `archivedLeases`
+ *    -> property contractual rent fallback) so bundled municipal utility recoveries never inflate
+ *    commissionable rent.
  */
 export function sumCollectedRentForPeriod(
-  paymentRecords:
-    | ReadonlyArray<{ periodMonth?: string | null; amountReceivedZAR?: number | null }>
-    | null
-    | undefined,
-  billingMonth: string
+  paymentRecords: ReadonlyArray<CommissionPaymentRecordInput> | null | undefined,
+  billingMonth: string,
+  options?: SumCollectedRentOptions
 ): number {
   const target = typeof billingMonth === 'string' ? billingMonth.trim() : '';
   if (!target || !Array.isArray(paymentRecords) || paymentRecords.length === 0) return 0;
 
-  let total = 0;
+  const buckets = new Map<string, number>();
+  const addToBucket = (bucketKey: string, rawAmount: unknown) => {
+    const amt = Number(rawAmount);
+    if (!Number.isFinite(amt) || amt <= 0) return;
+    buckets.set(bucketKey, (buckets.get(bucketKey) ?? 0) + amt);
+  };
+
   for (const record of paymentRecords) {
-    if (!record || record.periodMonth !== target) continue;
-    const amt = Number(record.amountReceivedZAR);
-    if (Number.isFinite(amt) && amt > 0) {
-      total += amt;
+    if (!record) continue;
+    const bucketKey = (record.leaseId || '').trim() || '__unassigned__';
+    const allocs = record.allocations;
+
+    if (Array.isArray(allocs) && allocs.length > 0) {
+      for (const alloc of allocs) {
+        if (!alloc) continue;
+        const category = String(alloc.category || '').trim().toLowerCase();
+        const type = String(alloc.type || '').trim().toLowerCase();
+        if (category === 'utilities' || type === 'utilities') continue;
+        const allocMonth = String(alloc.periodMonth || alloc.month || record.periodMonth || '').trim();
+        if (allocMonth !== target) continue;
+        addToBucket(bucketKey, alloc.amountZAR);
+      }
+    } else {
+      const recordMonth = String(record.periodMonth || '').trim();
+      if (recordMonth !== target) continue;
+      addToBucket(bucketKey, record.amountReceivedZAR);
     }
   }
+
+  let total = 0;
+  if (!options) {
+    for (const bucketSum of buckets.values()) {
+      total += bucketSum;
+    }
+    return round2(total);
+  }
+
+  const leaseCapById = new Map<string, number>();
+  if (Array.isArray(options.leases)) {
+    for (const lease of options.leases) {
+      const leaseId = String(lease?.id || '').trim();
+      const rent = Number(lease?.monthlyRentZAR);
+      if (leaseId && Number.isFinite(rent) && rent > 0 && !leaseCapById.has(leaseId)) {
+        leaseCapById.set(leaseId, rent);
+      }
+    }
+  }
+  if (Array.isArray(options.archivedLeases)) {
+    for (const archived of options.archivedLeases) {
+      const leaseId = String(archived?.id || '').trim();
+      const rent = Number(archived?.monthlyRentZAR);
+      if (leaseId && Number.isFinite(rent) && rent > 0 && !leaseCapById.has(leaseId)) {
+        leaseCapById.set(leaseId, rent);
+      }
+    }
+  }
+
+  const propertyFallbackCap = sumContractualRentForProperty(
+    options.leases,
+    options.monthlyGrossRentZAR
+  );
+
+  for (const [bucketKey, bucketSum] of buckets.entries()) {
+    const leaseCap = bucketKey !== '__unassigned__' ? (leaseCapById.get(bucketKey) ?? 0) : 0;
+    const effectiveCap = leaseCap > 0 ? leaseCap : propertyFallbackCap;
+    total += effectiveCap > 0 ? Math.min(bucketSum, effectiveCap) : bucketSum;
+  }
+
   return round2(total);
 }
 
@@ -282,7 +371,11 @@ export function buildBulkCommissionPreviewRows(input: {
     if (mandate.accessLevel !== 'full_agent' || mandate.status !== 'active') continue;
 
     const commissionBasis = resolveCommissionBasis(mandate.commissionBasis);
-    const collectedRentZAR = sumCollectedRentForPeriod(prop.paymentRecords, billingMonth);
+    const collectedRentZAR = sumCollectedRentForPeriod(prop.paymentRecords, billingMonth, {
+      leases: prop.leases,
+      archivedLeases: prop.archivedLeases,
+      monthlyGrossRentZAR: prop.monthlyGrossRentZAR,
+    });
     const contractualRentZAR = sumContractualRentForProperty(prop.leases, prop.monthlyGrossRentZAR);
     const calc = calculateAgencyCommission({
       collectedRentZAR,

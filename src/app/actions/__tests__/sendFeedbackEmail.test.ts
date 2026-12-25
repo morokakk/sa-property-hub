@@ -7,6 +7,7 @@ import {
   generateFeedbackEmailHtml,
   parseContactDetails,
 } from '@/lib/feedback/feedbackEmailTemplate';
+import { resetInMemoryRateLimits } from '@/lib/security/persistentRateLimit';
 
 const mockSend = vi.fn();
 const mockHeaders = vi.fn();
@@ -43,7 +44,9 @@ describe('sendFeedbackEmail Server Action', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetInMemoryRateLimits();
     process.env = { ...originalEnv };
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   });
 
   afterEach(() => {

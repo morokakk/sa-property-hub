@@ -390,6 +390,41 @@ describe('managedPropertyWrites server actions (Phase 2A)', () => {
     expect(mockRpc).toHaveBeenCalledTimes(ESCALATION_RATE_LIMIT_MAX + 1);
   });
 
+  it('enforces persistent Postgres consume_rate_limit retryAfterSeconds when SUPABASE_SERVICE_ROLE_KEY is set', async () => {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-secret';
+    process.env.RESEND_API_KEY = 're_test_123';
+
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'consume_rate_limit') {
+        return {
+          data: [{ allowed: false, remaining: 0, retry_after_seconds: 125 }],
+          error: null,
+        };
+      }
+      return { data: null, error: null };
+    });
+
+    const blocked = await createOwnerEscalation({
+      mandateId: 'mandate-1',
+      propertyId: 'prop-pg-rl',
+      category: 'maintenance_approval',
+      title: 'Alert',
+      message: 'Blocked by Postgres limiter',
+      accessToken: 'tok',
+    });
+
+    expect(blocked.success).toBe(false);
+    expect(blocked.emailSent).toBe(false);
+    expect(blocked.error).toContain('Too many owner notifications');
+    expect(blocked.error).toContain('3 minutes');
+    expect(mockRpc).toHaveBeenCalledWith('consume_rate_limit', {
+      p_bucket_key: 'escalation:manager-1:prop-pg-rl',
+      p_max_requests: ESCALATION_RATE_LIMIT_MAX,
+      p_window_seconds: 900,
+    });
+    expect(mockResendSend).not.toHaveBeenCalled();
+  });
+
   it('listOwnerMandateActivity is owner-scoped and counts unread owner alerts', async () => {
     mockGetUser.mockResolvedValue({ data: { user: OWNER }, error: null });
     mockFromResult = {

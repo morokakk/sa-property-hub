@@ -4,6 +4,7 @@ import {
   SendStatementEmailPayload,
 } from '../sendStatementEmail';
 import { generateStatementEmailHtml } from '@/lib/email/statementEmailTemplate';
+import { resetInMemoryRateLimits } from '@/lib/security/persistentRateLimit';
 
 const mockSend = vi.fn();
 
@@ -23,7 +24,9 @@ describe('sendStatementEmail Server Action', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetInMemoryRateLimits();
     process.env = { ...originalEnv };
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   });
 
   afterEach(() => {
@@ -419,6 +422,22 @@ describe('sendStatementEmail Server Action', () => {
       expect(callArgs.html).toContain('Nedbank');
       expect(callArgs.html).toContain('1987654321');
       expect(callArgs.html).toContain('UNIT4B-MOKOENA');
+    });
+
+    it('enforces statement email rate limit (5/hour) when enabled in test', async () => {
+      process.env.RESEND_API_KEY = 're_test_12345';
+      process.env.ENABLE_STATEMENT_RATE_LIMIT_IN_TEST = 'true';
+      mockSend.mockResolvedValue({ data: { id: 'msg_rl' }, error: null });
+
+      for (let i = 0; i < 5; i++) {
+        const res = await sendStatementEmail(validPayload);
+        expect(res.success).toBe(true);
+      }
+
+      const blocked = await sendStatementEmail(validPayload);
+      expect(blocked.success).toBe(false);
+      expect(blocked.error).toContain('Rate limit exceeded');
+      expect(mockSend).toHaveBeenCalledTimes(5);
     });
   });
 });

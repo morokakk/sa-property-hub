@@ -624,4 +624,182 @@ describe('agencyCommission calculation engine', () => {
     expect(byId.get('contractual-active')?.commissionBaseZAR).toBe(18000);
     expect(byId.get('contractual-active')?.totalCommissionInclVatZAR).toBe(1800);
   });
+
+  it('caps bundled utility recoveries to contractual lease rent so commission excludes pass-through utilities (P1-1)', () => {
+    const leases = [{ id: 'lease-u1', monthlyRentZAR: 18500, status: 'Occupied' }];
+
+    // Single payment: R 18,500 rent + R 1,493.05 utilities = R 19,993.05
+    const rentOnly = sumCollectedRentForPeriod(
+      [{ leaseId: 'lease-u1', periodMonth: '2026-12', amountReceivedZAR: 19993.05 }],
+      '2026-12',
+      { leases, monthlyGrossRentZAR: 18500 }
+    );
+    expect(rentOnly).toBe(18500);
+
+    const calc = calculateAgencyCommission({
+      collectedRentZAR: rentOnly,
+      commissionPercent: 8,
+      vatApplicable: true,
+      collectionModel: 'agency_trust',
+    });
+    expect(calc.commissionExclVatZAR).toBe(1480);
+    expect(calc.vatAmountZAR).toBe(222);
+    expect(calc.totalCommissionInclVatZAR).toBe(1702);
+    expect(calc.netDisbursementToOwnerZAR).toBe(16798);
+
+    // Split partial payments in the same month cannot bypass the lease cap
+    const splitSameMonth = sumCollectedRentForPeriod(
+      [
+        { leaseId: 'lease-u1', periodMonth: '2026-12', amountReceivedZAR: 10000 },
+        { leaseId: 'lease-u1', periodMonth: '2026-12', amountReceivedZAR: 9993.05 },
+      ],
+      '2026-12',
+      { leases, monthlyGrossRentZAR: 18500 }
+    );
+    expect(splitSameMonth).toBe(18500);
+  });
+
+  it('attributes split-month allocations to target months and skips utility-tagged allocations (P1-1)', () => {
+    const leases = [{ id: 'lease-1', monthlyRentZAR: 18500, status: 'Occupied' }];
+    const paymentRecords = [
+      {
+        leaseId: 'lease-1',
+        periodMonth: '2026-12',
+        amountReceivedZAR: 38200,
+        allocations: [
+          { month: '2026-11', amountZAR: 18500 },
+          { periodMonth: '2026-12', amountZAR: 18500 },
+          { periodMonth: '2026-12', amountZAR: 1200, category: 'utilities' },
+          { periodMonth: '2026-12', amountZAR: 500, type: 'utilities' },
+        ],
+      },
+    ];
+
+    expect(
+      sumCollectedRentForPeriod(paymentRecords, '2026-11', { leases, monthlyGrossRentZAR: 18500 })
+    ).toBe(18500);
+    expect(
+      sumCollectedRentForPeriod(paymentRecords, '2026-12', { leases, monthlyGrossRentZAR: 18500 })
+    ).toBe(18500);
+    expect(
+      sumCollectedRentForPeriod(paymentRecords, '2026-10', { leases, monthlyGrossRentZAR: 18500 })
+    ).toBe(0);
+  });
+
+  it('caps multi-unit leases independently against each lease monthlyRentZAR with archivedLeases fallback (P1-1)', () => {
+    const leases = [{ id: 'lease-a', monthlyRentZAR: 10000, status: 'Occupied' as const }];
+    const archivedLeases = [{ id: 'lease-b', monthlyRentZAR: 8000 }];
+    const paymentRecords = [
+      { leaseId: 'lease-a', periodMonth: '2026-12', amountReceivedZAR: 6000 },
+      { leaseId: 'lease-a', periodMonth: '2026-12', amountReceivedZAR: 5500 }, // exceeds 10k cap
+      { leaseId: 'lease-b', periodMonth: '2026-12', amountReceivedZAR: 9200 }, // exceeds 8k archived cap
+    ];
+
+    expect(
+      sumCollectedRentForPeriod(paymentRecords, '2026-12', {
+        leases,
+        archivedLeases,
+        monthlyGrossRentZAR: 20000,
+      })
+    ).toBe(18000);
+
+    // Unlinked payment falls back to property contractual rent
+    expect(
+      sumCollectedRentForPeriod(
+        [{ periodMonth: '2026-12', amountReceivedZAR: 14500 }],
+        '2026-12',
+        { leases, monthlyGrossRentZAR: 20000 }
+      )
+    ).toBe(10000);
+
+    // Bulk preview rows automatically apply utility-stripped lease caps
+    const rows = buildBulkCommissionPreviewRows({
+      managedRentals: [
+        {
+          id: 'p-multi-cap',
+          title: 'Multi Cap Prop',
+          address: '1 Main Rd',
+          city: 'Johannesburg',
+          propertyType: 'Multi-Unit',
+          leases: [
+            {
+              id: 'lease-a',
+              unitName: 'U1',
+              tenantName: 'T1',
+              leaseStartDate: '2026-01-01',
+              leaseEndDate: '2027-01-01',
+              monthlyRentZAR: 10000,
+              depositHeldZAR: 10000,
+              annualEscalationPercent: 7,
+              status: 'Occupied',
+            },
+          ],
+          archivedLeases: [
+            {
+              id: 'lease-b',
+              unitName: 'U2',
+              tenantName: 'T2',
+              leaseStartDate: '2025-01-01',
+              leaseEndDate: '2026-12-31',
+              monthlyRentZAR: 8000,
+              depositHeldZAR: 8000,
+              annualEscalationPercent: 7,
+              status: 'Occupied',
+              archivedAt: '2026-12-31T00:00:00Z',
+              archivedReason: 'lease_ended',
+            } as any,
+          ],
+          applicants: [],
+          monthlyGrossRentZAR: 20000,
+          paymentRecords: paymentRecords.map((p, idx) => ({
+            id: `pr-${idx}`,
+            propertyId: 'p-multi-cap',
+            leaseId: p.leaseId,
+            periodMonth: p.periodMonth,
+            paymentDate: '2026-12-01',
+            amountReceivedZAR: p.amountReceivedZAR,
+            paymentMethod: 'EFT',
+            createdAt: '2026-12-01T00:00:00Z',
+          })),
+          arrearsWriteOffs: [],
+          arrearsOpeningBalanceZAR: 0,
+          unpaidUtilityArrearsZAR: 0,
+          maintenanceHistory: [],
+          status: 'Occupied',
+          utilityStatements: [],
+          meterReadings: [],
+          meterRegistry: [],
+          mandate: {
+            id: 'm-multi-cap',
+            ownerUserId: 'owner-1',
+            propertyId: 'p-multi-cap',
+            managerUserId: 'mgr-1',
+            managerEmail: 'mgr@agency.co.za',
+            accessLevel: 'full_agent',
+            status: 'active',
+            collectionModel: 'owner_direct',
+            commissionBasis: 'collected_rent',
+            commissionPercent: 10,
+            fixedMonthlyFeeZAR: null,
+            vatApplicable: false,
+            startsAt: '2026-01-01',
+            expiresAt: '2027-12-31',
+            revokedAt: null,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+          statementIssuerProfile: {
+            collectionModel: 'owner_direct',
+            entityName: 'Owner 1',
+            attributionLabel: 'Owner 1',
+          },
+        },
+      ],
+      existingInvoices: [],
+      billingMonth: '2026-12',
+    });
+
+    expect(rows[0]?.collectedRentZAR).toBe(18000);
+    expect(rows[0]?.totalCommissionInclVatZAR).toBe(1800);
+  });
 });

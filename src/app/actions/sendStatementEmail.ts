@@ -4,6 +4,7 @@ import { Resend } from 'resend';
 import { generateStatementEmailHtml } from '@/lib/email/statementEmailTemplate';
 import { formatMonthLabel } from '@/lib/calculations/arrears';
 import { StatementBankingDetails } from '@/types';
+import { checkPersistentRateLimit } from '@/lib/security/persistentRateLimit';
 
 export interface SendStatementEmailPayload {
   to: string;
@@ -25,29 +26,10 @@ export interface SendStatementEmailResult {
   error?: string;
 }
 
-// In-memory rate limiting map (IP/client -> timestamp array)
-const rateLimitMap = new Map<string, number[]>();
-const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+const RATE_LIMIT_WINDOW_SECONDS = 60 * 60; // 1 hour
 const MAX_REQUESTS_PER_WINDOW = 5;
-const MAX_RATE_LIMIT_KEYS = 500;
 const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
 const EMAIL_REGEX = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
-
-function pruneRateLimitMap(now: number): void {
-  for (const [key, timestamps] of rateLimitMap.entries()) {
-    const valid = timestamps.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
-    if (valid.length === 0) {
-      rateLimitMap.delete(key);
-    } else if (valid.length !== timestamps.length) {
-      rateLimitMap.set(key, valid);
-    }
-  }
-  while (rateLimitMap.size >= MAX_RATE_LIMIT_KEYS) {
-    const oldestKey = rateLimitMap.keys().next().value;
-    if (oldestKey === undefined) break;
-    rateLimitMap.delete(oldestKey);
-  }
-}
 
 /**
  * Server Action for sending tenant statements via Resend with PDF attachment.
@@ -70,8 +52,10 @@ export async function sendStatementEmail(
       bankingDetails,
     } = payload;
 
-    // Rate limiting (bypassed in test environment)
-    if (process.env.NODE_ENV !== 'test') {
+    const shouldEnforceRateLimit =
+      process.env.NODE_ENV !== 'test' || process.env.ENABLE_STATEMENT_RATE_LIMIT_IN_TEST === 'true';
+
+    if (shouldEnforceRateLimit) {
       let clientIp = 'unknown-client';
       try {
         const { headers } = await import('next/headers');
@@ -84,21 +68,18 @@ export async function sendStatementEmail(
         // Fallback when headers context is unavailable
       }
 
-      const now = Date.now();
-      pruneRateLimitMap(now);
-      const timestamps = (rateLimitMap.get(clientIp) || []).filter(
-        (ts) => now - ts < RATE_LIMIT_WINDOW_MS
-      );
+      const rateLimit = await checkPersistentRateLimit({
+        bucketKey: `statement:${clientIp}`,
+        maxRequests: MAX_REQUESTS_PER_WINDOW,
+        windowSeconds: RATE_LIMIT_WINDOW_SECONDS,
+      });
 
-      if (timestamps.length >= MAX_REQUESTS_PER_WINDOW) {
+      if (!rateLimit.allowed) {
         return {
           success: false,
           error: 'Rate limit exceeded or invalid PDF format',
         };
       }
-
-      timestamps.push(now);
-      rateLimitMap.set(clientIp, timestamps);
     }
 
     if (!to || !to.trim()) {

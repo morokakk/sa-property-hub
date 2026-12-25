@@ -189,9 +189,13 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
+import { resetInMemoryRateLimits } from '@/lib/security/persistentRateLimit';
+
 describe('propertyMandates Server Actions & Redaction', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetInMemoryRateLimits();
+    delete process.env.ENABLE_MANDATE_RATE_LIMIT_IN_TEST;
     mockCreateClientCalls.length = 0;
     mockAuditInserts = [];
     mockPropertiesTable = [
@@ -1016,5 +1020,39 @@ describe('propertyMandates Server Actions & Redaction', () => {
     expect(bulkRes.createdMandates).toHaveLength(1);
     expect(bulkRes.skippedPropertyIds).toEqual([]);
     expect(mockMandatesTable.find((m) => m.id === 'mandate-expired-trust-bulk')?.status).toBe('expired');
+  });
+
+  it('enforces persistent consume_rate_limit on mandate invite email dispatch when enabled', async () => {
+    process.env.ENABLE_MANDATE_RATE_LIMIT_IN_TEST = 'true';
+    process.env.RESEND_API_KEY = 're_test_key';
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'owner-1', email: 'owner@example.co.za' } },
+      error: null,
+    });
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'consume_rate_limit') {
+        return {
+          data: [{ allowed: false, remaining: 0, retry_after_seconds: 1200 }],
+          error: null,
+        };
+      }
+      return { data: null, error: null };
+    });
+
+    const res = await createPropertyMandate('tok-owner-1', {
+      propertyId: 'prop-1',
+      managerEmail: 'agent@agency.co.za',
+      accessLevel: 'ops_manager',
+      expiresAt: '2028-01-01',
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.emailSent).toBe(false);
+    expect(res.emailError).toContain('Rate limit reached');
+    expect(mockRpc).toHaveBeenCalledWith('consume_rate_limit', {
+      p_bucket_key: expect.stringMatching(/^invite:/),
+      p_max_requests: 3,
+      p_window_seconds: 3600,
+    });
   });
 });

@@ -123,7 +123,11 @@ export const CommissionInvoiceModal: React.FC<CommissionInvoiceModalProps> = ({
 
   const collectedRentZAR = useMemo(() => {
     if (!property) return 0;
-    return sumCollectedRentForPeriod(property.paymentRecords, billingMonth);
+    return sumCollectedRentForPeriod(property.paymentRecords, billingMonth, {
+      leases: property.leases,
+      archivedLeases: property.archivedLeases,
+      monthlyGrossRentZAR: property.monthlyGrossRentZAR,
+    });
   }, [property, billingMonth]);
 
   const contractualRentZAR = useMemo(() => {

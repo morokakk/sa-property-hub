@@ -267,11 +267,13 @@ export async function createOwnerEscalation(
     return { success: false, emailSent: false, error: 'Estimated cost must be zero or a positive amount.' };
   }
 
-  if (!checkOwnerEscalationRateLimit(auth.user.id, propertyId)) {
+  const rateLimit = await checkOwnerEscalationRateLimit(auth.user.id, propertyId);
+  if (!rateLimit.allowed) {
+    const waitMinutes = Math.max(1, Math.ceil(rateLimit.retryAfterSeconds / 60));
     return {
       success: false,
       emailSent: false,
-      error: 'Too many owner notifications sent for this property. Please wait up to 15 minutes before sending another.',
+      error: `Too many owner notifications sent for this property. Please wait up to ${waitMinutes} minute${waitMinutes === 1 ? '' : 's'} before sending another.`,
     };
   }
 
