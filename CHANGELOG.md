@@ -2,6 +2,47 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.9.0 — SA Auctions Directory, Rule 68 Engine, Property Manager Suite & Production Hardening] - 2026-12-15 to 2026-12-25
+
+### Added
+- **SA Auctions Directory (`/auctions`), `Cards | Ledger` Toggle & GPW Legal B Google Sheets Sync (`9fbd89e`, `c9c186a`, `06b778d`, `2d86f99`, `63ba025`)**:
+  - Built signed-in `/auctions` directory (`src/app/auctions/page.tsx`, `src/components/auctions/AuctionListingCard.tsx`, `src/components/auctions/AuctionListingLedger.tsx`) with a local `Cards | Ledger` segmented toggle, 5-column `table-fixed` mobile-safe expandable ledger (`390×844` & `1280×800` zero clipping), zero competing verdicts, 4-tone palette, and signed-out teaser gate powered by `public.get_upcoming_auction_count()` redirecting through `/settings?action=unlock_auctions&returnTo=auctions`.
+  - Added idempotent Supabase schema & RLS migration (`supabase/migrations/20261229_auction_listings.sql`) restricting row reads to `authenticated` (`sync_status IN ('Verified', 'Published')`) while exposing only the upcoming integer count to `anon`.
+  - Added pure normalizer (`src/lib/auctions/auctionListingMapper.ts`) and CLI sync script (`scripts/syncAuctionsFromSheet.mjs`) supporting CSV/JSON payloads, `--dry-run`, `Verified`/`Published` upsert on `dedupe_key`, `Cancelled`/`Expired`/`New` status transitions on existing rows, and `Africa/Johannesburg` past-date auto-expiry.
+  - Added pure directory/handoff helpers (`src/lib/auctions/auctionDirectory.ts`) with a full `EMPTY_ANALYZER_DRAFT` reset (preventing stale BRRRR/multi-unit/development leakage), zero-price commission guard (`evalPrice <= 0` → `R0`), structured Gazette/Attorney notes wired through `AnalyzerDraft.notes`, and deduplicated Pipeline bookmarking.
+  - Folded Developments into Landing Page Goal Switcher Tab 2 (`Or open Developments →`) and Auctions into Tab 3 (`Or browse Auctions →`), and added the **Sheriff & Private Auctions** guide to `/get-started` (`src/lib/onboarding/getStartedContent.ts`).
+- **SA Rule 68 Sheriff Commission Engine & Universal Batch Deal Scout (`270bda0`, `5afe599`, `a80e52b`, `63ba025`)**:
+  - Implemented statutory High Court Rule 68(5)(c)(xiv) / Magistrates' Court Table C sliding-scale Sheriff commission (`calculateSheriffCommissionZAR`), private/high-street buyer commission (`calculatePrivateAuctionCommissionZAR`), 10% unknown arrears buffer, factual reserve headroom, and `opportunities` auction columns (`supabase/migrations/20261228_opportunities_auction_fields.sql`).
+  - Added universal ephemeral **Batch Deal Scout** modal (`src/components/analyzer/BatchDealScoutModal.tsx`) with a 14-column import template (`src/lib/import/batchDealImport.ts`) and 6-channel Buy-Box triage engine (`src/lib/calculations/batchDealTriage.ts`), plus a per-project Delete Flip confirmation modal.
+- **Google Places API (New) Autocomplete & 1-Click Amenity Scoring (`54804a0`, `4abc4a9`)**:
+  - Added server-side proxy routes under `src/app/api/maps/` (`autocomplete`, `place-details`, `amenities`, `status`, backed by `src/lib/maps/mapsServer.ts`) for SA corridor matching and 1-click amenity scoring in `/analyzer`.
+  - Hoisted reusable `AddressAutocompleteInput.tsx` to `src/components/common/` across `/rentals`, `/flips`, and `/developments` modals, and updated `/privacy` disclosure.
+- **Property Manager Delegation Suite — Phases 1–4 (`8d3f34f` .. `fc048ef`)**:
+  - Added **Portfolio Groups** & collapsible folders (`supabase/migrations/20261224_portfolio_groups.sql`, `src/lib/calculations/portfolioGroups.ts`) and bulk multi-property delegation with dual unique-index conflict detection & 1-click manager reuse (`DelegatePropertyModal.tsx`).
+  - Added owner-approved manager applicant workflow (`supabase/migrations/20261223_manager_applicant_workflow.sql`), `get_incoming_mandates_with_property` property meta (`20261225_incoming_mandates_property_meta.sql`), `New Alert | Sent Alerts` segmented tabs in `NotifyOwnerModal`, and inline pre-lease vetting status inside the `Place Tenant` flow.
+  - Added **SARS Commission Invoicing** engine (`src/lib/calculations/agencyCommission.ts`), scoped RPCs & server actions (`20261222_phase3a_commission_invoicing_rpcs.sql`, `20261227_commission_basis_support.sql`), single & bulk `CommissionInvoiceModal`, printable Tax Invoice modal, and owner Approve/Pay controls.
+- **Collapsible Desktop Sidebar Rail, Voice Note Feedback & POPIA-Safe Analytics (`806cb2b`, `ce2d07e`, `2fef904`, `1f70654`, `55a8403`)**:
+  - Added click-to-toggle `256px`/`72px` desktop sidebar icon rail (`Ctrl+B`/`Cmd+B`, `src/lib/navigation/sidebarRail.ts`, `--sidebar-width` sticky ribbon sync) and applied Plus Jakarta Sans (`font-heading`) across wordmarks.
+  - Added optional Voice Note recorder toggle in `FeedbackModal` with Resend audio attachments and unique POPIA-safe filenames + audio privacy notice.
+  - Wired 5 POPIA-safe POC PostHog metric groups across `/auctions`, `/analyzer`, `/flips`, `/developments`, `/rentals`, `/funding`, and `/proposal`, and hardened `posthogClient.ts` property redaction.
+
+### Changed
+- **TypeScript 7.1 Upgrade (`d62abdd`)**: Upgraded `typescript` to `7.1` and migrated AST consumers (`scripts/auditZeroMathAndEmojis.mjs`, `modalBackdropDismiss.test.ts`) to the modular `typescript/sync` AST API.
+- **Zero Native Browser Dialogs (`a91a4a7`)**: Replaced all remaining 17 native `window.alert()` / `window.confirm()` dialogs across rentals and navigation with `<ConfirmActionModal />` and inline `role="alert"` notices (`src/lib/__tests__/p2NativeDialogsElimination.test.tsx`).
+
+### Security & Hardening
+- **Persistent Postgres Rate Limiting (`cb68553`)**: Migrated email Server Action rate limiters from in-memory Maps to atomic cross-lambda Postgres sliding-window rate limiting (`public.rate_limit_events` + `public.consume_rate_limit` via `supabase/migrations/20261231_persistent_rate_limits.sql` and `src/lib/security/persistentRateLimit.ts`).
+- **Mandate & Feedback RLS Lockdown (`fc048ef`, `c9992bf`, `17ddbb4`)**: Applied `supabase/migrations/20261226_harden_mandate_rls_and_disambiguate_rpcs.sql` (6 P0 mandate RLS/sync/commission-basis fixes) and `supabase/migrations/20261228_harden_user_feedback_rls_and_constraints.sql` (split `anon`/`authenticated` insert policies + size CHECK constraints).
+
+### Fixed
+- **Commission RPC Pass-Through Utilities & Split Allocations (`cb68553`)**: Applied `supabase/migrations/20261230_commission_rent_allocations_parity.sql` stripping bundled pass-through utilities and attributing split-month allocations inside `public.manager_create_commission_invoice` identically to `sumCollectedRentForPeriod`.
+- **Auctions, Batch Scout & Rentals/Flips Parity (`308da62`..`3fd8595`, `aaec99e`, `2d86f99`, `63ba025`)**: Fixed arrears buffer parity, URL sanitization, zero-arrears handling, cancelled sync transitions, `evictionDelayMonths` rounding, December `getNextMonthKey` rollover, WA phone normalization, live CSV arrears & SAST date parsing (`src/lib/utils/saDate.ts`), exact `reconcileImportedRentals` matching, `LeaseInspectionDrawer` / `ExitSaleModal` / `RefinanceModal` persistence, stale modal resets on property switch, valid zero input preservation, and `noValidate` `role="alert"` validation.
+
+### Verified
+- `node scripts/auditZeroMathAndEmojis.mjs`: `0` math violations, `0` emoji violations.
+- `npx tsc --noEmit`: Exited with code `0`.
+- `npx vitest run --maxWorkers=4` + `modalBackdropDismiss.test.ts`: `185/185` test files passed (`1,964/1,964` tests passed).
+
 ## [Settings Audit Close-Out — Pass 1 & Pass 2] - 2026-12-11
 
 ### Fixed

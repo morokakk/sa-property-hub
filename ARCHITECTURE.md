@@ -2,7 +2,7 @@
 
 > **Status:** Institutional Reference & Definitive Architectural Standard  
 > **Target Audience:** Principal Systems Architects, Full-Stack Engineers, and Autonomous AI Coding Agents  
-> **System Baseline:** v2.8.1 • Next.js 16 (App Router), React 19, TypeScript 6, Tailwind CSS v4, Zustand v5 (11 Slices)  
+> **System Baseline:** v2.9.0 • Next.js 16 (App Router), React 19, TypeScript 7.1, Tailwind CSS v4, Zustand v5 (11 Slices + Isolated Managed Store)  
 > **Primary Jurisdiction:** Republic of South Africa (ZAR Institutional Real Estate Suite)
 
 ---
@@ -25,6 +25,8 @@ flowchart TD
     P9["src/app/page.tsx (Landing Page)"]
     P10["src/app/about/page.tsx (Founder Story)"]
     P11["src/app/invite/[token]/page.tsx (Manager Invite Portal)"]
+    P12["src/app/auctions/page.tsx (SA Auctions Directory)"]
+    API1["src/app/api/maps/* (Google Places Proxy)"]
   end
 
   subgraph Tier2["Tier 2: Headless Domain UI Hooks"]
@@ -43,6 +45,8 @@ flowchart TD
     C7["src/components/analyzer/ (DealIntelligencePanel, ZoningEnvelopeSubPanel)"]
     C8["src/components/settings/NodeBenchmarkEditor.tsx"]
     C9["src/components/mandates/ (CommissionInvoice, ActivityDrawer, NotifyOwner)"]
+    C10["src/components/auctions/ (AuctionListingCard, AuctionListingLedger)"]
+    C11["src/components/common/ (ConfirmActionModal, AddressAutocompleteInput)"]
   end
 
   subgraph Tier4["Tier 4: Pure Calculation Engines"]
@@ -59,6 +63,9 @@ flowchart TD
     CALC11["src/lib/calculations/zoning.ts (FAR, Coverage, Bulk & Rezoning)"]
     CALC12["src/lib/calculations/agencyCommission.ts (Commission, 15% VAT & Trust Split)"]
     CALC13["src/lib/calculations/portfolioGroups.ts (Case-Insensitive Group Buckets)"]
+    CALC14["src/lib/calculations/batchDealTriage.ts (6-Channel Buy-Box Triage)"]
+    AUC1["src/lib/auctions/ (auctionDirectory, auctionListingMapper)"]
+    UTIL1["src/lib/utils/saDate.ts & src/lib/navigation/sidebarRail.ts"]
   end
 
   subgraph Tier5["Tier 5: Modular Zustand State Store"]
@@ -90,7 +97,9 @@ flowchart TD
   - Responsible only for connecting Tier 2 domain hooks to Tier 3 visual components and passing action callbacks to the store facade.
 - **Key Server Actions & Standalone Controllers:**
   - [`submitTenantMaintenanceTicket.ts`](./src/app/actions/submitTenantMaintenanceTicket.ts): Capability-token validated public intake for tenant work orders (allowing `leaseId` fallback strictly for un-tokenized demo leases) with targeted JSONB containment lookup (zero full-table scans or in-place `INITIAL_RENTALS` mutations), `MaintenanceLog['category']` and urgency allowlists, sliding-window rate limiting, bounded in-memory Maps, tracking reference generation (e.g. `WO-4921`), and Supabase service-role persistence into `properties.maintenance_history`. Companion `getTenantReportedMaintenance` enforces dual authorization: either an authenticated landlord Supabase JWT (scoped strictly to `.eq('user_id', user.id)`) or a valid tenant capability token scoped to a single lease.
-  - [`sendStatementEmail.ts`](./src/app/actions/sendStatementEmail.ts), [`submitDevelopmentComment.ts`](./src/app/actions/submitDevelopmentComment.ts), and [`sendFeedbackEmail.ts`](./src/app/actions/sendFeedbackEmail.ts): Harden public/external actions with a 10 MB PDF attachment cap, email/CRLF header injection checks, external link sanitization via [`sanitizeSafeHttpUrl`](./src/lib/utils/urlSanitizer.ts), composite `${cleanToken}:${clientIp}` rate limiting with Map eviction, and payload/diagnostics truncation.
+  - [`sendStatementEmail.ts`](./src/app/actions/sendStatementEmail.ts), [`submitDevelopmentComment.ts`](./src/app/actions/submitDevelopmentComment.ts), and [`sendFeedbackEmail.ts`](./src/app/actions/sendFeedbackEmail.ts): Harden public/external actions with a 10 MB PDF attachment cap, email/CRLF header injection checks, external link sanitization via [`sanitizeSafeHttpUrl`](./src/lib/utils/urlSanitizer.ts), persistent Postgres sliding-window rate limiting (`public.rate_limit_events` + `public.consume_rate_limit` via [`persistentRateLimit.ts`](./src/lib/security/persistentRateLimit.ts) & [`20261231_persistent_rate_limits.sql`](./supabase/migrations/20261231_persistent_rate_limits.sql)), hardened `user_feedback` RLS & size constraints ([`20261228_harden_user_feedback_rls_and_constraints.sql`](./supabase/migrations/20261228_harden_user_feedback_rls_and_constraints.sql)), and payload/diagnostics truncation.
+  - **Google Places API (New) Route Handlers ([`src/app/api/maps/`](./src/app/api/maps/status/route.ts)):** Server-side proxy routes (`autocomplete`, `place-details`, `amenities`, `status`) backed by [`mapsServer.ts`](./src/lib/maps/mapsServer.ts) powering corridor matching and 1-click amenity scoring in `/analyzer` plus reusable [`AddressAutocompleteInput.tsx`](./src/components/common/AddressAutocompleteInput.tsx) across `/rentals`, `/flips`, and `/developments`.
+  - **SA Auctions Directory ([`src/app/auctions/page.tsx`](./src/app/auctions/page.tsx)):** Signed-in directory surfacing weekly GPW Legal B Sheriff Sales in Execution and High-Street auctions (`Cards | Ledger` segmented toggle, zero competing verdicts, live teaser count for signed-out visitors via `public.get_upcoming_auction_count()`).
   - [`propertyMandates.ts`](./src/app/actions/propertyMandates.ts), [`managedPropertyWrites.ts`](./src/app/actions/managedPropertyWrites.ts), and [`commissionInvoices.ts`](./src/app/actions/commissionInvoices.ts): Authenticated user-JWT Server Actions powering the Property Manager delegation suite — single and bulk mandate creation (`createPropertyMandate`, `bulkCreatePropertyMandates` with dual unique-index skipping & 1 consolidated POPIA-safe Resend email), incoming mandate resolution (`listIncomingMandates` via `get_incoming_mandates_with_property`), scoped operational writes (`managerLogMaintenance`, `managerLogMeterReading`, `managerRecordPayment`, `managerUpsertApplicant`, `createOwnerEscalation`, `listManagerSentEscalations`, `listOwnerMandateActivity`, `markMandateNotificationsRead`), and commission billing (`createCommissionInvoice`, `listCommissionInvoices`, `updateCommissionInvoiceStatus`).
   - **Manager Invite Portal ([`src/app/invite/[token]/page.tsx`](./src/app/invite/[token]/page.tsx)):** Standalone POPIA-minimized onboarding route powered by `get_public_mandate_invite_preview(p_token)` allowing new or existing managers to review property title/city and mandate terms (zero street address, tenant PII, or owner financials) before signing in to accept or decline.
   - **Developments Thin Controller ([`src/app/developments/page.tsx`](./src/app/developments/page.tsx)):** Declarative orchestrator for ground-up developments, sectional title clusters, and township infill schemes, routing between 4 operational tabs (`units`, `costs`, `approvals`, `finance`) with reactive URL hash synchronization for deep links.
@@ -553,10 +562,35 @@ flowchart TD
 | `manager_record_tenant_payment(text, jsonb)` | Records rent payment strictly for `full_agent` mandates; logs audit entry. | `managerRecordPayment` (`managedPropertyWrites.ts`) |
 | `manager_create_owner_escalation(...)` | Inserts `owner_alert` escalation for owner review. | `createOwnerEscalation` (`managedPropertyWrites.ts`) |
 | `manager_upsert_applicant(text, jsonb, boolean)` | Upserts lead into `properties.applicants`, stamps `loggedByManager`, rejects `'Placed'` input & locks already-`'Placed'` records (`SQLSTATE 22023`), and prevents duplicate `applicant_approval` alerts. | `managerUpsertApplicant` (`managedPropertyWrites.ts`) |
-| `manager_create_commission_invoice(...)` | Issues `commission_invoice` row with immutable issuer snapshot, 15% VAT math, and trust/owner-direct settlement metadata (`full_agent` only). | `createCommissionInvoice` (`commissionInvoices.ts`) |
+| `manager_create_commission_invoice(...)` | Issues `commission_invoice` row with immutable issuer snapshot, 15% VAT math, pass-through utility stripping & split-month allocation parity (`20261230_commission_rent_allocations_parity.sql`), and trust/owner-direct settlement metadata (`full_agent` only). | `createCommissionInvoice` (`commissionInvoices.ts`) |
 | `owner_update_commission_invoice_status(...)` | Owner-only transition (`approved` / `paid` with EFT reference). | `updateCommissionInvoiceStatus` (`commissionInvoices.ts`) |
 
 All manager RPCs revoke execute permissions from `PUBLIC` and `anon`, grant strictly to `authenticated`, and require Server Actions to propagate the caller's own Supabase JWT rather than relying on `SUPABASE_SERVICE_ROLE_KEY`.
+
+---
+
+### 3.8 SA Auctions Directory & Google Sheets Sync Pipeline (Flow 8)
+
+Illustrates the weekly South African Government Gazette (GPW Legal B) auction feed syncing from Google Sheets into Supabase, enforcing a signed-in value-add gate while preserving 100% open zero-gate access across all other modules.
+
+```mermaid
+flowchart TD
+  SHEET["Google Sheet: Moremela SA Auctions Master Feed (Auction_Listings tab)"] --> MAPPER["auctionListingMapper.ts & scripts/syncAuctionsFromSheet.mjs"]
+  MAPPER -->|"Verified / Published upsert on dedupe_key"| DB[("Supabase: public.auction_listings")]
+  MAPPER -->|"Cancelled / Expired / New status updates on existing rows"| DB
+  MAPPER -->|"SAST past-date auto-expire (Africa/Johannesburg)"| DB
+  DB -->|"RPC: get_upcoming_auction_count() (anon + authenticated)"| GATE["/auctions Signed-Out Preview (Live Count + Redacted Cards)"]
+  GATE -->|"/settings?action=unlock_auctions&returnTo=auctions"| AUTH["Email/Password or Google OAuth (Auto-Redirect)"]
+  AUTH -->|"RLS SELECT Verified/Published"| DIR["/auctions Live Directory (Cards | Ledger Toggle)"]
+  DB -->|"authenticated only"| DIR
+  DIR -->|"Analyze (EMPTY_ANALYZER_DRAFT reset + Rule 68 guard)"| ANALYZER["/analyzer"]
+  DIR -->|"Save (deduplicated Screening Opportunity)"| STORE["usePortfolioStore"]
+```
+
+**Auctions Architectural Guarantees:**
+1. **Least-Privilege Access ([`20261229_auction_listings.sql`](./supabase/migrations/20261229_auction_listings.sql)):** `public.auction_listings` enables RLS with `REVOKE ALL` from `PUBLIC, anon, authenticated` and grants `SELECT` strictly to `authenticated` (`sync_status IN ('Verified', 'Published')`). Anonymous visitors see only the integer count via `public.get_upcoming_auction_count()` (`SECURITY DEFINER`, `SET search_path = public, pg_temp`).
+2. **Sync Lifecycle ([`scripts/syncAuctionsFromSheet.mjs`](./scripts/syncAuctionsFromSheet.mjs) & [`auctionListingMapper.ts`](./src/lib/auctions/auctionListingMapper.ts)):** Normalizes South African formatted currency/extent strings (`"R500,000"`, `"1,414"`, blank optional numerics → `null`), upserts `Verified`/`Published` rows on `dedupe_key`, updates existing matching rows on `Cancelled`/`Expired`/`New` transitions without inserting unverified drafts, and expires past `auction_date` rows against `Africa/Johannesburg`.
+3. **Zero Stale Draft Leakage & Zero-Price Commission Guard ([`auctionDirectory.ts`](./src/lib/auctions/auctionDirectory.ts)):** `buildAnalyzerDraftFromAuctionListing` overlays auction fields onto a full `EMPTY_ANALYZER_DRAFT` reset so prior BRRRR/multi-unit/development fields never leak into newly loaded lots, and guards `evalPrice <= 0` so `Undisclosed` / `No Reserve` lots without Est. OMV yield `R 0` commission (never applying the Rule 68 `R 3,450` minimum floor).
 
 ---
 
@@ -600,13 +634,13 @@ An automated Equity Extraction Alert is triggered if and only if two simultaneou
    ```
 
 ### 4.5 South African Statutory & Tax Standards
-1. **Progressive SARS Transfer Duty:** Calculations must strictly evaluate 2024–2026 SARS tax bands:
-   - R0 to R1,100,000: 0%
-   - R1,100,001 to R1,512,500: 3% of value above R1,100,000
-   - R1,512,501 to R2,117,500: R12,375 + 6% of value above R1,512,500
-   - R2,117,501 to R2,722,500: R48,675 + 8% of value above R2,117,500
-   - R2,722,501 to R12,100,000: R97,075 + 11% of value above R2,722,501
-   - R12,100,001 and above: R1,128,600 + 13% of value above R12,100,000
+1. **Progressive SARS Transfer Duty:** Calculations must strictly evaluate 2025/2026 National Budget SARS tax bands (`src/lib/calculations/sarsTax.ts`):
+   - R0 to R1,210,000: 0%
+   - R1,210,001 to R1,663,800: 3% of value above R1,210,000
+   - R1,663,801 to R2,329,300: R13,614 + 6% of value above R1,663,800
+   - R2,329,301 to R2,994,800: R53,544 + 8% of value above R2,329,300
+   - R2,994,801 to R13,310,000: R106,784 + 11% of value above R2,994,800
+   - R13,310,001 and above: R1,241,456 + 13% of value above R13,310,000
 2. **Section 118(1) Clearance Debt Isolation:** In distressed auction underwriting, Section 118 municipal arrears (historical 2-year council debt) must be isolated into `sec118ArrearsZAR` and treated as an acquisition cost reducing the maximum allowable bid.
 3. **Section 13sex Tax Shield:** Allows a 5% annual depreciation allowance on the cost base of new and unused residential units acquired by a taxpayer owning at least 5 residential units in South Africa used solely for trade.
 4. **VAT Treatment:**
@@ -625,10 +659,15 @@ An automated Equity Extraction Alert is triggered if and only if two simultaneou
    - **Asset Valuation Parity:** When computing the active portfolio asset value contribution of developments (`developmentsValueZAR`), sum `listPriceVatInclZAR` strictly for units still owned by the developer (`unit.status !== 'Sold & Transferred'` and `!unit.graduatedRentalId`). Units sold or already graduated into `/rentals` must NEVER be included to prevent balance-sheet double-counting.
    - **Senior Debt Liability Parity:** Drawn senior development facilities (`totalDevelopmentDebtLiability = developments.reduce((sum, dev) => sum + Math.max(0, (dev.developmentFacilityDrawnZAR || 0) - (dev.developmentFacilityRepaidZAR || 0)), 0)`) must be strictly included in `totalLiabilities`. Consequently, net equity ($\text{GAV} - \text{totalLiabilities}$) and portfolio gearing ($\text{LTV} = \frac{\text{totalLiabilities}}{\text{totalGrossAssetValue}} \times 100$) accurately incorporate senior development facilities without distortion.
 
+10. **Statutory Sheriff Commission (High Court Rule 68(5)(c)(xiv) & Magistrates' Court Annexure 2 Table C Item 2(d)(xvi)):**
+    - Sliding scale on purchase price: `6%` on the first `R100,000`, `3.5%` on `R100,001–R400,000`, and `1.5%` on the balance above `R400,000`.
+    - Minimum base commission: `R3,000` ex VAT (`R3,450` incl. 15% VAT); maximum cap: `R40,000` ex VAT (`R46,000` incl. 15% VAT, reached at `R1,966,666.67`).
+    - Zero-price guard: When `evalPrice <= 0` (`Undisclosed` or `No Reserve` lot without Est. OMV), `calculateSheriffCommissionZAR`, `computeListingCommissionPreviewZAR`, and `buildAnalyzerDraftFromAuctionListing` strictly return `R0` (never the `R3,450` minimum floor).
+
 ### 4.6 Architectural & AI Coding Agent Guardrails
 1. **Zero Inline Math in JSX:** Never embed mathematical calculations or business rules inside component render blocks. Delegate strictly to [`src/lib/calculations/`](./src/lib/calculations/).
 2. **Playwright E2E Stability:** Never delete or alter `data-testid` attributes on interactive inputs, tables, or buttons.
-3. **Security & POPIA Hygiene:** Never transmit or store raw BYOK API keys (OpenAI, Anthropic, Gemini) in remote Supabase tables — cloud migration mappers must explicitly strip API keys (`apiKey: ''`), and Gemini requests in [`pdfParser.ts`](src/lib/utilities/pdfParser.ts) must pass keys exclusively via the `x-goog-api-key` header (never `?key=` URL query strings). External links rendered from user/tenant data or embedded in emails must pass through [`sanitizeSafeHttpUrl`](src/lib/utils/urlSanitizer.ts) (`http:`/`https:` protocols only), and analytics telemetry in [`posthogClient.ts`](src/lib/analytics/posthogClient.ts) must redact `SENSITIVE_PROPERTY_KEYS` (including `buyerName`, `buyer_name`, `propertyTitle`, `property_title`, and `title`).
+3. **Security, Rate Limiting & POPIA Hygiene:** Never transmit or store raw BYOK API keys (OpenAI, Anthropic, Gemini) in remote Supabase tables — cloud migration mappers must explicitly strip API keys (`apiKey: ''`), and Gemini requests in [`pdfParser.ts`](src/lib/utilities/pdfParser.ts) must pass keys exclusively via the `x-goog-api-key` header (never `?key=` URL query strings). External links rendered from user/tenant data or embedded in emails must pass through [`sanitizeSafeHttpUrl`](src/lib/utils/urlSanitizer.ts) (`http:`/`https:` protocols only). Email Server Actions enforce persistent cross-lambda sliding-window rate limiting via Postgres (`public.rate_limit_events` + `public.consume_rate_limit` in [`20261231_persistent_rate_limits.sql`](supabase/migrations/20261231_persistent_rate_limits.sql)). Analytics telemetry in [`posthogClient.ts`](src/lib/analytics/posthogClient.ts) tracks 5 POPIA-safe POC metric groups and redacts `SENSITIVE_PROPERTY_KEYS` plus substring patterns matching prices, rents, emails, phones, addresses, names, tokens, and secrets.
 4. **Acyclic Synchronization:** Never import state slices into other state slices. Use `taskSync.ts` for all inter-domain task workflows.
 5. **Strict Zero-Override Nullish Guard (`!== undefined && !== null`):** Fee and penalty overrides (`bondCancellationFeeZAR`, `earlyTerminationPenaltyZAR`, `repairDeductionZAR`) must NEVER use truthy `||` fallbacks. A user-entered `0` (e.g. a negotiated bank fee waiver, an unrepresented private sale commission waiver, or a zero-deduction repair) is a valid, intentional financial override that would be mistakenly erased by `|| defaultFee`:
    ```typescript
@@ -682,6 +721,10 @@ An automated Equity Extraction Alert is triggered if and only if two simultaneou
     - Decorative status dots, `animate-ping`, `animate-pulse`, and colored neon glow shadows are strictly banned across non-test `src/` files and guarded automatically by `noFakeStatusDots.test.ts`.
 14. **Demo Seed & `DEMO_*_IDS` Lockstep Invariant ([`initialData.ts`](./src/lib/store/initialData.ts), [`mergePortfolioState.ts`](./src/lib/db/mergePortfolioState.ts), [`initialDataIntegrity.test.ts`](./src/lib/store/__tests__/initialDataIntegrity.test.ts)):**
     - Every demo record ID (and nested Flip BOQ ID) in `initialData.ts` MUST be registered in its corresponding `DEMO_*_IDS` Set in `mergePortfolioState.ts` and validated by `initialDataIntegrity.test.ts` so `isStockDemoState()` returns `true` cleanly on stock resets and Supabase cloud merges never inject stock demo items into returning user portfolios. (Note: `FlipProject.commentsLedger` currently persists in client `localStorage` only; Supabase `comments_ledger` column is scoped to `developments`.)
+15. **Zero Native Browser Dialogs Invariant ([`ConfirmActionModal.tsx`](./src/components/common/ConfirmActionModal.tsx), [`p2NativeDialogsElimination.test.tsx`](./src/lib/__tests__/p2NativeDialogsElimination.test.tsx)):**
+    - All destructive confirmations and validation/error notices across workspace and navigation components MUST use `<ConfirmActionModal />` and inline `role="alert"` banners — zero native `window.alert()` or `window.confirm()` calls.
+16. **Static AST Zero-Math & Zero-Emoji Gate ([`scripts/auditZeroMathAndEmojis.mjs`](./scripts/auditZeroMathAndEmojis.mjs)):**
+    - Powered by the TypeScript 7.1 modular AST API (`typescript/sync`), audits Development and SA Auctions JSX files for zero inline arithmetic operators inside JSX expressions and zero raw Unicode emojis/dingbats across audited components and domain helpers.
 
 ### 4.7 Context-Aware Progressive Disclosure & Statutory Zoning Rights Invariants
 1. **Sectional Title Land-Use Bulk Exclusion (Act 95 of 1986 & STSMA 8 of 2011):** Individual Sectional Title units (apartments, flats, and sectional scheme units) own an undivided share in common property governed by the body corporate, and do NOT possess independent unilateral title to the underlying cadastral erf. An individual sectional buyer cannot rezone, increase municipal Floor Area Ratio (FAR), expand building footprint coverage, or build independent backyard cottages. Consequently:

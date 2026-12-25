@@ -1,15 +1,15 @@
 # Moremela Property Investment Hub
 
-**Platform Version:** `v2.8.1` *(11-Slice Store, 4-Strategy Engine & Context-Aware Municipal Zoning)*  
+**Platform Version:** `v2.9.0` *(11-Slice Store, SA Auctions Directory, Property Manager Delegation & 4-Strategy Engine)*  
 **Primary Jurisdiction:** Republic of South Africa *(SPLUMA 16 of 2013, Sectional Titles Act 95 of 1986 & STSMA 8 of 2011, Housing Consumers Protection Measures Act 95 of 1998, SARS VAT Act 89 of 1991, Income Tax Act 58 of 1962 Sec 13sex)*  
-**System Baseline:** Next.js 16 (App Router), React 19, TypeScript 6, Tailwind CSS v4, Zustand v5
+**System Baseline:** Next.js 16 (App Router), React 19, TypeScript 7.1, Tailwind CSS v4, Zustand v5
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue.svg)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.1-blue.svg)](https://www.typescriptlang.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-16.5-black.svg)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3-blue.svg)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4.3-38bdf8.svg)](https://tailwindcss.com/)
 [![Zustand](https://img.shields.io/badge/Zustand-v5.1-orange.svg)](https://github.com/pmndrs/zustand)
-[![Tests](https://img.shields.io/badge/Vitest-1526%20Passed%20(136%20Files)-brightgreen.svg)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Vitest-1964%20Passed%20(185%20Files)-brightgreen.svg)](https://vitest.dev/)
 [![E2E](https://img.shields.io/badge/Playwright-Multi--Device-purple.svg)](https://playwright.dev/)
 [![Compliance](https://img.shields.io/badge/SARS%20%2F%20LPC%20%2F%20RHA-2026%20Compliant-emerald.svg)](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/sarsTax.ts)
 
@@ -46,7 +46,8 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
   2. *Buy & Flip:* 10-trade BOQ, sponsor sweat-equity savings, holding burn matrices (+30/60/90/120 days), and 27% corporate tax reserves.
   3. *Hybrid BRRRR:* Post-rehab ARV refinancing, equity extraction, and capital recycling speed.
   4. *Ground-Up / Subdivision Development:* Hard build rate per $m^2$, 7.5% contingency, 8-line SPLUMA Sec 42 bulk schedule, 2-stage timeline burn (Pre-Approval vs Construction S-Curve), and debt wipeout breakeven.
-* **Statutory Cost Engines ([`sarsTax.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/sarsTax.ts)):** Pure calculation engines computing 2026 progressive SARS Transfer Duty ([`calculateSarsTransferDuty`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/sarsTax.ts)), Deeds Office registration tiers, LPC conveyancing legal fees, and bond registration costs.
+* **Statutory Cost Engines ([`sarsTax.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/sarsTax.ts)):** Pure calculation engines computing 2025/2026 progressive SARS Transfer Duty ([`calculateSarsTransferDuty`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/sarsTax.ts)), Deeds Office registration tiers, LPC conveyancing legal fees, bond registration costs, statutory **High Court Rule 68 Sheriff Commission** (`calculateSheriffCommissionZAR`), private/high-street buyer commission (`calculatePrivateAuctionCommissionZAR`), 10% unknown arrears buffer, and factual reserve headroom.
+* **Batch Deal Scout & Google Places API (New):** Universal ephemeral **Batch Deal Scout** modal (`14-column` template, `6-channel` Buy-Box triage engine in [`batchDealTriage.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/batchDealTriage.ts)), plus server-side `/api/maps/*` address autocomplete, corridor matching, and 1-click amenity scoring (reused via [`AddressAutocompleteInput.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/common/AddressAutocompleteInput.tsx) across `/rentals`, `/flips`, and `/developments`).
 * **Bond Cancellation & Exit Legal Friction:** Models statutory conveyancing cancellation fees (default `R5,200` incl. 15% VAT based on the 1 July 2026 LSSA base cancellation tariff + Deeds Office cancellation levy + bank instruction fee) and the **National Credit Act (NCA) Section 125 90-Day Early Settlement Penalty** toggle (`Notice Given = R0` penalty vs. `No 90-Day Notice = 90 days' bond interest` or custom bank settlement quote override).
 * **Closed-Form MAO Inverse Solver ([`maoSolver.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/maoSolver.ts)):** Maximum Allowable Offer solver determining maximum strike bids based on hurdle internal rates of return (IRR), desired flip ROI, target net cap rates, and PIE Act eviction risk reserves. When early termination notice is not given on a geared flip, the engine incorporates the bid-dependent 90-day penalty factor $k_{\text{penalty}} = (\text{LTV}/100) \times (\text{Rate}/100) \times (90/365)$ into the closed-form denominator in $O(1)$ without circular iteration.
 * **Deterministic Deal Intelligence & 4-Strategy Verdict Engine ([`dealIntelligence.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/dealIntelligence.ts) & [`DealIntelligencePanel.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/analyzer/DealIntelligencePanel.tsx)):** Evaluates Rental, Flip, BRRRR, and Development viability against empirical benchmarks across **35 South African investment corridors** ([`investmentNodes.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/constants/investmentNodes.ts)) calibrated with 2026/27 statutory municipal tariffs. When `Development` strategy is active, evaluates against 4 development hurdles (POC $\ge 20\%$, YoC $\ge 12\%$, debt wipeout $\le 65\%$, developer equity $\le$ War Chest reserve) and surfaces 1-click deal-repair levers (Max Allowable Land Bid, 75% LTC TUHF/DFI facility, or required scheme GDV).
@@ -118,6 +119,7 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 * **Municipal Dispute State Machine:** Full lifecycle handling of inaccurate council billing (Logged -> Dispute Lodged -> In Escalation -> Credit Passed -> Ombudsman Referral) with automated formal PDF dispute letter generation.
 * **SARB PMT Bond Calculator:** South African Reserve Bank amortization calculations accounting for prime lending rate movements, capital repayments, and tax-deductible interest portions.
 * **Tenant Vetting & Public Statements ([`vettingEngine.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/vettingEngine.ts)):** Credit check risk grading (Grades A through D), statutory deposit multiplier recommendations (1.0x to 2.0x), and secure tokenized tenant statement portals (`/statement/[lease_id]`) with POPIA-compliant privacy redaction.
+* **Portfolio Groups, Property Manager Delegation & Commission Invoicing:** Organise properties into collapsible folders (`portfolioGroups.ts`), delegate single or bulk groups via `/invite/[token]` (`DelegatePropertyModal.tsx`, dual unique-index conflict protection), manage owner-approved tenant applicants, and issue single/bulk SARS-compliant commission invoices (`agencyCommission.ts`, stripping pass-through utilities & matching split-month allocations in `20261230_commission_rent_allocations_parity.sql`).
 
 ### 2.6 Proposal Generator & Universal Financial Exports (`/proposal`)
 * **Live Route:** [`src/app/proposal/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/proposal/page.tsx)
@@ -147,9 +149,8 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 * **Live Route:** [`src/app/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/page.tsx) *(with [`src/app/welcome/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/welcome/page.tsx) redirecting to `/` via `redirect('/')` for backward compatibility)*
 * **Human-Centric Deal Alignment & 3-Step Walkthrough:** A low-word-count institutional landing page styled with Plus Jakarta Sans display typography and a compact 3-step *How It Works* strip, linking an entrepreneur's core life goals directly to live underwriting and management modules:
   - **Monthly Cash Flow:** Feeds single-let/multi-let tracking, utility recovery, and 1-click statements ([`/rentals`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/rentals/page.tsx)).
-  - **Build a Lump-Sum Cash War Chest:** Drives 10-trade BOQ management, stage draws, and Section 118 clearance timelines ([`/flips`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/flips/page.tsx)).
-  - **Vet a Deal Before You Sign:** Instant SARS transfer duty, conveyancing tariffs, and MAO calculation ([`/analyzer`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/analyzer/page.tsx)).
-  - **Ground-Up Subdivision & Clusters:** Plan statutory approvals, pre-sales debt wipeout, and hybrid exit models ([`/developments`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/developments/page.tsx)).
+  - **Build a Lump-Sum Cash War Chest:** Drives 10-trade BOQ management, stage draws, and Section 118 clearance timelines ([`/flips`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/flips/page.tsx)), with a quiet secondary link (`Or open Developments →`) to [`/developments`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/developments/page.tsx).
+  - **Vet a Deal Before You Sign:** Instant SARS transfer duty, conveyancing tariffs, auctioneer commission, and MAO calculation ([`/analyzer`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/analyzer/page.tsx)), with a quiet secondary link (`Or browse Auctions →`) to [`/auctions`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/auctions/page.tsx).
   - **Long-Term Wealth & Partners:** BRRRR refinance readiness, tax reserves, and 1-page PDF/WhatsApp pitch memos ([`/proposal`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/proposal/page.tsx)).
 * **Architecture Grid ("Guard the Kraal. Grow the Baobab."):** 3-column value matrix emphasizing Day-1 cash protection against South African transaction traps, mobile building-site operations, and instant lender syndication.
 * **Workspace Integration:** Directly accessible from any view via the **"Welcome & Overview"** link in the navigation sidebar under *Help & Reference*.
@@ -159,6 +160,12 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 * **Cultural Roots & Tribute:** Documents the founding purpose and cultural heritage behind *Moremela* (from Setswana, Sesotho, and Sepedi *go remela* — *"the one who clears the way"* to build the homestead / *kraal*), paying tribute to **Sally Motlana**, recipient of the National **Order of the Baobab**.
 * **Stealth GTM Protection:** Strict Next.js Server Component configured with `robots: { index: false, follow: false, nocache: true }` metadata, private draft notice badge, and gated navigation behind `SHOW_ABOUT_PAGE_IN_NAV === false` in `Sidebar.tsx`.
 
+### 2.11 SA Auctions Directory (`/auctions`)
+* **Live Route:** [`src/app/auctions/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/auctions/page.tsx)
+* **Signed-In Value-Add Gate:** Preserves zero-gate access across all other workspace modules; signed-out visitors see a live upcoming count teaser via `public.get_upcoming_auction_count()` plus anonymized preview cards and a 1-click sign-in CTA (`/settings?action=unlock_auctions&returnTo=auctions`).
+* **Cards | Ledger Directory:** Displays weekly South African Sheriff Sales in Execution and High-Street auctions synced from the GPW Legal B Google Sheet (`public.auction_listings`, RLS restricted to `authenticated`), with province/sheriff/channel/type/reserve/price filters, `Cards | Ledger` segmented toggle (`AuctionListingCard.tsx` / `AuctionListingLedger.tsx`), inline expandable conditions, deduplicated Pipeline bookmarking, and clean `EMPTY_ANALYZER_DRAFT` handoff into `/analyzer` with a zero-price Rule 68 commission guard.
+* **Weekly Google Sheets Sync CLI:** [`scripts/syncAuctionsFromSheet.mjs`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/scripts/syncAuctionsFromSheet.mjs) (shared parsing rules in [`auctionListingMapper.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/auctions/auctionListingMapper.ts)) supports CSV/JSON input, `--dry-run`, `Verified`/`Published` upsert on `dedupe_key`, `Cancelled`/`Expired`/`New` status transitions on existing rows, and SAST past-date auto-expiry.
+
 ---
 
 ## 3. Tech Stack Architecture
@@ -167,16 +174,16 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 | :--- | :--- | :--- |
 | **Framework** | Next.js (App Router) | `16.5.0` (React Server Components + Client Boundaries) |
 | **Runtime UI** | React | `19.3.1` |
-| **Language** | TypeScript | `6.0.3` (Strict typing, no `any` leaks in calculations) |
-| **Styling** | Tailwind CSS | `4.3.5` (Tailwind PostCSS engine, custom ZAR design tokens) |
-| **Client State** | Zustand | `5.1.0` (11 domain slices, `persist` middleware, atomic selectors) |
-| **Schema Validation** | Zod | `4.6.7` (Utility ingestion, JSON schema assertions) |
-| **Document Processing** | PDF-Lib / PDF.js | `pdf-lib 1.17.1`, `pdfjs-dist 6.5.438`, `html2pdf.js 0.14.0` |
-| **Database & Cloud** | Supabase | `@supabase/supabase-js 2.120.0` (Row-Level Security, Google OAuth, cloud sync) |
-| **Product Telemetry** | PostHog | `posthog-js 1.456.7` (POPIA-compliant input masking & client analytics) |
-| **Unit & Integration** | Vitest | `5.1.2` (136 test files, 1,526 passing tests) |
-| **End-to-End (E2E)** | Playwright | `1.65.2` (Mobile, Tablet, Desktop responsive regression suite) |
-| **Mutation Testing** | Stryker | `@stryker-mutator/core 10.1.1` |
+| **Language** | TypeScript | `7.1.x` (Strict typing, modular `typescript/sync` AST API) |
+| **Styling** | Tailwind CSS | `4.3.x` (Tailwind PostCSS engine, custom ZAR design tokens) |
+| **Client State** | Zustand | `5.x` (11 domain slices + isolated managed store, `persist` middleware) |
+| **Schema Validation** | Zod | `4.6.x` (Utility ingestion, JSON schema assertions) |
+| **Document Processing** | PDF-Lib / PDF.js | `pdf-lib ^1.17.1`, `pdfjs-dist ^6.3.289`, `html2pdf.js ^0.14.0` |
+| **Database & Cloud** | Supabase | `@supabase/supabase-js ^2.117.2` (RLS, Google OAuth, persistent rate limits, cloud sync) |
+| **Product Telemetry** | PostHog | `posthog-js ^1.438.24` (5 POPIA-safe POC metric groups & input masking) |
+| **Unit & Integration** | Vitest | `5.1.2` (185 test files, 1,964 passing tests) |
+| **End-to-End (E2E)** | Playwright | `^1.63.0` (Mobile, Tablet, Desktop responsive regression suite) |
+| **Mutation Testing** | Stryker | `@stryker-mutator/core ^10.0.0` |
 
 ---
 
@@ -232,7 +239,8 @@ npm run build
 ```text
 ├── src/
 │   ├── app/                      # Tier 1: Thin Next.js App Router Page Controllers
-│   │   ├── actions/              # Next.js Server Actions (submitTenantMaintenanceTicket, sendStatementEmail, submitDevelopmentComment, sendFeedbackEmail)
+│   │   ├── actions/              # Next.js Server Actions (submitTenantMaintenanceTicket, sendStatementEmail, submitDevelopmentComment, sendFeedbackEmail, propertyMandates, managedPropertyWrites, commissionInvoices)
+│   │   ├── api/maps/             # Server-side Google Places API (New) proxy routes (autocomplete, place-details, amenities, status)
 │   │   ├── layout.tsx            # Root Layout, OpenGraph & JSON-LD Entity Schema
 │   │   ├── robots.ts             # Crawler Indexing & POPIA Privacy Rules (/robots.txt)
 │   │   ├── sitemap.ts            # Public Entry Route XML Sitemap (/sitemap.xml)
@@ -240,10 +248,11 @@ npm run build
 │   │   ├── dashboard/page.tsx    # Executive Global Portfolio Dashboard
 │   │   ├── welcome/page.tsx      # Legacy Route Redirect (-> /)
 │   │   ├── about/page.tsx        # Stealth Founder Story & Cultural Vision (GTM Private Draft)
-│   │   ├── analyzer/page.tsx     # Opportunity Deal Sourcing & Underwriting
+│   │   ├── analyzer/page.tsx     # Opportunity Deal Sourcing, Rule 68 & Batch Deal Scout
+│   │   ├── auctions/page.tsx     # Signed-In SA Auctions Directory (Cards | Ledger)
 │   │   ├── developments/page.tsx # Ground-Up Clusters, Infill & Subdivision Command Center
 │   │   ├── flips/page.tsx        # Buy-and-Flip Renovation Command Center
-│   │   ├── rentals/page.tsx      # Multi-Let Rental Portfolio & Operations
+│   │   ├── rentals/page.tsx      # Multi-Let Rental Portfolio, Groups & Delegation
 │   │   ├── funding/page.tsx      # Private Investor & Bond Syndicate Facility Manager
 │   │   ├── proposal/page.tsx     # Deal Memorandums & Investment Proposals
 │   │   ├── settings/page.tsx     # Investor Profile, SARS Settings & AI Keys
@@ -251,15 +260,18 @@ npm run build
 │   │   ├── get-started/page.tsx  # Interactive Guided Onboarding Checklist
 │   │   ├── privacy/page.tsx      # POPIA Privacy Policy & Data Governance
 │   │   ├── deal-room/[token]/    # POPIA-Masked External Development Deal Room
+│   │   ├── invite/[token]/       # POPIA-Minimized Property Manager Invite Portal
 │   │   └── statement/[lease_id]/ # Public Tokenized Tenant Statement Viewer
 │   ├── components/               # Tier 3: Modular Component Trees & Modals
 │   │   ├── dashboard/            # KPI strips, allocation graphs, tax widgets
-│   │   ├── analyzer/             # Underwriting cards, scorecards, input forms
+│   │   ├── analyzer/             # Underwriting cards, BatchDealScoutModal, scorecards, input forms
+│   │   ├── auctions/             # AuctionListingCard, AuctionListingLedger
 │   │   ├── developments/         # KpiBanner, Inventory tab, Cost stack tab, Approvals tab, Finance tab
 │   │   ├── flips/                # BOQ tables, phase checklists, delay matrix, exit modal
+│   │   ├── mandates/             # CommissionInvoiceModal, OwnerMandateActivityDrawer, NotifyOwnerModal
 │   │   ├── proposal/             # DevelopmentFeasibilitySection, EditableProposalBlocks
 │   │   ├── rentals/              # Rental cards, meter modals, applicants modal, inspection drawer, maintenance modal, exit modals
-│   │   └── common/               # Shared modals (SupplierDirectoryModal, ProjectTasksModal), badges, inputs, buttons
+│   │   └── common/               # Shared modals (SupplierDirectoryModal, ProjectTasksModal, ConfirmActionModal, AddressAutocompleteInput)
 │   ├── hooks/                    # Tier 2: Headless Domain UI State Hooks
 │   │   ├── useAutoCloudSync.ts   # Continuous Cross-Device Cloud Sync Engine & Reactive Sync Store
 │   │   ├── useBottomSheetDragToDismiss.ts # Mobile bottom-sheet pointer swipe-to-dismiss hook
@@ -269,7 +281,11 @@ npm run build
 │   │   └── rentals/              # useRentalPortfolio, useRentalModalState, useDirectPdfUpload
 │   ├── lib/
 │   │   ├── proposalCopy.ts           # Inline proposal override sanitization, counts & defaults
+│   │   ├── auctions/                 # auctionDirectory.ts & auctionListingMapper.ts (GPW Legal B feed & clean draft handoff)
 │   │   ├── calculations/             # Tier 4: Pure 100% Deterministic ZAR Engines
+│   │   │   ├── agencyCommission.ts   # Commission, 15% SA VAT & trust vs owner-direct split
+│   │   │   ├── batchDealTriage.ts    # 6-channel Buy-Box triage engine for Batch Deal Scout
+│   │   │   ├── portfolioGroups.ts    # Case-insensitive folder bucketing & canonical rent sums
 │   │   │   ├── propertyMetrics.ts    # Cap rates, cashflow, IRR, DSCR formulas
 │   │   │   ├── developments.ts       # TDC, GDV, POC%, VAT claims, debt wipeout & hybrid split-exit math
 │   │   │   ├── dealIntelligence.ts   # Multi-strategy verdict & automated deal-repair engine
@@ -287,21 +303,27 @@ npm run build
 │   │   │   ├── rentalZoning.ts       # Conditional multi-unit rental zoning & density guardrails
 │   │   │   └── zoning.ts             # Statutory town planning bulk envelope (FAR, coverage, storeys, density caps & rezoning)
 │   │   ├── constants/            # Regional SA investment node baselines (35 corridors)
+│   │   ├── maps/                 # mapsServer.ts (Server-side Google Places API New client)
+│   │   ├── navigation/           # sidebarRail.ts (Collapsible desktop rail persistence & shortcuts)
+│   │   ├── security/             # persistentRateLimit.ts (Postgres sliding-window rate limiter)
 │   │   ├── store/                # Tier 5: Modular Zustand Slices & Facade
 │   │   │   ├── slices/           # 11 domain slices (rental, flip, development, opp, funding, etc.)
 │   │   │   ├── selectors/        # Memoized selectors (usePortfolioSummary, equityAlerts)
 │   │   │   ├── persistence/      # Auto-healing local-storage migrations & schema repair
 │   │   │   ├── utils/            # taskSync.ts (Acyclic leaf synchronization utility)
 │   │   │   ├── initialData.ts    # Refreshed Dec 2026-2027 portfolio seed fixtures (checked by initialDataIntegrity.test.ts)
+│   │   │   ├── useManagedRentalsStore.ts # Isolated, non-persisted cloud-only manager store
 │   │   │   └── usePortfolioStore.ts # Central store facade
 │   │   ├── export/               # CSV, Excel, GL Journal, SARS ITR12 & RFC 5545 .ics exporters
+│   │   ├── import/               # Excel/CSV & batchDealImport.ts (14-column Batch Deal Scout template)
 │   │   ├── pdf/                  # PDF generators (Dispute letters, Tenant Statements)
 │   │   ├── utilities/            # Client-side CoJ, Eskom, Cape Town regex parser & Gemini fallback
-│   │   └── utils/                # urlSanitizer.ts (sanitizeSafeHttpUrl for http/https link safety)
+│   │   └── utils/                # urlSanitizer.ts, saDate.ts (SAST UTC+2 date parsing)
 │   └── types/                    # Canonical TypeScript interfaces & domain models
 │       ├── index.ts              # Core system types
 │       └── supabase.ts           # Generated Supabase database schema types
 ├── e2e/                          # Playwright end-to-end integration specifications
+├── scripts/                      # syncAuctionsFromSheet.mjs & auditZeroMathAndEmojis.mjs
 ├── supabase/                     # PostgreSQL migrations, RLS policies & secure views
 ├── ARCHITECTURE.md               # Definitive System Architecture & AI Coding Guardrails
 └── package.json                  # Dependencies, scripts, and engine metadata
