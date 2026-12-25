@@ -668,7 +668,7 @@ function escapeCommissionCsvCell(val: string | number | undefined | null): strin
   if (typeof val === 'number') return String(val);
   const str = String(val);
   const isPureNumericString = /^-?\d+(\.\d+)?$/.test(str);
-  const safe = !isPureNumericString && /^[=+\-@\t\r\n]/.test(str) ? `'${str}` : str;
+  const safe = !isPureNumericString && /^\s*[=+\-@\t\r\n]/.test(str) ? `'${str}` : str;
   if (safe.includes(',') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
     return `"${safe.replace(/"/g, '""')}"`;
   }
@@ -703,7 +703,7 @@ export function buildManagerCommissionRegisterCsv(
 
   for (const inv of invoices || []) {
     if (!inv) continue;
-    const m = inv.metadata;
+    const m = inv.metadata || ({} as CommissionInvoiceItem['metadata']);
     const issueDate = inv.createdAt && /^\d{4}-\d{2}-\d{2}/.test(inv.createdAt)
       ? inv.createdAt.slice(0, 10)
       : '';
@@ -724,6 +724,10 @@ export function buildManagerCommissionRegisterCsv(
         : inv.status === 'acknowledged'
           ? 'Approved'
           : 'Awaiting Approval';
+    const netOwnerPayout =
+      m.settlementDirection === 'deducted_from_trust'
+        ? round2(Number(m.netDisbursementToOwnerZAR) || 0).toFixed(2)
+        : '0.00';
 
     const row = [
       m.invoiceNumber || inv.title || '',
@@ -736,7 +740,7 @@ export function buildManagerCommissionRegisterCsv(
       round2(Number(m.commissionExclVatZAR) || 0).toFixed(2),
       round2(Number(m.vatAmountZAR) || 0).toFixed(2),
       round2(Number(m.totalCommissionInclVatZAR) || 0).toFixed(2),
-      round2(Number(m.netDisbursementToOwnerZAR) || 0).toFixed(2),
+      netOwnerPayout,
       status,
       m.paymentReference || '',
     ];

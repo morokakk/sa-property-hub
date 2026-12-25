@@ -974,7 +974,43 @@ describe('agencyCommission calculation engine', () => {
     );
     expect(lines[1]).toContain('INV-202612-0001,2026-12-05,L&M Property Investments');
     expect(lines[1]).toContain(`"'=SUM(A1:A2), ""Unit 4"""`);
-    expect(lines[1]).toContain('Fixed Monthly Fee,18500.00,1500.00,225.00,1725.00,18500.00,Paid,\'@evil-ref');
+    // owner_direct invoices output 0.00 Net Owner Payout (never inflating trust payout sums)
+    expect(lines[1]).toContain('Fixed Monthly Fee,18500.00,1500.00,225.00,1725.00,0.00,Paid,\'@evil-ref');
+    // agency_trust invoices keep their trust Net Owner Payout
     expect(lines[2]).toContain('INV-202611-0002,2026-11-02,Property Owner,\'+cmd|calc,2026-11,Collected Rent (%),12000.00,960.00,0.00,960.00,11040.00,Approved,');
+
+    // Leading-whitespace-padded formula strings are neutralized while exact numeric strings stay clean
+    const paddedCsv = buildManagerCommissionRegisterCsv([
+      {
+        id: 'inv-pad',
+        mandateId: 'm-1',
+        ownerUserId: 'owner-1',
+        propertyId: 'prop-pad',
+        actorUserId: 'mgr-1',
+        title: 'INV-PAD',
+        body: null,
+        status: 'open',
+        createdAt: '2026-12-06T09:00:00Z',
+        metadata: {
+          invoiceNumber: 'INV-PAD',
+          billingMonth: '2026-12',
+          propertyTitle: ' =SUM(A1)',
+          collectedRentZAR: 10000,
+          commissionPercent: 10,
+          vatApplicable: false,
+          collectionModel: 'owner_direct',
+          commissionExclVatZAR: 1000,
+          vatAmountZAR: 0,
+          totalCommissionInclVatZAR: 1000,
+          netDisbursementToOwnerZAR: 10000,
+          settlementDirection: 'invoice_owner',
+          paymentReference: ' -1+1',
+        },
+      },
+    ]);
+    const paddedRow = paddedCsv.split('\n')[1];
+    expect(paddedRow).toContain(`' =SUM(A1)`);
+    expect(paddedRow).toContain(`' -1+1`);
+    expect(paddedRow).toContain(',0.00,Awaiting Approval,');
   });
 });

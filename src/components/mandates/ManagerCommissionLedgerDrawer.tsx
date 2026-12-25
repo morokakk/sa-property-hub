@@ -136,13 +136,28 @@ export const ManagerCommissionLedgerDrawer: React.FC<ManagerCommissionLedgerDraw
     [managerCommissionInvoices, statusFilter, periodFilter, activeMandateIds]
   );
 
+  // Guard against stale periodFilter after account switch or invoice refresh
+  const isPeriodFilterValid =
+    periodFilter === 'all' ||
+    summary.availableMonths.includes(periodFilter) ||
+    summary.availableTaxYears.some((fy) => fy.key === periodFilter);
+
+  useEffect(() => {
+    if (periodFilter !== 'all' && !isPeriodFilterValid) {
+      setPeriodFilter('all');
+    }
+  }, [periodFilter, isPeriodFilterValid]);
+
+  const effectivePeriodFilter = isPeriodFilterValid ? periodFilter : 'all';
+
   const handleExportCsv = () => {
     if (summary.rows.length === 0) return;
     const csv = buildManagerCommissionRegisterCsv(
       summary.rows.map((r) => r.invoice),
       { ownerNameByMandateId, ownerNameByUserId }
     );
-    const periodSlug = periodFilter === 'all' ? 'all-periods' : periodFilter.toLowerCase();
+    const periodSlug =
+      effectivePeriodFilter === 'all' ? 'all-periods' : effectivePeriodFilter.toLowerCase();
     const filename = `commission-register-${periodSlug}-${formatSastDateISO()}.csv`;
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -314,7 +329,7 @@ export const ManagerCommissionLedgerDrawer: React.FC<ManagerCommissionLedgerDraw
             <select
               id="manager-ledger-period-select"
               data-testid="ledger-period-select"
-              value={periodFilter}
+              value={effectivePeriodFilter}
               onChange={(e) => setPeriodFilter(e.target.value)}
               className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
             >
