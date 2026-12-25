@@ -9,6 +9,9 @@ import {
   resolveManagedOwnerLabel,
   buildBulkCommissionPreviewRows,
   summarizeBulkCommissionBatch,
+  getSaTaxYearKeyForBillingMonth,
+  summarizeManagerCommissionLedger,
+  buildManagerCommissionRegisterCsv,
 } from '../agencyCommission';
 import type { CommissionInvoiceItem, ManagedRentalProperty, PropertyMandate } from '@/types/mandates';
 
@@ -801,5 +804,177 @@ describe('agencyCommission calculation engine', () => {
 
     expect(rows[0]?.collectedRentZAR).toBe(18000);
     expect(rows[0]?.totalCommissionInclVatZAR).toBe(1800);
+  });
+
+  it('summarizeManagerCommissionLedger computes period-scoped status KPIs, VAT totals, tax years, and active mandate flags', () => {
+    expect(getSaTaxYearKeyForBillingMonth('2026-02')).toBe('FY2026');
+    expect(getSaTaxYearKeyForBillingMonth('2026-03')).toBe('FY2027');
+    expect(getSaTaxYearKeyForBillingMonth('2027-02')).toBe('FY2027');
+    expect(getSaTaxYearKeyForBillingMonth('2027-03')).toBe('FY2028');
+    expect(getSaTaxYearKeyForBillingMonth('invalid')).toBeNull();
+
+    const makeInv = (
+      id: string,
+      mandateId: string,
+      billingMonth: string,
+      status: 'open' | 'acknowledged' | 'resolved',
+      excl: number,
+      vat: number
+    ): CommissionInvoiceItem => ({
+      id,
+      mandateId,
+      ownerUserId: 'owner-1',
+      propertyId: `prop-${id}`,
+      actorUserId: 'mgr-1',
+      title: `INV-${id}`,
+      body: null,
+      status,
+      createdAt: `${billingMonth}-05T09:00:00Z`,
+      metadata: {
+        invoiceNumber: `INV-${id}`,
+        billingMonth,
+        propertyTitle: `Property ${id}`,
+        collectedRentZAR: 10000,
+        commissionPercent: 8,
+        vatApplicable: vat > 0,
+        collectionModel: 'owner_direct',
+        commissionExclVatZAR: excl,
+        vatAmountZAR: vat,
+        totalCommissionInclVatZAR: excl + vat,
+        netDisbursementToOwnerZAR: 10000,
+        settlementDirection: 'invoice_owner',
+        paymentReference: status === 'resolved' ? `EFT-${id}` : null,
+      },
+    });
+
+    const invoices: CommissionInvoiceItem[] = [
+      makeInv('1', 'm-active', '2026-12', 'resolved', 1480, 222), // FY2027, 1702
+      makeInv('2', 'm-revoked', '2026-11', 'acknowledged', 1000, 150), // FY2027, 1150
+      makeInv('3', 'm-active', '2026-03', 'open', 2000, 300), // FY2027, 2300
+      makeInv('4', 'm-revoked', '2026-02', 'resolved', 1200, 180), // FY2026, 1380
+    ];
+
+    const activeMandateIds = new Set(['m-active']);
+
+    // All periods, all statuses
+    const allSummary = summarizeManagerCommissionLedger(invoices, { activeMandateIds });
+    expect(allSummary.paidTotalZAR).toBe(3082); // 1702 + 1380
+    expect(allSummary.paidCount).toBe(2);
+    expect(allSummary.approvedTotalZAR).toBe(1150);
+    expect(allSummary.approvedCount).toBe(1);
+    expect(allSummary.awaitingTotalZAR).toBe(2300);
+    expect(allSummary.awaitingCount).toBe(1);
+    expect(allSummary.totalExclVatZAR).toBe(5680);
+    expect(allSummary.totalVatZAR).toBe(852);
+    expect(allSummary.totalBilledInclVatZAR).toBe(6532);
+    expect(allSummary.invoiceCount).toBe(4);
+    expect(allSummary.availableMonths).toEqual(['2026-12', '2026-11', '2026-03', '2026-02']);
+    expect(allSummary.availableTaxYears).toEqual([
+      { key: 'FY2027', label: 'FY2027 (Mar 2026 – Feb 2027)' },
+      { key: 'FY2026', label: 'FY2026 (Mar 2025 – Feb 2026)' },
+    ]);
+    expect(allSummary.rows.map((r) => [r.invoice.id, r.isMandateActive])).toEqual([
+      ['1', true],
+      ['2', false],
+      ['3', true],
+      ['4', false],
+    ]);
+
+    // SA tax year FY2027 + statusFilter 'resolved': KPIs stay period-scoped, rows/VAT reflect both
+    const fyPaid = summarizeManagerCommissionLedger(invoices, {
+      periodFilter: 'FY2027',
+      statusFilter: 'resolved',
+      activeMandateIds,
+    });
+    expect(fyPaid.paidTotalZAR).toBe(1702);
+    expect(fyPaid.approvedTotalZAR).toBe(1150);
+    expect(fyPaid.awaitingTotalZAR).toBe(2300);
+    expect(fyPaid.totalExclVatZAR).toBe(1480);
+    expect(fyPaid.totalVatZAR).toBe(222);
+    expect(fyPaid.invoiceCount).toBe(1);
+    expect(fyPaid.rows[0]?.invoice.id).toBe('1');
+
+    // Exact month filter
+    const nov = summarizeManagerCommissionLedger(invoices, {
+      periodFilter: '2026-11',
+      activeMandateIds,
+    });
+    expect(nov.invoiceCount).toBe(1);
+    expect(nov.approvedTotalZAR).toBe(1150);
+    expect(nov.paidTotalZAR).toBe(0);
+    expect(nov.rows[0]?.isMandateActive).toBe(false);
+  });
+
+  it('buildManagerCommissionRegisterCsv emits exact headers, owner fallbacks, and neutralizes formula injection', () => {
+    const csv = buildManagerCommissionRegisterCsv(
+      [
+        {
+          id: 'inv-1',
+          mandateId: 'm-1',
+          ownerUserId: 'owner-1',
+          propertyId: 'prop-1',
+          actorUserId: 'mgr-1',
+          title: 'INV-202612-0001',
+          body: null,
+          status: 'resolved',
+          createdAt: '2026-12-05T10:30:00Z',
+          metadata: {
+            invoiceNumber: 'INV-202612-0001',
+            billingMonth: '2026-12',
+            propertyTitle: '=SUM(A1:A2), "Unit 4"',
+            commissionBasis: 'fixed_fee',
+            collectedRentZAR: 18500,
+            commissionPercent: 0,
+            vatApplicable: true,
+            collectionModel: 'owner_direct',
+            commissionExclVatZAR: 1500,
+            vatAmountZAR: 225,
+            totalCommissionInclVatZAR: 1725,
+            netDisbursementToOwnerZAR: 18500,
+            settlementDirection: 'invoice_owner',
+            paymentReference: '@evil-ref',
+          },
+        },
+        {
+          id: 'inv-2',
+          mandateId: 'm-revoked',
+          ownerUserId: 'owner-revoked',
+          propertyId: 'prop-2',
+          actorUserId: 'mgr-1',
+          title: 'INV-202611-0002',
+          body: null,
+          status: 'acknowledged',
+          createdAt: '2026-11-02T08:00:00Z',
+          metadata: {
+            invoiceNumber: 'INV-202611-0002',
+            billingMonth: '2026-11',
+            propertyTitle: '+cmd|calc',
+            collectedRentZAR: 12000,
+            commissionPercent: 8,
+            vatApplicable: false,
+            collectionModel: 'agency_trust',
+            commissionExclVatZAR: 960,
+            vatAmountZAR: 0,
+            totalCommissionInclVatZAR: 960,
+            netDisbursementToOwnerZAR: 11040,
+            settlementDirection: 'deducted_from_trust',
+            paymentReference: null,
+          },
+        },
+      ],
+      {
+        ownerNameByMandateId: new Map([['m-1', 'L&M Property Investments']]),
+      }
+    );
+
+    const lines = csv.split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe(
+      'Invoice No,Issue Date,Owner,Property,Billing Month,Basis,Collected Rent (ZAR),Commission Excl VAT (ZAR),VAT 15% (ZAR),Total Incl VAT (ZAR),Net Owner Payout (ZAR),Status,Payment Reference'
+    );
+    expect(lines[1]).toContain('INV-202612-0001,2026-12-05,L&M Property Investments');
+    expect(lines[1]).toContain(`"'=SUM(A1:A2), ""Unit 4"""`);
+    expect(lines[1]).toContain('Fixed Monthly Fee,18500.00,1500.00,225.00,1725.00,18500.00,Paid,\'@evil-ref');
+    expect(lines[2]).toContain('INV-202611-0002,2026-11-02,Property Owner,\'+cmd|calc,2026-11,Collected Rent (%),12000.00,960.00,0.00,960.00,11040.00,Approved,');
   });
 });

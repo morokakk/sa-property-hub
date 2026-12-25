@@ -83,6 +83,10 @@ const CommissionInvoicePrintModal = dynamic(
   () => import('@/components/mandates/CommissionInvoicePrintModal').then((m) => m.CommissionInvoicePrintModal),
   { ssr: false }
 );
+const ManagerCommissionLedgerDrawer = dynamic(
+  () => import('@/components/mandates/ManagerCommissionLedgerDrawer').then((m) => m.ManagerCommissionLedgerDrawer),
+  { ssr: false }
+);
 import { Sparkles, Plus, CheckCircle2, Building2, Archive, Loader2, Check, X, Pencil, RotateCcw, Store, Search, ShieldCheck, Bell, Folder, ChevronDown, ChevronRight, Users, ReceiptText } from 'lucide-react';
 import { usePortfolioStore, countMissingRentalReminders } from '@/lib/store/usePortfolioStore';
 import { isTaskOverdue } from '@/lib/calculations/taskCalendar';
@@ -161,6 +165,7 @@ export default function RentalPortfolioPage() {
   } | null>(null);
   const [commissionInvoiceMandateId, setCommissionInvoiceMandateId] = useState<string | null>(null);
   const [isBulkCommissionOpen, setIsBulkCommissionOpen] = useState(false);
+  const [isCommissionLedgerOpen, setIsCommissionLedgerOpen] = useState(false);
   const [printingInvoice, setPrintingInvoice] = useState<CommissionInvoiceItem | null>(null);
   const [managedPaymentTarget, setManagedPaymentTarget] = useState<{
     mandateId: string;
@@ -191,6 +196,9 @@ export default function RentalPortfolioPage() {
   const storeOwnerMandates = useManagedRentalsStore((s) => s.ownerMandates);
   const storeOwnerActivity = useManagedRentalsStore((s) => s.ownerActivity);
   const storeOwnerInvoices = useManagedRentalsStore((s) => s.ownerCommissionInvoices);
+  const storeManagerCommissionInvoices = useManagedRentalsStore(
+    (s) => s.managerCommissionInvoices
+  );
   const storeUnreadEscalationCount = useManagedRentalsStore((s) => s.unreadEscalationCount);
   const ownerMandates =
     typeof window === 'undefined'
@@ -204,6 +212,10 @@ export default function RentalPortfolioPage() {
     typeof window === 'undefined'
       ? useManagedRentalsStore.getState().ownerCommissionInvoices
       : storeOwnerInvoices;
+  const managerCommissionInvoices =
+    typeof window === 'undefined'
+      ? useManagedRentalsStore.getState().managerCommissionInvoices
+      : storeManagerCommissionInvoices;
   const unreadEscalationCount =
     typeof window === 'undefined'
       ? useManagedRentalsStore.getState().unreadEscalationCount
@@ -231,6 +243,7 @@ export default function RentalPortfolioPage() {
       setManagedApplicantsTarget(null);
       setCommissionInvoiceMandateId(null);
       setIsBulkCommissionOpen(false);
+      setIsCommissionLedgerOpen(false);
       setPrintingInvoice(null);
       setManagedPaymentTarget(null);
       return;
@@ -269,7 +282,15 @@ export default function RentalPortfolioPage() {
   );
 
   const showPortfolioSwitcher =
-    isAuthenticated && (managedRentals.length > 0 || pendingIncomingMandates.length > 0);
+    isAuthenticated &&
+    (managedRentals.length > 0 ||
+      pendingIncomingMandates.length > 0 ||
+      managerCommissionInvoices.length > 0);
+
+  const activeManagedMandateIds = useMemo(
+    () => new Set(managedRentals.map((p) => p.mandate.id)),
+    [managedRentals]
+  );
 
   const showOwnerManagerActivity =
     isAuthenticated &&
@@ -954,6 +975,33 @@ export default function RentalPortfolioPage() {
               </div>
             )}
 
+            {/* Zero-Active-Mandates Historical Commission Access */}
+            {managedRentals.length === 0 && managerCommissionInvoices.length > 0 && (
+              <div
+                data-testid="revoked-manager-ledger-card"
+                className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <ReceiptText className="w-4 h-4 text-slate-500 shrink-0" strokeWidth={1.75} />
+                    <span>Historical Commission Invoices</span>
+                  </div>
+                  <p className="text-xs text-slate-600 max-w-xl">
+                    You have no active managed properties right now, but your past SARS tax and commission invoices remain archived for viewing, printing, and accountant CSV export.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="manager-commission-ledger-btn"
+                  onClick={() => setIsCommissionLedgerOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 shadow-xs text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                >
+                  <ReceiptText className="w-4 h-4 text-slate-600 shrink-0" strokeWidth={1.75} />
+                  <span>Commission Ledger ({managerCommissionInvoices.length})</span>
+                </button>
+              </div>
+            )}
+
             {/* Operational KPIs, Filter & Cards (only when ≥1 active managed property) */}
             {managedRentals.length > 0 && (
               <>
@@ -1012,6 +1060,22 @@ export default function RentalPortfolioPage() {
                       >
                         <ReceiptText className="w-4 h-4 text-slate-600 shrink-0" strokeWidth={1.75} />
                         Bulk Commission
+                      </button>
+                    )}
+                    {(fullAgentManagedCount > 0 || managerCommissionInvoices.length > 0) && (
+                      <button
+                        type="button"
+                        data-testid="manager-commission-ledger-btn"
+                        onClick={() => setIsCommissionLedgerOpen(true)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-xs text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <ReceiptText className="w-4 h-4 text-slate-500 shrink-0" strokeWidth={1.75} />
+                        <span>Commission Ledger</span>
+                        {managerCommissionInvoices.length > 0 && (
+                          <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold tabular-nums">
+                            {managerCommissionInvoices.length}
+                          </span>
+                        )}
                       </button>
                     )}
                   </div>
@@ -1932,6 +1996,17 @@ export default function RentalPortfolioPage() {
               isOpen={isBulkCommissionOpen}
               onClose={() => setIsBulkCommissionOpen(false)}
               managedRentals={managedRentals}
+              onViewInvoice={(inv) => setPrintingInvoice(inv)}
+              onShowToast={showToast}
+            />
+          )}
+          {(fullAgentManagedCount > 0 || managerCommissionInvoices.length > 0) && (
+            <ManagerCommissionLedgerDrawer
+              isOpen={isCommissionLedgerOpen}
+              onClose={() => setIsCommissionLedgerOpen(false)}
+              managedRentals={managedRentals}
+              activeMandateIds={activeManagedMandateIds}
+              isPrintModalOpen={printingInvoice !== null}
               onViewInvoice={(inv) => setPrintingInvoice(inv)}
               onShowToast={showToast}
             />

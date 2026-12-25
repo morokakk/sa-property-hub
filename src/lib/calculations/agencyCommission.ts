@@ -496,3 +496,253 @@ export function summarizeBulkCommissionBatch(
     ownerDirectSelectedCount,
   };
 }
+
+export type ManagerCommissionStatusFilter = 'all' | 'open' | 'acknowledged' | 'resolved';
+
+export interface ManagerCommissionTaxYearOption {
+  key: string;
+  label: string;
+}
+
+export interface ManagerCommissionLedgerRow {
+  invoice: CommissionInvoiceItem;
+  isMandateActive: boolean;
+}
+
+export interface ManagerCommissionLedgerSummary {
+  paidTotalZAR: number;
+  approvedTotalZAR: number;
+  awaitingTotalZAR: number;
+  paidCount: number;
+  approvedCount: number;
+  awaitingCount: number;
+  totalExclVatZAR: number;
+  totalVatZAR: number;
+  totalBilledInclVatZAR: number;
+  invoiceCount: number;
+  availableMonths: string[];
+  availableTaxYears: ManagerCommissionTaxYearOption[];
+  rows: ManagerCommissionLedgerRow[];
+}
+
+export interface ManagerCommissionRegisterCsvOptions {
+  ownerNameByMandateId?: ReadonlyMap<string, string>;
+  ownerNameByUserId?: ReadonlyMap<string, string>;
+}
+
+/**
+ * Maps a `YYYY-MM` billing month to its South African tax year key.
+ * SA tax year runs 1 March – 28/29 February (e.g. `2026-03`..`2027-02` -> `FY2027`).
+ */
+export function getSaTaxYearKeyForBillingMonth(billingMonth: string): string | null {
+  const trimmed = (billingMonth || '').trim();
+  const match = trimmed.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const fyYear = month >= 3 ? year + 1 : year;
+  return `FY${fyYear}`;
+}
+
+function matchesCommissionPeriod(billingMonth: string, periodFilter: string): boolean {
+  const filter = (periodFilter || '').trim();
+  if (!filter || filter.toLowerCase() === 'all') return true;
+  if (/^FY\d{4}$/i.test(filter)) {
+    return getSaTaxYearKeyForBillingMonth(billingMonth) === filter.toUpperCase();
+  }
+  return (billingMonth || '').trim() === filter;
+}
+
+/**
+ * Pure, cent-accurate rollup for the Manager Commission Ledger drawer.
+ * - Top status KPI cards (`paidTotalZAR`, `approvedTotalZAR`, `awaitingTotalZAR`) aggregate
+ *   across the selected `periodFilter` so clicking a status pill never zeroes out sibling KPIs.
+ * - `totalExclVatZAR`, `totalVatZAR`, `totalBilledInclVatZAR`, and `rows` reflect both
+ *   `periodFilter` and `statusFilter`.
+ */
+export function summarizeManagerCommissionLedger(
+  invoices: ReadonlyArray<CommissionInvoiceItem>,
+  options?: {
+    statusFilter?: ManagerCommissionStatusFilter;
+    periodFilter?: string;
+    activeMandateIds?: ReadonlySet<string>;
+  }
+): ManagerCommissionLedgerSummary {
+  const list = Array.isArray(invoices) ? invoices.filter(Boolean) : [];
+  const statusFilter: ManagerCommissionStatusFilter = options?.statusFilter ?? 'all';
+  const periodFilter = (options?.periodFilter || 'all').trim();
+  const activeMandateIds = options?.activeMandateIds;
+
+  const monthSet = new Set<string>();
+  const fyYearSet = new Set<number>();
+
+  for (const inv of list) {
+    const bm = (inv.metadata?.billingMonth || '').trim();
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(bm)) {
+      monthSet.add(bm);
+      const fyKey = getSaTaxYearKeyForBillingMonth(bm);
+      if (fyKey) {
+        fyYearSet.add(Number(fyKey.slice(2)));
+      }
+    }
+  }
+
+  const availableMonths = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+  const availableTaxYears: ManagerCommissionTaxYearOption[] = Array.from(fyYearSet)
+    .sort((a, b) => b - a)
+    .map((fyYear) => ({
+      key: `FY${fyYear}`,
+      label: `FY${fyYear} (Mar ${fyYear - 1} – Feb ${fyYear})`,
+    }));
+
+  const periodScoped = list.filter((inv) =>
+    matchesCommissionPeriod(inv.metadata?.billingMonth || '', periodFilter)
+  );
+
+  let paidTotalZAR = 0;
+  let approvedTotalZAR = 0;
+  let awaitingTotalZAR = 0;
+  let paidCount = 0;
+  let approvedCount = 0;
+  let awaitingCount = 0;
+
+  for (const inv of periodScoped) {
+    const incl = Number(inv.metadata?.totalCommissionInclVatZAR) || 0;
+    if (inv.status === 'resolved') {
+      paidTotalZAR += incl;
+      paidCount += 1;
+    } else if (inv.status === 'acknowledged') {
+      approvedTotalZAR += incl;
+      approvedCount += 1;
+    } else {
+      awaitingTotalZAR += incl;
+      awaitingCount += 1;
+    }
+  }
+
+  const filtered = (
+    statusFilter === 'all'
+      ? periodScoped
+      : periodScoped.filter((inv) => inv.status === statusFilter)
+  ).slice();
+
+  filtered.sort((a, b) => {
+    const monthCmp = (b.metadata?.billingMonth || '').localeCompare(a.metadata?.billingMonth || '');
+    if (monthCmp !== 0) return monthCmp;
+    return (b.createdAt || '').localeCompare(a.createdAt || '');
+  });
+
+  let totalExclVatZAR = 0;
+  let totalVatZAR = 0;
+  let totalBilledInclVatZAR = 0;
+
+  const rows: ManagerCommissionLedgerRow[] = filtered.map((invoice) => {
+    totalExclVatZAR += Number(invoice.metadata?.commissionExclVatZAR) || 0;
+    totalVatZAR += Number(invoice.metadata?.vatAmountZAR) || 0;
+    totalBilledInclVatZAR += Number(invoice.metadata?.totalCommissionInclVatZAR) || 0;
+    return {
+      invoice,
+      isMandateActive: activeMandateIds ? activeMandateIds.has(invoice.mandateId) : true,
+    };
+  });
+
+  return {
+    paidTotalZAR: round2(paidTotalZAR),
+    approvedTotalZAR: round2(approvedTotalZAR),
+    awaitingTotalZAR: round2(awaitingTotalZAR),
+    paidCount,
+    approvedCount,
+    awaitingCount,
+    totalExclVatZAR: round2(totalExclVatZAR),
+    totalVatZAR: round2(totalVatZAR),
+    totalBilledInclVatZAR: round2(totalBilledInclVatZAR),
+    invoiceCount: rows.length,
+    availableMonths,
+    availableTaxYears,
+    rows,
+  };
+}
+
+function escapeCommissionCsvCell(val: string | number | undefined | null): string {
+  if (val === undefined || val === null) return '';
+  if (typeof val === 'number') return String(val);
+  const str = String(val);
+  const isPureNumericString = /^-?\d+(\.\d+)?$/.test(str);
+  const safe = !isPureNumericString && /^[=+\-@\t\r\n]/.test(str) ? `'${str}` : str;
+  if (safe.includes(',') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+/**
+ * Pure, CSV-injection-safe builder for a Property Manager's SARS VAT201 / accountant
+ * commission register. Avoids importing `@/lib/export/csvExport` to prevent circular deps.
+ */
+export function buildManagerCommissionRegisterCsv(
+  invoices: ReadonlyArray<CommissionInvoiceItem>,
+  options?: ManagerCommissionRegisterCsvOptions
+): string {
+  const headers = [
+    'Invoice No',
+    'Issue Date',
+    'Owner',
+    'Property',
+    'Billing Month',
+    'Basis',
+    'Collected Rent (ZAR)',
+    'Commission Excl VAT (ZAR)',
+    'VAT 15% (ZAR)',
+    'Total Incl VAT (ZAR)',
+    'Net Owner Payout (ZAR)',
+    'Status',
+    'Payment Reference',
+  ];
+
+  const lines: string[] = [headers.map((h) => escapeCommissionCsvCell(h)).join(',')];
+
+  for (const inv of invoices || []) {
+    if (!inv) continue;
+    const m = inv.metadata;
+    const issueDate = inv.createdAt && /^\d{4}-\d{2}-\d{2}/.test(inv.createdAt)
+      ? inv.createdAt.slice(0, 10)
+      : '';
+    const owner =
+      options?.ownerNameByMandateId?.get(inv.mandateId) ||
+      options?.ownerNameByUserId?.get(inv.ownerUserId) ||
+      'Property Owner';
+    const property = m.propertyTitle || inv.propertyId || '';
+    const basis =
+      m.commissionBasis === 'fixed_fee'
+        ? 'Fixed Monthly Fee'
+        : m.commissionBasis === 'contractual_rent'
+          ? 'Contractual Rent (%)'
+          : 'Collected Rent (%)';
+    const status =
+      inv.status === 'resolved'
+        ? 'Paid'
+        : inv.status === 'acknowledged'
+          ? 'Approved'
+          : 'Awaiting Approval';
+
+    const row = [
+      m.invoiceNumber || inv.title || '',
+      issueDate,
+      owner,
+      property,
+      m.billingMonth || '',
+      basis,
+      round2(Number(m.collectedRentZAR) || 0).toFixed(2),
+      round2(Number(m.commissionExclVatZAR) || 0).toFixed(2),
+      round2(Number(m.vatAmountZAR) || 0).toFixed(2),
+      round2(Number(m.totalCommissionInclVatZAR) || 0).toFixed(2),
+      round2(Number(m.netDisbursementToOwnerZAR) || 0).toFixed(2),
+      status,
+      m.paymentReference || '',
+    ];
+
+    lines.push(row.map((cell) => escapeCommissionCsvCell(cell)).join(','));
+  }
+
+  return lines.join('\n');
+}
