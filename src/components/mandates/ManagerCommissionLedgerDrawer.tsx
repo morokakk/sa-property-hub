@@ -220,14 +220,14 @@ export const ManagerCommissionLedgerDrawer: React.FC<ManagerCommissionLedgerDraw
               data-testid="ledger-summary-approved"
               className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 min-w-0"
             >
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 block truncate">
-                Approved (Pending EFT)
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 block">
+                Approved
               </span>
               <strong className="text-xs sm:text-sm font-extrabold font-mono text-slate-900 tabular-nums block truncate mt-0.5">
                 {formatZAR(summary.approvedTotalZAR, { includeDecimals: true })}
               </strong>
-              <span className="text-[10px] text-slate-500 block">
-                {summary.approvedCount} invoice{summary.approvedCount === 1 ? '' : 's'}
+              <span className="text-[10px] text-slate-500 block truncate">
+                {summary.approvedCount} invoice{summary.approvedCount === 1 ? '' : 's'} • Pending EFT
               </span>
             </div>
 
@@ -235,8 +235,8 @@ export const ManagerCommissionLedgerDrawer: React.FC<ManagerCommissionLedgerDraw
               data-testid="ledger-summary-awaiting"
               className="rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 min-w-0"
             >
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900 block truncate">
-                Awaiting Approval
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900 block">
+                Awaiting
               </span>
               <strong className="text-xs sm:text-sm font-extrabold font-mono text-amber-950 tabular-nums block truncate mt-0.5">
                 {formatZAR(summary.awaitingTotalZAR, { includeDecimals: true })}

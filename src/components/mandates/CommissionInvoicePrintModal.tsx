@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Printer,
   Copy,
@@ -125,6 +125,19 @@ export const CommissionInvoicePrintModal: React.FC<CommissionInvoicePrintModalPr
 
   const backdropDismiss = useModalBackdropDismiss(onClose);
   const { sheetStyle, dragHandleProps } = useBottomSheetDragToDismiss({ onClose });
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen || !invoice) return null;
 

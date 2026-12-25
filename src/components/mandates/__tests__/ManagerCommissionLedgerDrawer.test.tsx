@@ -135,8 +135,9 @@ describe('ManagerCommissionLedgerDrawer', () => {
     expect(html).toContain('z-50');
     expect(html).toContain('Commission Ledger');
     expect(html).toContain('Paid');
-    expect(html).toContain('Approved (Pending EFT)');
-    expect(html).toContain('Awaiting Approval');
+    expect(html).toContain('>Approved<');
+    expect(html).toContain('>Awaiting<');
+    expect(html).toContain('Pending EFT');
     expect(html).toContain('Total Excl. VAT:');
     expect(html).toContain('Output VAT (15%):');
     expect(html).toContain('Export CSV');
@@ -183,6 +184,10 @@ describe('ManagerCommissionLedgerDrawer', () => {
     expect(drawerSrc).toContain('if (!isOpen || isPrintModalOpen || typeof window === \'undefined\') return;');
     expect(drawerSrc).toContain('useModalBackdropDismiss(onClose, Boolean(isPrintModalOpen))');
     expect(drawerSrc).toContain('fetchManagerCommissionInvoices(token)');
+
+    const printSrc = readSrc('src/components/mandates/CommissionInvoicePrintModal.tsx');
+    expect(printSrc).toContain("if (e.key === 'Escape')");
+    expect(printSrc).toContain("window.addEventListener('keydown', handleKeyDown)");
 
     const pageSrc = readSrc('src/app/rentals/page.tsx');
     expect(pageSrc).toContain('managerCommissionInvoices.length > 0');
