@@ -22,6 +22,7 @@ import {
   FileSpreadsheet,
   FileCode2,
   CheckCircle2,
+  AlertCircle,
   Compass,
   BookOpen,
   MessageSquarePlus,
@@ -102,7 +103,7 @@ function SidebarContent({
     top: number;
     left: number;
   } | null>(null);
-  const [drawerNotice, setDrawerNotice] = useState<string | null>(null);
+  const [drawerNotice, setDrawerNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const hideTooltip = () => setFloatingTooltip(null);
@@ -137,8 +138,8 @@ function SidebarContent({
     }
   };
 
-  const showDrawerNotice = (msg: string) => {
-    setDrawerNotice(msg);
+  const showDrawerNotice = (text: string, isError = false) => {
+    setDrawerNotice({ text, isError });
     setTimeout(() => setDrawerNotice(null), 3500);
   };
 
@@ -231,7 +232,7 @@ function SidebarContent({
       if (success) {
         showDrawerNotice('Portfolio restored from JSON.');
       } else {
-        alert('Invalid JSON file format.');
+        showDrawerNotice('Invalid JSON file format.', true);
       }
     };
     reader.readAsText(file);
@@ -946,9 +947,18 @@ function SidebarContent({
 
       {/* Mobile Toast Notification for Drawer Operations */}
       {drawerNotice && (
-        <div className="no-print md:hidden fixed bottom-18 left-4 right-4 z-50 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-lg shadow-2xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span className="font-medium">{drawerNotice}</span>
+        <div
+          role={drawerNotice.isError ? 'alert' : 'status'}
+          className={`no-print md:hidden fixed bottom-18 left-4 right-4 z-50 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-lg shadow-2xl border flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 ${
+            drawerNotice.isError ? 'border-rose-500/70' : 'border-slate-700'
+          }`}
+        >
+          {drawerNotice.isError ? (
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span className="font-medium">{drawerNotice.text}</span>
         </div>
       )}
 

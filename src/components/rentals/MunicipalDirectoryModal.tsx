@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
   Landmark,
@@ -21,6 +21,7 @@ import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import { MunicipalContact } from '@/types';
 import { sanitizeSafeExternalUrl } from '@/lib/utils/urlSanitizer';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 
 interface MunicipalDirectoryModalProps {
   isOpen: boolean;
@@ -52,6 +53,16 @@ export default function MunicipalDirectoryModal({
   const [website, setWebsite] = useState('');
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) setPendingConfirm(null);
+  }, [isOpen]);
 
   const backdropDismiss = useModalBackdropDismiss(onClose);
   const { sheetStyle, dragHandleProps } = useBottomSheetDragToDismiss({ onClose });
@@ -123,9 +134,12 @@ export default function MunicipalDirectoryModal({
   };
 
   const handleDelete = (id: string, muniName: string) => {
-    if (confirm(`Remove "${muniName}" from your municipal directory?`)) {
-      deleteMunicipalContact(id);
-    }
+    setPendingConfirm({
+      title: 'Remove Municipal Authority',
+      message: `Remove "${muniName}" from your municipal directory?`,
+      confirmLabel: 'Remove Authority',
+      onConfirm: () => deleteMunicipalContact(id),
+    });
   };
 
   const filteredContacts = directory.filter((c) => {
@@ -140,6 +154,7 @@ export default function MunicipalDirectoryModal({
   });
 
   return (
+    <>
     <div
       {...backdropDismiss}
       className="fixed inset-0 z-60 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto cursor-pointer"
@@ -202,9 +217,12 @@ export default function MunicipalDirectoryModal({
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm('Reset municipal contacts to standard pre-seeded list?')) {
-                    resetMunicipalDirectory();
-                  }
+                  setPendingConfirm({
+                    title: 'Reset Municipal Directory',
+                    message: 'Reset municipal contacts to standard pre-seeded list?',
+                    confirmLabel: 'Reset Directory',
+                    onConfirm: () => resetMunicipalDirectory(),
+                  });
                 }}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 transition-colors cursor-pointer"
                 title="Reset to default standard directory"
@@ -497,5 +515,19 @@ export default function MunicipalDirectoryModal({
         </div>
       </div>
     </div>
+    <ConfirmActionModal
+      isOpen={pendingConfirm !== null}
+      title={pendingConfirm?.title ?? ''}
+      message={pendingConfirm?.message ?? ''}
+      confirmLabel={pendingConfirm?.confirmLabel ?? 'Confirm'}
+      tone="danger"
+      onConfirm={() => {
+        const action = pendingConfirm?.onConfirm;
+        setPendingConfirm(null);
+        action?.();
+      }}
+      onCancel={() => setPendingConfirm(null)}
+    />
+    </>
   );
 }

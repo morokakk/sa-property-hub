@@ -98,7 +98,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
   const clearAllData = usePortfolioStore((state) => state.clearAllData);
   const importPortfolioJSON = usePortfolioStore((state) => state.importPortfolioJSON);
 
-  const [notification, setNotification] = useState<string | null>(null);
+  const [notification, setNotification] = useState<{ text: string; isError?: boolean } | null>(null);
   const [isMounted, setIsMounted] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [pendingConfirmAction, setPendingConfirmAction] = useState<'reset' | 'clear' | null>(null);
@@ -120,8 +120,8 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const showNotification = (msg: string) => {
-    setNotification(msg);
+  const showNotification = (text: string, isError = false) => {
+    setNotification({ text, isError });
     setTimeout(() => setNotification(null), 3500);
   };
 
@@ -215,7 +215,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
       if (success) {
         showNotification('Portfolio successfully restored from JSON.');
       } else {
-        alert('Invalid JSON file format.');
+        showNotification('Invalid JSON file format.', true);
       }
     };
     reader.readAsText(file);
@@ -406,9 +406,18 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
 
       {/* Global Action Toast Notification */}
       {notification && (
-        <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{notification}</span>
+        <div
+          role={notification.isError ? 'alert' : 'status'}
+          className={`fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-xl border flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200 ${
+            notification.isError ? 'border-rose-500/70' : 'border-slate-700'
+          }`}
+        >
+          {notification.isError ? (
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>{notification.text}</span>
         </div>
       )}
 

@@ -1,10 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { RentalProperty } from '@/types';
 import { calculateDisposalMetrics } from '@/lib/calculations/rentals';
 import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
 import { PropertyTypeBadge } from '@/components/common/PropertyTypeBadge';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import { CheckCircle2, RotateCcw } from 'lucide-react';
 
 export interface RentalSoldCardProps {
@@ -13,6 +14,7 @@ export interface RentalSoldCardProps {
 }
 
 export function RentalSoldCard({ property, onReopenProperty }: RentalSoldCardProps) {
+  const [isReopenConfirmOpen, setIsReopenConfirmOpen] = useState(false);
   const salePrice = property.actualSalePriceZAR || property.marketValueZAR || 0;
   const purchasePrice = property.purchasePriceZAR || 0;
   const {
@@ -101,15 +103,7 @@ export function RentalSoldCard({ property, onReopenProperty }: RentalSoldCardPro
         <button
           type="button"
           onClick={() => {
-            if (
-              confirm(
-                `Reopen rental "${property.title}" back to active portfolio? This will revert the credited cash of ${formatZAR(
-                  property.netCashProceedsZAR || 0
-                )} from Cash in Reserve.`
-              )
-            ) {
-              onReopenProperty(property.id, property.title, property.netCashProceedsZAR || 0);
-            }
+            setIsReopenConfirmOpen(true);
           }}
           className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
         >
@@ -117,6 +111,20 @@ export function RentalSoldCard({ property, onReopenProperty }: RentalSoldCardPro
           <span>Reopen Unit</span>
         </button>
       </div>
+      <ConfirmActionModal
+        isOpen={isReopenConfirmOpen}
+        title="Reopen Sold Rental"
+        message={`Reopen rental "${property.title}" back to active portfolio? This will revert the credited cash of ${formatZAR(
+          property.netCashProceedsZAR || 0
+        )} from Cash in Reserve.`}
+        confirmLabel="Reopen Unit"
+        tone="danger"
+        onConfirm={() => {
+          setIsReopenConfirmOpen(false);
+          onReopenProperty(property.id, property.title, property.netCashProceedsZAR || 0);
+        }}
+        onCancel={() => setIsReopenConfirmOpen(false)}
+      />
     </div>
   );
 }

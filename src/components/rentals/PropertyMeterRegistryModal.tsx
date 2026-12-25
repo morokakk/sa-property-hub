@@ -20,6 +20,7 @@ import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import { PropertyMeter, RentalProperty } from '@/types';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 
 interface PropertyMeterRegistryModalProps {
   property: RentalProperty;
@@ -50,6 +51,7 @@ export default function PropertyMeterRegistryModal({
   const [location, setLocation] = useState('');
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingDeleteMeter, setPendingDeleteMeter] = useState<{ id: string; serial: string } | null>(null);
 
   const backdropDismiss = useModalBackdropDismiss(onClose);
   const { sheetStyle, dragHandleProps } = useBottomSheetDragToDismiss({ onClose });
@@ -132,12 +134,11 @@ export default function PropertyMeterRegistryModal({
   };
 
   const handleDelete = (meterId: string, serial: string) => {
-    if (confirm(`Remove meter #${serial} from this property registry?`)) {
-      deletePropertyMeter(property.id, meterId);
-    }
+    setPendingDeleteMeter({ id: meterId, serial });
   };
 
   return (
+    <>
     <div
       {...backdropDismiss}
       className="fixed inset-0 z-60 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto cursor-pointer"
@@ -524,5 +525,24 @@ export default function PropertyMeterRegistryModal({
         </div>
       </div>
     </div>
+    <ConfirmActionModal
+      isOpen={pendingDeleteMeter !== null}
+      title="Remove Meter"
+      message={
+        pendingDeleteMeter
+          ? `Remove meter #${pendingDeleteMeter.serial} from this property registry?`
+          : ''
+      }
+      confirmLabel="Remove Meter"
+      tone="danger"
+      onConfirm={() => {
+        if (pendingDeleteMeter) {
+          deletePropertyMeter(property.id, pendingDeleteMeter.id);
+        }
+        setPendingDeleteMeter(null);
+      }}
+      onCancel={() => setPendingDeleteMeter(null)}
+    />
+    </>
   );
 }

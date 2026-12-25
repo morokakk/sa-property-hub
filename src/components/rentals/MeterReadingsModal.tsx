@@ -46,6 +46,7 @@ import dynamic from 'next/dynamic';
 const DisputeLetterModal = dynamic(() => import('./DisputeLetterModal'), { ssr: false });
 import PropertyMeterRegistryModal from './PropertyMeterRegistryModal';
 import MunicipalDirectoryModal from './MunicipalDirectoryModal';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 
 interface MeterReadingsModalProps {
@@ -83,6 +84,7 @@ export default function MeterReadingsModal({
   const [disputeLetterReading, setDisputeLetterReading] = useState<MeterReading | null>(null);
   const [isMeterRegistryOpen, setIsMeterRegistryOpen] = useState(false);
   const [isMuniDirectoryOpen, setIsMuniDirectoryOpen] = useState(false);
+  const [pendingDeleteReadingId, setPendingDeleteReadingId] = useState<string | null>(null);
 
   // Tab Filtering: 'all' | 'electricity' | 'water' | 'disputes'
   const [activeTab, setActiveTab] = useState<'all' | 'electricity' | 'water' | 'disputes'>('all');
@@ -163,6 +165,7 @@ export default function MeterReadingsModal({
     setDisputeLetterReading(null);
     setIsMeterRegistryOpen(false);
     setIsMuniDirectoryOpen(false);
+    setPendingDeleteReadingId(null);
   }, [isOpen, propertyId]);
 
   // Filtered readings
@@ -621,9 +624,7 @@ export default function MeterReadingsModal({
   };
 
   const handleDelete = (readingId: string) => {
-    if (confirm('Are you sure you want to delete this meter reading record?')) {
-      deleteMeterReading(rental.id, readingId);
-    }
+    setPendingDeleteReadingId(readingId);
   };
 
   // Quick Stats
@@ -635,6 +636,7 @@ export default function MeterReadingsModal({
   const latestWater = allReadings.find((r) => r.utilityType === 'water');
 
   return (
+    <>
     <div
       {...backdropDismiss}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto cursor-pointer"
@@ -2600,5 +2602,20 @@ export default function MeterReadingsModal({
         />
       )}
     </div>
+    <ConfirmActionModal
+      isOpen={pendingDeleteReadingId !== null}
+      title="Delete Meter Reading"
+      message="Are you sure you want to delete this meter reading record?"
+      confirmLabel="Delete Reading"
+      tone="danger"
+      onConfirm={() => {
+        if (pendingDeleteReadingId) {
+          deleteMeterReading(rental.id, pendingDeleteReadingId);
+        }
+        setPendingDeleteReadingId(null);
+      }}
+      onCancel={() => setPendingDeleteReadingId(null)}
+    />
+    </>
   );
 }

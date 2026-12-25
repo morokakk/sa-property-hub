@@ -13,6 +13,7 @@ import { RentalFinancialsTab } from './RentalFinancialsTab';
 import { RentalPaymentsTab } from './RentalPaymentsTab';
 import { RentalForecastSection } from './RentalForecastSection';
 import { useViewportDropdownPosition } from '@/hooks/useViewportDropdownPosition';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import {
   UserCheck,
   CreditCard,
@@ -123,6 +124,7 @@ function RentalCard({
   const showVaultTab = isOwner || Boolean(property.driveVault?.ratesBillUrl);
   const [activeTab, setActiveTab] = useState<'financials' | 'payments' | 'coc' | 'vault'>('financials');
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const moreMenuPosition = useViewportDropdownPosition(moreMenuRef, isMoreMenuOpen, { width: 176 });
 
@@ -713,9 +715,7 @@ function RentalCard({
                   type="button"
                   onClick={() => {
                     setIsMoreMenuOpen(false);
-                    if (confirm(`Remove rental "${property.title}"?`)) {
-                      onDeleteProperty(property.id, property.title);
-                    }
+                    setIsDeleteConfirmOpen(true);
                   }}
                   className="w-full text-left px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 flex items-center gap-2 transition-colors cursor-pointer"
                 >
@@ -728,6 +728,18 @@ function RentalCard({
         </div>
       </div>
       )}
+      <ConfirmActionModal
+        isOpen={isDeleteConfirmOpen}
+        title="Delete Rental Property"
+        message={`Remove rental "${property.title}"?`}
+        confirmLabel="Delete Property"
+        tone="danger"
+        onConfirm={() => {
+          setIsDeleteConfirmOpen(false);
+          onDeleteProperty(property.id, property.title);
+        }}
+        onCancel={() => setIsDeleteConfirmOpen(false)}
+      />
     </div>
   );
 }

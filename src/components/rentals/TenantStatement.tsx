@@ -5,6 +5,7 @@ import { useViewportDropdownPosition } from '@/hooks/useViewportDropdownPosition
 import { useModalBackdropDismiss } from '@/hooks/useModalBackdropDismiss';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import {
   X,
   Printer,
@@ -128,6 +129,10 @@ export default function TenantStatement({
   const [copiedToast, setCopiedToast] = useState(false);
   const [copiedToastMessage, setCopiedToastMessage] = useState('WhatsApp Statement copied to clipboard!');
   const [showCloudPublishModal, setShowCloudPublishModal] = useState(false);
+  const [pendingDeleteStatement, setPendingDeleteStatement] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
   const [isPublishingLink, setIsPublishingLink] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [isShareDropdownOpen, setIsShareDropdownOpen] = useState(false);
@@ -183,6 +188,7 @@ export default function TenantStatement({
     setCopiedToast(false);
     setCopiedBankField(null);
     setDragActive(false);
+    setPendingDeleteStatement(null);
   }, [isOpen, rental?.id]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1047,9 +1053,10 @@ export default function TenantStatement({
                 <button
                   type="button"
                   onClick={() => {
-                    if (confirm(`Remove parsed statement for ${currentStatement.billingPeriod || currentStatement.statementDate}?`)) {
-                      deleteUtilityStatement(rental.id, currentStatement.id);
-                    }
+                    setPendingDeleteStatement({
+                      id: currentStatement.id,
+                      label: currentStatement.billingPeriod || currentStatement.statementDate,
+                    });
                   }}
                   className="inline-flex items-center gap-1 bg-rose-950/80 hover:bg-rose-900 text-rose-300 hover:text-white text-[11px] sm:text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-rose-800/70 transition-colors cursor-pointer shrink-0"
                   title="Delete this parsed statement"
@@ -2580,6 +2587,24 @@ export default function TenantStatement({
           setShowCloudPublishModal(false);
           await handleCopyWhatsApp({ isCloudSyncedOverride: false });
         }}
+      />
+      <ConfirmActionModal
+        isOpen={pendingDeleteStatement !== null}
+        title="Delete Municipal Statement"
+        message={
+          pendingDeleteStatement
+            ? `Remove parsed statement for ${pendingDeleteStatement.label}?`
+            : ''
+        }
+        confirmLabel="Delete Statement"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDeleteStatement) {
+            deleteUtilityStatement(rental.id, pendingDeleteStatement.id);
+          }
+          setPendingDeleteStatement(null);
+        }}
+        onCancel={() => setPendingDeleteStatement(null)}
       />
     </>
   );

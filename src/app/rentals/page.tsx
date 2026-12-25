@@ -43,6 +43,7 @@ import {
 import { supabase } from '@/lib/supabaseClient';
 
 const ValidationErrorModal = dynamic(() => import('@/components/common/ValidationErrorModal'), { ssr: false });
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 const TenantStatement = dynamic(() => import('@/components/rentals/TenantStatement'), { ssr: false });
 const MeterReadingsModal = dynamic(() => import('@/components/rentals/MeterReadingsModal'), { ssr: false });
 const UnifiedPdfVerificationModal = dynamic(() => import('@/components/rentals/UnifiedPdfVerificationModal'), { ssr: false });
@@ -129,6 +130,11 @@ export default function RentalPortfolioPage() {
   } | null>(null);
   const [selectedGroupFilter, setSelectedGroupFilter] = useState<string>('all');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [pendingReopenProperty, setPendingReopenProperty] = useState<{
+    id: string;
+    title: string;
+    netCashProceedsZAR: number;
+  } | null>(null);
 
   useEffect(() => {
     const banner = modals.refinanceSuccessBanner;
@@ -1667,15 +1673,11 @@ export default function RentalPortfolioPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              if (
-                                confirm(
-                                  `Reopen rental "${property.title}" back to active portfolio? This will revert the credited cash of ${formatZAR(
-                                    property.netCashProceedsZAR || 0
-                                  )} from Cash in Reserve.`
-                                )
-                              ) {
-                                handleReopenProperty(property.id, property.title, property.netCashProceedsZAR || 0);
-                              }
+                              setPendingReopenProperty({
+                                id: property.id,
+                                title: property.title,
+                                netCashProceedsZAR: property.netCashProceedsZAR || 0,
+                              });
                             }}
                             aria-label={`Reopen ${property.title}`}
                             title="Reopen unit to active portfolio"
@@ -1698,6 +1700,29 @@ export default function RentalPortfolioPage() {
       {portfolioScope === 'owned' && (
       <>
       <ExitSaleModal isOpen={modals.isExitOpen} property={modals.exitProperty} onClose={modals.closeExit} onComplete={() => { modals.closeExit(); setViewTab('archive'); }} />
+      <ConfirmActionModal
+        isOpen={pendingReopenProperty !== null}
+        title="Reopen Sold Rental"
+        message={
+          pendingReopenProperty
+            ? `Reopen rental "${pendingReopenProperty.title}" back to active portfolio? This will revert the credited cash of ${formatZAR(
+                pendingReopenProperty.netCashProceedsZAR
+              )} from Cash in Reserve.`
+            : ''
+        }
+        confirmLabel="Reopen Unit"
+        tone="danger"
+        onConfirm={() => {
+          if (!pendingReopenProperty) return;
+          handleReopenProperty(
+            pendingReopenProperty.id,
+            pendingReopenProperty.title,
+            pendingReopenProperty.netCashProceedsZAR
+          );
+          setPendingReopenProperty(null);
+        }}
+        onCancel={() => setPendingReopenProperty(null)}
+      />
       <RefinanceModal isOpen={modals.isRefinanceOpen} property={modals.refinanceProperty} currentLiquidReserve={summary.liquidCapitalReserve} onClose={modals.closeRefinance} onSave={(p) => { usePortfolioStore.getState().refinanceRental(p); modals.setRefinanceSuccessBanner({ amount: p.cashEquityPulledOutZAR, propertyTitle: modals.refinanceProperty?.title || 'Rental Property', rentalId: p.rentalId }); modals.closeRefinance(); }} />
       <RefinanceAuditModal isOpen={modals.isAuditHistoryOpen} property={modals.auditProperty} onClose={modals.closeAuditHistory} />
       <MaintenanceModal

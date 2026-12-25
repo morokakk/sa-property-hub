@@ -106,6 +106,7 @@ export default function DisputeLetterModal({
   const [downscaledResult, setDownscaledResult] = useState<DownscaleResult | null>(null);
   const [photoProcessing, setPhotoProcessing] = useState<boolean>(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   // Sender details
   const [senderName, setSenderName] = useState<string>('');
@@ -173,11 +174,12 @@ export default function DisputeLetterModal({
       setSenderPhone(investorProfile?.contactNumber || '+27 —');
       setSenderEmail(investorProfile?.email || 'billing@propertyhub.co.za');
 
-      // Reset photo state
+      // Reset photo & PDF error state
       setPhotoFile(null);
       setPhotoFilename('');
       setDownscaledResult(null);
       setPhotoError(null);
+      setPdfError(null);
     }
   }, [isOpen, reading, statement, property, defaultMunicipality, investorProfile]);
 
@@ -287,6 +289,7 @@ export default function DisputeLetterModal({
 
   // 1-Click Generate & Download Client-Side PDF
   const handleDownloadPdf = async () => {
+    setPdfError(null);
     setPdfGenerating(true);
     try {
       const pdfBytes = await generateDisputeLetterPdf(disputeData);
@@ -295,7 +298,7 @@ export default function DisputeLetterModal({
       trackPrivacySafeEvent('dispute_letter_exported', { disputeType: utilityType });
     } catch (err: any) {
       console.error('PDF generation error:', err);
-      alert(`Failed to generate dispute PDF: ${err.message || 'Unknown error'}`);
+      setPdfError(`Failed to generate dispute PDF: ${err?.message || 'Unknown error'}`);
     } finally {
       setPdfGenerating(false);
     }
@@ -415,9 +418,26 @@ export default function DisputeLetterModal({
 
           {/* Toast Notification */}
           {copyToast && (
-            <div className="mx-5 mt-3 p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-emerald-800 font-semibold animate-in fade-in">
+            <div role="status" className="mx-5 mt-3 p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-emerald-800 font-semibold animate-in fade-in">
               <Check className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>{copyToast}</span>
+            </div>
+          )}
+
+          {pdfError && (
+            <div role="alert" className="mx-5 mt-3 p-2.5 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between gap-2 text-rose-800 font-semibold animate-in fade-in">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span className="break-words">{pdfError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPdfError(null)}
+                aria-label="Dismiss PDF error"
+                className="text-rose-500 hover:text-rose-800 p-0.5 rounded shrink-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 

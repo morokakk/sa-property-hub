@@ -238,11 +238,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
     if (paymentMethod === 'Deposit Applied') {
       if (!targetLease) {
-        alert('Please select a specific tenant / lease to apply the held deposit from.');
+        setAllocationError('Please select a specific tenant / lease to apply the held deposit from.');
         return;
       }
       if (amount > effectiveAvailableDeposit) {
-        alert(
+        setAllocationError(
           `Cannot apply ${formatZAR(amount)}: only ${formatZAR(effectiveAvailableDeposit)} deposit is held in trust for ${targetLease.tenantName}.`
         );
         return;

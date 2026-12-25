@@ -8,6 +8,7 @@ import {
   formatTenantAccountStatementForWhatsApp,
   formatTenantPaymentReceiptForWhatsApp,
 } from '@/lib/whatsappFormatter';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import {
   Building2,
   UserCheck,
@@ -62,6 +63,12 @@ export function RentalPaymentsTab({
   const isOwner = accessMode === 'owner';
   const canRecordPayment = accessMode === 'owner' || accessMode === 'full_agent';
   const [activeTenantTab, setActiveTenantTab] = useState<string>('all');
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   const leases = property.leases || [];
   const isMultiUnit = leases.length > 1;
@@ -662,16 +669,17 @@ export function RentalPaymentsTab({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    if (
-                                      window.confirm(
-                                        `Delete payment of ${formatZAR(
-                                          p.amountReceivedZAR
-                                        )} recorded on ${formatDate(p.paymentDate)}?`
-                                      )
-                                    ) {
-                                      onDeletePayment(p.id, p.amountReceivedZAR, p.paymentDate);
-                                      onShowToast('Payment deleted');
-                                    }
+                                    setPendingConfirm({
+                                      title: 'Delete Tenant Payment',
+                                      message: `Delete payment of ${formatZAR(
+                                        p.amountReceivedZAR
+                                      )} recorded on ${formatDate(p.paymentDate)}?`,
+                                      confirmLabel: 'Delete Payment',
+                                      onConfirm: () => {
+                                        onDeletePayment(p.id, p.amountReceivedZAR, p.paymentDate);
+                                        onShowToast('Payment deleted');
+                                      },
+                                    });
                                   }}
                                   className="p-1 text-rose-400 hover:text-rose-700 hover:bg-rose-50 rounded transition-colors cursor-pointer"
                                   title="Delete payment"
@@ -726,16 +734,17 @@ export function RentalPaymentsTab({
                         <button
                           type="button"
                           onClick={() => {
-                            if (
-                              window.confirm(
-                                `Delete write-off of ${formatZAR(
-                                  w.amountZAR
-                                )} recorded on ${formatDate(w.date)}? This will restore arrears.`
-                              )
-                            ) {
-                              onDeleteWriteOff(w.id, w.amountZAR, w.date);
-                              onShowToast('Write-off deleted and arrears restored');
-                            }
+                            setPendingConfirm({
+                              title: 'Delete Arrears Write-Off',
+                              message: `Delete write-off of ${formatZAR(
+                                w.amountZAR
+                              )} recorded on ${formatDate(w.date)}? This will restore arrears.`,
+                              confirmLabel: 'Delete Write-Off',
+                              onConfirm: () => {
+                                onDeleteWriteOff(w.id, w.amountZAR, w.date);
+                                onShowToast('Write-off deleted and arrears restored');
+                              },
+                            });
                           }}
                           className="p-1 text-rose-400 hover:text-rose-700 hover:bg-rose-50 rounded transition-colors cursor-pointer"
                           title="Delete write-off"
@@ -772,6 +781,19 @@ export function RentalPaymentsTab({
           ))}
         </div>
       </div>
+      <ConfirmActionModal
+        isOpen={pendingConfirm !== null}
+        title={pendingConfirm?.title ?? ''}
+        message={pendingConfirm?.message ?? ''}
+        confirmLabel={pendingConfirm?.confirmLabel ?? 'Confirm'}
+        tone="danger"
+        onConfirm={() => {
+          const action = pendingConfirm?.onConfirm;
+          setPendingConfirm(null);
+          action?.();
+        }}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

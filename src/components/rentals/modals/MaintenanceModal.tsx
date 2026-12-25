@@ -16,6 +16,7 @@ import { getTenantReportedMaintenance } from '@/app/actions/submitTenantMaintena
 import { supabase } from '@/lib/supabaseClient';
 import { formatSastDateISO } from '@/lib/utils/saDate';
 import { createMaintenanceDraftDefaults } from '@/lib/rentals/modalDraftDefaults';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 
 type WorkOrderStatus = MaintenanceLog['status'];
 
@@ -99,6 +100,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const [isSubmittingManaged, setIsSubmittingManaged] = useState<boolean>(false);
   const [managedSubmitError, setManagedSubmitError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingDeleteLogId, setPendingDeleteLogId] = useState<string | null>(null);
 
   const checkCloudAndTenantTickets = async () => {
     setIsCheckingCloud(true);
@@ -166,6 +168,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     setResolvingInvoiceRef(defaults.resolvingInvoiceRef);
     setFormError(null);
     setManagedSubmitError(null);
+    setPendingDeleteLogId(null);
   }, [isOpen, property?.id]);
 
   useEffect(() => {
@@ -325,6 +328,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const history = current.maintenanceHistory || [];
 
   return (
+    <>
     <div
       {...backdropDismiss}
       className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 cursor-pointer"
@@ -514,7 +518,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                           type="button"
                           aria-label="Delete work order"
                           onClick={() => {
-                            if (confirm('Delete this work order?')) deleteMaintenanceLog(current.id, item.id);
+                            setPendingDeleteLogId(item.id);
                           }}
                           className="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded cursor-pointer"
                         >
@@ -653,6 +657,21 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         </form>
       </div>
     </div>
+    <ConfirmActionModal
+      isOpen={pendingDeleteLogId !== null}
+      title="Delete Work Order"
+      message="Delete this work order?"
+      confirmLabel="Delete Work Order"
+      tone="danger"
+      onConfirm={() => {
+        if (pendingDeleteLogId) {
+          deleteMaintenanceLog(current.id, pendingDeleteLogId);
+        }
+        setPendingDeleteLogId(null);
+      }}
+      onCancel={() => setPendingDeleteLogId(null)}
+    />
+    </>
   );
 };
 

@@ -39,6 +39,7 @@ import {
 } from '@/lib/calculations/inspections';
 import { formatInspectionForWhatsApp } from '@/lib/whatsappFormatter';
 import { sanitizeSafeHttpUrl } from '@/lib/utils/urlSanitizer';
+import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 
 export interface TenantNoticeModalProps {
   isOpen: boolean;
@@ -147,6 +148,7 @@ export function TenantNoticeModal({
   const [activeView, setActiveView] = useState<'notice' | 'finalize'>('notice');
   const [activePrefill, setActivePrefill] = useState<NoticeReplacementPrefill | null>(null);
   const [declineCompetingForUnit, setDeclineCompetingForUnit] = useState<boolean>(true);
+  const [isRetractConfirmOpen, setIsRetractConfirmOpen] = useState<boolean>(false);
 
   // Notice form states
   const [noticeGivenDate, setNoticeGivenDate] = useState<string>('');
@@ -206,6 +208,7 @@ export function TenantNoticeModal({
     }
     setIsDepositOverridden(false);
     setCustomDepositRefund('');
+    setIsRetractConfirmOpen(false);
   };
 
   const hydrateLeaseState = (
@@ -330,10 +333,7 @@ export function TenantNoticeModal({
   };
 
   const handleRetractNotice = () => {
-    if (confirm(`Cancel notice and return ${currentLease.tenantName} to Occupied status?`)) {
-      onCancelNotice(property.id, currentLease.id);
-      onClose();
-    }
+    setIsRetractConfirmOpen(true);
   };
 
   const handleFinalizeMoveOut = (e: React.FormEvent) => {
@@ -382,6 +382,7 @@ export function TenantNoticeModal({
   const isNoticeGiven = currentLease.status === 'Notice Given';
 
   return (
+    <>
     <div
       {...backdropDismiss}
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto cursor-pointer"
@@ -1147,6 +1148,20 @@ export function TenantNoticeModal({
         </div>
       </div>
     </div>
+    <ConfirmActionModal
+      isOpen={isRetractConfirmOpen}
+      title="Cancel Tenant Notice"
+      message={`Cancel notice and return ${currentLease.tenantName} to Occupied status?`}
+      confirmLabel="Cancel Notice"
+      tone="primary"
+      onConfirm={() => {
+        setIsRetractConfirmOpen(false);
+        onCancelNotice(property.id, currentLease.id);
+        onClose();
+      }}
+      onCancel={() => setIsRetractConfirmOpen(false)}
+    />
+    </>
   );
 }
 
