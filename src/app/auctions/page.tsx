@@ -216,7 +216,6 @@ export default function AuctionsPage() {
     filters.reserveStatus !== 'All' ||
     filters.minPriceZAR !== null ||
     filters.maxPriceZAR !== null ||
-    !filters.hideExpired ||
     filters.sortBy !== 'auctionDateAsc';
 
   const teaserCountLabel =
@@ -687,21 +686,6 @@ export default function AuctionsPage() {
                     className="w-36 sm:w-40 px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-900 tabular-nums"
                   />
                 </div>
-
-                <label className="inline-flex items-center gap-2 text-slate-700 font-medium cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={!filters.hideExpired}
-                    onChange={(e) =>
-                      setFilters((prev) => ({
-                        ...prev,
-                        hideExpired: !e.target.checked,
-                      }))
-                    }
-                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span>Include Past Auctions</span>
-                </label>
               </div>
             </section>
 
