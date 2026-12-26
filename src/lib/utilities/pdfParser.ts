@@ -48,6 +48,7 @@ export const UtilityStatementSchema = z
     bodyCorporateLeviesZAR: z.number().nonnegative().optional(),
     agencyCommissionZAR: z.number().nonnegative().optional(),
     agencyCommissionVatZAR: z.number().nonnegative().optional(),
+    isCommissionInclusiveOfVat: z.boolean().optional(),
     municipalValuationZAR: z.number().nonnegative().optional(),
     netDisbursementZAR: z.number().optional(),
     tenantRentBilledZAR: z.number().nonnegative().optional(),
@@ -830,6 +831,7 @@ export function parseIgrowUtilityRegex(rawText: string): ValidatedUtilityStateme
     netDisbursementZAR,
     agencyCommissionZAR,
     agencyCommissionVatZAR,
+    ...(agencyCommissionZAR !== undefined ? { isCommissionInclusiveOfVat: true } : {}),
     extractedMeterReadings: undefined, // Explicitly no meter readings for iGrow
   });
 }

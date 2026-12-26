@@ -604,5 +604,81 @@ describe('Accountant GL Journal export', () => {
       const withEmptyOptions = buildAccountantJournalRows([prop], AS_OF, { ownerCommissionInvoices: [] });
       expect(withEmptyOptions).toEqual(withoutOptions);
     });
+
+    it('avoids double-counting 15% VAT on flagged and legacy iGrow VAT-inclusive statements while preserving excl-VAT statements', () => {
+      const prop = makeRental({
+        id: 'r-vat',
+        title: 'iGrow VAT Parity Unit',
+        utilityStatements: [
+          {
+            id: 'stmt-mar-flagged',
+            statementDate: '2026-03-18',
+            provider: 'iGrow Rentals',
+            electricityZAR: 0,
+            waterZAR: 0,
+            refuseZAR: 0,
+            sewerageZAR: 0,
+            totalDueZAR: 0,
+            agencyCommissionZAR: 850.54,
+            agencyCommissionVatZAR: 110.94,
+            isCommissionInclusiveOfVat: true,
+            parsedVia: 'regex-fallback',
+            createdAt: '2026-03-18T00:00:00Z',
+          },
+          {
+            id: 'stmt-apr-legacy',
+            statementDate: '2026-04-18',
+            provider: 'iGrow Rentals',
+            electricityZAR: 0,
+            waterZAR: 0,
+            refuseZAR: 0,
+            sewerageZAR: 0,
+            totalDueZAR: 0,
+            agencyCommissionZAR: 850.54,
+            agencyCommissionVatZAR: 110.94,
+            parsedVia: 'regex-fallback',
+            createdAt: '2026-04-18T00:00:00Z',
+          },
+          {
+            id: 'stmt-may-excl',
+            statementDate: '2026-05-18',
+            provider: 'Manual Agency',
+            electricityZAR: 0,
+            waterZAR: 0,
+            refuseZAR: 0,
+            sewerageZAR: 0,
+            totalDueZAR: 0,
+            agencyCommissionZAR: 1480,
+            agencyCommissionVatZAR: 222,
+            parsedVia: 'manual',
+            createdAt: '2026-05-18T00:00:00Z',
+          },
+        ],
+      });
+
+      const rows = buildAccountantJournalRows([prop], AS_OF);
+      const commRows = rows.filter((r) => r.account === 'Agent Commission Expense');
+
+      expect(commRows).toHaveLength(3);
+      expect(commRows.find((r) => r.date === '2026-03-18')?.amount).toBe(850.54);
+      expect(commRows.find((r) => r.date === '2026-04-18')?.amount).toBe(850.54);
+      expect(commRows.find((r) => r.date === '2026-05-18')?.amount).toBe(1702);
+    });
+
+    it('emits No VAT tax type on budget agent commission when agencyVatApplicable is false', () => {
+      const prop = makeRental({
+        id: 'r-novat',
+        title: 'Non-VAT Agency Unit',
+        managementType: 'Agency',
+        agencyCommissionPercent: 10,
+        agencyVatApplicable: false,
+      });
+
+      const rows = buildAccountantJournalRows([prop], AS_OF);
+      const commRows = rows.filter((r) => r.account === 'Agent Commission Expense');
+      expect(commRows).toHaveLength(3);
+      expect(commRows.every((r) => r.taxType === 'No VAT')).toBe(true);
+      expect(commRows.every((r) => r.amount === 1500)).toBe(true);
+    });
   });
 });

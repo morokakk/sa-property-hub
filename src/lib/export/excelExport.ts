@@ -10,6 +10,7 @@ import {
   LocalSupplier,
 } from '@/types';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
+import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { getSaTaxYearInfo } from '@/lib/calculations/rentals';
 import { calculateFlipFinancials, calculateArchivedFlipFinancials } from '@/lib/calculations/flips';
 import {
@@ -25,6 +26,7 @@ import {
   formatZoningSummary,
   formatOccupiedUnitsSummary,
   getTotalDepositsHeldZAR,
+  summarizeRentalLeasesForExport,
   computeFundingDrawnAndUndrawn,
 } from '@/lib/export/csvExport';
 import type { CommissionInvoiceItem, ManagedRentalProperty } from '@/types/mandates';
@@ -453,6 +455,8 @@ export function buildPortfolioWorkbook(
 
   const rentalsData = rentals.map((r) => {
     const cashflow = calculateRentalCashflow(r);
+    const arrears = calculatePropertyArrears(r);
+    const leaseSummary = summarizeRentalLeasesForExport(r);
 
     return [
       r.title,
@@ -471,11 +475,11 @@ export function buildPortfolioWorkbook(
       r.monthlyBondPaymentZAR || 0,
       r.extraMonthlyPaymentZAR || 0,
       r.bondPaymentEffectiveDate || 'Ongoing',
-      r.leases?.[0]?.tenantName || 'Vacant',
-      r.leases?.[0]?.tenantPhone || 'N/A',
-      r.leases?.[0]?.leaseEndDate || 'N/A',
+      leaseSummary.hasActiveLeases ? leaseSummary.tenantName || 'Vacant' : 'Vacant',
+      leaseSummary.hasActiveLeases ? leaseSummary.tenantPhone || 'N/A' : 'N/A',
+      leaseSummary.hasActiveLeases ? leaseSummary.leaseEndDate || 'N/A' : 'N/A',
       getTotalDepositsHeldZAR(r),
-      r.monthlyGrossRentZAR || cashflow.grossRentZAR || 0,
+      cashflow.grossRentZAR,
       cashflow.ancillaryIncomeZAR || 0,
       r.monthlyLeviesZAR || 0,
       r.monthlyRatesTaxesZAR || 0,
@@ -487,7 +491,7 @@ export function buildPortfolioWorkbook(
       cashflow.agencyCommissionZAR || 0,
       r.monthlyMaintenanceReserveZAR || 0,
       r.section13sexAnnualShieldZAR || 0,
-      r.unpaidUtilityArrearsZAR || 0,
+      arrears.effectiveArrearsZAR,
       cashflow.netMonthlyCashflowZAR,
       formatZoningSummary(r.zoningProfile),
       (r.applicants || []).length,

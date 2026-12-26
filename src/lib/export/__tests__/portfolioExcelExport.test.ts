@@ -508,4 +508,90 @@ describe('Portfolio Multi-Tab Excel Workbook Export', () => {
       URL.revokeObjectURL = originalRevokeObjectURL;
     }
   });
+
+  it('uses live arrears, canonical cashflow gross rent, and active multi-unit leases on Rentals tab when leases[0] is vacant', () => {
+    const multiRental = {
+      ...structuredClone(INITIAL_RENTALS[0]),
+      id: 'rental-parity-multi',
+      title: 'Midrand Duplex Parity',
+      status: 'Partially Vacant' as const,
+      numberOfUnits: 3,
+      monthlyGrossRentZAR: 99_999, // stale legacy field that must NOT win over active lease sum
+      unpaidUtilityArrearsZAR: 0, // stale legacy field that must NOT win over live effectiveArrearsZAR
+      arrearsOpeningBalanceZAR: 4_250,
+      paymentRecords: [],
+      arrearsWriteOffs: [],
+      leases: [
+        {
+          ...structuredClone(INITIAL_RENTALS[0].leases[0]),
+          id: 'l-vacant',
+          unitName: 'Unit 1',
+          tenantName: 'Vacant Slot',
+          tenantPhone: '+27 00 000 0000',
+          leaseEndDate: '2026-01-01',
+          monthlyRentZAR: 8_000,
+          depositHeldZAR: 0,
+          status: 'Vacant' as const,
+        },
+        {
+          ...structuredClone(INITIAL_RENTALS[0].leases[0]),
+          id: 'l-occ-2',
+          unitName: 'Unit 2',
+          tenantName: 'Thabo Mokoena',
+          tenantPhone: '+27 82 111 2222',
+          leaseStartDate: '2026-01-01',
+          leaseEndDate: '2027-06-30',
+          monthlyRentZAR: 9_500,
+          depositHeldZAR: 9_500,
+          status: 'Occupied' as const,
+        },
+        {
+          ...structuredClone(INITIAL_RENTALS[0].leases[0]),
+          id: 'l-occ-3',
+          unitName: 'Unit 3',
+          tenantName: 'Naledi Khumalo',
+          tenantPhone: '+27 83 333 4444',
+          leaseStartDate: '2026-02-01',
+          leaseEndDate: '2027-03-31',
+          monthlyRentZAR: 10_500,
+          depositHeldZAR: 10_500,
+          status: 'Occupied' as const,
+        },
+      ],
+    };
+
+    const summary = computePortfolioSummary({
+      rentals: [multiRental],
+      flips: INITIAL_FLIPS,
+      developments: INITIAL_DEVELOPMENTS,
+      opportunities: INITIAL_OPPORTUNITIES,
+      funding: INITIAL_FUNDING,
+      liquidCapitalReserve: 500_000,
+      investorProfile: INITIAL_INVESTOR_PROFILE,
+    });
+
+    const wb = buildPortfolioWorkbook(XLSX, {
+      rentals: [multiRental],
+      flips: INITIAL_FLIPS,
+      developments: INITIAL_DEVELOPMENTS,
+      opportunities: INITIAL_OPPORTUNITIES,
+      funding: INITIAL_FUNDING,
+      suppliers: INITIAL_SUPPLIERS,
+      summary,
+      investorProfile: INITIAL_INVESTOR_PROFILE,
+    });
+
+    const rentalRows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets['Rentals'], { header: 1 });
+    const headers = rentalRows[0] as string[];
+    const row = rentalRows[1];
+
+    expect(row[headers.indexOf('Occupied Units')]).toBe('2 / 3');
+    expect(row[headers.indexOf('Tenant Name')]).toBe('Thabo Mokoena | Naledi Khumalo');
+    expect(row[headers.indexOf('Tenant Phone')]).toBe('+27 82 111 2222 | +27 83 333 4444');
+    expect(row[headers.indexOf('Lease Expiry')]).toBe('2027-03-31');
+    // Canonical cashflow.grossRentZAR = 9,500 + 10,500 = 20,000 (not stale 99,999)
+    expect(row[headers.indexOf('Monthly Gross Rent (ZAR)')]).toBe(20_000);
+    // Live effectiveArrearsZAR must reflect at least the R 4,250 opening balance (not stale 0)
+    expect(Number(row[headers.indexOf('Unpaid Utility Arrears (ZAR)')])).toBeGreaterThanOrEqual(4_250);
+  });
 });

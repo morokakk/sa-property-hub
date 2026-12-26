@@ -1000,6 +1000,7 @@ export interface UtilityStatement {
   bodyCorporateLeviesZAR?: number;
   agencyCommissionZAR?: number;
   agencyCommissionVatZAR?: number;
+  isCommissionInclusiveOfVat?: boolean;
   netDisbursementZAR?: number;
   tenantRentBilledZAR?: number;
   depositHeldZAR?: number;

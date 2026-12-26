@@ -37,6 +37,51 @@ export function getTotalDepositsHeldZAR(r: RentalProperty): number {
   return r.leases.reduce((sum, l) => sum + (l.depositHeldZAR || 0), 0);
 }
 
+export function summarizeRentalLeasesForExport(r: RentalProperty): {
+  hasActiveLeases: boolean;
+  tenantName: string;
+  tenantPhone: string;
+  tenantEmail: string;
+  leaseStartDate: string;
+  leaseEndDate: string;
+} {
+  const leases = r.leases || [];
+  const activeLeases = leases.filter((l) => l.status !== 'Vacant');
+  const hasActiveLeases = activeLeases.length > 0;
+
+  let tenantName = leases[0]?.tenantName || '';
+  let tenantPhone = leases[0]?.tenantPhone || '';
+  let tenantEmail = leases[0]?.tenantEmail || '';
+  let leaseStartDate = leases[0]?.leaseStartDate || '';
+  let leaseEndDate = leases[0]?.leaseEndDate || '';
+
+  if (leases.length > 1) {
+    const sourceLeases = hasActiveLeases ? activeLeases : leases;
+    const joinUnique = (values: (string | undefined)[]) =>
+      Array.from(new Set(values.map((v) => (v || '').trim()).filter(Boolean))).join(' | ');
+    const pickEarliestDate = (values: (string | undefined)[]) =>
+      values
+        .map((v) => (v || '').trim())
+        .filter(Boolean)
+        .sort((a, b) => (parseSaDateToISO(a) || a).localeCompare(parseSaDateToISO(b) || b))[0] || '';
+
+    tenantName = joinUnique(sourceLeases.map((l) => l.tenantName));
+    tenantPhone = joinUnique(sourceLeases.map((l) => l.tenantPhone));
+    tenantEmail = joinUnique(sourceLeases.map((l) => l.tenantEmail));
+    leaseStartDate = pickEarliestDate(sourceLeases.map((l) => l.leaseStartDate));
+    leaseEndDate = pickEarliestDate(sourceLeases.map((l) => l.leaseEndDate));
+  }
+
+  return {
+    hasActiveLeases,
+    tenantName,
+    tenantPhone,
+    tenantEmail,
+    leaseStartDate,
+    leaseEndDate,
+  };
+}
+
 export function computeFundingDrawnAndUndrawn(f: FundingSource): {
   drawnAmountZAR: number;
   outstandingBalanceZAR: number;
@@ -163,30 +208,13 @@ export function buildRentalsCSV(rentals: RentalProperty[]): string {
     const totalDepositHeld = getTotalDepositsHeldZAR(r);
     const leases = r.leases || [];
     const totalUnits = Math.max(leases.length, r.numberOfUnits ?? 1);
-
-    let tenantName = leases[0]?.tenantName || '';
-    let tenantPhone = leases[0]?.tenantPhone || '';
-    let tenantEmail = leases[0]?.tenantEmail || '';
-    let leaseStartDate = leases[0]?.leaseStartDate || '';
-    let leaseEndDate = leases[0]?.leaseEndDate || '';
-
-    if (leases.length > 1) {
-      const activeLeases = leases.filter((l) => l.status !== 'Vacant');
-      const sourceLeases = activeLeases.length > 0 ? activeLeases : leases;
-      const joinUnique = (values: (string | undefined)[]) =>
-        Array.from(new Set(values.map((v) => (v || '').trim()).filter(Boolean))).join(' | ');
-      const pickEarliestDate = (values: (string | undefined)[]) =>
-        values
-          .map((v) => (v || '').trim())
-          .filter(Boolean)
-          .sort((a, b) => (parseSaDateToISO(a) || a).localeCompare(parseSaDateToISO(b) || b))[0] || '';
-
-      tenantName = joinUnique(sourceLeases.map((l) => l.tenantName));
-      tenantPhone = joinUnique(sourceLeases.map((l) => l.tenantPhone));
-      tenantEmail = joinUnique(sourceLeases.map((l) => l.tenantEmail));
-      leaseStartDate = pickEarliestDate(sourceLeases.map((l) => l.leaseStartDate));
-      leaseEndDate = pickEarliestDate(sourceLeases.map((l) => l.leaseEndDate));
-    }
+    const {
+      tenantName,
+      tenantPhone,
+      tenantEmail,
+      leaseStartDate,
+      leaseEndDate,
+    } = summarizeRentalLeasesForExport(r);
 
     return [
       escapeCSV(r.title),
@@ -585,6 +613,32 @@ function toCents(amount: number): number {
   return Math.round((amount + Number.EPSILON) * 100);
 }
 
+function roundZar2(amount: number): number {
+  return toCents(amount) / 100;
+}
+
+/**
+ * Resolves the VAT-inclusive total commission posted from a UtilityStatement.
+ * Avoids double-counting 15% VAT on iGrow/VAT-inclusive statements (both explicitly
+ * flagged and legacy saved statements where VAT matches 15/115 of commission).
+ */
+export function resolveStatementCommissionZAR(s: UtilityStatement): number {
+  const comm = s.agencyCommissionZAR || 0;
+  const vat = s.agencyCommissionVatZAR || 0;
+  if (s.isCommissionInclusiveOfVat === true) {
+    return comm;
+  }
+  if (
+    s.isCommissionInclusiveOfVat !== false &&
+    comm > 0 &&
+    vat > 0 &&
+    Math.abs(roundZar2(comm * (15 / 115)) - roundZar2(vat)) <= 0.05
+  ) {
+    return comm;
+  }
+  return comm + vat;
+}
+
 function journalMonthLabel(monthKey: string): string {
   const [y, m] = monthKey.split('-').map(Number);
   return `${JOURNAL_MONTH_NAMES[m - 1]} ${y}`;
@@ -810,7 +864,7 @@ function buildPropertyJournalLines(
       });
     } else {
       const commStmts = statementsFor(m).filter(
-        (s) => (s.agencyCommissionZAR || 0) + (s.agencyCommissionVatZAR || 0) > 0
+        (s) => resolveStatementCommissionZAR(s) > 0
       );
       if (commStmts.length > 0) {
         commStmts.forEach((s) =>
@@ -819,12 +873,19 @@ function buildPropertyJournalLines(
             s.statementDate,
             'agent_commission',
             `Agent commission – ${label} (statement)`,
-            (s.agencyCommissionZAR || 0) + (s.agencyCommissionVatZAR || 0),
+            resolveStatementCommissionZAR(s),
             'dr'
           )
         );
       } else if (bud) {
-        add('BUD', budDate, 'agent_commission', `Agent commission – ${label}`, cashflow.agencyCommissionZAR, 'dr');
+        add(
+          'BUD',
+          budDate,
+          p.agencyVatApplicable === false ? 'agent_commission_no_vat' : 'agent_commission',
+          `Agent commission – ${label}`,
+          cashflow.agencyCommissionZAR,
+          'dr'
+        );
       }
     }
     resolveExpense('levies', 'levies', (s) => s.bodyCorporateLeviesZAR || 0, isFreehold ? 0 : p.monthlyLeviesZAR || 0, 'Body corporate / HOA levy');

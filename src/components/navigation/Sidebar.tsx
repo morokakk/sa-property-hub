@@ -35,6 +35,7 @@ import {
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
+import { downloadPortfolioBackupJSON } from '@/lib/export/portfolioJsonBackup';
 import FeedbackModal from '@/components/common/FeedbackModal';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
@@ -197,31 +198,7 @@ function SidebarContent({
 
   const handleExportJSON = () => {
     trackPrivacySafeEvent('portfolio_exported', { format: 'json' });
-    const currentState = usePortfolioStore.getState();
-    const dataStr = JSON.stringify(
-      {
-        rentals: currentState.rentals,
-        flips: currentState.flips,
-        developments: currentState.developments,
-        funding: currentState.funding,
-        opportunities: currentState.opportunities,
-        suppliers: currentState.suppliers,
-        tasks: currentState.tasks,
-        municipalDirectory: currentState.municipalDirectory,
-        liquidCapitalReserve: currentState.liquidCapitalReserve,
-        investorProfile: currentState.investorProfile,
-        exportedAt: new Date().toISOString(),
-      },
-      null,
-      2
-    );
-    const blob = new Blob([dataStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `sa-property-portfolio-${new Date().toISOString().split('T')[0]}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadPortfolioBackupJSON(usePortfolioStore.getState());
     showDrawerNotice('Exported to JSON backup.');
   };
 
@@ -239,6 +216,7 @@ function SidebarContent({
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   useEffect(() => {
@@ -854,6 +832,7 @@ function SidebarContent({
 
                   <button
                     onClick={handleExportJSON}
+                    title="Backs up owned portfolio & settings (excludes cloud mandates, commission invoices & API keys)"
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer text-left"
                   >
                     <FileCode2 className="w-4 h-4 text-indigo-400 shrink-0" />

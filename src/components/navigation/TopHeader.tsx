@@ -26,7 +26,7 @@ import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import { useCloudSyncStore, retrySync } from '@/hooks/useAutoCloudSync';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
-import { formatSastDateISO } from '@/lib/utils/saDate';
+import { downloadPortfolioBackupJSON } from '@/lib/export/portfolioJsonBackup';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 
 function CloudSyncStatusPill() {
@@ -180,31 +180,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
   const handleExportJSON = () => {
     setShowExportMenu(false);
     trackPrivacySafeEvent('portfolio_exported', { format: 'json' });
-    const currentState = usePortfolioStore.getState();
-    const dataStr = JSON.stringify(
-      {
-        rentals: currentState.rentals,
-        flips: currentState.flips,
-        developments: currentState.developments,
-        funding: currentState.funding,
-        opportunities: currentState.opportunities,
-        suppliers: currentState.suppliers,
-        tasks: currentState.tasks,
-        municipalDirectory: currentState.municipalDirectory,
-        liquidCapitalReserve: currentState.liquidCapitalReserve,
-        investorProfile: currentState.investorProfile,
-        exportedAt: new Date().toISOString(),
-      },
-      null,
-      2
-    );
-    const blob = new Blob([dataStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `sa-property-portfolio-${formatSastDateISO()}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadPortfolioBackupJSON(usePortfolioStore.getState());
     showNotification('Portfolio state exported to JSON backup.');
   };
 
@@ -222,6 +198,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   return (
@@ -345,7 +322,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
                     </div>
                     <div>
                       <div className="font-semibold text-slate-900">Full JSON Backup (.json)</div>
-                      <div className="text-[10px] text-slate-500">Lossless backup for 1-click restore</div>
+                      <div className="text-[10px] text-slate-500">Owned portfolio &amp; settings (excludes cloud mandates &amp; API keys)</div>
                     </div>
                   </button>
                 </div>

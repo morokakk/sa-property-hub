@@ -7,6 +7,7 @@ import {
   sanitizeProposalOverridesMap,
 } from '@/lib/proposalCopy';
 import { formatProposalPitchForWhatsApp } from '@/lib/whatsappFormatter';
+import { serializePortfolioBackupJSON } from '@/lib/export/portfolioJsonBackup';
 import type { ProposalCopyOverrides } from '@/types';
 
 describe('Proposal Copy Overrides (Store + Helpers + WhatsApp)', () => {
@@ -333,5 +334,39 @@ describe('Proposal Copy Overrides (Store + Helpers + WhatsApp)', () => {
     // Full store reset clears everything
     usePortfolioStore.getState().resetToDemoData();
     expect(usePortfolioStore.getState().proposalOverridesByDealId['rental-3']).toBeUndefined();
+  });
+
+  it('round-trips proposalOverridesByDealId through shared JSON backup serializer and excludes aiSettings', () => {
+    usePortfolioStore.getState().setProposalCopyOverride('deal-backup-1', {
+      executiveSummary: 'Exported memo for syndicate backup',
+      customConditionsNote: 'Subject to clean Title Deed.',
+    });
+
+    const json = serializePortfolioBackupJSON(usePortfolioStore.getState());
+    const parsed = JSON.parse(json);
+    expect(parsed.proposalOverridesByDealId?.['deal-backup-1']?.executiveSummary).toBe(
+      'Exported memo for syndicate backup'
+    );
+    expect(parsed.aiSettings).toBeUndefined();
+
+    // Reset clears in-memory state, then restore brings proposalOverridesByDealId back
+    usePortfolioStore.getState().resetToDemoData();
+    expect(usePortfolioStore.getState().proposalOverridesByDealId).toEqual({});
+
+    const restored = usePortfolioStore.getState().importPortfolioJSON(json);
+    expect(restored).toBe(true);
+    expect(
+      usePortfolioStore.getState().proposalOverridesByDealId['deal-backup-1']?.executiveSummary
+    ).toBe('Exported memo for syndicate backup');
+    expect(
+      usePortfolioStore.getState().proposalOverridesByDealId['deal-backup-1']?.customConditionsNote
+    ).toBe('Subject to clean Title Deed.');
+
+    // Legacy JSON backup without proposalOverridesByDealId falls back safely to {}
+    const legacyRestored = usePortfolioStore.getState().importPortfolioJSON(
+      JSON.stringify({ rentals: [], flips: [], funding: [], opportunities: [] })
+    );
+    expect(legacyRestored).toBe(true);
+    expect(usePortfolioStore.getState().proposalOverridesByDealId).toEqual({});
   });
 });
