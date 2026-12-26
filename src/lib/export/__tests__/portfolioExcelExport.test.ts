@@ -5,7 +5,11 @@ import {
   exportPortfolioToExcel,
 } from '@/lib/export/excelExport';
 import {
+  buildBOQCSV,
+  buildRentalsCSV,
   buildSuppliersCSV,
+  exportDevelopmentBOQCSV,
+  exportFlipBOQCSV,
   exportSuppliersCSV,
 } from '@/lib/export/csvExport';
 import {
@@ -593,5 +597,110 @@ describe('Portfolio Multi-Tab Excel Workbook Export', () => {
     expect(row[headers.indexOf('Monthly Gross Rent (ZAR)')]).toBe(20_000);
     // Live effectiveArrearsZAR must reflect at least the R 4,250 opening balance (not stale 0)
     expect(Number(row[headers.indexOf('Unpaid Utility Arrears (ZAR)')])).toBeGreaterThanOrEqual(4_250);
+  });
+
+  it('includes Portfolio Group column on Master Excel Rentals tab and buildRentalsCSV (blank when unset)', () => {
+    const groupedRental = {
+      ...structuredClone(INITIAL_RENTALS[0]),
+      id: 'rental-grouped',
+      portfolioGroup: '  Sandton Cluster  ',
+    };
+    const ungroupedRental = {
+      ...structuredClone(INITIAL_RENTALS[0]),
+      id: 'rental-ungrouped',
+      portfolioGroup: undefined,
+    };
+
+    const summary = computePortfolioSummary({
+      rentals: [groupedRental, ungroupedRental],
+      flips: INITIAL_FLIPS,
+      developments: INITIAL_DEVELOPMENTS,
+      opportunities: INITIAL_OPPORTUNITIES,
+      funding: INITIAL_FUNDING,
+      liquidCapitalReserve: 500_000,
+      investorProfile: INITIAL_INVESTOR_PROFILE,
+    });
+
+    const wb = buildPortfolioWorkbook(XLSX, {
+      rentals: [groupedRental, ungroupedRental],
+      flips: INITIAL_FLIPS,
+      developments: INITIAL_DEVELOPMENTS,
+      opportunities: INITIAL_OPPORTUNITIES,
+      funding: INITIAL_FUNDING,
+      suppliers: INITIAL_SUPPLIERS,
+      summary,
+      investorProfile: INITIAL_INVESTOR_PROFILE,
+    });
+
+    const rentalRows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets['Rentals'], { header: 1 });
+    const headers = rentalRows[0] as string[];
+    const groupIdx = headers.indexOf('Portfolio Group');
+    expect(groupIdx).toBe(headers.length - 1);
+    expect(rentalRows[1][groupIdx]).toBe('Sandton Cluster');
+    expect(rentalRows[2][groupIdx]).toBe('');
+
+    const csv = buildRentalsCSV([groupedRental, ungroupedRental]);
+    const csvLines = csv.split('\r\n');
+    expect(csvLines[0].endsWith(',Portfolio Group')).toBe(true);
+    expect(csvLines[1].endsWith(',Sandton Cluster')).toBe(true);
+    expect(csvLines[2].endsWith(',')).toBe(true);
+  });
+
+  it('emits Development Project header for Dev BOQ CSV while keeping Flip Project header for Flips', () => {
+    const boqItems = [
+      {
+        id: 'boq-1',
+        category: 'Electrical & Lighting' as const,
+        itemDescription: 'Main DB board',
+        unit: 'sum',
+        quantity: 1,
+        baselineUnitCostZAR: 15_000,
+        baselineTotalZAR: 15_000,
+        actualCostZAR: 14_500,
+        varianceZAR: -500,
+        supplierOrContractor: 'Spark Elec',
+        status: 'Completed' as const,
+        retentionPercent: 10,
+        isSponsoredOrBarter: false,
+      },
+    ];
+
+    const flipCsv = buildBOQCSV('Parkhurst Flip', boqItems);
+    expect(flipCsv.split('\r\n')[0].startsWith('Flip Project,')).toBe(true);
+
+    const devCsv = buildBOQCSV('Ferndale Estate', boqItems, 'Development Project');
+    expect(devCsv.split('\r\n')[0].startsWith('Development Project,')).toBe(true);
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const blobParts: BlobPart[][] = [];
+    const OriginalBlob = globalThis.Blob;
+    class MockBlob extends OriginalBlob {
+      constructor(parts?: BlobPart[], opts?: BlobPropertyBag) {
+        super(parts, opts);
+        if (parts) blobParts.push(parts);
+      }
+    }
+    vi.stubGlobal('Blob', MockBlob);
+    URL.createObjectURL = vi.fn(() => 'blob:mock-boq');
+    URL.revokeObjectURL = vi.fn();
+    const linkClick = vi.fn();
+    const mockLink = { href: '', download: '', click: linkClick } as unknown as HTMLAnchorElement;
+    vi.stubGlobal('document', { createElement: vi.fn(() => mockLink) });
+
+    try {
+      exportFlipBOQCSV({ ...structuredClone(INITIAL_FLIPS[0]), title: 'Parkhurst Flip', boq: boqItems });
+      expect(mockLink.download).toMatch(/^boq-parkhurst-flip-\d{4}-\d{2}-\d{2}\.csv$/);
+      expect(String(blobParts[0][0])).toContain('\uFEFFFlip Project,');
+
+      exportDevelopmentBOQCSV({ title: 'Ferndale Estate', boqItems });
+      expect(mockLink.download).toMatch(/^dev-boq-ferndale-estate-\d{4}-\d{2}-\d{2}\.csv$/);
+      expect(String(blobParts[1][0])).toContain('\uFEFFDevelopment Project,');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
   });
 });

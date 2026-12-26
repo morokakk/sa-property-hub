@@ -211,4 +211,66 @@ describe('Single-Project External Team Excel Export', () => {
     const pillar4Row = parsedS1Rows.find((r) => r[0] === 'Pillar 4: Delivery Track Record');
     expect(String(pillar4Row![2])).toContain('Moremela Custom Sponsor (Pty) Ltd');
   });
+
+  it('includes Retention (%) and Sponsored / Barter columns on Sheet 3 BOQ while preserving indices 0-10', () => {
+    const devWithRetention: DevelopmentProject = {
+      ...dev1,
+      boqItems: [
+        {
+          id: 'boq-ret-1',
+          category: 'Plumbing & Wet Works',
+          itemDescription: 'Main sewer tie-in',
+          unit: 'sum',
+          quantity: 1,
+          baselineUnitCostZAR: 45_000,
+          baselineTotalZAR: 45_000,
+          actualCostZAR: 45_000,
+          varianceZAR: 0,
+          supplierOrContractor: 'FlowPlumb',
+          status: 'Completed',
+          invoiceRef: 'INV-101',
+          retentionPercent: 10,
+          isSponsoredOrBarter: true,
+        },
+        {
+          id: 'boq-ret-2',
+          category: 'Painting & Finishes',
+          itemDescription: 'Exterior coat',
+          unit: 'm2',
+          quantity: 100,
+          baselineUnitCostZAR: 120,
+          baselineTotalZAR: 12_000,
+          actualCostZAR: 12_000,
+          varianceZAR: 0,
+          supplierOrContractor: 'CoatPro',
+          status: 'In Progress',
+        },
+      ],
+    };
+
+    const wb = buildDevelopmentProjectWorkbook(XLSX, devWithRetention, summary1);
+    const s3Rows = XLSX.utils.sheet_to_json<(string | number)[]>(
+      wb.Sheets['Cost Stack & Hard Build BOQ'],
+      { header: 1 }
+    );
+    const boqHeaderIdx = s3Rows.findIndex((r) => r[0] === 'Trade Category');
+    const headers = s3Rows[boqHeaderIdx];
+    expect(headers[11]).toBe('Retention (%)');
+    expect(headers[12]).toBe('Sponsored / Barter');
+
+    const row1 = s3Rows[boqHeaderIdx + 1];
+    expect(row1[5]).toBe(45_000);
+    expect(row1[6]).toBe(45_000);
+    expect(row1[7]).toBe(0);
+    expect(row1[11]).toBe(10);
+    expect(row1[12]).toBe('Yes');
+
+    const row2 = s3Rows[boqHeaderIdx + 2];
+    expect(row2[11]).toBe(0);
+    expect(row2[12]).toBe('No');
+
+    const totalsRow = s3Rows[boqHeaderIdx + 3];
+    expect(totalsRow[0]).toBe('TOTAL HARD BUILD BOQ');
+    expect(totalsRow).toHaveLength(13);
+  });
 });

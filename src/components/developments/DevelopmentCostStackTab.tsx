@@ -6,7 +6,7 @@ import { DevelopmentFinancialSummary } from '@/lib/calculations/developments';
 import { formatZAR, formatPercent } from '@/lib/formatters';
 import { FlipBOQTable } from '@/components/flips/FlipBOQTable';
 import { AddBOQItemModal } from '@/components/flips/modals/AddBOQItemModal';
-import { exportFlipBOQCSV } from '@/lib/export/csvExport';
+import { exportDevelopmentBOQCSV } from '@/lib/export/csvExport';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import {
   Coins,
@@ -79,10 +79,7 @@ export function DevelopmentCostStackTab({
     if (onExportBOQCSV) {
       onExportBOQCSV();
     } else {
-      exportFlipBOQCSV({
-        ...development,
-        boq: development.boqItems || [],
-      } as any);
+      exportDevelopmentBOQCSV(development);
     }
   };
 

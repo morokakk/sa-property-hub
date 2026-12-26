@@ -451,6 +451,7 @@ export function buildPortfolioWorkbook(
     'Net Monthly Cashflow (ZAR)',
     'Zoning Summary',
     'Applicants Count',
+    'Portfolio Group',
   ];
 
   const rentalsData = rentals.map((r) => {
@@ -495,6 +496,7 @@ export function buildPortfolioWorkbook(
       cashflow.netMonthlyCashflowZAR,
       formatZoningSummary(r.zoningProfile),
       (r.applicants || []).length,
+      r.portfolioGroup?.trim() || '',
     ];
   });
 
@@ -536,6 +538,7 @@ export function buildPortfolioWorkbook(
     { wch: 22 }, // Net Monthly Cashflow
     { wch: 34 }, // Zoning Summary
     { wch: 16 }, // Applicants Count
+    { wch: 22 }, // Portfolio Group
   ];
   XLSX.utils.book_append_sheet(wb, wsRentals, 'Rentals');
 
@@ -1844,6 +1847,8 @@ export function buildDevelopmentProjectWorkbook(
       'Supplier / Contractor',
       'Status',
       'Invoice Ref',
+      'Retention (%)',
+      'Sponsored / Barter',
     ],
   ];
 
@@ -1885,6 +1890,8 @@ export function buildDevelopmentProjectWorkbook(
       item.supplierOrContractor || '',
       item.status,
       item.invoiceRef || '',
+      Number(item.retentionPercent ?? 0),
+      item.isSponsoredOrBarter ? 'Yes' : 'No',
     ];
   });
 
@@ -1903,6 +1910,8 @@ export function buildDevelopmentProjectWorkbook(
       '',
       '',
       '',
+      '',
+      '',
     ],
   ];
 
@@ -1918,6 +1927,8 @@ export function buildDevelopmentProjectWorkbook(
     { wch: 18 },
     { wch: 28 },
     { wch: 16 },
+    { wch: 18 },
+    { wch: 14 },
     { wch: 18 },
   ];
   XLSX.utils.book_append_sheet(wb, ws3, 'Cost Stack & Hard Build BOQ');

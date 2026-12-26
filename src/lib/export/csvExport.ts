@@ -1,6 +1,8 @@
 import {
   RentalProperty,
   FlipProject,
+  BOQItem,
+  DevelopmentProject,
   OpportunityDeal,
   FundingSource,
   TransactionCategory,
@@ -200,6 +202,7 @@ export function buildRentalsCSV(rentals: RentalProperty[]): string {
     'Net Monthly Cashflow (ZAR)',
     'Zoning Summary',
     'Applicants Count',
+    'Portfolio Group',
   ];
 
   const rows = rentals.map((r) => {
@@ -254,6 +257,7 @@ export function buildRentalsCSV(rentals: RentalProperty[]): string {
       cashflow.netMonthlyCashflowZAR,
       escapeCSV(formatZoningSummary(r.zoningProfile)),
       (r.applicants || []).length,
+      escapeCSV(r.portfolioGroup?.trim() || ''),
     ].join(',');
   });
 
@@ -270,11 +274,15 @@ export function exportRentalsCSV(rentals: RentalProperty[]) {
 }
 
 /**
- * Exports Buy-and-Flip Bill of Quantities (BOQ) to CSV
+ * Pure builder for Buy-and-Flip or Development Bill of Quantities (BOQ) CSV
  */
-export function exportFlipBOQCSV(flip: FlipProject) {
+export function buildBOQCSV(
+  projectTitle: string,
+  boq: BOQItem[],
+  projectColumnLabel: string = 'Flip Project'
+): string {
   const headers = [
-    'Flip Project',
+    projectColumnLabel,
     'Category / Trade',
     'Milestone Draw Phase',
     'Item Description',
@@ -293,9 +301,9 @@ export function exportFlipBOQCSV(flip: FlipProject) {
     'Invoice Ref',
   ];
 
-  const rows = (flip.boq || []).map((item) => {
+  const rows = (boq || []).map((item) => {
     return [
-      escapeCSV(flip.title),
+      escapeCSV(projectTitle),
       escapeCSV(item.category),
       escapeCSV(item.milestonePhase || 'First Fix / Wet Works'),
       escapeCSV(item.itemDescription),
@@ -315,10 +323,32 @@ export function exportFlipBOQCSV(flip: FlipProject) {
     ].join(',');
   });
 
-  const csv = [headers.join(','), ...rows].join('\r\n');
+  return [headers.map((h) => escapeCSV(h)).join(','), ...rows].join('\r\n');
+}
+
+/**
+ * Exports Buy-and-Flip Bill of Quantities (BOQ) to CSV
+ */
+export function exportFlipBOQCSV(
+  flip: FlipProject,
+  projectColumnLabel: string = 'Flip Project'
+) {
+  const csv = buildBOQCSV(flip.title, flip.boq || [], projectColumnLabel);
   const slug = flip.title.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
   const dateStr = formatSastDateISO();
   downloadCSV(csv, `boq-${slug}-${dateStr}.csv`);
+}
+
+/**
+ * Exports Development Hard Construction Bill of Quantities (BOQ) to CSV
+ */
+export function exportDevelopmentBOQCSV(
+  development: Pick<DevelopmentProject, 'title' | 'boqItems'>
+) {
+  const csv = buildBOQCSV(development.title, development.boqItems || [], 'Development Project');
+  const slug = development.title.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
+  const dateStr = formatSastDateISO();
+  downloadCSV(csv, `dev-boq-${slug}-${dateStr}.csv`);
 }
 
 /**
