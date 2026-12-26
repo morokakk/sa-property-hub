@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { FundingSource, RentalProperty } from '@/types';
+import type { CommissionInvoiceItem } from '@/types/mandates';
 import {
   ACCOUNTANT_JOURNAL_HEADERS,
   buildAccountantJournalCSV,
@@ -401,6 +402,207 @@ describe('Accountant GL Journal export', () => {
       expect(rows[0]).not.toContain('Tranche Notes');
       expect(rows[1][3]).toBe("'+27 82 333 4455");
       expect(rows[1][rows[1].length - 1]).toBe('\'=HYPERLINK("https://evil.example","Click")');
+    });
+  });
+
+  describe('delegated ownerCommissionInvoices precedence & VAT tagging', () => {
+    function makeOwnerInvoice(
+      overrides: Partial<CommissionInvoiceItem> & {
+        id: string;
+        propertyId: string;
+        billingMonth: string;
+        totalCommissionInclVatZAR: number;
+        status: CommissionInvoiceItem['status'];
+        vatApplicable?: boolean;
+        invoiceNumber?: string;
+        paymentReference?: string | null;
+        acknowledgedAt?: string | null;
+        settledAt?: string | null;
+      }
+    ): CommissionInvoiceItem {
+      const {
+        id,
+        propertyId,
+        billingMonth,
+        totalCommissionInclVatZAR,
+        status,
+        vatApplicable = true,
+        invoiceNumber = `INV-${billingMonth.replace('-', '')}-1001`,
+        paymentReference = status === 'resolved' ? 'EFT-42' : null,
+        acknowledgedAt = null,
+        settledAt = null,
+        ...rest
+      } = overrides;
+      const excl = vatApplicable
+        ? Math.round((totalCommissionInclVatZAR / 1.15) * 100) / 100
+        : totalCommissionInclVatZAR;
+      const vat = Math.round((totalCommissionInclVatZAR - excl) * 100) / 100;
+      return {
+        id,
+        mandateId: 'm1',
+        ownerUserId: 'o1',
+        propertyId,
+        actorUserId: 'mgr1',
+        title: invoiceNumber,
+        body: null,
+        status,
+        createdAt: `${billingMonth}-20T10:00:00Z`,
+        metadata: {
+          invoiceNumber,
+          billingMonth,
+          collectedRentZAR: 15000,
+          commissionPercent: 8,
+          vatApplicable,
+          collectionModel: 'owner_direct',
+          commissionExclVatZAR: excl,
+          vatAmountZAR: vat,
+          totalCommissionInclVatZAR,
+          netDisbursementToOwnerZAR: 15000,
+          settlementDirection: 'invoice_owner',
+          paymentReference,
+          acknowledgedAt,
+          settledAt,
+        },
+        ...rest,
+      };
+    }
+
+    it('replaces budgeted Agent Commission Expense with ACT- lines (incl. Self-Managed), respects vatApplicable, ignores open invoices, and stays balanced', () => {
+      const prop = makeRental({
+        id: 'r-del',
+        title: 'Delegated Flat',
+        managementType: 'Self-Managed',
+        agencyCommissionPercent: 0,
+        monthlyAgentFeeZAR: 0,
+      });
+
+      const invoices: CommissionInvoiceItem[] = [
+        makeOwnerInvoice({
+          id: 'inv-mar',
+          propertyId: 'r-del',
+          billingMonth: '2026-03',
+          totalCommissionInclVatZAR: 1380,
+          status: 'resolved',
+          vatApplicable: true,
+          invoiceNumber: 'INV-202603-DEL1',
+          settledAt: '2026-03-28T12:00:00Z',
+          paymentReference: 'PAY-MAR',
+        }),
+        makeOwnerInvoice({
+          id: 'inv-apr',
+          propertyId: 'r-del',
+          billingMonth: '2026-04',
+          totalCommissionInclVatZAR: 1200,
+          status: 'acknowledged',
+          vatApplicable: false,
+          invoiceNumber: 'INV-202604-DEL1',
+          acknowledgedAt: '2026-04-27T12:00:00Z',
+        }),
+        makeOwnerInvoice({
+          id: 'inv-may-open',
+          propertyId: 'r-del',
+          billingMonth: '2026-05',
+          totalCommissionInclVatZAR: 1100,
+          status: 'open',
+          vatApplicable: true,
+          invoiceNumber: 'INV-202605-OPEN',
+        }),
+      ];
+
+      const rows = buildAccountantJournalRows([prop], AS_OF, { ownerCommissionInvoices: invoices });
+      const commRows = rows.filter((r) => r.account === 'Agent Commission Expense');
+
+      expect(commRows).toHaveLength(2);
+      const mar = commRows.find((r) => r.date === '2026-03-28')!;
+      expect(mar.reference).toBe('ACT-DELEGATED-FLAT-2026-03-28');
+      expect(mar.amount).toBe(1380);
+      expect(mar.taxType).toBe('Standard (15%)');
+      expect(mar.description).toContain('[Inv INV-202603-DEL1]');
+      expect(mar.description).toContain('(Ref PAY-MAR)');
+
+      const apr = commRows.find((r) => r.date === '2026-04-27')!;
+      expect(apr.reference).toBe('ACT-DELEGATED-FLAT-2026-04-27');
+      expect(apr.amount).toBe(1200);
+      expect(apr.taxType).toBe('No VAT');
+      expect(apr.description).toContain('[Inv INV-202604-DEL1]');
+
+      expect(rows.some((r) => r.description.includes('INV-202605-OPEN'))).toBe(false);
+
+      // Every Reference nets to exactly 0.00
+      const totals = new Map<string, number>();
+      rows.forEach((r) => totals.set(r.reference, (totals.get(r.reference) || 0) + Math.round(r.amount * 100)));
+      totals.forEach((cents) => expect(cents).toBe(0));
+    });
+
+    it('enforces precedence: manual agent_commission tx beats paid invoice, and paid invoice beats uploaded utilityStatement', () => {
+      const prop = makeRental({
+        id: 'r-prec',
+        title: 'Precedence Unit',
+        transactions: [
+          {
+            id: 'tx-mar',
+            propertyId: 'r-prec',
+            date: '2026-03-10',
+            category: 'agent_commission',
+            amountZAR: 990,
+            description: 'Manual agency fee',
+          },
+        ],
+        utilityStatements: [
+          {
+            id: 'stmt-apr',
+            statementDate: '2026-04-18',
+            provider: 'iGrow Rentals',
+            electricityZAR: 0,
+            waterZAR: 0,
+            refuseZAR: 0,
+            sewerageZAR: 0,
+            totalDueZAR: 0,
+            agencyCommissionZAR: 850,
+            agencyCommissionVatZAR: 110,
+            parsedVia: 'manual',
+            createdAt: '2026-04-18T00:00:00Z',
+          },
+        ],
+      });
+
+      const invoices: CommissionInvoiceItem[] = [
+        makeOwnerInvoice({
+          id: 'inv-mar-loser',
+          propertyId: 'r-prec',
+          billingMonth: '2026-03',
+          totalCommissionInclVatZAR: 1400,
+          status: 'resolved',
+          invoiceNumber: 'INV-MAR-LOSER',
+        }),
+        makeOwnerInvoice({
+          id: 'inv-apr-winner',
+          propertyId: 'r-prec',
+          billingMonth: '2026-04',
+          totalCommissionInclVatZAR: 1150,
+          status: 'resolved',
+          invoiceNumber: 'INV-APR-WINNER',
+          settledAt: '2026-04-25T09:00:00Z',
+        }),
+      ];
+
+      const rows = buildAccountantJournalRows([prop], AS_OF, { ownerCommissionInvoices: invoices });
+      const commRows = rows.filter((r) => r.account === 'Agent Commission Expense');
+
+      // Mar: manual tx (990), Apr: paid invoice (1150), May: budget (1725)
+      expect(commRows).toHaveLength(3);
+      expect(commRows.find((r) => r.date === '2026-03-10')?.amount).toBe(990);
+      expect(commRows.find((r) => r.date === '2026-04-25')?.amount).toBe(1150);
+      expect(commRows.find((r) => r.date === '2026-05-31')?.amount).toBe(1725);
+      expect(rows.some((r) => r.description.includes('INV-MAR-LOSER'))).toBe(false);
+      expect(rows.some((r) => r.description.includes('Agent commission – Apr 2026 (statement)'))).toBe(false);
+    });
+
+    it('produces identical rows when options are omitted vs empty ownerCommissionInvoices', () => {
+      const prop = makeRental();
+      const withoutOptions = buildAccountantJournalRows([prop], AS_OF);
+      const withEmptyOptions = buildAccountantJournalRows([prop], AS_OF, { ownerCommissionInvoices: [] });
+      expect(withEmptyOptions).toEqual(withoutOptions);
     });
   });
 });

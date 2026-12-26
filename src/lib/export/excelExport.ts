@@ -27,6 +27,12 @@ import {
   getTotalDepositsHeldZAR,
   computeFundingDrawnAndUndrawn,
 } from '@/lib/export/csvExport';
+import type { CommissionInvoiceItem, ManagedRentalProperty } from '@/types/mandates';
+import {
+  getSaTaxYearKeyForBillingMonth,
+  resolveManagedOwnerLabel,
+  summarizeManagerCommissionLedger,
+} from '@/lib/calculations/agencyCommission';
 
 export interface ExportPortfolioData {
   rentals: RentalProperty[];
@@ -1113,6 +1119,32 @@ export async function exportPortfolioToExcel(data: ExportPortfolioData) {
   XLSX.writeFile(wb, `sa-property-portfolio-${dateStr}.xlsx`);
 }
 
+export interface ITR12ExportOptions {
+  managerCommissionInvoices?: ReadonlyArray<CommissionInvoiceItem>;
+  ownerCommissionInvoices?: ReadonlyArray<CommissionInvoiceItem>;
+  managedRentals?: ReadonlyArray<ManagedRentalProperty>;
+}
+
+function roundZar2(value: number): number {
+  return Number.isFinite(value) ? Math.round((value + Number.EPSILON) * 100) / 100 : 0;
+}
+
+function normalizeSaTaxYearKey(taxYear: number | string): string {
+  if (typeof taxYear === 'number' && Number.isFinite(taxYear)) {
+    return `FY${Math.trunc(taxYear)}`;
+  }
+  const trimmed = String(taxYear ?? '').trim();
+  const fyMatch = trimmed.match(/^FY(\d{4})$/i);
+  if (fyMatch) return `FY${fyMatch[1]}`;
+  const shortSpanMatch = trimmed.match(/^(\d{4})\/(\d{2})$/);
+  if (shortSpanMatch) return `FY${Number(shortSpanMatch[1]) + 1}`;
+  const fullSpanMatch = trimmed.match(/^(\d{4})\/(\d{4})$/);
+  if (fullSpanMatch) return `FY${fullSpanMatch[2]}`;
+  const yearMatch = trimmed.match(/(\d{4})/);
+  if (yearMatch) return `FY${yearMatch[1]}`;
+  return `FY${getSaTaxYearInfo().endYear}`;
+}
+
 /**
  * Builds and downloads an entity-neutral SARS Rental Income & Expenses Tax Report (.xlsx)
  * covering both Individual (ITR12) and Corporate (ITR14) schedules:
@@ -1120,20 +1152,39 @@ export async function exportPortfolioToExcel(data: ExportPortfolioData) {
  * - Rates & Taxes
  * - Body Corporate / HOA Levies
  * - Section 11(a) Bond Interest (Deductible Expense - excludes non-deductible capital repayments)
- * - Agent Commission / Management Fees
+ * - Agent Commission / Management Fees (uses approved/paid delegated commission invoices when present)
  * - Insurance Premiums
  * - Repairs & Maintenance
  * - Communal Services OpEx & Prepaid Vending Fees
  * - Bad Debts Written Off
  * - Section 13sex Allowance
  * - Net Taxable Rental Income / Loss (official rental source codes 4210 Profit / 4211 Loss)
+ *
+ * When `options.managerCommissionInvoices` contains invoices in the selected SA tax year,
+ * appends a separate "Managing Agency Income" worksheet isolating taxable service revenue
+ * (Excl. VAT) and 15% Output VAT from owned Rental Codes 4210 / 4211.
  */
 export async function exportITR12TaxReport(
   rentals: RentalProperty[],
-  taxYear: number | string = getSaTaxYearInfo().endYear
+  taxYear: number | string = getSaTaxYearInfo().endYear,
+  options?: ITR12ExportOptions
 ) {
   const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
+  const fyKey = normalizeSaTaxYearKey(taxYear);
+
+  const ownerInvoicesByProp = new Map<string, CommissionInvoiceItem[]>();
+  if (Array.isArray(options?.ownerCommissionInvoices)) {
+    for (const inv of options.ownerCommissionInvoices) {
+      if (!inv) continue;
+      if (inv.status !== 'acknowledged' && inv.status !== 'resolved') continue;
+      if (getSaTaxYearKeyForBillingMonth(inv.metadata?.billingMonth || '') !== fyKey) continue;
+      if ((Number(inv.metadata?.totalCommissionInclVatZAR) || 0) <= 0) continue;
+      const list = ownerInvoicesByProp.get(inv.propertyId) || [];
+      list.push(inv);
+      ownerInvoicesByProp.set(inv.propertyId, list);
+    }
+  }
 
   const titleRows = [
     ['SARS RENTAL INCOME & EXPENSES TAX SCHEDULE (ITR12 / ITR14)'],
@@ -1179,7 +1230,7 @@ export async function exportITR12TaxReport(
   let totalDeductionsAll = 0;
   let totalNetTaxable = 0;
 
-  const activeRentals = rentals.filter((r) => r.status !== 'Sold');
+  const activeRentals = (rentals || []).filter((r) => r.status !== 'Sold');
   const dataRows = activeRentals.map((r) => {
     const isFreehold = r.propertyType === 'Freehold House';
 
@@ -1199,14 +1250,30 @@ export async function exportITR12TaxReport(
         : 0
     );
 
-    let agentFee = getTxAmount('agent_commission');
-    if (!agentFee && r.managementType === 'Agency') {
-      if (typeof r.monthlyAgentFeeZAR === 'number' && r.monthlyAgentFeeZAR > 0) {
-        agentFee = r.monthlyAgentFeeZAR * 12;
-      } else if (typeof r.agencyCommissionPercent === 'number' && r.agencyCommissionPercent > 0) {
-        const baseComm = (r.monthlyGrossRentZAR || 0) * (r.agencyCommissionPercent / 100);
-        const vatMultiplier = r.agencyVatApplicable !== false ? 1.15 : 1.0;
-        agentFee = Math.round(baseComm * vatMultiplier) * 12;
+    const propOwnerInvoices = ownerInvoicesByProp.get(r.id) || [];
+    let agentFee: number;
+    if (propOwnerInvoices.length > 0) {
+      const manualAgentInFy = tx.filter(
+        (t) =>
+          t.category === 'agent_commission' &&
+          getSaTaxYearKeyForBillingMonth((t.date || '').slice(0, 7)) === fyKey
+      );
+      const manualMonths = new Set(manualAgentInFy.map((t) => (t.date || '').slice(0, 7)));
+      const manualTotal = manualAgentInFy.reduce((s, t) => s + (t.amountZAR || 0), 0);
+      const invoiceTotal = propOwnerInvoices
+        .filter((inv) => !manualMonths.has((inv.metadata?.billingMonth || '').trim()))
+        .reduce((s, inv) => s + (Number(inv.metadata?.totalCommissionInclVatZAR) || 0), 0);
+      agentFee = roundZar2(manualTotal + invoiceTotal);
+    } else {
+      agentFee = getTxAmount('agent_commission');
+      if (!agentFee && r.managementType === 'Agency') {
+        if (typeof r.monthlyAgentFeeZAR === 'number' && r.monthlyAgentFeeZAR > 0) {
+          agentFee = r.monthlyAgentFeeZAR * 12;
+        } else if (typeof r.agencyCommissionPercent === 'number' && r.agencyCommissionPercent > 0) {
+          const baseComm = (r.monthlyGrossRentZAR || 0) * (r.agencyCommissionPercent / 100);
+          const vatMultiplier = r.agencyVatApplicable !== false ? 1.15 : 1.0;
+          agentFee = Math.round(baseComm * vatMultiplier) * 12;
+        }
       }
     }
 
@@ -1308,6 +1375,165 @@ export async function exportITR12TaxReport(
   ];
 
   XLSX.utils.book_append_sheet(wb, ws, `ITR12 Tax ${taxYear}`);
+
+  // Optional Sheet 2: Managing Agency Income (only when >=1 manager invoice exists in FY####)
+  if (Array.isArray(options?.managerCommissionInvoices) && options.managerCommissionInvoices.length > 0) {
+    const allMgrSummary = summarizeManagerCommissionLedger(options.managerCommissionInvoices, {
+      periodFilter: fyKey,
+      statusFilter: 'all',
+    });
+
+    if (allMgrSummary.invoiceCount > 0) {
+      const paidMgrSummary = summarizeManagerCommissionLedger(options.managerCommissionInvoices, {
+        periodFilter: fyKey,
+        statusFilter: 'resolved',
+      });
+      const approvedMgrSummary = summarizeManagerCommissionLedger(options.managerCommissionInvoices, {
+        periodFilter: fyKey,
+        statusFilter: 'acknowledged',
+      });
+      const awaitingMgrSummary = summarizeManagerCommissionLedger(options.managerCommissionInvoices, {
+        periodFilter: fyKey,
+        statusFilter: 'open',
+      });
+
+      const ownerNameByMandateId = new Map<string, string>();
+      const ownerNameByUserId = new Map<string, string>();
+      for (const prop of options.managedRentals || []) {
+        if (!prop?.mandate) continue;
+        const label = resolveManagedOwnerLabel(prop);
+        ownerNameByMandateId.set(prop.mandate.id, label);
+        if (prop.mandate.ownerUserId && !ownerNameByUserId.has(prop.mandate.ownerUserId)) {
+          ownerNameByUserId.set(prop.mandate.ownerUserId, label);
+        }
+      }
+
+      const mgrTitleRows: (string | number)[][] = [
+        ['SARS MANAGING AGENCY COMMISSION INCOME & OUTPUT VAT SCHEDULE (ITR12 / ITR14 / VAT201)'],
+        ['Tax Assessment Year', `${fyKey} (${String(taxYear)})`],
+        ['Generated On', new Date().toLocaleString('en-ZA')],
+        ['Income Classification', 'Local Trade / Property Management Services Income (Strictly Separate from Owned Rental Codes 4210 / 4211)'],
+        ['VAT201 Notice', '15% Output VAT collected on agency commission is a SARS VAT201 liability and is excluded from taxable service revenue (Excl. VAT).'],
+        [''],
+      ];
+
+      const mgrSummaryRows: (string | number)[][] = [
+        ['Recognition Basis / Status', 'Invoices', 'Taxable Commission Excl. VAT (ZAR)', 'Output VAT 15% (ZAR)', 'Total Billed Incl. VAT (ZAR)'],
+        ['Total Issued (Accrual / Invoice Basis)', allMgrSummary.invoiceCount, allMgrSummary.totalExclVatZAR, allMgrSummary.totalVatZAR, allMgrSummary.totalBilledInclVatZAR],
+        ['Paid / Settled (Cash / Payments Basis)', paidMgrSummary.invoiceCount, paidMgrSummary.totalExclVatZAR, paidMgrSummary.totalVatZAR, paidMgrSummary.totalBilledInclVatZAR],
+        ['Approved (Pending EFT)', approvedMgrSummary.invoiceCount, approvedMgrSummary.totalExclVatZAR, approvedMgrSummary.totalVatZAR, approvedMgrSummary.totalBilledInclVatZAR],
+        ['Awaiting Owner Approval', awaitingMgrSummary.invoiceCount, awaitingMgrSummary.totalExclVatZAR, awaitingMgrSummary.totalVatZAR, awaitingMgrSummary.totalBilledInclVatZAR],
+        [''],
+      ];
+
+      const mgrHeaders = [
+        'Invoice No',
+        'Issue Date',
+        'Billing Month',
+        'Property',
+        'Owner',
+        'Fee Basis',
+        'Status',
+        'Settlement Direction',
+        'Collected Rent (ZAR)',
+        'Taxable Commission Excl. VAT (ZAR)',
+        'Output VAT 15% (ZAR)',
+        'Total Incl. VAT (ZAR)',
+        'Payment Reference',
+      ];
+
+      let totalCollectedRent = 0;
+      const mgrLineRows: (string | number)[][] = allMgrSummary.rows.map(({ invoice }) => {
+        const m = invoice.metadata;
+        const issueDate =
+          invoice.createdAt && /^\d{4}-\d{2}-\d{2}/.test(invoice.createdAt)
+            ? invoice.createdAt.slice(0, 10)
+            : '';
+        const owner =
+          ownerNameByMandateId.get(invoice.mandateId) ||
+          ownerNameByUserId.get(invoice.ownerUserId) ||
+          'Property Owner';
+        const feeBasis =
+          m.commissionBasis === 'fixed_fee'
+            ? 'Fixed Monthly Fee'
+            : m.commissionBasis === 'contractual_rent'
+              ? 'Contractual Rent (%)'
+              : 'Collected Rent (%)';
+        const status =
+          invoice.status === 'resolved'
+            ? 'Paid'
+            : invoice.status === 'acknowledged'
+              ? 'Approved'
+              : 'Awaiting Approval';
+        const settlementDirection =
+          m.settlementDirection === 'deducted_from_trust'
+            ? 'Deducted from Trust'
+            : 'Invoice Owner (EFT)';
+        const collectedRent = roundZar2(Number(m.collectedRentZAR) || 0);
+        const commExclVat = roundZar2(Number(m.commissionExclVatZAR) || 0);
+        const vatAmt = roundZar2(Number(m.vatAmountZAR) || 0);
+        const totalInclVat = roundZar2(Number(m.totalCommissionInclVatZAR) || 0);
+        totalCollectedRent += collectedRent;
+
+        return [
+          m.invoiceNumber || invoice.title || '',
+          issueDate,
+          m.billingMonth || '',
+          m.propertyTitle || invoice.propertyId || '',
+          owner,
+          feeBasis,
+          status,
+          settlementDirection,
+          collectedRent,
+          commExclVat,
+          vatAmt,
+          totalInclVat,
+          m.paymentReference || '',
+        ];
+      });
+
+      const mgrTotalsRow: (string | number)[] = [
+        'TOTAL MANAGING AGENCY INCOME',
+        '',
+        `${allMgrSummary.invoiceCount} Invoices`,
+        '',
+        '',
+        '',
+        '',
+        '',
+        roundZar2(totalCollectedRent),
+        allMgrSummary.totalExclVatZAR,
+        allMgrSummary.totalVatZAR,
+        allMgrSummary.totalBilledInclVatZAR,
+        '',
+      ];
+
+      const wsMgr = XLSX.utils.aoa_to_sheet([
+        ...mgrTitleRows,
+        ...mgrSummaryRows,
+        mgrHeaders,
+        ...mgrLineRows,
+        mgrTotalsRow,
+      ]);
+      wsMgr['!cols'] = [
+        { wch: 24 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 28 },
+        { wch: 24 },
+        { wch: 20 },
+        { wch: 20 },
+        { wch: 22 },
+        { wch: 22 },
+        { wch: 30 },
+        { wch: 22 },
+        { wch: 22 },
+        { wch: 22 },
+      ];
+      XLSX.utils.book_append_sheet(wb, wsMgr, 'Managing Agency Income');
+    }
+  }
+
   XLSX.writeFile(wb, `sars-itr12-rental-tax-report-${taxYear}.xlsx`);
 }
 

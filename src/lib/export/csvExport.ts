@@ -12,6 +12,7 @@ import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { formatZoningTransitionLabel } from '@/lib/calculations/zoning';
 import { formatSastDateISO, parseSaDateToISO } from '@/lib/utils/saDate';
+import type { CommissionInvoiceItem } from '@/types/mandates';
 
 export function formatZoningSummary(zoning?: ZoningProfile): string {
   if (!zoning) return '';
@@ -538,6 +539,7 @@ export const SA_GL_ACCOUNT_MAP = {
   ancillary_vat: { account: 'Ancillary Rental Income', taxType: 'Standard (15%)' },
   ancillary_exempt: { account: 'Ancillary Rental Income', taxType: 'Exempt' },
   agent_commission: { account: 'Agent Commission Expense', taxType: 'Standard (15%)' },
+  agent_commission_no_vat: { account: 'Agent Commission Expense', taxType: 'No VAT' },
   levies: { account: 'Levies Expense', taxType: 'Exempt' },
   rates_taxes: { account: 'Rates & Taxes', taxType: 'Zero-Rated / Exempt' },
   utilities: { account: 'Utility Recoveries / Municipal Charges', taxType: 'Standard (15%)' },
@@ -552,6 +554,10 @@ export const SA_GL_ACCOUNT_MAP = {
   other: { account: 'Sundry Expenses', taxType: 'Standard (15%)' },
   contra: { account: 'Bank / Agent Trust Clearing', taxType: 'No VAT' },
 } as const;
+
+export interface AccountantJournalOptions {
+  ownerCommissionInvoices?: ReadonlyArray<CommissionInvoiceItem>;
+}
 
 type GlKey = keyof typeof SA_GL_ACCOUNT_MAP;
 
@@ -622,11 +628,29 @@ function getTaxYearToDateMonths(asOf: Date): string[] {
   return months;
 }
 
-function buildPropertyJournalLines(p: RentalProperty, months: string[]): JournalLine[] {
+function buildPropertyJournalLines(
+  p: RentalProperty,
+  months: string[],
+  ownerCommissionInvoices?: ReadonlyArray<CommissionInvoiceItem>
+): JournalLine[] {
   const lines: JournalLine[] = [];
   const asOfIdx = months.length - 1;
   const cashflow = calculateRentalCashflow(p);
   const isFreehold = p.propertyType === 'Freehold House';
+
+  const ownerInvoicesByMonth = new Map<string, CommissionInvoiceItem[]>();
+  if (Array.isArray(ownerCommissionInvoices)) {
+    for (const inv of ownerCommissionInvoices) {
+      if (!inv || inv.propertyId !== p.id) continue;
+      if (inv.status !== 'acknowledged' && inv.status !== 'resolved') continue;
+      if ((Number(inv.metadata?.totalCommissionInclVatZAR) || 0) <= 0) continue;
+      const bm = (inv.metadata?.billingMonth || '').trim();
+      if (!bm) continue;
+      const list = ownerInvoicesByMonth.get(bm) || [];
+      list.push(inv);
+      ownerInvoicesByMonth.set(bm, list);
+    }
+  }
 
   const add = (
     basis: 'ACT' | 'BUD',
@@ -759,13 +783,50 @@ function buildPropertyJournalLines(p: RentalProperty, months: string[]): Journal
     }
 
     // 4. Operating expenses
-    resolveExpense(
-      'agent_commission',
-      'agent_commission',
-      (s) => (s.agencyCommissionZAR || 0) + (s.agencyCommissionVatZAR || 0),
-      cashflow.agencyCommissionZAR,
-      'Agent commission'
-    );
+    // Agent commission: strict 4-tier mutually exclusive precedence per month
+    // (1) Manual agent_commission tx -> (2) Approved/Paid ownerCommissionInvoices
+    // -> (3) Uploaded utilityStatements -> (4) Contractual budget
+    const manualAgentTx = txs('agent_commission', m);
+    const monthOwnerInvoices = ownerInvoicesByMonth.get(m) || [];
+    if (manualAgentTx.length > 0) {
+      manualAgentTx.forEach((t) =>
+        add('ACT', t.date, 'agent_commission', txDesc(t, `Agent commission – ${label}`), t.amountZAR, 'dr')
+      );
+    } else if (monthOwnerInvoices.length > 0) {
+      monthOwnerInvoices.forEach((inv) => {
+        const meta = inv.metadata;
+        const settledDate = meta.settledAt?.slice(0, 10) || '';
+        const ackDate = meta.acknowledgedAt?.slice(0, 10) || '';
+        const invDate = /^\d{4}-\d{2}-\d{2}$/.test(settledDate)
+          ? settledDate
+          : /^\d{4}-\d{2}-\d{2}$/.test(ackDate)
+            ? ackDate
+            : budDate;
+        const key: GlKey = meta.vatApplicable ? 'agent_commission' : 'agent_commission_no_vat';
+        const invNum = meta.invoiceNumber || inv.title;
+        const refSuffix = meta.paymentReference ? ` (Ref ${meta.paymentReference})` : '';
+        const desc = `Agent commission – ${label}${invNum ? ` [Inv ${invNum}]` : ''}${refSuffix}`;
+        add('ACT', invDate, key, desc, Number(meta.totalCommissionInclVatZAR) || 0, 'dr');
+      });
+    } else {
+      const commStmts = statementsFor(m).filter(
+        (s) => (s.agencyCommissionZAR || 0) + (s.agencyCommissionVatZAR || 0) > 0
+      );
+      if (commStmts.length > 0) {
+        commStmts.forEach((s) =>
+          add(
+            'ACT',
+            s.statementDate,
+            'agent_commission',
+            `Agent commission – ${label} (statement)`,
+            (s.agencyCommissionZAR || 0) + (s.agencyCommissionVatZAR || 0),
+            'dr'
+          )
+        );
+      } else if (bud) {
+        add('BUD', budDate, 'agent_commission', `Agent commission – ${label}`, cashflow.agencyCommissionZAR, 'dr');
+      }
+    }
     resolveExpense('levies', 'levies', (s) => s.bodyCorporateLeviesZAR || 0, isFreehold ? 0 : p.monthlyLeviesZAR || 0, 'Body corporate / HOA levy');
     resolveExpense('rates_taxes', 'rates_taxes', (s) => s.propertyRatesZAR || 0, p.monthlyRatesTaxesZAR || 0, 'Municipal property rates');
     resolveExpense('insurance', 'insurance', null, cashflow.monthlyInsuranceZAR, 'Building insurance');
@@ -815,7 +876,11 @@ function buildPropertyJournalLines(p: RentalProperty, months: string[]): Journal
  * Pure builder: balanced journal rows (every Reference nets to 0.00 via a contra line).
  * Covers the current SA tax year to date (1 March -> end of asOf month).
  */
-export function buildAccountantJournalRows(rentals: RentalProperty[], asOf: Date = new Date()): AccountantJournalRow[] {
+export function buildAccountantJournalRows(
+  rentals: RentalProperty[],
+  asOf: Date = new Date(),
+  options?: AccountantJournalOptions
+): AccountantJournalRow[] {
   const months = getTaxYearToDateMonths(asOf);
   const rows: AccountantJournalRow[] = [];
   const contra = SA_GL_ACCOUNT_MAP.contra;
@@ -824,7 +889,7 @@ export function buildAccountantJournalRows(rentals: RentalProperty[], asOf: Date
     const title = p.title || p.address || p.id;
     const slug = slugifyRef(title);
     const groups = new Map<string, JournalLine[]>();
-    buildPropertyJournalLines(p, months).forEach((line) => {
+    buildPropertyJournalLines(p, months, options?.ownerCommissionInvoices).forEach((line) => {
       const gk = `${line.basis}|${line.date}`;
       const list = groups.get(gk) || [];
       list.push(line);
@@ -872,8 +937,12 @@ export function buildAccountantJournalRows(rentals: RentalProperty[], asOf: Date
 }
 
 /** Pure builder: RFC 4180 CSV text (CRLF, no BOM). Amounts are raw 2dp decimals. */
-export function buildAccountantJournalCSV(rentals: RentalProperty[], asOf: Date = new Date()): string {
-  const body = buildAccountantJournalRows(rentals, asOf).map((r) =>
+export function buildAccountantJournalCSV(
+  rentals: RentalProperty[],
+  asOf: Date = new Date(),
+  options?: AccountantJournalOptions
+): string {
+  const body = buildAccountantJournalRows(rentals, asOf, options).map((r) =>
     [
       escapeCSV(r.date),
       escapeCSV(r.property),
@@ -891,8 +960,12 @@ export function buildAccountantJournalCSV(rentals: RentalProperty[], asOf: Date 
  * Exports a universal Accountant GL Journal (Xero / QuickBooks / Sage manual-journal import).
  * Downloads with a UTF-8 BOM. Returns the number of journal lines exported.
  */
-export function exportAccountantJournalCSV(rentals: RentalProperty[], asOf: Date = new Date()): number {
-  const csv = buildAccountantJournalCSV(rentals, asOf);
+export function exportAccountantJournalCSV(
+  rentals: RentalProperty[],
+  asOf: Date = new Date(),
+  options?: AccountantJournalOptions
+): number {
+  const csv = buildAccountantJournalCSV(rentals, asOf, options);
   downloadCSV(csv, `sa-property-accountant-journal-${localDateStr(asOf)}.csv`);
   return csv.split('\r\n').length - 1;
 }

@@ -6,6 +6,7 @@ import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { exportRentalsCSV, exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import { formatZAR } from '@/lib/formatters';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
+import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 
 export interface ConsolidatedMonthPaidEntry {
   leaseId: string;
@@ -114,7 +115,8 @@ export function useRentalPortfolio(): UseRentalPortfolioReturn {
 
   const handleExportAccountantJournal = useCallback(() => {
     trackPrivacySafeEvent('portfolio_exported', { format: 'csv' });
-    const count = exportAccountantJournalCSV(rentals);
+    const { ownerCommissionInvoices } = useManagedRentalsStore.getState();
+    const count = exportAccountantJournalCSV(rentals, new Date(), { ownerCommissionInvoices });
     showToast(
       count > 0
         ? `Exported Accountant GL journal (${count} lines, .csv)`
@@ -125,8 +127,14 @@ export function useRentalPortfolio(): UseRentalPortfolioReturn {
   const handleExportItr12 = useCallback(
     async (taxYear: number = getSaTaxYearInfo().endYear) => {
       trackPrivacySafeEvent('portfolio_exported', { format: 'itr12' });
+      const { managerCommissionInvoices, ownerCommissionInvoices, managedRentals } =
+        useManagedRentalsStore.getState();
       const { exportITR12TaxReport } = await import('@/lib/export/excelExport');
-      await exportITR12TaxReport(activeRentals, taxYear);
+      await exportITR12TaxReport(activeRentals, taxYear, {
+        managerCommissionInvoices,
+        ownerCommissionInvoices,
+        managedRentals,
+      });
       showToast(`Exported SARS ITR12 tax schedule (${taxYear})`);
     },
     [activeRentals, showToast]

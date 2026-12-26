@@ -27,6 +27,7 @@ import { useCloudSyncStore, retrySync } from '@/hooks/useAutoCloudSync';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import { formatSastDateISO } from '@/lib/utils/saDate';
+import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 
 function CloudSyncStatusPill() {
   const status = useCloudSyncStore((s) => s.status);
@@ -166,7 +167,9 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
   const handleExportJournal = () => {
     setShowExportMenu(false);
     trackPrivacySafeEvent('portfolio_exported', { format: 'csv' });
-    const lineCount = exportAccountantJournalCSV(usePortfolioStore.getState().rentals);
+    const lineCount = exportAccountantJournalCSV(usePortfolioStore.getState().rentals, new Date(), {
+      ownerCommissionInvoices: useManagedRentalsStore.getState().ownerCommissionInvoices,
+    });
     showNotification(
       lineCount > 0
         ? `Accountant GL journal exported (${lineCount} lines, .csv).`
