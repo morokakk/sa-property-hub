@@ -193,5 +193,32 @@ describe('ManagerCommissionLedgerDrawer', () => {
     expect(pageSrc).toContain('managerCommissionInvoices.length > 0');
     expect(pageSrc).toContain('data-testid="revoked-manager-ledger-card"');
     expect(pageSrc).toContain('isPrintModalOpen={printingInvoice !== null}');
+    expect(pageSrc).toContain('onExportItr12={() => handleExportItr12()}');
+  });
+
+  it('renders ITR12 (.xlsx) button only when onExportItr12 callback is provided', () => {
+    const withItr12 = renderToStaticMarkup(
+      <ManagerCommissionLedgerDrawer
+        isOpen={true}
+        onClose={vi.fn()}
+        managedRentals={managedRentals}
+        activeMandateIds={activeMandateIds}
+        onViewInvoice={vi.fn()}
+        onExportItr12={vi.fn()}
+      />
+    );
+    expect(withItr12).toContain('data-testid="ledger-export-itr12-btn"');
+    expect(withItr12).toContain('ITR12 (.xlsx)');
+
+    const withoutItr12 = renderToStaticMarkup(
+      <ManagerCommissionLedgerDrawer
+        isOpen={true}
+        onClose={vi.fn()}
+        managedRentals={managedRentals}
+        activeMandateIds={activeMandateIds}
+        onViewInvoice={vi.fn()}
+      />
+    );
+    expect(withoutItr12).not.toContain('data-testid="ledger-export-itr12-btn"');
   });
 });

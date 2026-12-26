@@ -95,7 +95,8 @@ export default function FlipsManagerPage() {
             <ImportDropdown
               type="flips"
               label="Import / Export"
-              exportCsvLabel="Export BOQ (CSV)"
+              exportCsvLabel="Export Flip BOQ (.csv)"
+              exportCsvDescription="Itemized renovation BOQ line items (reporting export only — use Template to bulk-import flips)"
               onExportCsv={active ? () => exportFlipBOQCSV(active) : undefined}
               onPdfSelected={() => modals.openModal('addFlip')}
             />

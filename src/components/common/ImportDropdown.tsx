@@ -24,6 +24,7 @@ interface ImportDropdownProps {
   onPdfSelected?: (files: File[]) => void;
   onExportCsv?: () => void;
   exportCsvLabel?: string;
+  exportCsvDescription?: string;
 }
 
 export default function ImportDropdown({
@@ -34,6 +35,7 @@ export default function ImportDropdown({
   onPdfSelected,
   onExportCsv,
   exportCsvLabel = 'Export CSV',
+  exportCsvDescription = 'Export active records and itemized line items',
 }: ImportDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -358,7 +360,7 @@ export default function ImportDropdown({
               <div>
                 <div className="font-semibold text-slate-900">{exportCsvLabel}</div>
                 <div className="text-[10px] text-slate-500">
-                  Export active records and itemized line items
+                  {exportCsvDescription}
                 </div>
               </div>
             </button>

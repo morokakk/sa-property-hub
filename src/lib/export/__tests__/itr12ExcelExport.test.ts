@@ -123,6 +123,7 @@ describe('SARS Rental Income & Expenses Tax Excel Export', () => {
       ...structuredClone(INITIAL_RENTALS[0]),
       propertyType: 'Sectional Title Apartment' as const,
       managementType: 'Self-Managed' as const,
+      leases: [],
       monthlyGrossRentZAR: 10_000,
       monthlyRatesTaxesZAR: 1_000,
       monthlyLeviesZAR: 1_500,
@@ -474,5 +475,48 @@ describe('SARS Rental Income & Expenses Tax Excel Export', () => {
     expect(rows[headerIdx + 1][agentIdx]).toBe(2070);
     expect(rows[headerIdx + 2][agentIdx]).toBe(950 + 1150);
     expect(rows[headerIdx + 3][agentIdx]).toBe(2070 + 2100);
+  });
+
+  it('uses calculateRentalCashflow(r).grossRentZAR * 12 for multi-unit ITR12 budget fallback', async () => {
+    const multiUnit = {
+      ...structuredClone(INITIAL_RENTALS[0]),
+      id: 'prop-multi-itr12',
+      status: 'Partially Vacant' as const,
+      monthlyGrossRentZAR: 99_999, // stale field must not override active leases sum
+      transactions: [],
+      leases: [
+        {
+          ...structuredClone(INITIAL_RENTALS[0].leases[0]),
+          id: 'l-vac',
+          unitName: 'Unit 1',
+          monthlyRentZAR: 8_000,
+          status: 'Vacant' as const,
+        },
+        {
+          ...structuredClone(INITIAL_RENTALS[0].leases[0]),
+          id: 'l-occ-1',
+          unitName: 'Unit 2',
+          monthlyRentZAR: 9_500,
+          status: 'Occupied' as const,
+        },
+        {
+          ...structuredClone(INITIAL_RENTALS[0].leases[0]),
+          id: 'l-occ-2',
+          unitName: 'Unit 3',
+          monthlyRentZAR: 10_500,
+          status: 'Occupied' as const,
+        },
+      ],
+    };
+
+    await exportITR12TaxReport([multiUnit], 2027);
+
+    const [workbook] = writeFileMock.mock.calls[0] as [XLSX.WorkBook, string];
+    const rows = XLSX.utils.sheet_to_json<(string | number)[]>(workbook.Sheets['ITR12 Tax 2027'], { header: 1 });
+    const headerIdx = rows.findIndex((r) => Array.isArray(r) && r.includes('Gross Rental Income'));
+    const headers = rows[headerIdx] as string[];
+    const grossIdx = headers.indexOf('Gross Rental Income');
+
+    expect(rows[headerIdx + 1][grossIdx]).toBe(240_000); // (9,500 + 10,500) * 12
   });
 });

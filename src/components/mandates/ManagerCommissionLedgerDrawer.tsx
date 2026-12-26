@@ -5,6 +5,7 @@ import {
   ReceiptText,
   X,
   Download,
+  FileSpreadsheet,
   Printer,
   CheckCircle2,
   Clock,
@@ -35,6 +36,7 @@ export interface ManagerCommissionLedgerDrawerProps {
   activeMandateIds: ReadonlySet<string>;
   isPrintModalOpen?: boolean;
   onViewInvoice: (invoice: CommissionInvoiceItem) => void;
+  onExportItr12?: () => void;
   onShowToast?: (message: string) => void;
   initialStatusFilter?: ManagerCommissionStatusFilter;
   initialPeriodFilter?: string;
@@ -57,6 +59,7 @@ export const ManagerCommissionLedgerDrawer: React.FC<ManagerCommissionLedgerDraw
   activeMandateIds,
   isPrintModalOpen = false,
   onViewInvoice,
+  onExportItr12,
   onShowToast,
   initialStatusFilter = 'all',
   initialPeriodFilter = 'all',
@@ -307,16 +310,31 @@ export const ManagerCommissionLedgerDrawer: React.FC<ManagerCommissionLedgerDraw
               ))}
             </div>
 
-            <button
-              type="button"
-              data-testid="ledger-export-csv-btn"
-              disabled={summary.rows.length === 0}
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 border border-slate-300 text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5 text-slate-500 shrink-0" strokeWidth={1.75} />
-              <span>Export CSV</span>
-            </button>
+            <div className="inline-flex items-center gap-1.5 flex-wrap">
+              {onExportItr12 && (
+                <button
+                  type="button"
+                  data-testid="ledger-export-itr12-btn"
+                  onClick={onExportItr12}
+                  title="Export SARS ITR12 / ITR14 Tax Schedule (.xlsx) incl. Managing Agency Income"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500 shrink-0" strokeWidth={1.75} />
+                  <span>ITR12 (.xlsx)</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                data-testid="ledger-export-csv-btn"
+                disabled={summary.rows.length === 0}
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 border border-slate-300 text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-500 shrink-0" strokeWidth={1.75} />
+                <span>Export CSV</span>
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">

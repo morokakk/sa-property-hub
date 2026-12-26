@@ -9,6 +9,10 @@ import { CustomNodeBenchmarkOverride } from '@/types';
 import { mapProfile } from '@/lib/db/migrateToCloud';
 import { unmapProfile } from '@/lib/db/hydrateFromCloud';
 import { INITIAL_INVESTOR_PROFILE } from '@/lib/store/initialData';
+import {
+  buildNodeBenchmarksCsv,
+  parseImportedNodeBenchmarksCsv,
+} from '@/components/settings/NodeBenchmarkEditor';
 
 describe('Regional Node Market Benchmarks & Custom Overrides', () => {
   const sandtonNode = findInvestmentNode('sandton_bryanston')!;
@@ -145,5 +149,33 @@ describe('Regional Node Market Benchmarks & Custom Overrides', () => {
 
     const { profile: hydrated } = unmapProfile(row as any);
     expect(hydrated?.customNodeBenchmarks).toEqual(customNodeBenchmarks);
+  });
+
+  it('skips unmodified Industry Baseline rows on CSV round-trip while importing edited corridors', () => {
+    const exportedCsv = buildNodeBenchmarksCsv({}).replace(/^\uFEFF/, '');
+
+    // Re-importing untouched baseline CSV must create 0 custom overrides
+    const untouchedResult = parseImportedNodeBenchmarksCsv(exportedCsv, {});
+    expect(untouchedResult.importedCount).toBe(0);
+    expect(untouchedResult.skippedBaselineCount).toBe(ALL_INVESTMENT_NODES.length);
+    expect(untouchedResult.nextOverrides).toEqual({});
+
+    // Editing a single corridor's vacancy rate (even with Status still 'Industry Baseline') imports only that row
+    const editedCsv = exportedCsv
+      .split('\r\n')
+      .map((line) => {
+        if (!line.startsWith('sandton_bryanston,')) return line;
+        const cells = line.split(',');
+        cells[5] = '4.2'; // Typical Vacancy % column
+        return cells.join(',');
+      })
+      .join('\r\n');
+
+    const editedResult = parseImportedNodeBenchmarksCsv(editedCsv, {});
+    expect(editedResult.importedCount).toBe(1);
+    expect(editedResult.skippedBaselineCount).toBe(ALL_INVESTMENT_NODES.length - 1);
+    expect(Object.keys(editedResult.nextOverrides)).toEqual(['sandton_bryanston']);
+    expect(editedResult.nextOverrides.sandton_bryanston.typicalVacancyPercent).toBe(4.2);
+    expect(editedResult.nextOverrides.sandton_bryanston.grossYieldRangePercent).toBeUndefined();
   });
 });

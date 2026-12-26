@@ -7,6 +7,8 @@ import {
   parsePipelineRows,
   parseRentalsRows,
   parseFlipsRows,
+  parseImportFile,
+  MASTER_PORTFOLIO_WORKBOOK_ERROR,
   downloadPipelineTemplate,
   downloadRentalsTemplate,
   downloadFlipsTemplate,
@@ -950,6 +952,50 @@ describe('Excel Import Engine Unit Tests', () => {
       expect(oppResult.data[1].auctioneerCommissionZAR).toBeUndefined();
       expect(oppResult.data[2].source).toBe('High-Street Auction');
       expect(oppResult.data[2].auctioneerCommissionZAR).toBe(172_500);
+    });
+
+    it('rejects a Master Portfolio reporting workbook (.xlsx) with a single actionable guardrail message', async () => {
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet([
+        ['MOREMELA PROPERTY INVESTMENT HUB — ASSUMPTIONS & WORKBOOK GUIDE'],
+        ['Plain-English reference'],
+      ]);
+      XLSX.utils.book_append_sheet(wb, ws, 'Assumptions & Guide');
+      const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+      const fakeFile = {
+        name: 'sa-property-portfolio-2026-12-26.xlsx',
+        arrayBuffer: async () => buf,
+      } as unknown as File;
+
+      const result = await parseImportFile(fakeFile, 'rentals');
+      expect(result.success).toBe(false);
+      expect(result.data).toEqual([]);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0].column).toBe('Workbook Format');
+      expect(result.errors[0].message).toBe(MASTER_PORTFOLIO_WORKBOOK_ERROR);
+    });
+
+    it('accepts duration alias and strips CSV formula prefixes on title, address, and city in parseFlipsRows', () => {
+      const flipRows = [
+        [
+          'Project Title',
+          'Address',
+          'City',
+          'Purchase Price (ZAR)',
+          'Renovation Budget (ZAR)',
+          'Target Exit Price (ZAR)',
+          'Duration (Months)',
+        ],
+        ["'=Parkhurst Flip", "'+10 Main Rd", "'-Johannesburg", 1_800_000, 250_000, 2_750_000, 9],
+      ];
+
+      const result = parseFlipsRows(flipRows);
+      expect(result.success).toBe(true);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].title).toBe('=Parkhurst Flip');
+      expect(result.data[0].address).toBe('+10 Main Rd');
+      expect(result.data[0].city).toBe('-Johannesburg');
+      expect(result.data[0].estimatedDurationMonths).toBe(9);
     });
   });
 });

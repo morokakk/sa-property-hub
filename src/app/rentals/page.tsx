@@ -742,6 +742,9 @@ export default function RentalPortfolioPage() {
         if (stats.duplicateCount > 0) {
           msg += ` (${stats.duplicateCount} duplicate properties detected)`;
         }
+        if (result.warnings.length > 0) {
+          msg += ` Note: ${result.warnings[0]}`;
+        }
         showToast(msg);
       }
     } catch (err) {
@@ -2008,6 +2011,7 @@ export default function RentalPortfolioPage() {
               activeMandateIds={activeManagedMandateIds}
               isPrintModalOpen={printingInvoice !== null}
               onViewInvoice={(inv) => setPrintingInvoice(inv)}
+              onExportItr12={() => handleExportItr12()}
               onShowToast={showToast}
             />
           )}

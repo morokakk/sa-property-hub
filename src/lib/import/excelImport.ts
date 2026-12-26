@@ -761,10 +761,12 @@ export async function downloadFlipsTemplate() {
 // WORKBOOK & CSV PARSER HELPERS
 // -------------------------------------------------------------
 
-/**
- * Reads binary file or text CSV into a 2D array of strings/values.
- */
-export async function extractRawSheetRows(file: File): Promise<unknown[][]> {
+export const MASTER_PORTFOLIO_WORKBOOK_ERROR =
+  "This looks like a Master Portfolio reporting workbook (.xlsx), not a module import file. Use JSON Backup for full restores, or download this module's Import Template (.xlsx) to bulk-import rows.";
+
+async function extractRawSheetWithMeta(
+  file: File
+): Promise<{ firstSheetName: string; rawRows: unknown[][] }> {
   const XLSX = await import('xlsx');
   const arrayBuffer = await file.arrayBuffer();
   const wb = XLSX.read(arrayBuffer, { type: 'array' });
@@ -778,6 +780,14 @@ export async function extractRawSheetRows(file: File): Promise<unknown[][]> {
     defval: '',
     blankrows: false,
   });
+  return { firstSheetName, rawRows };
+}
+
+/**
+ * Reads binary file or text CSV into a 2D array of strings/values.
+ */
+export async function extractRawSheetRows(file: File): Promise<unknown[][]> {
+  const { rawRows } = await extractRawSheetWithMeta(file);
   return rawRows;
 }
 
@@ -1621,9 +1631,12 @@ export function parseFlipsRows(rawRows: unknown[][]): ParseResult<FlipProject> {
       continue;
     }
 
-    const title = getColVal(row, 'project title')?.toString().trim();
-    const address = getColVal(row, 'address')?.toString().trim();
-    const city = getColVal(row, 'city')?.toString().trim() || 'Johannesburg';
+    const titleRaw = getColVal(row, 'project title')?.toString().trim();
+    const title = titleRaw ? stripCsvFormulaPrefix(titleRaw) : undefined;
+    const addressRaw = getColVal(row, 'address')?.toString().trim();
+    const address = addressRaw ? stripCsvFormulaPrefix(addressRaw) : undefined;
+    const cityRaw = getColVal(row, 'city')?.toString().trim();
+    const city = cityRaw ? stripCsvFormulaPrefix(cityRaw) : 'Johannesburg';
     const province = parseProvince(getColVal(row, 'province'));
     const propertyTypeRaw = getFirstColVal(headerMap, row, ['property type', 'title type']);
     const rawUnits = getFirstColVal(headerMap, row, ['units', 'number of units']);
@@ -1647,7 +1660,7 @@ export function parseFlipsRows(rawRows: unknown[][]): ParseResult<FlipProject> {
     const rawAcqCosts = getColVal(row, 'acquisition costs');
     const rawRenoBudget = getColVal(row, 'renovation budget');
     const rawExitPrice = getColVal(row, 'target exit price');
-    const rawDuration = getColVal(row, 'estimated duration');
+    const rawDuration = getFirstColVal(headerMap, row, ['estimated duration', 'duration']);
     const rawHoldingCost = getColVal(row, 'monthly holding cost');
     const rawBondPayment = getColVal(row, 'monthly bond repayment') ?? getColVal(row, 'monthly bond payment');
     const rawLevies = getColVal(row, 'monthly levies');
@@ -1830,7 +1843,30 @@ export async function parseImportFile<T>(
   file: File,
   templateType: 'pipeline' | 'rentals' | 'flips'
 ): Promise<ParseResult<T>> {
-  const rawRows = await extractRawSheetRows(file);
+  const { firstSheetName, rawRows } = await extractRawSheetWithMeta(file);
+  const firstHeaderText = String(rawRows[0]?.[0] ?? '').toUpperCase();
+  if (
+    firstSheetName.trim().toLowerCase() === 'assumptions & guide' ||
+    firstHeaderText.includes('ASSUMPTIONS & WORKBOOK GUIDE')
+  ) {
+    captureSanitizedError('EXCEL_IMPORT_VALIDATION_FAILED', {
+      templateType,
+      errorCount: 1,
+    });
+    return {
+      success: false,
+      data: [],
+      errors: [
+        {
+          row: 1,
+          column: 'Workbook Format',
+          message: MASTER_PORTFOLIO_WORKBOOK_ERROR,
+          value: firstSheetName,
+        },
+      ],
+      warnings: [],
+    };
+  }
   let result: ParseResult<T>;
   switch (templateType) {
     case 'pipeline':

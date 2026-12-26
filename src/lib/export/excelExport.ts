@@ -1237,12 +1237,13 @@ export async function exportITR12TaxReport(
   const activeRentals = (rentals || []).filter((r) => r.status !== 'Sold');
   const dataRows = activeRentals.map((r) => {
     const isFreehold = r.propertyType === 'Freehold House';
+    const cashflow = calculateRentalCashflow(r);
 
     // Transactions actuals vs annual baseline fallback
     const tx = r.transactions || [];
     const getTxAmount = (cat: string) => tx.filter((t) => t.category === cat).reduce((s, t) => s + (t.amountZAR || 0), 0);
 
-    const grossRent = getTxAmount('gross_rent') || ((r.monthlyGrossRentZAR || 0) * 12);
+    const grossRent = getTxAmount('gross_rent') || (cashflow.grossRentZAR * 12);
     const ancillaryIncome = (r.ancillaryIncomes || []).reduce((s, a) => s + (a.monthlyRentZAR || 0), 0) * 12;
     const rates = getTxAmount('rates_taxes') || ((r.monthlyRatesTaxesZAR || 0) * 12);
     const levies = isFreehold ? 0 : (getTxAmount('levies') || ((r.monthlyLeviesZAR || 0) * 12));

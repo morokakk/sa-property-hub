@@ -206,6 +206,149 @@ export function sanitizeImportedNodeBenchmarksJson(
   return sanitized;
 }
 
+export function parseImportedNodeBenchmarksCsv(
+  csvText: string,
+  existingOverrides: Record<string, CustomNodeBenchmarkOverride>
+): {
+  nextOverrides: Record<string, CustomNodeBenchmarkOverride>;
+  importedCount: number;
+  skippedBaselineCount: number;
+} {
+  if (!csvText) throw new Error('File is empty.');
+
+  const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) throw new Error('CSV must contain a header and at least one data row.');
+
+  const parseLine = (line: string): string[] => {
+    const cells: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (char === ',' && !inQuotes) {
+        cells.push(current.trim());
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    cells.push(current.trim());
+    return cells;
+  };
+
+  const approxEq = (a: number, b: number) => Math.abs(a - b) <= 1e-4;
+
+  const headerCells = parseLine(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const idIdx = headerCells.findIndex((h) => h.includes('nodeid') || h === 'id');
+  const nameIdx = headerCells.findIndex((h) => h.includes('nodename') || h === 'name');
+  const minYieldIdx = headerCells.findIndex((h) => h.includes('mingrossyield') || h.includes('minyield'));
+  const maxYieldIdx = headerCells.findIndex((h) => h.includes('maxgrossyield') || h.includes('maxyield'));
+  const vacIdx = headerCells.findIndex((h) => h.includes('typicalvacancy') || h.includes('vacancy'));
+  const growthIdx = headerCells.findIndex((h) => h.includes('typicalcapitalgrowth') || h.includes('growth'));
+  const minSqmIdx = headerCells.findIndex((h) => h.includes('minprice') || h.includes('minsqm'));
+  const maxSqmIdx = headerCells.findIndex((h) => h.includes('maxprice') || h.includes('maxsqm'));
+  const ratesIdx = headerCells.findIndex((h) => h.includes('annualrates') || h.includes('centsinr') || h.includes('rates'));
+  const sourceIdx = headerCells.findIndex((h) => h.includes('source'));
+  const asOfIdx = headerCells.findIndex((h) => h.includes('asof') || h.includes('date'));
+
+  const nextOverrides = { ...existingOverrides };
+  let importedCount = 0;
+  let skippedBaselineCount = 0;
+
+  for (let i = 1; i < lines.length; i++) {
+    const cells = parseLine(lines[i]);
+    const rawId = idIdx >= 0 ? cells[idIdx] : '';
+    const rawName = nameIdx >= 0 ? cells[nameIdx] : '';
+
+    const node = findInvestmentNode(rawId) || findInvestmentNode(rawName);
+    if (!node) continue;
+
+    const baseline = node.benchmarks;
+    const baselineCents =
+      baseline.centsInRandAnnual ?? Number((baseline.typicalMonthlyRatesPercentOfVal * 12).toFixed(4));
+    const override: CustomNodeBenchmarkOverride = { ...(nextOverrides[node.id] || {}) };
+    let rowDiffersFromBaseline = false;
+
+    const minYield = minYieldIdx >= 0 && cells[minYieldIdx] ? parseFloat(cells[minYieldIdx]) : NaN;
+    const maxYield = maxYieldIdx >= 0 && cells[maxYieldIdx] ? parseFloat(cells[maxYieldIdx]) : NaN;
+    if (
+      !isNaN(minYield) &&
+      !isNaN(maxYield) &&
+      minYield > 0 &&
+      maxYield >= minYield &&
+      (!approxEq(minYield, baseline.grossYieldRangePercent[0]) ||
+        !approxEq(maxYield, baseline.grossYieldRangePercent[1]))
+    ) {
+      override.grossYieldRangePercent = [minYield, maxYield];
+      rowDiffersFromBaseline = true;
+    }
+
+    const vac = vacIdx >= 0 && cells[vacIdx] ? parseFloat(cells[vacIdx]) : NaN;
+    if (!isNaN(vac) && vac >= 0 && !approxEq(vac, baseline.typicalVacancyPercent)) {
+      override.typicalVacancyPercent = vac;
+      rowDiffersFromBaseline = true;
+    }
+
+    const growth = growthIdx >= 0 && cells[growthIdx] ? parseFloat(cells[growthIdx]) : NaN;
+    if (!isNaN(growth) && !approxEq(growth, baseline.typicalCapitalGrowthPercent)) {
+      override.typicalCapitalGrowthPercent = growth;
+      rowDiffersFromBaseline = true;
+    }
+
+    const minSqm = minSqmIdx >= 0 && cells[minSqmIdx] ? parseFloat(cells[minSqmIdx]) : NaN;
+    const maxSqm = maxSqmIdx >= 0 && cells[maxSqmIdx] ? parseFloat(cells[maxSqmIdx]) : NaN;
+    if (
+      !isNaN(minSqm) &&
+      !isNaN(maxSqm) &&
+      minSqm > 0 &&
+      maxSqm >= minSqm &&
+      (!approxEq(minSqm, baseline.pricePerSqmRangeZAR[0]) ||
+        !approxEq(maxSqm, baseline.pricePerSqmRangeZAR[1]))
+    ) {
+      override.pricePerSqmRangeZAR = [minSqm, maxSqm];
+      rowDiffersFromBaseline = true;
+    }
+
+    const rates = ratesIdx >= 0 && cells[ratesIdx] ? parseFloat(cells[ratesIdx]) : NaN;
+    if (!isNaN(rates) && rates > 0 && !approxEq(rates, baselineCents)) {
+      // Guardrail 2: Store both centsInRandAnnual and derived typicalMonthlyRatesPercentOfVal
+      override.centsInRandAnnual = rates;
+      override.typicalMonthlyRatesPercentOfVal = Number((rates / 12).toFixed(6));
+      rowDiffersFromBaseline = true;
+    }
+
+    const sourceVal = sourceIdx >= 0 ? (cells[sourceIdx] || '').trim() : '';
+    if (sourceVal && sourceVal !== (baseline.source || '').trim()) {
+      override.source = sourceVal;
+      rowDiffersFromBaseline = true;
+    }
+
+    const asOfVal = asOfIdx >= 0 ? (cells[asOfIdx] || '').trim() : '';
+    if (asOfVal && asOfVal !== (baseline.asOfDate || '').trim()) {
+      override.asOfDate = asOfVal;
+      rowDiffersFromBaseline = true;
+    }
+
+    if (!rowDiffersFromBaseline) {
+      skippedBaselineCount++;
+      continue;
+    }
+
+    override.updatedAt = new Date().toISOString();
+    nextOverrides[node.id] = override;
+    importedCount++;
+  }
+
+  return { nextOverrides, importedCount, skippedBaselineCount };
+}
+
 interface NodeBenchmarkEditorProps {
   customNodeBenchmarks: Record<string, CustomNodeBenchmarkOverride>;
   onChange: (updated: Record<string, CustomNodeBenchmarkOverride>) => void;
@@ -356,117 +499,21 @@ export default function NodeBenchmarkEditor({
     reader.onload = (event) => {
       try {
         const text = event.target?.result as string;
-        if (!text) throw new Error('File is empty.');
-
-        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-        if (lines.length < 2) throw new Error('CSV must contain a header and at least one data row.');
-
-        // Simple CSV splitter handling quoted cells
-        const parseLine = (line: string): string[] => {
-          const cells: string[] = [];
-          let current = '';
-          let inQuotes = false;
-          for (let i = 0; i < line.length; i++) {
-            const char = line[i];
-            if (char === '"') {
-              if (inQuotes && line[i + 1] === '"') {
-                current += '"';
-                i++;
-              } else {
-                inQuotes = !inQuotes;
-              }
-            } else if (char === ',' && !inQuotes) {
-              cells.push(current.trim());
-              current = '';
-            } else {
-              current += char;
-            }
-          }
-          cells.push(current.trim());
-          return cells;
-        };
-
-        const headerCells = parseLine(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
-        const idIdx = headerCells.findIndex((h) => h.includes('nodeid') || h === 'id');
-        const nameIdx = headerCells.findIndex((h) => h.includes('nodename') || h === 'name');
-        const minYieldIdx = headerCells.findIndex((h) => h.includes('mingrossyield') || h.includes('minyield'));
-        const maxYieldIdx = headerCells.findIndex((h) => h.includes('maxgrossyield') || h.includes('maxyield'));
-        const vacIdx = headerCells.findIndex((h) => h.includes('typicalvacancy') || h.includes('vacancy'));
-        const growthIdx = headerCells.findIndex((h) => h.includes('typicalcapitalgrowth') || h.includes('growth'));
-        const minSqmIdx = headerCells.findIndex((h) => h.includes('minprice') || h.includes('minsqm'));
-        const maxSqmIdx = headerCells.findIndex((h) => h.includes('maxprice') || h.includes('maxsqm'));
-        const ratesIdx = headerCells.findIndex((h) => h.includes('annualrates') || h.includes('centsinr') || h.includes('rates'));
-        const sourceIdx = headerCells.findIndex((h) => h.includes('source'));
-        const asOfIdx = headerCells.findIndex((h) => h.includes('asof') || h.includes('date'));
-
-        const nextState = { ...customNodeBenchmarks };
-        let importedCount = 0;
-
-        for (let i = 1; i < lines.length; i++) {
-          const cells = parseLine(lines[i]);
-          const rawId = idIdx >= 0 ? cells[idIdx] : '';
-          const rawName = nameIdx >= 0 ? cells[nameIdx] : '';
-
-          const node = findInvestmentNode(rawId) || findInvestmentNode(rawName);
-          if (!node) continue;
-
-          const override: CustomNodeBenchmarkOverride = { ...(nextState[node.id] || {}) };
-          let changed = false;
-
-          const minYield = minYieldIdx >= 0 && cells[minYieldIdx] ? parseFloat(cells[minYieldIdx]) : NaN;
-          const maxYield = maxYieldIdx >= 0 && cells[maxYieldIdx] ? parseFloat(cells[maxYieldIdx]) : NaN;
-          if (!isNaN(minYield) && !isNaN(maxYield) && minYield > 0 && maxYield >= minYield) {
-            override.grossYieldRangePercent = [minYield, maxYield];
-            changed = true;
-          }
-
-          const vac = vacIdx >= 0 && cells[vacIdx] ? parseFloat(cells[vacIdx]) : NaN;
-          if (!isNaN(vac) && vac >= 0) {
-            override.typicalVacancyPercent = vac;
-            changed = true;
-          }
-
-          const growth = growthIdx >= 0 && cells[growthIdx] ? parseFloat(cells[growthIdx]) : NaN;
-          if (!isNaN(growth)) {
-            override.typicalCapitalGrowthPercent = growth;
-            changed = true;
-          }
-
-          const minSqm = minSqmIdx >= 0 && cells[minSqmIdx] ? parseFloat(cells[minSqmIdx]) : NaN;
-          const maxSqm = maxSqmIdx >= 0 && cells[maxSqmIdx] ? parseFloat(cells[maxSqmIdx]) : NaN;
-          if (!isNaN(minSqm) && !isNaN(maxSqm) && minSqm > 0 && maxSqm >= minSqm) {
-            override.pricePerSqmRangeZAR = [minSqm, maxSqm];
-            changed = true;
-          }
-
-          const rates = ratesIdx >= 0 && cells[ratesIdx] ? parseFloat(cells[ratesIdx]) : NaN;
-          if (!isNaN(rates) && rates > 0) {
-            // Guardrail 2: Store both centsInRandAnnual and derived typicalMonthlyRatesPercentOfVal
-            override.centsInRandAnnual = rates;
-            override.typicalMonthlyRatesPercentOfVal = Number((rates / 12).toFixed(6));
-            changed = true;
-          }
-
-          if (sourceIdx >= 0 && cells[sourceIdx]) {
-            override.source = cells[sourceIdx];
-            changed = true;
-          }
-
-          if (asOfIdx >= 0 && cells[asOfIdx]) {
-            override.asOfDate = cells[asOfIdx];
-            changed = true;
-          }
-
-          if (changed) {
-            override.updatedAt = new Date().toISOString();
-            nextState[node.id] = override;
-            importedCount++;
-          }
-        }
+        const { nextOverrides, importedCount, skippedBaselineCount } =
+          parseImportedNodeBenchmarksCsv(text, customNodeBenchmarks);
 
         if (importedCount > 0) {
-          onChange(nextState);
-          showNotification(`Successfully imported benchmark updates for ${importedCount} corridors.`);
+          onChange(nextOverrides);
+          const baseMsg = `Successfully imported benchmark updates for ${importedCount} corridor${importedCount === 1 ? '' : 's'}`;
+          showNotification(
+            skippedBaselineCount > 0
+              ? `${baseMsg} (${skippedBaselineCount} unmodified baseline row${skippedBaselineCount === 1 ? '' : 's'} skipped).`
+              : `${baseMsg}.`
+          );
+        } else if (skippedBaselineCount > 0) {
+          showNotification(
+            `No custom changes detected — all ${skippedBaselineCount} corridors matched SA Industry Baselines.`
+          );
         } else {
           showNotification('No matching corridors found in CSV.', 'error');
         }

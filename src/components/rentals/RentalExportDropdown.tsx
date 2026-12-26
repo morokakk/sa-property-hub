@@ -220,7 +220,7 @@ export default function RentalExportDropdown({
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-slate-900">SARS ITR12 Tax Schedule (.xlsx)</div>
               <div className="text-[10px] text-slate-500">
-                Section 11(a) local business rental income & allowable deductions
+                Owned rental (Codes 4210/4211) &amp; Managing Agency Income / VAT201 (ITR12 / ITR14)
               </div>
             </div>
           </button>
