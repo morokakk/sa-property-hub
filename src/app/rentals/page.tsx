@@ -1089,7 +1089,7 @@ export default function RentalPortfolioPage() {
                     No managed properties match your filter.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
                     {filteredManagedRentals.map((managedProp) => {
                       const isFullAgent = managedProp.mandate.accessLevel === 'full_agent';
                       return (
@@ -1453,7 +1453,7 @@ export default function RentalPortfolioPage() {
                         </div>
 
                         {!isCollapsed && (
-                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
                             {bucket.properties.map((property) => {
                               const taskMeta = rentalTasksMetaMap.get(property.id);
                               return (
@@ -1505,7 +1505,7 @@ export default function RentalPortfolioPage() {
                   })}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
                   {filteredActiveRentals.map((property) => {
                     const taskMeta = rentalTasksMetaMap.get(property.id);
                     return (
@@ -1672,7 +1672,7 @@ export default function RentalPortfolioPage() {
             </button>
           </div>
         ) : viewMode === 'cards' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             {filteredSoldRentals.map((property) => <RentalSoldCard key={property.id} property={property} onReopenProperty={handleReopenProperty} />)}
           </div>
         ) : (

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -34,6 +34,8 @@ import {
 } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
+import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
+import { isStockDemoState } from '@/lib/db/migrateToCloud';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import { downloadPortfolioBackupJSON } from '@/lib/export/portfolioJsonBackup';
 import FeedbackModal from '@/components/common/FeedbackModal';
@@ -82,17 +84,52 @@ function SidebarContent({
   initialCollapsed?: boolean;
 }) {
 
-  const pendingOpportunitiesCount = usePortfolioStore((state) => state.opportunities.length);
-  const activeFlipsCount = usePortfolioStore(
-    (state) => state.flips.filter((f) => f && (f.status === 'Active' || f.status === 'Delayed')).length
-  );
-  const activeRentalsCount = usePortfolioStore((state) => state.rentals.length);
-  const activeDevelopmentsCount = usePortfolioStore((state) => (state.developments || []).length);
+  const isAuthenticated = useCloudSyncStore((s) => s.isAuthenticated);
+  const opportunities = usePortfolioStore((state) => state.opportunities);
+  const flips = usePortfolioStore((state) => state.flips);
+  const rentals = usePortfolioStore((state) => state.rentals);
+  const developments = usePortfolioStore((state) => state.developments);
+  const funding = usePortfolioStore((state) => state.funding);
+  const suppliers = usePortfolioStore((state) => state.suppliers);
+  const investorProfile = usePortfolioStore((state) => state.investorProfile);
+  const proposalOverridesByDealId = usePortfolioStore((state) => state.proposalOverridesByDealId);
+  const pendingOpportunitiesCount = opportunities.length;
+  const activeFlipsCount = flips.filter((f) => f && (f.status === 'Active' || f.status === 'Delayed')).length;
+  const activeRentalsCount = rentals.length;
+  const activeDevelopmentsCount = (developments || []).length;
   const tasks = usePortfolioStore((state) => state.tasks);
   const pendingTasksCount = tasks.filter((t) => t.status !== 'Completed').length;
   const resetToDemoData = usePortfolioStore((state) => state.resetToDemoData);
   const clearAllData = usePortfolioStore((state) => state.clearAllData);
   const importPortfolioJSON = usePortfolioStore((state) => state.importPortfolioJSON);
+
+  const isStockDemo = useMemo(() => {
+    if (!isAuthenticated) return false;
+    return isStockDemoState({
+      rentals,
+      flips,
+      developments,
+      opportunities,
+      funding,
+      tasks,
+      suppliers,
+      investorProfile,
+      proposalOverridesByDealId,
+    });
+  }, [
+    isAuthenticated,
+    rentals,
+    flips,
+    developments,
+    opportunities,
+    funding,
+    tasks,
+    suppliers,
+    investorProfile,
+    proposalOverridesByDealId,
+  ]);
+  const showResetDemo = !isAuthenticated;
+  const showClearDemo = !isAuthenticated || isStockDemo;
 
   // Mobile Drawer State
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
@@ -157,11 +194,13 @@ function SidebarContent({
     const action = pendingConfirmAction;
     setPendingConfirmAction(null);
     if (action === 'reset') {
+      if (isAuthenticated) return;
       resetToDemoData();
       // Close the drawer so the refreshed page is visible (and clickable) behind the toast
       setIsMobileDrawerOpen(false);
       showDrawerNotice('Portfolio reset to South African demo dataset.');
     } else if (action === 'clear') {
+      if (isAuthenticated && !isStockDemo) return;
       clearAllData();
       // Close the drawer so the Clean Slate card (and its Quick Start link) is not hidden behind the overlay
       setIsMobileDrawerOpen(false);
@@ -851,21 +890,25 @@ function SidebarContent({
                     />
                   </label>
 
-                  <button
-                    onClick={handleReset}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer text-left"
-                  >
-                    <RotateCcw className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>Reset Demo Data</span>
-                  </button>
+                  {showResetDemo && (
+                    <button
+                      onClick={handleReset}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer text-left"
+                    >
+                      <RotateCcw className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>Reset Demo Data</span>
+                    </button>
+                  )}
 
-                  <button
-                    onClick={handleClearDemo}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-rose-300 hover:bg-rose-950/40 hover:text-rose-200 transition-colors cursor-pointer text-left"
-                  >
-                    <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
-                    <span>Clear All Portfolio Data</span>
-                  </button>
+                  {showClearDemo && (
+                    <button
+                      onClick={handleClearDemo}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-rose-300 hover:bg-rose-950/40 hover:text-rose-200 transition-colors cursor-pointer text-left"
+                    >
+                      <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>Clear All Portfolio Data</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

@@ -454,4 +454,78 @@ describe('useAutoCloudSync & useCloudSyncStore', () => {
       unsub();
     }
   });
+
+  it('clears dirty writes and re-hydrates from cloud when migrateToCloud returns CLOUD_PORTFOLIO_EXISTS', async () => {
+    vi.mocked(hydrateFromCloud).mockResolvedValueOnce({ success: true, hydrated: true });
+    await hydrateNow();
+
+    const unsub = startPortfolioMutationListener();
+    try {
+      // Mark portfolio dirty to simulate a queued push of stock demo data
+      usePortfolioStore.setState({ rentals: [...usePortfolioStore.getState().rentals] });
+      expect(hasPendingCloudWrites()).toBe(true);
+
+      vi.mocked(migrateToCloud).mockResolvedValueOnce({
+        success: false,
+        counts: {} as any,
+        error: 'CLOUD_PORTFOLIO_EXISTS: Cannot overwrite cloud portfolio with default demo data.',
+      });
+      vi.mocked(hydrateFromCloud).mockResolvedValueOnce({
+        success: true,
+        hydrated: true,
+      });
+
+      await pushNow();
+
+      expect(migrateToCloud).toHaveBeenCalledTimes(1);
+      expect(hydrateFromCloud).toHaveBeenCalledTimes(2);
+      expect(hasPendingCloudWrites()).toBe(false);
+      expect(useCloudSyncStore.getState().status).toBe('synced');
+      expect(useCloudSyncStore.getState().error).toBeNull();
+    } finally {
+      unsub();
+    }
+  });
+
+  it('retries hydrateNow (not pushNow) if recovery hydration fails after CLOUD_PORTFOLIO_EXISTS', async () => {
+    vi.mocked(hydrateFromCloud).mockResolvedValueOnce({ success: true, hydrated: true });
+    await hydrateNow();
+
+    const unsub = startPortfolioMutationListener();
+    try {
+      usePortfolioStore.setState({ rentals: [...usePortfolioStore.getState().rentals] });
+
+      vi.mocked(migrateToCloud).mockResolvedValueOnce({
+        success: false,
+        counts: {} as any,
+        error: 'CLOUD_PORTFOLIO_EXISTS: Cannot overwrite cloud portfolio with default demo data.',
+      });
+      vi.mocked(hydrateFromCloud).mockResolvedValueOnce({
+        success: false,
+        hydrated: false,
+        error: 'Temporary network error during recovery',
+      });
+
+      await pushNow();
+
+      expect(hasPendingCloudWrites()).toBe(false);
+      expect(useCloudSyncStore.getState().status).toBe('error');
+      expect(useCloudSyncStore.getState().error).toBe('Temporary network error during recovery');
+
+      // Retrying must re-attempt hydrateFromCloud, never looping migrateToCloud
+      vi.mocked(hydrateFromCloud).mockResolvedValueOnce({
+        success: true,
+        hydrated: true,
+      });
+
+      await retrySync();
+
+      expect(migrateToCloud).toHaveBeenCalledTimes(1);
+      expect(hydrateFromCloud).toHaveBeenCalledTimes(3);
+      expect(useCloudSyncStore.getState().status).toBe('synced');
+      expect(useCloudSyncStore.getState().error).toBeNull();
+    } finally {
+      unsub();
+    }
+  });
 });

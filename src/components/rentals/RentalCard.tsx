@@ -327,17 +327,17 @@ function RentalCard({
         ) : null}
 
         {/* Card Tab Switcher */}
-        <div className="flex border-b border-slate-200 bg-slate-100/70 p-1 gap-1 text-[11px] font-semibold">
+        <div className="grid grid-cols-2 sm:flex sm:flex-nowrap border-b border-slate-200 bg-slate-100/70 p-1 gap-1 text-[11px] font-semibold">
           <button
             type="button"
             onClick={() => setActiveTab('financials')}
-            className={`flex-1 py-1.5 px-2 rounded-md transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md transition-all whitespace-nowrap flex-auto cursor-pointer ${
               activeTab === 'financials'
                 ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <UserCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <UserCheck className="w-3 h-3 shrink-0" strokeWidth={1.75} />
             <span>Lease & Costs</span>
           </button>
 
@@ -345,13 +345,13 @@ function RentalCard({
             type="button"
             data-testid={`tab-payments-${property.id}`}
             onClick={() => setActiveTab('payments')}
-            className={`flex-1 py-1.5 px-2 rounded-md transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md transition-all whitespace-nowrap flex-auto cursor-pointer ${
               activeTab === 'payments'
                 ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <CreditCard className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <CreditCard className="w-3 h-3 shrink-0" strokeWidth={1.75} />
             <span>Payments & Arrears</span>
             {arrearsInfo.totalArrearsZAR > 0 && (
               <span
@@ -364,13 +364,13 @@ function RentalCard({
           <button
             type="button"
             onClick={() => setActiveTab('coc')}
-            className={`flex-1 py-1.5 px-2 rounded-md transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md transition-all whitespace-nowrap flex-auto cursor-pointer ${
               activeTab === 'coc'
                 ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <ShieldCheck className="w-3 h-3 shrink-0" strokeWidth={1.75} />
             <span>Compliance</span>
           </button>
 
@@ -378,13 +378,13 @@ function RentalCard({
           <button
             type="button"
             onClick={() => setActiveTab('vault')}
-            className={`flex-1 py-1.5 px-2 rounded-md transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md transition-all whitespace-nowrap flex-auto cursor-pointer ${
               activeTab === 'vault'
                 ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Cloud className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <Cloud className="w-3 h-3 shrink-0" strokeWidth={1.75} />
             <span>Cloud Vault</span>
           </button>
           )}

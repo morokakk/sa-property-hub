@@ -318,35 +318,35 @@ export default function GlobalDashboardPage() {
         )}
 
         {/* Top Executive KPI Metric Cards */}
-        <div id="dashboard-kpis" data-sensitive="true" className="scroll-mt-20 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div id="dashboard-kpis" data-sensitive="true" className="scroll-mt-20 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
           {/* Total Portfolio Value */}
-          <div className="bg-white rounded-xl p-4 border border-slate-200/90 shadow-2xs">
+          <div className="min-w-0 bg-white rounded-xl p-4 border border-slate-200/90 shadow-2xs">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total Portfolio Value</span>
-              <Building2 className="w-4 h-4 text-slate-500" />
+              <Building2 className="w-4 h-4 text-slate-500 shrink-0" />
             </div>
             <div className="text-xl font-bold text-slate-900 tabular-nums tracking-tight mt-1">
               {formatZAR(summary.totalGrossAssetValue)}
             </div>
-            <div className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
+            <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
               <span>Gross Assets</span>
-              <span className="font-medium text-slate-700">
+              <span className="font-medium text-slate-700 shrink-0">
                 {summary.activeRentalsCount + summary.activeFlipsCount + (summary.activeDevelopmentsCount ?? activeDevelopmentsWithFinancials.length)} assets
               </span>
             </div>
           </div>
 
           {/* Total Liabilities */}
-          <div className="bg-white rounded-xl p-4 border border-slate-200/90 shadow-2xs">
+          <div className="min-w-0 bg-white rounded-xl p-4 border border-slate-200/90 shadow-2xs">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total Liabilities</span>
-              <Coins className="w-4 h-4 text-slate-500" />
+              <Coins className="w-4 h-4 text-slate-500 shrink-0" />
             </div>
             <div className="text-xl font-bold text-slate-900 tabular-nums tracking-tight mt-1">
               {formatZAR(summary.totalFundingLiabilities)}
             </div>
-            <div className="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
-              <span>Drawn Bonds + Active Private Debt</span>
+            <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+              <span className="min-w-0">Drawn Bonds + Active Private Debt</span>
               <span
                 className="text-rose-600 font-medium tabular-nums shrink-0 whitespace-nowrap"
                 title="Loan-to-Value (LTV) / Gearing"
@@ -357,64 +357,64 @@ export default function GlobalDashboardPage() {
           </div>
 
           {/* Net Equity */}
-          <div className="bg-slate-900 text-white rounded-xl p-4 border border-slate-800 shadow-xs">
+          <div className="min-w-0 bg-slate-900 text-white rounded-xl p-4 border border-slate-800 shadow-xs">
             <div className="flex items-center justify-between text-slate-400 mb-1">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Net Equity (ZAR)</span>
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             </div>
             <div className="text-xl font-bold text-emerald-400 tabular-nums tracking-tight mt-1">
               {formatZAR(summary.netEquity)}
             </div>
-            <div className="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+            <div className="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
               <span>Assets minus Debt</span>
-              <span className="bg-slate-800 px-1.5 py-0.5 rounded text-emerald-400 border border-slate-700 font-semibold tabular-nums text-[10px]">
+              <span className="bg-slate-800 px-1.5 py-0.5 rounded text-emerald-400 border border-slate-700 font-semibold tabular-nums text-[10px] shrink-0">
                 {formatPercent(equityRatio)} Equity
               </span>
             </div>
           </div>
 
           {/* Monthly Net Cash Flow */}
-          <div className="bg-white rounded-xl p-4 border border-slate-200/90 shadow-2xs">
+          <div className="min-w-0 bg-white rounded-xl p-4 border border-slate-200/90 shadow-2xs">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Net Monthly Cash Flow</span>
-              <TrendingUp className="w-4 h-4 text-slate-500" />
+              <TrendingUp className="w-4 h-4 text-slate-500 shrink-0" />
             </div>
             <div className={`text-xl font-bold tabular-nums tracking-tight mt-1 ${summary.monthlyNetRentalCashflow >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
               <span>{formatZAR(summary.monthlyNetRentalCashflow)}</span>
               <span className="ml-0.5 text-xs font-normal text-slate-400">/mo</span>
             </div>
-            <div className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
+            <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
               <span>Rentals Net Cash</span>
-              <span className="text-emerald-600 font-medium">After Levies & Bonds</span>
+              <span className="text-emerald-600 font-medium shrink-0">After Levies & Bonds</span>
             </div>
           </div>
 
           {/* Flip Pipeline Upside */}
           <div
-            className="bg-white rounded-xl p-4 border border-slate-200/90 shadow-2xs flex flex-col justify-between"
+            className="min-w-0 bg-white rounded-xl p-4 border border-slate-200/90 shadow-2xs flex flex-col justify-between"
             title="Reflects Projected Flip Profits & Build-to-Rent Equity across active construction projects (Build-to-Rent holds incur R 0 sale commission and R 0 SARS flip disposal tax)."
           >
             <div>
               <div className="flex items-center justify-between text-slate-500 mb-1">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Projected Flip Profits</span>
-                <Hammer className="w-4 h-4 text-slate-500" />
+                <Hammer className="w-4 h-4 text-slate-500 shrink-0" />
               </div>
-              <div className="flex items-baseline justify-between mt-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mt-1">
                 <div className="text-xl font-bold text-slate-900 tabular-nums tracking-tight">
                   {formatZAR(summary.totalGrossProjectedFlipProfits)}
                 </div>
-                <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200 tabular-nums">
+                <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200 tabular-nums shrink-0 whitespace-nowrap">
                   Gross Pre-Tax
                 </span>
               </div>
               <div className="mt-2 pt-2 border-t border-slate-100 space-y-1">
-                <div className="text-[11px] text-slate-500 flex items-center justify-between">
+                <div className="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <span className="text-rose-600 font-medium tabular-nums">− {formatZAR(summary.totalSarsFlipTaxReserve)}</span>
-                  <span className="text-slate-400 text-[10px]">Flip Prov. Tax (27%)</span>
+                  <span className="text-slate-400 text-[10px] shrink-0">Flip Prov. Tax (27%)</span>
                 </div>
-                <div className="text-[11px] flex items-center justify-between font-bold text-emerald-800 bg-emerald-50 px-2 py-1 rounded border border-emerald-100/80">
+                <div className="text-[11px] flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-bold text-emerald-800 bg-emerald-50 px-2 py-1 rounded border border-emerald-100/80">
                   <span>Net Realizable:</span>
-                  <span className="tabular-nums">{formatZAR(summary.totalNetProjectedFlipProfits)}</span>
+                  <span className="tabular-nums shrink-0">{formatZAR(summary.totalNetProjectedFlipProfits)}</span>
                 </div>
               </div>
             </div>

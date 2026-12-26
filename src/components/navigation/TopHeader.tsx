@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import { usePortfolioStore, usePortfolioSummary } from '@/lib/store/usePortfolioStore';
 import { formatZAR } from '@/lib/formatters';
@@ -24,6 +24,7 @@ import {
 import Link from 'next/link';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import { useCloudSyncStore, retrySync } from '@/hooks/useAutoCloudSync';
+import { isStockDemoState } from '@/lib/db/migrateToCloud';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import { downloadPortfolioBackupJSON } from '@/lib/export/portfolioJsonBackup';
@@ -95,9 +96,47 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
   }
 
   const summary = usePortfolioSummary();
+  const isAuthenticated = useCloudSyncStore((s) => s.isAuthenticated);
+  const rentals = usePortfolioStore((state) => state.rentals);
+  const flips = usePortfolioStore((state) => state.flips);
+  const developments = usePortfolioStore((state) => state.developments);
+  const opportunities = usePortfolioStore((state) => state.opportunities);
+  const funding = usePortfolioStore((state) => state.funding);
+  const tasks = usePortfolioStore((state) => state.tasks);
+  const suppliers = usePortfolioStore((state) => state.suppliers);
+  const investorProfile = usePortfolioStore((state) => state.investorProfile);
+  const proposalOverridesByDealId = usePortfolioStore((state) => state.proposalOverridesByDealId);
   const resetToDemoData = usePortfolioStore((state) => state.resetToDemoData);
   const clearAllData = usePortfolioStore((state) => state.clearAllData);
   const importPortfolioJSON = usePortfolioStore((state) => state.importPortfolioJSON);
+
+  const isStockDemo = useMemo(() => {
+    if (!isAuthenticated) return false;
+    return isStockDemoState({
+      rentals,
+      flips,
+      developments,
+      opportunities,
+      funding,
+      tasks,
+      suppliers,
+      investorProfile,
+      proposalOverridesByDealId,
+    });
+  }, [
+    isAuthenticated,
+    rentals,
+    flips,
+    developments,
+    opportunities,
+    funding,
+    tasks,
+    suppliers,
+    investorProfile,
+    proposalOverridesByDealId,
+  ]);
+  const showResetDemo = !isAuthenticated;
+  const showClearDemo = !isAuthenticated || isStockDemo;
 
   const [notification, setNotification] = useState<{ text: string; isError?: boolean } | null>(null);
   const [isMounted, setIsMounted] = useState(false);
@@ -138,9 +177,11 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
     const action = pendingConfirmAction;
     setPendingConfirmAction(null);
     if (action === 'reset') {
+      if (isAuthenticated) return;
       resetToDemoData();
       showNotification('Portfolio reset to South African demo dataset.');
     } else if (action === 'clear') {
+      if (isAuthenticated && !isStockDemo) return;
       clearAllData();
       showNotification('Portfolio cleared. Ready for your own properties and deals.');
     }
@@ -252,23 +293,27 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
 
           {/* Quick Portfolio Controls (Large Desktop Full Buttons) */}
           <div className="hidden xl:flex items-center gap-1 border-l border-slate-200 pl-2 sm:pl-3 shrink-0">
-            <button
-              onClick={handleReset}
-              title="Reset to realistic South African demo data"
-              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors flex items-center gap-1 text-xs font-medium min-h-[36px] min-w-[36px] justify-center cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Demo</span>
-            </button>
+            {showResetDemo && (
+              <button
+                onClick={handleReset}
+                title="Reset to realistic South African demo data"
+                className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors flex items-center gap-1 text-xs font-medium min-h-[36px] min-w-[36px] justify-center cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Demo</span>
+              </button>
+            )}
 
-            <button
-              onClick={handleClearDemo}
-              title="Clear all demo data to enter your own portfolio"
-              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors flex items-center gap-1 text-xs font-medium min-h-[36px] min-w-[36px] justify-center cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Clear Demo</span>
-            </button>
+            {showClearDemo && (
+              <button
+                onClick={handleClearDemo}
+                title="Clear all demo data to enter your own portfolio"
+                className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors flex items-center gap-1 text-xs font-medium min-h-[36px] min-w-[36px] justify-center cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear Demo</span>
+              </button>
+            )}
 
             {/* Export Dropdown Menu */}
             <div className="relative" ref={exportMenuRef}>
@@ -347,20 +392,24 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
 
           {/* Tablet Icon-Only / Compact Controls (md to xl) */}
           <div className="hidden md:flex xl:hidden items-center gap-1 border-l border-slate-200 pl-2 shrink-0">
-            <button
-              onClick={handleReset}
-              title="Reset Demo Data"
-              className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-            <button
-              onClick={handleClearDemo}
-              title="Clear Demo Data"
-              className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            {showResetDemo && (
+              <button
+                onClick={handleReset}
+                title="Reset Demo Data"
+                className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            )}
+            {showClearDemo && (
+              <button
+                onClick={handleClearDemo}
+                title="Clear Demo Data"
+                className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
             <button
               onClick={handleExportExcel}
               title="Export to Excel"

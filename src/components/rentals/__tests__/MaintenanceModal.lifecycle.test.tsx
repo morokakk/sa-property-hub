@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { renderToString } from 'react-dom/server';
 import {
   MaintenanceModal,
@@ -171,5 +173,34 @@ describe('MaintenanceModal & Work Order Lifecycle', () => {
     updatedRental = usePortfolioStore.getState().rentals.find((r) => r.id === 'rental-test-1')!;
     expect(updatedRental.maintenanceHistory.some((m) => m.id === 'maint-2')).toBe(false);
     expect(updatedRental.maintenanceHistory).toHaveLength(2);
+  });
+
+  it('uses explicit close aria-label and Escape dismissal guarded against nested ConfirmActionModal', () => {
+    const html = renderToString(
+      <MaintenanceModal
+        isOpen={true}
+        property={mockRental}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(html).toContain('aria-label="Close maintenance modal"');
+    expect(html).not.toContain('aria-label="Close dialog"');
+
+    const modalSource = readFileSync(
+      resolve(process.cwd(), 'src/components/rentals/modals/MaintenanceModal.tsx'),
+      'utf8'
+    );
+    expect(modalSource).toContain('if (!isOpen || pendingDeleteLogId !== null) return;');
+    expect(modalSource).toContain("if (e.key === 'Escape')");
+    expect(modalSource).toContain("window.addEventListener('keydown', handleKeyDown)");
+    expect(modalSource).toContain("window.removeEventListener('keydown', handleKeyDown)");
+
+    const confirmSource = readFileSync(
+      resolve(process.cwd(), 'src/components/common/ConfirmActionModal.tsx'),
+      'utf8'
+    );
+    expect(confirmSource).toContain("window.addEventListener('keydown', handleKeyDown, true)");
+    expect(confirmSource).toContain('e.stopImmediatePropagation()');
   });
 });

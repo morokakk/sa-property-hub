@@ -203,8 +203,8 @@ export function FlipProjectHeader({
   }
 
   return (
-    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-      <div className="min-w-0 flex-1">
+    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:flex-wrap md:items-center justify-between gap-3.5">
+      <div className="min-w-0 sm:min-w-[240px] flex-1">
         {/* Title Row + Inline Phase Selector + High-Signal Alerts Only */}
         <div className="flex items-center gap-2 flex-wrap">
           <h2 className="text-base font-bold text-slate-900 truncate">{flip.title}</h2>

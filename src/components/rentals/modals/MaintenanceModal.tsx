@@ -204,6 +204,18 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const backdropDismiss = useModalBackdropDismiss(onClose);
   const { sheetStyle, dragHandleProps } = useBottomSheetDragToDismiss({ onClose });
 
+  useEffect(() => {
+    if (!isOpen || pendingDeleteLogId !== null) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, pendingDeleteLogId, onClose]);
+
   if (!isOpen || !property) return null;
 
   const current = isOwner ? (liveProperty || property) : property;
@@ -369,7 +381,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
               type="button"
               onClick={onClose}
               className="text-slate-400 hover:text-slate-700 p-1 rounded-md transition-colors cursor-pointer"
-              aria-label="Close dialog"
+              aria-label="Close maintenance modal"
             >
               <X className="w-4 h-4" />
             </button>

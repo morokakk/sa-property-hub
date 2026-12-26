@@ -170,6 +170,7 @@ export async function pushNow(options?: { allowPreHydrationFlush?: boolean }): P
   }
 
   isPushing.current = true;
+  let shouldRehydrateAfterDemoGuard = false;
   try {
     do {
       pendingRepush = false;
@@ -213,6 +214,18 @@ export async function pushNow(options?: { allowPreHydrationFlush?: boolean }): P
         } else if (res?.error === 'NO_AUTH') {
           setSync({ isAuthenticated: false, status: 'local_only', error: null });
           syncAnalyticsStorageMode('local_only');
+        } else if (
+          typeof res?.error === 'string' &&
+          res.error.startsWith('CLOUD_PORTFOLIO_EXISTS')
+        ) {
+          pendingDirtySlices.clear();
+          for (const key of Object.keys(pendingExplicitDeletes) as CloudCollectionTable[]) {
+            delete pendingExplicitDeletes[key];
+          }
+          mutatedBeforeHydration = false;
+          pendingRepush = false;
+          shouldRehydrateAfterDemoGuard = true;
+          break;
         } else {
           if (dirtySlicesForPush) {
             dirtySlicesForPush.forEach((s) => pendingDirtySlices.add(s));
@@ -240,6 +253,10 @@ export async function pushNow(options?: { allowPreHydrationFlush?: boolean }): P
   } finally {
     isPushing.current = false;
     pendingRepush = false;
+  }
+
+  if (shouldRehydrateAfterDemoGuard) {
+    await hydrateNow();
   }
 }
 

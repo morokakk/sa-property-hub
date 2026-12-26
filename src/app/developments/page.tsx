@@ -859,7 +859,7 @@ export default function DevelopmentsPage() {
               onToggleAfterTax={() => setShowAfterTax((prev) => !prev)}
             />
 
-            <div className="flex border-b border-slate-200 gap-1 overflow-x-auto no-scrollbar">
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap md:overflow-x-visible max-w-full border-b border-slate-200 gap-1">
               {[
                 { id: 'units', label: `Units & Sales (${activeDev.units?.length || 0})`, icon: Building2 },
                 { id: 'costs', label: 'Budget & Construction (BOQ)', icon: FileSpreadsheet },
@@ -873,7 +873,7 @@ export default function DevelopmentsPage() {
                     setActiveTab(id as OperationalTab);
                     trackPrivacySafeEvent('development_tab_switched', { tab: id });
                   }}
-                  className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-2 px-3 xl:px-4 py-2.5 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     activeTab === id
                       ? 'border-emerald-600 text-emerald-700 bg-emerald-50/40'
                       : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
