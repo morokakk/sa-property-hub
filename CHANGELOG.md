@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added / Changed
+- **Manager Commission Ledger `ITR12 (.xlsx)` Shortcut & Export Copy (`4d09326`)**: Added compact `ITR12 (.xlsx)` button (`data-testid="ledger-export-itr12-btn"`) inside `ManagerCommissionLedgerDrawer.tsx` (wired in `src/app/rentals/page.tsx`) so managers with 0 owned properties can export SARS ITR12/ITR14 directly from `Managed for Clients`; updated `RentalExportDropdown.tsx` ITR12 subtitle to reflect owned rental Codes `4210`/`4211` and Managing Agency Income / VAT201 (`ITR12 / ITR14`).
+- **Master Portfolio `.xlsx` Upload Guardrail (`4d09326`)**: Added `MASTER_PORTFOLIO_WORKBOOK_ERROR` in `src/lib/import/excelImport.ts` returning a single actionable `ValidationErrorModal` error when a workbook starting with `'Assumptions & Guide'` is uploaded into a module importer.
+- **`/flips` BOQ Export Copy (`4d09326`)**: Added optional `exportCsvDescription` prop to `ImportDropdown.tsx` and updated `/flips` (`src/app/flips/page.tsx`) to `Export Flip BOQ (.csv)` clarifying it exports reporting-only itemized BOQ rows.
+
+### Fixed
+- **ITR12 Multi-Unit Fallback (`4d09326`)**: Aligned `exportITR12TaxReport` gross rent budget fallback (`src/lib/export/excelExport.ts`) to `calculateRentalCashflow(r).grossRentZAR * 12`.
+- **Node Benchmarks CSV Round-Trip Guard (`4d09326`)**: Extracted pure `parseImportedNodeBenchmarksCsv` (`src/components/settings/NodeBenchmarkEditor.tsx`) skipping untouched `Industry Baseline` rows on CSV re-import while importing edited corridors cleanly.
+- **`/rentals` Warnings & Flips Parser Hardening (`4d09326`)**: Surfaced `result.warnings[0]` in `/rentals` spreadsheet upload toasts (`src/app/rentals/page.tsx`), added `'duration'` column alias, and applied `stripCsvFormulaPrefix` to `title`, `address`, and `city` in `parseFlipsRows` (`src/lib/import/excelImport.ts`).
+
+### Verified
+- `node scripts/auditZeroMathAndEmojis.mjs`: `0` math violations, `0` emoji violations.
+- `npx tsc --noEmit`: Exited with code `0`.
+- `npx vitest run` + `modalBackdropDismiss.test.ts`: `187/187` test files passed (`1,990/1,990` tests passed).
+
+## [v2.9.2 — Import/Export Drift & Accounting Parity Patch] - 2026-12-26
+
+### Fixed
+- **Unified JSON Backup & Restore (`b3102b4`)**: Extracted shared `src/lib/export/portfolioJsonBackup.ts` across `TopHeader.tsx` and `Sidebar.tsx`, preserving `proposalOverridesByDealId` on round-trip, using `formatSastDateISO()` filenames, resetting file input values after import, and clarifying exclusion of cloud-only `useManagedRentalsStore` delegations/invoices and BYOK API keys.
+- **Accountant GL Journal iGrow 15% VAT Guard & Non-VAT Budget Tag (`b3102b4`)**: Added `UtilityStatement.isCommissionInclusiveOfVat` (`src/types/index.ts`), set it in `parseIgrowUtilityRegex` (`src/lib/utilities/pdfParser.ts`), added `resolveStatementCommissionZAR` (`src/lib/export/csvExport.ts`) with legacy `15/115` VAT-inclusive detection to prevent double-counting 15% VAT, and switched non-VAT agency budget fallbacks (`agencyVatApplicable === false`) to `'No VAT'` (`agent_commission_no_vat`).
+- **Master Portfolio Excel `Rentals` Tab Parity (`b3102b4`)**: Aligned the `Rentals` worksheet (`src/lib/export/excelExport.ts`) with live `calculatePropertyArrears(r).effectiveArrearsZAR`, canonical `cashflow.grossRentZAR`, and active multi-unit leases via shared `summarizeRentalLeasesForExport`.
+
+### Verified
+- `187/187` test files passed (`1,985/1,985` tests passed).
+
+## [v2.9.1 — Manager Commission Ledger, ITR12/GL Commission Parity & SEO Refresh] - 2026-12-25 to 2026-12-26
+
+### Added
+- **Manager Commission Ledger Drawer (`780d9ec`, `2751e53`)**: Added read-only slide-over drawer (`src/components/mandates/ManagerCommissionLedgerDrawer.tsx`, pure helpers in `src/lib/calculations/agencyCommission.ts`) with period-scoped `Paid` / `Approved` / `Awaiting` KPI rollups, SA tax-year and billing-month filters, UTF-8 BOM CSV register export (`buildManagerCommissionRegisterCsv` with `owner_direct` `0.00` payout guard and formula-injection escaping), stacked `CommissionInvoicePrintModal` (`z-[60]`) with `Escape` isolation, and historical invoice access after mandate revocation via RLS (`mandate_activity_actor_select`).
+- **SARS ITR12 & Accountant GL Journal Commission Parity (`e67c872`, PR #11)**: Added optional `Managing Agency Income` worksheet to `exportITR12TaxReport` separating Excl. VAT taxable service revenue and 15% Output VAT from owned Rental Codes `4210`/`4211` (supporting managers with 0 owned properties); integrated approved/paid `ownerCommissionInvoices` into ITR12 deductions and Accountant GL Journal 4-tier mutually exclusive monthly precedence; hydrated `fetchOwnerActivity` and `fetchManagerCommissionInvoices` on authenticated startup in `useAutoCloudSync.ts`.
+- **Technical SEO & Crawler Refresh (`a2819bf`, `2751e53`)**: Refreshed `src/app/layout.tsx` OpenGraph metadata and `SoftwareApplication` JSON-LD `featureList`, added `/auctions` to `src/app/sitemap.ts`, updated `src/app/robots.ts` (`/invite/` `noindex`), and added `src/app/__tests__/seoMetadata.test.tsx`.
+
+### Verified
+- `187/187` test files passed (`1,981/1,981` tests passed).
+
 ## [v2.9.0 — SA Auctions Directory, Rule 68 Engine, Property Manager Suite & Production Hardening] - 2026-12-15 to 2026-12-25
 
 ### Added

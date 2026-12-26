@@ -1,6 +1,6 @@
 # Moremela Property Investment Hub
 
-**Platform Version:** `v2.9.0` *(11-Slice Store, SA Auctions Directory, Property Manager Delegation & 4-Strategy Engine)*  
+**Platform Version:** `v2.9.2` *(11-Slice Store, SA Auctions Directory, Property Manager Delegation & 4-Strategy Engine)*  
 **Primary Jurisdiction:** Republic of South Africa *(SPLUMA 16 of 2013, Sectional Titles Act 95 of 1986 & STSMA 8 of 2011, Housing Consumers Protection Measures Act 95 of 1998, SARS VAT Act 89 of 1991, Income Tax Act 58 of 1962 Sec 13sex)*  
 **System Baseline:** Next.js 16 (App Router), React 19, TypeScript 7.1, Tailwind CSS v4, Zustand v5
 
@@ -9,7 +9,7 @@
 [![React](https://img.shields.io/badge/React-19.3-blue.svg)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4.3-38bdf8.svg)](https://tailwindcss.com/)
 [![Zustand](https://img.shields.io/badge/Zustand-v5.1-orange.svg)](https://github.com/pmndrs/zustand)
-[![Tests](https://img.shields.io/badge/Vitest-1964%20Passed%20(185%20Files)-brightgreen.svg)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Vitest-1990%20Passed%20(187%20Files)-brightgreen.svg)](https://vitest.dev/)
 [![E2E](https://img.shields.io/badge/Playwright-Multi--Device-purple.svg)](https://playwright.dev/)
 [![Compliance](https://img.shields.io/badge/SARS%20%2F%20LPC%20%2F%20RHA-2026%20Compliant-emerald.svg)](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/sarsTax.ts)
 
@@ -119,7 +119,7 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 * **Municipal Dispute State Machine:** Full lifecycle handling of inaccurate council billing (Logged -> Dispute Lodged -> In Escalation -> Credit Passed -> Ombudsman Referral) with automated formal PDF dispute letter generation.
 * **SARB PMT Bond Calculator:** South African Reserve Bank amortization calculations accounting for prime lending rate movements, capital repayments, and tax-deductible interest portions.
 * **Tenant Vetting & Public Statements ([`vettingEngine.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/vettingEngine.ts)):** Credit check risk grading (Grades A through D), statutory deposit multiplier recommendations (1.0x to 2.0x), and secure tokenized tenant statement portals (`/statement/[lease_id]`) with POPIA-compliant privacy redaction.
-* **Portfolio Groups, Property Manager Delegation & Commission Invoicing:** Organise properties into collapsible folders (`portfolioGroups.ts`), delegate single or bulk groups via `/invite/[token]` (`DelegatePropertyModal.tsx`, dual unique-index conflict protection), manage owner-approved tenant applicants, and issue single/bulk SARS-compliant commission invoices (`agencyCommission.ts`, stripping pass-through utilities & matching split-month allocations in `20261230_commission_rent_allocations_parity.sql`).
+* **Portfolio Groups, Property Manager Delegation & Commission Invoicing:** Organise properties into collapsible folders (`portfolioGroups.ts`), delegate single or bulk groups via `/invite/[token]` (`DelegatePropertyModal.tsx`, dual unique-index conflict protection), manage owner-approved tenant applicants, issue single/bulk SARS-compliant commission invoices (`agencyCommission.ts`, stripping pass-through utilities & matching split-month allocations in `20261230_commission_rent_allocations_parity.sql`), and track portfolio-wide earnings in `ManagerCommissionLedgerDrawer` (`Paid` / `Approved` / `Awaiting` rollup, SA tax-year CSV register, `ITR12 (.xlsx)` shortcut, and historical post-revocation access via RLS).
 
 ### 2.6 Proposal Generator & Universal Financial Exports (`/proposal`)
 * **Live Route:** [`src/app/proposal/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/proposal/page.tsx)
@@ -127,8 +127,8 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 * **Inline Proposal Copy Editing & 2-Level Rollback ([`EditableProposalBlocks.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/components/proposal/EditableProposalBlocks.tsx), [`proposalCopy.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/proposalCopy.ts)):** Features a 3-state `Edit Copy` → `Done Editing` / `Save Copy` toolbar toggle (`data-testid="toggle-edit-copy-mode"`) and banner action button for inline editing of Executive Summary, consolidated Section 1 Deal Thesis Highlight Quote (`dealThesisQuote`), Sponsor Mandate, Section 1B Strengths & Mitigants, Strategy Rationale intro, and Footer Special Conditions—while keeping all KPI, capital requirement, and return numbers strictly formula-locked. Supports per-field `↺ Reset` and full-document rollback with a 5-second Undo toast, `@media print` A4 hygiene (`print:hidden` edit chrome), live WhatsApp pitch sync, and cross-device Supabase persistence via `profiles.proposal_copy_overrides`.
 * **Institutional PDF Tear-Sheets:** Dynamic, client-side PDF generation producing institutional investor memorandums with executive summaries, photo vaults, return waterfalls, and capital repayment tranches. Reconciles 100.0% of exit legal friction and bond cancellation costs within the "Use of Funds" and net return schedules.
 * **1-Click WhatsApp Syndication ([`whatsappFormatter.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/whatsappFormatter.ts)):** Generates concise, pre-formatted deal pitch copy and mobile WhatsApp URLs for rapid syndicate outreach, incorporating live `dealThesisQuote` / `customConditionsNote` edits plus itemized acquisition and exit legal friction.
-* **Universal Accountant GL Journal CSV ([`csvExport.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/export/csvExport.ts)):** Exports general ledger journal entries pre-configured with debit/credit double-entry rows and South African VAT tags (Standard 15% vs. Exempt Residential Rent) for direct ingestion into Xero, Sage South Africa, and QuickBooks, alongside RFC 4180 Suppliers CSV export.
-* **Portfolio Workbook & SARS ITR12 Tax Schedules ([`excelExport.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/export/excelExport.ts)):** Exports a 9-tab Excel portfolio workbook led by a plain-English `"Assumptions & Guide"` cover sheet (`Summary`, `Rentals`, `Buy & Flips`, `Renovation BOQ`, `Developments`, `Pipeline Deals`, `Private Funding`, `Suppliers`), plus annual ITR12 income tax schedules grouping rental gross revenue, Section 11(a) deductible operational costs, bond interest, and Section 13sex capital allowances.
+* **Universal Accountant GL Journal CSV ([`csvExport.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/export/csvExport.ts)):** Exports general ledger journal entries pre-configured with debit/credit double-entry rows and South African VAT tags (Standard 15% vs. Exempt Residential Rent vs. `No VAT` for non-VAT agencies) for direct ingestion into Xero, Sage South Africa, and QuickBooks, with 4-tier mutually exclusive monthly commission precedence incorporating approved/paid `ownerCommissionInvoices` and an iGrow VAT-inclusive double-count guard (`resolveStatementCommissionZAR`), alongside RFC 4180 Suppliers CSV export.
+* **Portfolio Workbook, SARS ITR12 & JSON Backup ([`excelExport.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/export/excelExport.ts), [`portfolioJsonBackup.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/export/portfolioJsonBackup.ts)):** Exports a 9-tab Excel portfolio workbook led by a plain-English `"Assumptions & Guide"` cover sheet (`Summary`, `Rentals` with live arrears/cashflow/multi-unit lease parity, `Buy & Flips`, `Renovation BOQ`, `Developments`, `Pipeline Deals`, `Private Funding`, `Suppliers`), annual ITR12/ITR14 income tax schedules (grouping gross revenue via `calculateRentalCashflow(r).grossRentZAR * 12`, Section 11(a) deductions, bond interest, Section 13sex allowances, and an optional `Managing Agency Income` / VAT201 sheet isolated from Rental Codes `4210`/`4211`), and unified JSON backup/restore preserving `proposalOverridesByDealId` while excluding cloud-only `useManagedRentalsStore` delegations/invoices and BYOK API keys.
 
 ### 2.7 Global Settings & Investor Profile (`/settings`)
 * **Live Route:** [`src/app/settings/page.tsx`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/app/settings/page.tsx)
@@ -181,7 +181,7 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 | **Document Processing** | PDF-Lib / PDF.js | `pdf-lib ^1.17.1`, `pdfjs-dist ^6.3.289`, `html2pdf.js ^0.14.0` |
 | **Database & Cloud** | Supabase | `@supabase/supabase-js ^2.117.2` (RLS, Google OAuth, persistent rate limits, cloud sync) |
 | **Product Telemetry** | PostHog | `posthog-js ^1.438.24` (5 POPIA-safe POC metric groups & input masking) |
-| **Unit & Integration** | Vitest | `5.1.2` (185 test files, 1,964 passing tests) |
+| **Unit & Integration** | Vitest | `5.1.2` (187 test files, 1,990 passing tests) |
 | **End-to-End (E2E)** | Playwright | `^1.63.0` (Mobile, Tablet, Desktop responsive regression suite) |
 | **Mutation Testing** | Stryker | `@stryker-mutator/core ^10.0.0` |
 
@@ -268,7 +268,7 @@ npm run build
 │   │   ├── auctions/             # AuctionListingCard, AuctionListingLedger
 │   │   ├── developments/         # KpiBanner, Inventory tab, Cost stack tab, Approvals tab, Finance tab
 │   │   ├── flips/                # BOQ tables, phase checklists, delay matrix, exit modal
-│   │   ├── mandates/             # CommissionInvoiceModal, OwnerMandateActivityDrawer, NotifyOwnerModal
+│   │   ├── mandates/             # CommissionInvoiceModal, BulkCommissionInvoiceModal, CommissionInvoicePrintModal, ManagerCommissionLedgerDrawer, OwnerMandateActivityDrawer, NotifyOwnerModal
 │   │   ├── proposal/             # DevelopmentFeasibilitySection, EditableProposalBlocks
 │   │   ├── rentals/              # Rental cards, meter modals, applicants modal, inspection drawer, maintenance modal, exit modals
 │   │   └── common/               # Shared modals (SupplierDirectoryModal, ProjectTasksModal, ConfirmActionModal, AddressAutocompleteInput)
@@ -314,7 +314,7 @@ npm run build
 │   │   │   ├── initialData.ts    # Refreshed Dec 2026-2027 portfolio seed fixtures (checked by initialDataIntegrity.test.ts)
 │   │   │   ├── useManagedRentalsStore.ts # Isolated, non-persisted cloud-only manager store
 │   │   │   └── usePortfolioStore.ts # Central store facade
-│   │   ├── export/               # CSV, Excel, GL Journal, SARS ITR12 & RFC 5545 .ics exporters
+│   │   ├── export/               # CSV, Excel, GL Journal, SARS ITR12, portfolioJsonBackup.ts & RFC 5545 .ics exporters
 │   │   ├── import/               # Excel/CSV & batchDealImport.ts (14-column Batch Deal Scout template)
 │   │   ├── pdf/                  # PDF generators (Dispute letters, Tenant Statements)
 │   │   ├── utilities/            # Client-side CoJ, Eskom, Cape Town regex parser & Gemini fallback

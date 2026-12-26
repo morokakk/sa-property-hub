@@ -2,7 +2,7 @@
 
 > **Status:** Institutional Reference & Definitive Architectural Standard  
 > **Target Audience:** Principal Systems Architects, Full-Stack Engineers, and Autonomous AI Coding Agents  
-> **System Baseline:** v2.9.0 • Next.js 16 (App Router), React 19, TypeScript 7.1, Tailwind CSS v4, Zustand v5 (11 Slices + Isolated Managed Store)  
+> **System Baseline:** v2.9.2 • Next.js 16 (App Router), React 19, TypeScript 7.1, Tailwind CSS v4, Zustand v5 (11 Slices + Isolated Managed Store)  
 > **Primary Jurisdiction:** Republic of South Africa (ZAR Institutional Real Estate Suite)
 
 ---
@@ -44,7 +44,7 @@ flowchart TD
     C6["src/components/rentals/UnifiedPdfVerificationModal.tsx"]
     C7["src/components/analyzer/ (DealIntelligencePanel, ZoningEnvelopeSubPanel)"]
     C8["src/components/settings/NodeBenchmarkEditor.tsx"]
-    C9["src/components/mandates/ (CommissionInvoice, ActivityDrawer, NotifyOwner)"]
+    C9["src/components/mandates/ (CommissionInvoice, CommissionLedger, ActivityDrawer, NotifyOwner)"]
     C10["src/components/auctions/ (AuctionListingCard, AuctionListingLedger)"]
     C11["src/components/common/ (ConfirmActionModal, AddressAutocompleteInput)"]
   end
@@ -109,7 +109,7 @@ flowchart TD
 ### 1.2 Tier 2: Headless Domain UI Hooks (`src/hooks/`)
 - **Role:** Coordinates form state, UI filter machines, modal visibility orchestration, and asynchronous client events.
 - **Key Modules:**
-  - [`useAutoCloudSync.ts`](./src/hooks/useAutoCloudSync.ts): Continuous multi-tenant Supabase synchronization engine with 1500ms debounced outbound mutations, `isPushing`/`pendingRepush` single-flight mutex, cross-tab `storage` and 30s-idle `visibilitychange` sync listeners, auto-hydration on session load/sign-in, fail-closed `developments` error propagation, hydration loop suppression (`isHydratingFromCloud`), and reactive sync status store (`useCloudSyncStore`).
+  - [`useAutoCloudSync.ts`](./src/hooks/useAutoCloudSync.ts): Continuous multi-tenant Supabase synchronization engine with 1500ms debounced outbound mutations, `isPushing`/`pendingRepush` single-flight mutex, cross-tab `storage` and 30s-idle `visibilitychange` sync listeners, auto-hydration on session load/sign-in (plus non-blocking `fetchOwnerActivity` and `fetchManagerCommissionInvoices` startup hydration), fail-closed `developments` error propagation, hydration loop suppression (`isHydratingFromCloud`), and reactive sync status store (`useCloudSyncStore`).
   - [`useRentalPortfolio.ts`](./src/hooks/rentals/useRentalPortfolio.ts): Assembles active vs. archived rental portfolios, executes CSV/Excel exports, handles optimistic write-offs and monthly rent marks.
   - [`useRentalModalState.ts`](./src/hooks/rentals/useRentalModalState.ts): Centralized modal open/close state machine for 11 rental dialogs (including `RentalApplicantsModal` and `ProjectTasksModal`).
   - [`useFlipCalculations.ts`](./src/hooks/flips/useFlipCalculations.ts): Bridges active flip project state into pure calculation results (`financials`, `fundingSummary`).
@@ -140,8 +140,8 @@ flowchart TD
   - [`DealIntelligencePanel.tsx`](./src/components/analyzer/DealIntelligencePanel.tsx): Collapsible multi-strategy verdict and automated deal-repair engine panel comparing underwriting metrics against 35 SA regional investment node baselines.
   - [`ZoningEnvelopeSubPanel.tsx`](./src/components/analyzer/ZoningEnvelopeSubPanel.tsx): Context-aware municipal zoning rights and bulk envelope evaluator calculating Floor Area Ratio (FAR), footprint coverage %, height storeys, density caps ($du/ha$), and SPLUMA Section 42 rezoning triggers. Implements responsive disclosure (auto-collapses on standard freehold flips with authoritative prop synchronization, and hides completely on Sectional Title non-developments).
   - [`FlipProjectHeader.tsx`](./src/components/flips/FlipProjectHeader.tsx): Active flip project header featuring a context-aware municipal zoning badge pill with interactive hover tooltips (FAR, coverage %, storeys, and consent rights) for qualifying freehold, multi-unit, and build-to-rent projects.
-  - [`NodeBenchmarkEditor.tsx`](./src/components/settings/NodeBenchmarkEditor.tsx): Regional node benchmark override manager with CSV/JSON import/export and remote Supabase synchronization.
-  - **Property Manager & Delegation Suite ([`./src/components/mandates/`](./src/components/mandates/)):** [`CommissionInvoiceModal.tsx`](./src/components/mandates/CommissionInvoiceModal.tsx) (segmented `Generate Invoice | Issued Invoices` workflow for `full_agent` mandates), [`CommissionInvoicePrintModal.tsx`](./src/components/mandates/CommissionInvoicePrintModal.tsx) (printable SARS-compliant Tax Invoice with immutable issuer snapshot at `z-[60]`), [`OwnerMandateActivityDrawer.tsx`](./src/components/mandates/OwnerMandateActivityDrawer.tsx) (owner inbox for `Escalations`, `Commission Invoices` with `Approve`/`Mark Paid`, and `All Activity`), [`NotifyOwnerModal.tsx`](./src/components/mandates/NotifyOwnerModal.tsx) (`New Alert | Sent Alerts` manager escalation modal), and [`DelegatePropertyModal.tsx`](./src/components/rentals/modals/DelegatePropertyModal.tsx) (single + multi-select bulk delegation, per-row active/pending mandate pills, 1-click reuse for up to 3 distinct managers, and live dual-constraint conflict detection).
+  - [`NodeBenchmarkEditor.tsx`](./src/components/settings/NodeBenchmarkEditor.tsx): Regional node benchmark override manager with CSV/JSON import/export (including pure `parseImportedNodeBenchmarksCsv` baseline round-trip guard) and remote Supabase synchronization.
+  - **Property Manager & Delegation Suite ([`./src/components/mandates/`](./src/components/mandates/)):** [`CommissionInvoiceModal.tsx`](./src/components/mandates/CommissionInvoiceModal.tsx) (segmented `Generate Invoice | Issued Invoices` workflow for `full_agent` mandates), [`BulkCommissionInvoiceModal.tsx`](./src/components/mandates/BulkCommissionInvoiceModal.tsx) (batch monthly invoicing across 2+ `full_agent` mandates), [`CommissionInvoicePrintModal.tsx`](./src/components/mandates/CommissionInvoicePrintModal.tsx) (printable SARS-compliant Tax Invoice with immutable issuer snapshot at `z-[60]` and `Escape` dismissal), [`ManagerCommissionLedgerDrawer.tsx`](./src/components/mandates/ManagerCommissionLedgerDrawer.tsx) (portfolio `Paid` / `Approved` / `Awaiting` rollup, SA tax-year CSV register, `ITR12 (.xlsx)` shortcut, `Escape` isolation over print preview, and historical RLS access after mandate revocation), [`OwnerMandateActivityDrawer.tsx`](./src/components/mandates/OwnerMandateActivityDrawer.tsx) (owner inbox for `Escalations`, `Commission Invoices` with `Approve`/`Mark Paid`, and `All Activity`), [`NotifyOwnerModal.tsx`](./src/components/mandates/NotifyOwnerModal.tsx) (`New Alert | Sent Alerts` manager escalation modal), and [`DelegatePropertyModal.tsx`](./src/components/rentals/modals/DelegatePropertyModal.tsx) (single + multi-select bulk delegation, per-row active/pending mandate pills, 1-click reuse for up to 3 distinct managers, and live dual-constraint conflict detection).
   - **Managed-Mode Support in Shared Rental Modals:** [`RentalApplicantsModal.tsx`](./src/components/rentals/modals/RentalApplicantsModal.tsx) (buffered vetting with explicit `Save Vetting`, `Submit for Owner Approval` → `Sent to Owner`, `Logged by Manager`/`Manager Recommended` badges, owner-only `Place Tenant`/`Delete`/`Send Approval` hiding), [`MaintenanceModal.tsx`](./src/components/rentals/modals/MaintenanceModal.tsx), [`MeterReadingsModal.tsx`](./src/components/rentals/MeterReadingsModal.tsx), and [`TenantStatement.tsx`](./src/components/rentals/TenantStatement.tsx) accept `accessMode` / `propertyOverride` callbacks to route strictly through `useManagedRentalsStore` + scoped RPCs without touching `usePortfolioStore`.
 
 ### 1.4 Tier 4: Pure Calculation Engines (`src/lib/calculations/`)
@@ -162,7 +162,7 @@ flowchart TD
   - [`recurrence.ts`](./src/lib/calculations/recurrence.ts) & [`taskCalendar.ts`](./src/lib/calculations/taskCalendar.ts): Recurring task cadence engine (`Weekly`, `Monthly`, `Quarterly`, `Annually`), strict chronological sorting, overdue triage (`isTaskOverdue`), Monday-first 7-column calendar grid builder (`buildCalendarMonthGrid`), and future recurring ghost projections (`projectRecurringGhostTasks`).
   - [`zoning.ts`](./src/lib/calculations/zoning.ts) (Tested in [`__tests__/zoning.test.ts`](./src/lib/calculations/__tests__/zoning.test.ts)): Pure statutory town planning bulk engine (`calculateZoningEnvelope`, `formatZoningTransitionLabel`, `ZONING_PRESETS`): Evaluates Floor Area Ratio (FAR), maximum permissible gross build area $m^2$, building footprint coverage %, allowable height storeys, dwelling unit density caps ($du/ha$), and statutory rezoning requirements under the Spatial Planning and Land Use Management Act (SPLUMA Section 42).
   - [`rentalZoning.ts`](./src/lib/calculations/rentalZoning.ts): Context-aware multi-unit rental zoning progressive disclosure (`shouldShowRentalZoningAccordion`), save sanitization (`sanitizeRentalZoningForSave`), locale-safe decimal parsing, and tiered density guardrail evaluation.
-  - [`agencyCommission.ts`](./src/lib/calculations/agencyCommission.ts): Pure ZAR commission & 15% SA VAT engine (`calculateAgencyCommission`, `sumCollectedRentForPeriod`) distinguishing `agency_trust` (`deducted_from_trust` / `Net Disbursement`) from `owner_direct` (`invoice_owner` / `Collected Rent`).
+  - [`agencyCommission.ts`](./src/lib/calculations/agencyCommission.ts): Pure ZAR commission & 15% SA VAT engine (`calculateAgencyCommission`, `sumCollectedRentForPeriod`, `summarizeManagerCommissionLedger`, `buildManagerCommissionRegisterCsv`) distinguishing `agency_trust` (`deducted_from_trust` / `Net Disbursement`) from `owner_direct` (`invoice_owner` / `Collected Rent`).
   - [`portfolioGroups.ts`](./src/lib/calculations/portfolioGroups.ts): Deterministic portfolio folder grouping (`normalizePortfolioGroupName`, `extractPortfolioGroups`, `groupRentalsByPortfolio`) with whitespace normalization, case-insensitive folding (preserving first-seen casing), `Ungrouped` sorted last, and canonical monthly rent aggregation via `calculateRentalCashflow(r).totalGrossIncomeZAR`.
 
 ### 1.5 Tier 5: Modular Zustand State Store (`src/lib/store/`)
@@ -193,7 +193,7 @@ The application's reactive state is segmented across 11 modular slices assembled
 | [`taskSlice.ts`](./src/lib/store/slices/taskSlice.ts) | `tasks: TaskItem[]` | `addTask`, `toggleTaskStatus`, `updateTask`, `deleteTask` | - Spawns next recurring task cycle via [`handleTaskCompletionRecurrence`](./src/lib/calculations/recurrence.ts) upon completion |
 | [`directorySlice.ts`](./src/lib/store/slices/directorySlice.ts) | `suppliers: LocalSupplier[]`, `municipalDirectory: MunicipalContact[]` | `addSupplier`, `updateSupplier`, `deleteSupplier`, `addMunicipalContact`, `updateMunicipalContact`, `deleteMunicipalContact`, `resetMunicipalDirectory` | - Provides phone/email/CoC contractor contacts across `/flips`, `/rentals`, and `/developments` and municipal council escalation contacts |
 | [`settingsSlice.ts`](./src/lib/store/slices/settingsSlice.ts) | `liquidCapitalReserve`, `investorProfile` (including `defaultBondCancellationFeeZAR`), `analyzerDraft`, `aiSettings`, `rentalForecastView`, `completedGuideSteps`, `proposalOverridesByDealId` | `updateLiquidReserve`, `updateInvestorProfile`, `updateAiSettings`, `updateAnalyzerDraft`, `setRentalForecastView`, `toggleGuideStep`, `resetGuideProgress`, `setProposalCopyOverride`, `resetProposalCopyField`, `resetProposalCopyOverrides`, `restoreProposalCopyOverrides` | - Drives global portfolio summary war chest calculations, conveyancing bond cancellation defaults (R5,200), tax entity routing (CIT 27% vs. PIT 45%), and per-deal inline proposal copy overrides synced via `profiles.proposal_copy_overrides` |
-| [`systemSlice.ts`](./src/lib/store/slices/systemSlice.ts) | System-level maintenance actions | `getSummary`, `hydrateFromCloudState`, `resetToDemoData`, `clearAllData`, `importPortfolioJSON` | - Coordinates cloud merge synchronization (`proposalOverridesByDealId` included), full portfolio JSON backups (preserving `INITIAL_SUPPLIERS` on legacy JSON imports omitting `suppliers`), and purges `proposalOverridesByDealId` on `resetToDemoData` (`SIGNED_OUT`) / `clearAllData` |
+| [`systemSlice.ts`](./src/lib/store/slices/systemSlice.ts) | System-level maintenance actions | `getSummary`, `hydrateFromCloudState`, `resetToDemoData`, `clearAllData`, `importPortfolioJSON` | - Coordinates cloud merge synchronization (`proposalOverridesByDealId` included), unified JSON backup/restore via [`portfolioJsonBackup.ts`](./src/lib/export/portfolioJsonBackup.ts) (preserving `proposalOverridesByDealId` and `INITIAL_SUPPLIERS` on legacy imports while excluding cloud-only `useManagedRentalsStore` and `aiSettings`), and purges `proposalOverridesByDealId` on `resetToDemoData` (`SIGNED_OUT`) / `clearAllData` |
 
 ---
 
@@ -414,10 +414,10 @@ flowchart TD
   end
 
   subgraph ExportEngine["Offline File Exports"]
-    CSV_EXP["csvExport.ts (Accountant GL Journal & Suppliers CSV)"]
-    EXCEL_EXP["excelExport.ts (ITR12 Schedules & 9-Tab Portfolio Workbook: Assumptions & Guide + Suppliers)"]
+    CSV_EXP["csvExport.ts (GL Journal w/ ownerCommissionInvoices & resolveStatementCommissionZAR, Suppliers CSV)"]
+    EXCEL_EXP["excelExport.ts (ITR12/ITR14 w/ Managing Agency Income & 9-Tab Portfolio Workbook)"]
     ICS_EXP["calendarExport.ts (RFC 5545 .ics & Calendar Deep Links)"]
-    JSON_SNAP["portfolioSnapshot.json (Full Backup)"]
+    JSON_SNAP["portfolioJsonBackup.ts (Owned Portfolio + Proposal Overrides; excl. cloud mandates & BYOK keys)"]
   end
 
   subgraph CloudSync["Supabase Multi-Tenant Cloud Sync"]
