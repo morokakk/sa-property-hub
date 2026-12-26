@@ -33,6 +33,7 @@ import {
   PanelLeftOpen,
 } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import FeedbackModal from '@/components/common/FeedbackModal';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
@@ -186,7 +187,9 @@ function SidebarContent({
 
   const handleExportJournal = () => {
     trackPrivacySafeEvent('portfolio_exported', { format: 'csv' });
-    const lineCount = exportAccountantJournalCSV(usePortfolioStore.getState().rentals);
+    const lineCount = exportAccountantJournalCSV(usePortfolioStore.getState().rentals, new Date(), {
+      ownerCommissionInvoices: useManagedRentalsStore.getState().ownerCommissionInvoices,
+    });
     showDrawerNotice(
       lineCount > 0 ? `Accountant GL journal exported (${lineCount} lines).` : 'Journal exported, but no rental lines found.'
     );

@@ -3,7 +3,77 @@ import * as XLSX from 'xlsx';
 import { exportITR12TaxReport } from '@/lib/export/excelExport';
 import { INITIAL_RENTALS } from '@/lib/store/initialData';
 
+import type { CommissionInvoiceItem, ManagedRentalProperty } from '@/types/mandates';
+
 const FORBIDDEN_LINE_ITEM_CODES_RE = /Code\s*421[2468]|Code\s*422[0246]/;
+
+function makeCommissionInvoice(
+  overrides: Partial<CommissionInvoiceItem> & {
+    id: string;
+    propertyId: string;
+    billingMonth: string;
+    commissionExclVatZAR: number;
+    vatAmountZAR: number;
+    totalCommissionInclVatZAR: number;
+    status: CommissionInvoiceItem['status'];
+    invoiceNumber?: string;
+    paymentReference?: string | null;
+    propertyTitle?: string;
+    settlementDirection?: 'deducted_from_trust' | 'invoice_owner';
+    vatApplicable?: boolean;
+    commissionBasis?: 'collected_rent' | 'contractual_rent' | 'fixed_fee';
+    collectedRentZAR?: number;
+  }
+): CommissionInvoiceItem {
+  const {
+    id,
+    propertyId,
+    billingMonth,
+    commissionExclVatZAR,
+    vatAmountZAR,
+    totalCommissionInclVatZAR,
+    status,
+    invoiceNumber = `INV-${billingMonth.replace('-', '')}-0001`,
+    paymentReference = status === 'resolved' ? 'EFT-9001' : null,
+    propertyTitle = 'Delegated Unit',
+    settlementDirection = 'invoice_owner',
+    vatApplicable = vatAmountZAR > 0,
+    commissionBasis = 'collected_rent',
+    collectedRentZAR = 10_000,
+    ...rest
+  } = overrides;
+  return {
+    id,
+    mandateId: 'mandate-1',
+    ownerUserId: 'owner-1',
+    propertyId,
+    actorUserId: 'mgr-1',
+    title: invoiceNumber,
+    body: null,
+    status,
+    createdAt: `${billingMonth}-25T10:00:00Z`,
+    metadata: {
+      invoiceNumber,
+      billingMonth,
+      propertyTitle,
+      commissionBasis,
+      collectedRentZAR,
+      commissionPercent: commissionBasis === 'fixed_fee' ? 0 : 8,
+      vatApplicable,
+      collectionModel: settlementDirection === 'deducted_from_trust' ? 'agency_trust' : 'owner_direct',
+      commissionExclVatZAR,
+      vatAmountZAR,
+      totalCommissionInclVatZAR,
+      netDisbursementToOwnerZAR:
+        settlementDirection === 'deducted_from_trust'
+          ? Math.max(0, collectedRentZAR - totalCommissionInclVatZAR)
+          : collectedRentZAR,
+      settlementDirection,
+      paymentReference,
+    },
+    ...rest,
+  };
+}
 
 const writeFileMock = vi.fn();
 
@@ -126,5 +196,283 @@ describe('SARS Rental Income & Expenses Tax Excel Export', () => {
     for (const cell of allCells) {
       expect(cell).not.toMatch(FORBIDDEN_LINE_ITEM_CODES_RE);
     }
+  });
+
+  it('appends Managing Agency Income worksheet for FY2027 manager invoices with exact Excl. VAT vs 15% Output VAT (Issued vs Paid)', async () => {
+    const managerInvoices: CommissionInvoiceItem[] = [
+      makeCommissionInvoice({
+        id: 'inv-paid',
+        propertyId: 'prop-client-1',
+        billingMonth: '2026-03', // FY2027
+        status: 'resolved',
+        invoiceNumber: 'INV-202603-0001',
+        commissionExclVatZAR: 1000,
+        vatAmountZAR: 150,
+        totalCommissionInclVatZAR: 1150,
+        settlementDirection: 'deducted_from_trust',
+        collectedRentZAR: 12_500,
+        paymentReference: 'TRUST-MAR',
+      }),
+      makeCommissionInvoice({
+        id: 'inv-approved',
+        propertyId: 'prop-client-1',
+        billingMonth: '2026-04', // FY2027
+        status: 'acknowledged',
+        invoiceNumber: 'INV-202604-0001',
+        commissionExclVatZAR: 800,
+        vatAmountZAR: 120,
+        totalCommissionInclVatZAR: 920,
+        commissionBasis: 'contractual_rent',
+        collectedRentZAR: 10_000,
+      }),
+      makeCommissionInvoice({
+        id: 'inv-open',
+        propertyId: 'prop-client-1',
+        billingMonth: '2026-05', // FY2027
+        status: 'open',
+        invoiceNumber: 'INV-202605-0001',
+        commissionExclVatZAR: 500,
+        vatAmountZAR: 0,
+        totalCommissionInclVatZAR: 500,
+        vatApplicable: false,
+        commissionBasis: 'fixed_fee',
+        collectedRentZAR: 0,
+      }),
+      makeCommissionInvoice({
+        id: 'inv-prev-fy',
+        propertyId: 'prop-client-1',
+        billingMonth: '2026-02', // FY2026 -> must be excluded from FY2027
+        status: 'resolved',
+        invoiceNumber: 'INV-202602-9999',
+        commissionExclVatZAR: 2000,
+        vatAmountZAR: 300,
+        totalCommissionInclVatZAR: 2300,
+      }),
+    ];
+
+    const managedRentals = [
+      {
+        id: 'prop-client-1',
+        mandate: { id: 'mandate-1', ownerUserId: 'owner-1' },
+        statementIssuerProfile: {
+          collectionModel: 'owner_direct',
+          entityName: 'Thabo Holdings (Pty) Ltd',
+          attributionLabel: 'Thabo Holdings (Pty) Ltd',
+        },
+      },
+    ] as unknown as ManagedRentalProperty[];
+
+    await exportITR12TaxReport([INITIAL_RENTALS[0]], 2027, {
+      managerCommissionInvoices: managerInvoices,
+      managedRentals,
+    });
+
+    const [workbook, filename] = writeFileMock.mock.calls[0] as [XLSX.WorkBook, string];
+    expect(filename).toBe('sars-itr12-rental-tax-report-2027.xlsx');
+    expect(workbook.SheetNames).toEqual(['ITR12 Tax 2027', 'Managing Agency Income']);
+
+    const wsMgr = workbook.Sheets['Managing Agency Income'];
+    const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wsMgr, { header: 1 });
+    const flatText = rows.flat().map((c) => String(c ?? '')).join(' | ');
+
+    expect(flatText).toContain('FY2027');
+    expect(flatText).toContain('Thabo Holdings (Pty) Ltd');
+    expect(flatText).toContain('INV-202603-0001');
+    expect(flatText).toContain('INV-202604-0001');
+    expect(flatText).toContain('INV-202605-0001');
+    expect(flatText).not.toContain('INV-202602-9999');
+
+    // Issued (Accrual) totals: 1000+800+500 = 2300 excl VAT, 150+120+0 = 270 VAT, 2570 incl VAT
+    const issuedRow = rows.find((r) => r[0] === 'Total Issued (Accrual / Invoice Basis)')!;
+    expect(issuedRow).toEqual(['Total Issued (Accrual / Invoice Basis)', 3, 2300, 270, 2570]);
+
+    // Paid (Cash) totals: 1000 excl VAT, 150 VAT, 1150 incl VAT
+    const paidRow = rows.find((r) => r[0] === 'Paid / Settled (Cash / Payments Basis)')!;
+    expect(paidRow).toEqual(['Paid / Settled (Cash / Payments Basis)', 1, 1000, 150, 1150]);
+
+    const approvedRow = rows.find((r) => r[0] === 'Approved (Pending EFT)')!;
+    expect(approvedRow).toEqual(['Approved (Pending EFT)', 1, 800, 120, 920]);
+
+    const awaitingRow = rows.find((r) => r[0] === 'Awaiting Owner Approval')!;
+    expect(awaitingRow).toEqual(['Awaiting Owner Approval', 1, 500, 0, 500]);
+
+    const totalsRow = rows.find((r) => r[0] === 'TOTAL MANAGING AGENCY INCOME')!;
+    expect(totalsRow[8]).toBe(22_500);
+    expect(totalsRow[9]).toBe(2300);
+    expect(totalsRow[10]).toBe(270);
+    expect(totalsRow[11]).toBe(2570);
+
+    // Ensure no forbidden SARS line-item source codes appear on Sheet 2
+    for (const cell of rows.flat().map((c) => String(c ?? ''))) {
+      expect(cell).not.toMatch(FORBIDDEN_LINE_ITEM_CODES_RE);
+    }
+
+    // Confirm Sheet 1 Rental Codes 4210/4211 do not mix in manager commission totals
+    const ws1Rows = XLSX.utils.sheet_to_json<(string | number)[]>(workbook.Sheets['ITR12 Tax 2027'], { header: 1 });
+    const ws1Flat = ws1Rows.flat().map((c) => String(c ?? '')).join(' | ');
+    expect(ws1Flat).not.toContain('INV-202603-0001');
+  });
+
+  it('writes Managing Agency Income sheet even when a manager owns zero personal rental properties', async () => {
+    const managerInvoices = [
+      makeCommissionInvoice({
+        id: 'inv-zero-own',
+        propertyId: 'client-prop-1',
+        billingMonth: '2026-06',
+        status: 'resolved',
+        commissionExclVatZAR: 1200,
+        vatAmountZAR: 180,
+        totalCommissionInclVatZAR: 1380,
+      }),
+    ];
+
+    await exportITR12TaxReport([], 2027, {
+      managerCommissionInvoices: managerInvoices,
+    });
+
+    expect(writeFileMock).toHaveBeenCalledTimes(1);
+    const [workbook] = writeFileMock.mock.calls[0] as [XLSX.WorkBook, string];
+    expect(workbook.SheetNames).toEqual(['ITR12 Tax 2027', 'Managing Agency Income']);
+
+    const wsMgr = workbook.Sheets['Managing Agency Income'];
+    const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wsMgr, { header: 1 });
+    const issuedRow = rows.find((r) => r[0] === 'Total Issued (Accrual / Invoice Basis)')!;
+    expect(issuedRow).toEqual(['Total Issued (Accrual / Invoice Basis)', 1, 1200, 180, 1380]);
+  });
+
+  it('omits Managing Agency Income tab when manager invoices are empty or outside the selected tax year', async () => {
+    await exportITR12TaxReport([INITIAL_RENTALS[0]], 2027, {
+      managerCommissionInvoices: [],
+    });
+    let [wb] = writeFileMock.mock.calls[0] as [XLSX.WorkBook, string];
+    expect(wb.SheetNames).toEqual(['ITR12 Tax 2027']);
+
+    writeFileMock.mockClear();
+    await exportITR12TaxReport([INITIAL_RENTALS[0]], 2027, {
+      managerCommissionInvoices: [
+        makeCommissionInvoice({
+          id: 'inv-fy2026-only',
+          propertyId: 'client-prop-1',
+          billingMonth: '2026-02', // FY2026
+          status: 'resolved',
+          commissionExclVatZAR: 1000,
+          vatAmountZAR: 150,
+          totalCommissionInclVatZAR: 1150,
+        }),
+      ],
+    });
+    [wb] = writeFileMock.mock.calls[0] as [XLSX.WorkBook, string];
+    expect(wb.SheetNames).toEqual(['ITR12 Tax 2027']);
+  });
+
+  it('uses approved/paid ownerCommissionInvoices for ITR12 deductions (incl. Self-Managed) and avoids double-counting manual transactions', async () => {
+    const selfManagedDelegated = {
+      ...structuredClone(INITIAL_RENTALS[0]),
+      id: 'prop-self',
+      managementType: 'Self-Managed' as const,
+      agencyCommissionPercent: 0,
+      monthlyAgentFeeZAR: 0,
+      transactions: [],
+    };
+    const agencyWithManualOverlap = {
+      ...structuredClone(INITIAL_RENTALS[0]),
+      id: 'prop-agency',
+      managementType: 'Agency' as const,
+      monthlyGrossRentZAR: 10_000,
+      agencyCommissionPercent: 10,
+      agencyVatApplicable: true,
+      monthlyAgentFeeZAR: 0,
+      transactions: [
+        {
+          id: 'tx-apr',
+          propertyId: 'prop-agency',
+          date: '2026-04-15',
+          category: 'agent_commission' as const,
+          amountZAR: 950,
+        },
+        {
+          id: 'tx-prev-fy',
+          propertyId: 'prop-agency',
+          date: '2026-02-15', // FY2026 -> excluded when FY2027 invoices exist
+          category: 'agent_commission' as const,
+          amountZAR: 999,
+        },
+      ],
+    };
+
+    const ownerInvoices: CommissionInvoiceItem[] = [
+      // prop-self: paid (1150) + approved (920) = 2070; open (500) and FY2026 (2300) excluded
+      makeCommissionInvoice({
+        id: 'o-self-paid',
+        propertyId: 'prop-self',
+        billingMonth: '2026-03',
+        status: 'resolved',
+        commissionExclVatZAR: 1000,
+        vatAmountZAR: 150,
+        totalCommissionInclVatZAR: 1150,
+      }),
+      makeCommissionInvoice({
+        id: 'o-self-ack',
+        propertyId: 'prop-self',
+        billingMonth: '2026-04',
+        status: 'acknowledged',
+        commissionExclVatZAR: 800,
+        vatAmountZAR: 120,
+        totalCommissionInclVatZAR: 920,
+      }),
+      makeCommissionInvoice({
+        id: 'o-self-open',
+        propertyId: 'prop-self',
+        billingMonth: '2026-05',
+        status: 'open',
+        commissionExclVatZAR: 500,
+        vatAmountZAR: 0,
+        totalCommissionInclVatZAR: 500,
+      }),
+      makeCommissionInvoice({
+        id: 'o-self-old',
+        propertyId: 'prop-self',
+        billingMonth: '2026-02',
+        status: 'resolved',
+        commissionExclVatZAR: 2000,
+        vatAmountZAR: 300,
+        totalCommissionInclVatZAR: 2300,
+      }),
+      // prop-agency: 2026-04 overlaps manual tx (950) -> invoice suppressed; 2026-05 (1150) included; no 12-mo budget added
+      makeCommissionInvoice({
+        id: 'o-agency-apr',
+        propertyId: 'prop-agency',
+        billingMonth: '2026-04',
+        status: 'acknowledged',
+        commissionExclVatZAR: 1000,
+        vatAmountZAR: 150,
+        totalCommissionInclVatZAR: 1150,
+      }),
+      makeCommissionInvoice({
+        id: 'o-agency-may',
+        propertyId: 'prop-agency',
+        billingMonth: '2026-05',
+        status: 'resolved',
+        commissionExclVatZAR: 1000,
+        vatAmountZAR: 150,
+        totalCommissionInclVatZAR: 1150,
+      }),
+    ];
+
+    await exportITR12TaxReport([selfManagedDelegated, agencyWithManualOverlap], 2027, {
+      ownerCommissionInvoices: ownerInvoices,
+    });
+
+    const [workbook] = writeFileMock.mock.calls[0] as [XLSX.WorkBook, string];
+    expect(workbook.SheetNames).toEqual(['ITR12 Tax 2027']);
+
+    const rows = XLSX.utils.sheet_to_json<(string | number)[]>(workbook.Sheets['ITR12 Tax 2027'], { header: 1 });
+    const headerIdx = rows.findIndex((r) => Array.isArray(r) && r.includes('Gross Rental Income'));
+    const headers = rows[headerIdx] as string[];
+    const agentIdx = headers.indexOf('Agent Commission / Management Fees');
+
+    expect(rows[headerIdx + 1][agentIdx]).toBe(2070);
+    expect(rows[headerIdx + 2][agentIdx]).toBe(950 + 1150);
+    expect(rows[headerIdx + 3][agentIdx]).toBe(2070 + 2100);
   });
 });
