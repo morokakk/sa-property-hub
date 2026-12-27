@@ -14,6 +14,7 @@ import type {
   AnalyzerDraft,
   AiSettings,
   ProposalCopyOverrides,
+  MunicipalContact,
 } from '@/types';
 import { sanitizeProposalOverridesMap } from '@/lib/proposalCopy';
 import {
@@ -93,6 +94,7 @@ export function unmapProfile(row?: Database['public']['Tables']['profiles']['Row
   aiSettings?: AiSettings;
   analyzerDraft?: AnalyzerDraft;
   proposalOverridesByDealId?: Record<string, ProposalCopyOverrides>;
+  municipalDirectory?: MunicipalContact[];
 } {
   if (!row) return {};
   const rawAnalyzerDraft = parseJson<Record<string, any> | undefined>(row.analyzer_draft, undefined);
@@ -142,6 +144,12 @@ export function unmapProfile(row?: Database['public']['Tables']['profiles']['Row
     remittanceInstructions: row.remittance_instructions || undefined,
   };
 
+  const rawMunicipalDir = parseJson<unknown>(row.municipal_directory, undefined);
+  const municipalDirectory =
+    Array.isArray(rawMunicipalDir) && rawMunicipalDir.length > 0
+      ? (rawMunicipalDir as MunicipalContact[])
+      : undefined;
+
   return {
     profile,
     liquidCapitalReserve: toNum(row.liquid_capital_reserve_zar, 650_000),
@@ -151,6 +159,7 @@ export function unmapProfile(row?: Database['public']['Tables']['profiles']['Row
     proposalOverridesByDealId: sanitizeProposalOverridesMap(
       parseJson((row as any).proposal_copy_overrides, {})
     ),
+    municipalDirectory,
   };
 }
 
@@ -551,27 +560,28 @@ export function unmapOpportunities(
       monthlyRatesTaxes: toNum(opp.monthly_rates_taxes_zar, 0),
       monthlyCommunalServicesZAR: toNullableNum(opp.monthly_communal_services_zar) ?? undefined,
       monthlyMaintenanceReserveZAR:
-        toNullableNum(opp.monthly_maintenance_reserve_zar) ??
-        toNullableNum(rawCosts?.monthlyMaintenanceReserveZAR),
+        toNullableNum(rawCosts?.monthlyMaintenanceReserveZAR) ??
+        toNullableNum(opp.monthly_maintenance_reserve_zar),
       monthlyPrepaidVendingFeeZAR:
-        toNullableNum(opp.monthly_prepaid_vending_fee_zar) ??
-        toNullableNum(rawCosts?.monthlyPrepaidVendingFeeZAR),
+        toNullableNum(rawCosts?.monthlyPrepaidVendingFeeZAR) ??
+        toNullableNum(opp.monthly_prepaid_vending_fee_zar),
       numberOfUnits:
-        toNullableNum(opp.number_of_units) ??
-        toNullableNum(rawCosts?.numberOfUnits),
+        toNullableNum(rawCosts?.numberOfUnits) ??
+        toNullableNum(opp.number_of_units),
       floorAreaSqm:
-        toNullableNum(opp.floor_area_sqm) ??
-        toNullableNum(rawCosts?.floorAreaSqm),
+        toNullableNum(rawCosts?.floorAreaSqm) ??
+        toNullableNum(opp.floor_area_sqm),
       isVatInclusiveDeveloperSale:
-        opp.is_vat_inclusive_developer_sale !== undefined &&
-        opp.is_vat_inclusive_developer_sale !== null
-          ? Boolean(opp.is_vat_inclusive_developer_sale)
-          : rawCosts?.isVatInclusiveDeveloperSale !== undefined
+        rawCosts?.isVatInclusiveDeveloperSale !== undefined &&
+        rawCosts?.isVatInclusiveDeveloperSale !== null
           ? Boolean(rawCosts.isVatInclusiveDeveloperSale)
+          : opp.is_vat_inclusive_developer_sale !== undefined &&
+            opp.is_vat_inclusive_developer_sale !== null
+          ? Boolean(opp.is_vat_inclusive_developer_sale)
           : undefined,
       tenantPlacementFeePercent:
-        toNullableNum(opp.tenant_placement_fee_percent) ??
-        toNullableNum(rawCosts?.tenantPlacementFeePercent),
+        toNullableNum(rawCosts?.tenantPlacementFeePercent) ??
+        toNullableNum(opp.tenant_placement_fee_percent),
       annualSpvAdminAuditFeeZAR: toNullableNum(rawCosts?.annualSpvAdminAuditFeeZAR),
       refinanceLtvPercent: toNullableNum(rawCosts?.refinanceLtvPercent),
       developmentType: rawCosts?.developmentType || undefined,
@@ -690,10 +700,29 @@ export function unmapTasks(
   rows: Database['public']['Tables']['tasks']['Row'][] = []
 ): TaskItem[] {
   return rows.map((t) => {
-    const linked = parseJson(t.linked_entity, { type: 'general', name: 'General' } as any);
-    const recurrence = (t.recurrence || linked?.recurrence || undefined) as TaskItem['recurrence'];
-    const recurrenceEndDate = t.recurrence_end_date || linked?.recurrenceEndDate || undefined;
-    const recurrenceGroupId = t.recurrence_group_id || linked?.recurrenceGroupId || undefined;
+    const rawLinked = parseJson(t.linked_entity, { type: 'general', name: 'General' } as any);
+    const {
+      recurrence: packedRec,
+      recurrenceEndDate: packedEnd,
+      recurrenceGroupId: packedGroup,
+      ...cleanLinked
+    } = (rawLinked && typeof rawLinked === 'object'
+      ? rawLinked
+      : { type: 'general', name: 'General' }) as Record<string, any>;
+    const activePackedRec = packedRec && packedRec !== 'None' ? packedRec : undefined;
+    const activeColRec = t.recurrence && t.recurrence !== 'None' ? t.recurrence : undefined;
+    const recurrence = (
+      activePackedRec ||
+      activeColRec ||
+      (t.recurrence === 'None' ? 'None' : undefined)
+    ) as TaskItem['recurrence'];
+    const isRecurring = Boolean(recurrence && recurrence !== 'None');
+    const recurrenceEndDate = isRecurring
+      ? (packedEnd || t.recurrence_end_date || undefined)
+      : undefined;
+    const recurrenceGroupId = isRecurring
+      ? (packedGroup || t.recurrence_group_id || undefined)
+      : undefined;
 
     return {
       id: t.id,
@@ -702,7 +731,7 @@ export function unmapTasks(
       dueDate: t.due_date,
       priority: (t.priority as any) || 'Medium',
       status: (t.status as any) || 'Pending',
-      linkedEntity: linked,
+      linkedEntity: cleanLinked as TaskItem['linkedEntity'],
       recurrence,
       recurrenceEndDate,
       recurrenceGroupId,
@@ -870,6 +899,7 @@ export async function hydrateFromCloud(options?: {
         aiSettings,
         analyzerDraft,
         proposalOverridesByDealId,
+        municipalDirectory,
       } = unmapProfile(profileRow);
 
       const cloudSnapshot: PortfolioStateSnapshot = {
@@ -886,6 +916,7 @@ export async function hydrateFromCloud(options?: {
         aiSettings,
         analyzerDraft,
         proposalOverridesByDealId,
+        municipalDirectory,
       };
 
       // 3. Cross-User State Contamination Guard (DBSYNC-02)

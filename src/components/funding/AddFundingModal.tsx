@@ -6,6 +6,10 @@ import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { formatZAR } from '@/lib/formatters';
 import { FundingSource, FundingTranche, FundingType, ReturnTermType } from '@/types';
 import { buildFourPhaseBoqTranches, BOQ_MILESTONE_PHASE_CONFIG } from '@/lib/calculations/flips';
+import {
+  computeFundingFacilityBalances,
+  isActiveSeniorDevFacility,
+} from '@/lib/calculations/fundingBalances';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
 import BottomSheetHandle from '@/components/common/BottomSheetHandle';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
@@ -309,6 +313,14 @@ export default function AddFundingModal({
     }
 
     if (editingFacility) {
+      const computedDrawnZAR = computeFundingFacilityBalances({
+        ...editingFacility,
+        fundingType,
+        capitalAmountZAR: finalPrincipal,
+        status: facilityStatus,
+        tranches: finalTranches,
+        drawnAmountZAR: undefined,
+      }).drawnZAR;
       const updates: Partial<FundingSource> = {
         lenderName: lenderName.trim(),
         entityOrContact: entityOrContact.trim(),
@@ -316,6 +328,7 @@ export default function AddFundingModal({
         emailPhone: emailPhone.trim(),
         fundingType,
         capitalAmountZAR: finalPrincipal,
+        drawnAmountZAR: computedDrawnZAR,
         disbursementDate,
         maturityDate,
         returnTermsType,
@@ -361,20 +374,22 @@ export default function AddFundingModal({
       notes: notes.trim(),
       tranches: finalTranches,
     };
+    const { drawnZAR: initialDrawnZAR } = computeFundingFacilityBalances(newSource);
+    newSource.drawnAmountZAR = initialDrawnZAR;
 
     addFunding(newSource);
     if (linkedDev) {
-      const drawnAmount =
-        newSource.status === 'Standby'
-          ? 0
-          : finalTranches && finalTranches.length > 0
-          ? finalTranches.filter((t) => t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0)
-          : finalPrincipal;
-      updateDevelopment(linkedDev.id, {
-        linkedFundingSourceId: newSource.id,
-        developmentFacilityLimitZAR: finalPrincipal,
-        developmentFacilityDrawnZAR: drawnAmount,
-      });
+      const hasExistingSeniorFacility =
+        Boolean(linkedDev.linkedFundingSourceId) ||
+        (linkedDev.developmentFacilityDrawnZAR || 0) > 0 ||
+        (linkedDev.developmentFacilityLimitZAR || 0) > 0;
+      if (isActiveSeniorDevFacility(newSource) && !hasExistingSeniorFacility) {
+        updateDevelopment(linkedDev.id, {
+          linkedFundingSourceId: newSource.id,
+          developmentFacilityLimitZAR: finalPrincipal,
+          developmentFacilityDrawnZAR: initialDrawnZAR,
+        });
+      }
     }
     const linkedDealType: 'opportunity' | 'flip' | 'rental' | 'development' | 'unlinked' = linkedDev
       ? 'development'

@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import type { ManagedRentalProperty } from '@/types/mandates';
 import { toManagedDisplayProperty } from '@/lib/mandates/toManagedDisplayProperty';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
+import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { formatZAR } from '@/lib/formatters';
 import { Building2, Banknote, Users, AlertCircle, Wrench } from 'lucide-react';
 
@@ -28,17 +29,18 @@ export function ManagedRentalSummaryKpis({ properties }: ManagedRentalSummaryKpi
         for (const lease of leases) {
           if (lease.status !== 'Vacant') {
             occupiedUnits += 1;
-            grossRentRollZAR += lease.monthlyRentZAR || 0;
           }
         }
       } else {
         if (prop.status !== 'Vacant') {
           occupiedUnits += unitCount;
         }
-        grossRentRollZAR += prop.monthlyGrossRentZAR || 0;
       }
 
-      const arrears = calculatePropertyArrears(toManagedDisplayProperty(prop));
+      const displayProp = toManagedDisplayProperty(prop);
+      grossRentRollZAR += calculateRentalCashflow(displayProp).totalGrossIncomeZAR;
+
+      const arrears = calculatePropertyArrears(displayProp);
       totalArrearsZAR += Math.max(0, arrears.totalArrearsZAR || 0);
 
       for (const item of prop.maintenanceHistory || []) {

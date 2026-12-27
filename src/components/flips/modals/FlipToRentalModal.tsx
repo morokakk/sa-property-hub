@@ -120,7 +120,13 @@ export const FlipToRentalModal: React.FC<FlipToRentalModalProps> = ({
         totalUnits > 1
           ? Math.max(1000, Math.round(((totalEstimatedRent / totalUnits) * remaining) / 500) * 500)
           : totalEstimatedRent;
-      setLocalMarketValue(flip.targetExitPriceZAR || 0);
+      const targetValuation = flip.targetExitPriceZAR || 0;
+      const unitsInTargetRental = graduated > 0 ? graduated + remaining : remaining;
+      const defaultPhaseMarketValue =
+        totalUnits > 1
+          ? Math.round((targetValuation / totalUnits) * unitsInTargetRental)
+          : targetValuation;
+      setLocalMarketValue(defaultPhaseMarketValue);
       setLocalGrossRent(defaultPhaseRent);
       setLocalTenantName('Tenant Pending Placement');
       setLocalTenantPhone('');
@@ -214,6 +220,12 @@ export const FlipToRentalModal: React.FC<FlipToRentalModalProps> = ({
     if (propGrossRent === undefined && clampedUnitsToGraduate > 0 && nextUnits !== clampedUnitsToGraduate) {
       const perUnitRent = localGrossRent / clampedUnitsToGraduate;
       setLocalGrossRent(Math.max(500, Math.round(perUnitRent * nextUnits)));
+    }
+    if (propMarketValue === undefined && totalPlannedUnits > 1 && nextUnits !== clampedUnitsToGraduate) {
+      const nextTargetUnits = hasPreviousPhase ? alreadyGraduated + nextUnits : nextUnits;
+      setLocalMarketValue(
+        Math.round(((flip.targetExitPriceZAR || 0) / totalPlannedUnits) * nextTargetUnits)
+      );
     }
     setLocalNumberOfUnits(nextUnits);
   };

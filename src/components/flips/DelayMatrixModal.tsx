@@ -58,7 +58,7 @@ export default function DelayMatrixModal({
   const defaultDebtPrincipal =
     financials !== undefined && financials !== null
       ? financials.syndicateDebtDrawnPrincipalZAR
-      : flip.capitalRaisedZAR || flip.fundingRequiredZAR || Math.round(totalCostBasisZAR * 0.6);
+      : flip.capitalRaisedZAR ?? flip.fundingRequiredZAR ?? Math.round(totalCostBasisZAR * 0.6);
 
   const defaultDebtRate =
     financials !== undefined && financials !== null && financials.syndicateDebtDrawnPrincipalZAR > 0

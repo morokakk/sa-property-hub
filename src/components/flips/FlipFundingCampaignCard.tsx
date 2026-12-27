@@ -7,6 +7,7 @@ import {
   FundingCampaignSummary,
   getTrancheBoqSignOffStatus,
 } from '@/lib/calculations/flips';
+import { computeFundingFacilityBalances } from '@/lib/calculations/fundingBalances';
 import { formatZAR } from '@/lib/formatters';
 import { Coins, RotateCcw, ArrowUpRight, Layers } from 'lucide-react';
 
@@ -258,16 +259,8 @@ export function FlipFundingCampaignCard({
             <div className="space-y-2">
               {linkedFunding.map((facility) => {
                 const tranches = facility.tranches || [];
-                const disbursedTotal =
-                  tranches.length > 0
-                    ? tranches
-                        .filter((t) => t.isDisbursed)
-                        .reduce((s, t) => s + (t.amountZAR || 0), 0)
-                    : facility.capitalAmountZAR || 0;
-                const undrawnTotal = Math.max(
-                  0,
-                  (facility.capitalAmountZAR || 0) - disbursedTotal
-                );
+                const { drawnZAR: disbursedTotal, undrawnZAR: undrawnTotal } =
+                  computeFundingFacilityBalances(facility);
                 const statusClass =
                   facility.status === 'Active'
                     ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/60'

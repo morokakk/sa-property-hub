@@ -12,7 +12,7 @@ import {
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { getSaTaxYearInfo } from '@/lib/calculations/rentals';
-import { calculateFlipFinancials, calculateArchivedFlipFinancials } from '@/lib/calculations/flips';
+import { calculateFlipFinancials, calculateArchivedFlipFinancials, getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
 import {
   calculateDevelopmentFinancials,
   calculateDevelopmentDebtWipeoutMatrix,
@@ -482,7 +482,7 @@ export function buildPortfolioWorkbook(
       getTotalDepositsHeldZAR(r),
       cashflow.grossRentZAR,
       cashflow.ancillaryIncomeZAR || 0,
-      r.monthlyLeviesZAR || 0,
+      cashflow.effectiveLeviesZAR,
       r.monthlyRatesTaxesZAR || 0,
       r.annualBuildingInsuranceZAR || 0,
       r.utilityType || '',
@@ -685,6 +685,8 @@ export function buildPortfolioWorkbook(
   const boqData: (string | number)[][] = [];
   flips.forEach((f) => {
     (f.boq || []).forEach((b) => {
+      const effectiveCost = getEffectiveBoqItemCostZAR(b);
+      const effectiveVariance = effectiveCost - (b.baselineTotalZAR || 0);
       boqData.push([
         f.title,
         b.category,
@@ -695,8 +697,8 @@ export function buildPortfolioWorkbook(
         b.unit || 'sum',
         b.baselineUnitCostZAR || 0,
         b.baselineTotalZAR || 0,
-        b.actualCostZAR || 0,
-        b.varianceZAR || 0,
+        effectiveCost,
+        effectiveVariance,
         b.retentionPercent || 0,
         b.isSponsoredOrBarter ? 'Yes' : 'No',
         b.isSponsoredOrBarter ? (b.commercialRetailValueZAR || b.baselineTotalZAR || 0) : '',
@@ -1273,16 +1275,7 @@ export async function exportITR12TaxReport(
         .reduce((s, inv) => s + (Number(inv.metadata?.totalCommissionInclVatZAR) || 0), 0);
       agentFee = roundZar2(manualTotal + invoiceTotal);
     } else {
-      agentFee = getTxAmount('agent_commission');
-      if (!agentFee && r.managementType === 'Agency') {
-        if (typeof r.monthlyAgentFeeZAR === 'number' && r.monthlyAgentFeeZAR > 0) {
-          agentFee = r.monthlyAgentFeeZAR * 12;
-        } else if (typeof r.agencyCommissionPercent === 'number' && r.agencyCommissionPercent > 0) {
-          const baseComm = (r.monthlyGrossRentZAR || 0) * (r.agencyCommissionPercent / 100);
-          const vatMultiplier = r.agencyVatApplicable !== false ? 1.15 : 1.0;
-          agentFee = Math.round(baseComm * vatMultiplier) * 12;
-        }
-      }
+      agentFee = getTxAmount('agent_commission') || (cashflow.agencyCommissionZAR * 12);
     }
 
     const insurance = isFreehold ? (getTxAmount('insurance') || (r.annualBuildingInsuranceZAR || 0)) : 0;
@@ -1866,13 +1859,8 @@ export function buildDevelopmentProjectWorkbook(
       Number.isFinite(Number(item.baselineTotalZAR))
         ? Number(item.baselineTotalZAR)
         : Math.round(qty * unitCost);
-    const actual = Number(item.actualCostZAR) || 0;
-    const variance =
-      item.varianceZAR !== undefined &&
-      item.varianceZAR !== null &&
-      Number.isFinite(Number(item.varianceZAR))
-        ? Number(item.varianceZAR)
-        : actual - baseline;
+    const actual = getEffectiveBoqItemCostZAR(item);
+    const variance = actual - baseline;
 
     boqBaselineSum += baseline;
     boqActualSum += actual;

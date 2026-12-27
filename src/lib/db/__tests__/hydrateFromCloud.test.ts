@@ -12,6 +12,7 @@ import {
 import { supabase } from '@/lib/supabaseClient';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
+import { INITIAL_MUNICIPAL_DIRECTORY } from '@/lib/store/initialData';
 import * as migrateModule from '../migrateToCloud';
 
 // Mock supabase client
@@ -950,5 +951,150 @@ describe('hydrateFromCloud Execution Engine', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('prefers rawCosts JSONB over Postgres column DEFAULTs for 6 OpportunityDeal underwriting fields (S3-01)', () => {
+    const oppRow = {
+      id: 'opp-defaults-clobber',
+      user_id: TEST_USER_ID,
+      title: '12-Unit Developer Block',
+      address: '10 Main St',
+      city: 'Johannesburg',
+      province: 'Gauteng',
+      // Simulated Postgres column DEFAULTs
+      monthly_maintenance_reserve_zar: 0,
+      monthly_prepaid_vending_fee_zar: 0,
+      number_of_units: 1,
+      floor_area_sqm: 0,
+      is_vat_inclusive_developer_sale: false,
+      tenant_placement_fee_percent: 0,
+      costs: {
+        monthlyMaintenanceReserveZAR: 1500,
+        monthlyPrepaidVendingFeeZAR: 250,
+        numberOfUnits: 12,
+        floorAreaSqm: 720,
+        isVatInclusiveDeveloperSale: true,
+        tenantPlacementFeePercent: 8,
+      },
+      status: 'Screening',
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+    };
+
+    const [restored] = unmapOpportunities([oppRow as any]);
+    expect(restored.monthlyMaintenanceReserveZAR).toBe(1500);
+    expect(restored.monthlyPrepaidVendingFeeZAR).toBe(250);
+    expect(restored.numberOfUnits).toBe(12);
+    expect(restored.floorAreaSqm).toBe(720);
+    expect(restored.isVatInclusiveDeveloperSale).toBe(true);
+    expect(restored.tenantPlacementFeePercent).toBe(8);
+
+    // Explicit 0 and false in rawCosts must win over non-zero/true SQL columns
+    const [restoredZeros] = unmapOpportunities([
+      {
+        ...oppRow,
+        monthly_maintenance_reserve_zar: 999,
+        monthly_prepaid_vending_fee_zar: 444,
+        number_of_units: 6,
+        floor_area_sqm: 300,
+        is_vat_inclusive_developer_sale: true,
+        tenant_placement_fee_percent: 9,
+        costs: {
+          monthlyMaintenanceReserveZAR: 0,
+          monthlyPrepaidVendingFeeZAR: 0,
+          numberOfUnits: 0,
+          floorAreaSqm: 0,
+          isVatInclusiveDeveloperSale: false,
+          tenantPlacementFeePercent: 0,
+        },
+      } as any,
+    ]);
+    expect(restoredZeros.monthlyMaintenanceReserveZAR).toBe(0);
+    expect(restoredZeros.monthlyPrepaidVendingFeeZAR).toBe(0);
+    expect(restoredZeros.numberOfUnits).toBe(0);
+    expect(restoredZeros.floorAreaSqm).toBe(0);
+    expect(restoredZeros.isVatInclusiveDeveloperSale).toBe(false);
+    expect(restoredZeros.tenantPlacementFeePercent).toBe(0);
+  });
+
+  it('preserves TaskItem recurrence over Postgres DEFAULT None, strips linkedEntity keys, and prevents zombie resurrection (S3-02)', () => {
+    const [restored] = unmapTasks([
+      {
+        id: 'task-rec-1',
+        user_id: TEST_USER_ID,
+        title: 'Monthly levy audit',
+        description: null,
+        due_date: '2026-12-31',
+        priority: 'High',
+        status: 'Pending',
+        recurrence: 'None',
+        recurrence_end_date: null,
+        recurrence_group_id: null,
+        linked_entity: {
+          type: 'rental',
+          id: 'rental-1',
+          name: 'Sandhurst Suite',
+          recurrence: 'Monthly',
+          recurrenceEndDate: '2027-12-31',
+          recurrenceGroupId: 'grp-1',
+        },
+        created_at: '2026-12-01T00:00:00Z',
+        updated_at: '2026-12-01T00:00:00Z',
+      } as any,
+    ]);
+
+    expect(restored.recurrence).toBe('Monthly');
+    expect(restored.recurrenceEndDate).toBe('2027-12-31');
+    expect(restored.recurrenceGroupId).toBe('grp-1');
+    expect((restored.linkedEntity as any).recurrence).toBeUndefined();
+    expect((restored.linkedEntity as any).recurrenceEndDate).toBeUndefined();
+    expect((restored.linkedEntity as any).recurrenceGroupId).toBeUndefined();
+
+    // Disabling recurrence stays disabled after re-mapping and re-unmapping
+    const [remapped] = migrateModule.mapTasks(
+      [{ ...restored, recurrence: 'None' }],
+      TEST_USER_ID
+    );
+    const [reunmapped] = unmapTasks([
+      { ...remapped, recurrence: 'None', recurrence_end_date: null, recurrence_group_id: null } as any,
+    ]);
+    expect(reunmapped.recurrence).toBe('None');
+    expect(reunmapped.recurrenceEndDate).toBeUndefined();
+    expect(reunmapped.recurrenceGroupId).toBeUndefined();
+  });
+
+  it('unmaps municipal_directory from profiles row and falls back cleanly on null; resetToDemoData resets it (S3-03)', () => {
+    const customDirectory = [
+      ...INITIAL_MUNICIPAL_DIRECTORY,
+      {
+        id: 'muni-custom-cloud',
+        municipality: 'Ekurhuleni Test',
+        city: 'Kempton Park',
+        province: 'Gauteng',
+        department: 'Revenue',
+        email: 'rev@ekurhuleni-test.gov.za',
+        isCustom: true,
+      },
+    ];
+
+    const populated = unmapProfile({
+      id: TEST_USER_ID,
+      user_id: TEST_USER_ID,
+      entity_name: 'Cloud Co',
+      municipal_directory: customDirectory,
+    } as any);
+    expect(populated.municipalDirectory).toEqual(customDirectory);
+
+    const empty = unmapProfile({
+      id: TEST_USER_ID,
+      user_id: TEST_USER_ID,
+      entity_name: 'Cloud Co',
+      municipal_directory: null,
+    } as any);
+    expect(empty.municipalDirectory).toBeUndefined();
+
+    usePortfolioStore.setState({ municipalDirectory: customDirectory as any });
+    usePortfolioStore.getState().resetToDemoData();
+    expect(usePortfolioStore.getState().municipalDirectory).toEqual(INITIAL_MUNICIPAL_DIRECTORY);
   });
 });

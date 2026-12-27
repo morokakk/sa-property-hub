@@ -39,6 +39,7 @@ export const SYNCED_SLICE_KEYS = [
   'funding',
   'suppliers',
   'tasks',
+  'municipalDirectory',
   'liquidCapitalReserve',
   'investorProfile',
   'rentalForecastView',

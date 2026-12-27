@@ -470,36 +470,45 @@ export const createRentalSlice: StateCreator<
     }),
 
   deleteRental: (id) =>
-    set((state) => ({
-      rentals: state.rentals.filter((r) => r.id !== id),
-      tasks: state.tasks.filter((t) => t.linkedEntity?.id !== id),
-      proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
-      funding: (state.funding || []).map((f) =>
-        f.linkedDealId === id
-          ? { ...f, linkedDealId: undefined, linkedDealName: undefined }
-          : f
-      ),
-      developments: (state.developments || []).map((dev) => {
-        const hasMatch = (dev.units || []).some((u) => u.graduatedRentalId === id);
-        if (!hasMatch) return dev;
-        return {
-          ...dev,
-          units: (dev.units || []).map((u) =>
-            u.graduatedRentalId === id ? { ...u, graduatedRentalId: undefined } : u
-          ),
-        };
-      }),
-      flips: (state.flips || []).map((flip) => {
-        const clearConverted = flip.convertedToRentalId === id;
-        const clearLinked = flip.linkedRentalPropertyId === id;
-        if (!clearConverted && !clearLinked) return flip;
-        return {
-          ...flip,
-          ...(clearConverted ? { convertedToRentalId: undefined } : {}),
-          ...(clearLinked ? { linkedRentalPropertyId: undefined } : {}),
-        };
-      }),
-    })),
+    set((state) => {
+      const deletedRental = state.rentals.find((r) => r.id === id);
+      const remainingRentals = state.rentals.filter((r) => r.id !== id);
+      return {
+        rentals: remainingRentals,
+        tasks: state.tasks.filter((t) => t.linkedEntity?.id !== id),
+        proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
+        funding: (state.funding || []).map((f) =>
+          f.linkedDealId === id
+            ? { ...f, linkedDealId: undefined, linkedDealName: undefined }
+            : f
+        ),
+        developments: (state.developments || []).map((dev) => {
+          const hasMatch = (dev.units || []).some((u) => u.graduatedRentalId === id);
+          if (!hasMatch) return dev;
+          return {
+            ...dev,
+            units: (dev.units || []).map((u) =>
+              u.graduatedRentalId === id ? { ...u, graduatedRentalId: undefined } : u
+            ),
+          };
+        }),
+        flips: (state.flips || []).map((flip) => {
+          const clearConverted = flip.convertedToRentalId === id;
+          const clearLinked = flip.linkedRentalPropertyId === id;
+          const matchesDeletedOrigin = deletedRental?.convertedFromFlipId === flip.id;
+          if (!clearConverted && !clearLinked && !matchesDeletedOrigin) return flip;
+          const remainingGraduatedUnits = remainingRentals
+            .filter((r) => r.convertedFromFlipId === flip.id)
+            .reduce((s, r) => s + Math.max(1, r.numberOfUnits || r.leases?.length || 1), 0);
+          return {
+            ...flip,
+            ...(clearConverted ? { convertedToRentalId: undefined } : {}),
+            ...(clearLinked ? { linkedRentalPropertyId: undefined } : {}),
+            graduatedUnitsCount: remainingGraduatedUnits > 0 ? remainingGraduatedUnits : undefined,
+          };
+        }),
+      };
+    }),
 
   addMaintenanceLog: (rentalId, log) =>
     set((state) => ({

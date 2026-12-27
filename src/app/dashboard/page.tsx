@@ -547,7 +547,7 @@ export default function GlobalDashboardPage() {
             ) : (
               <div data-sensitive="true" className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {activeRentals.map((rental) => {
-                  const { netMonthlyCashflowZAR: netMonthly } = calculateRentalCashflow(rental);
+                  const { netMonthlyCashflowZAR: netMonthly, totalGrossIncomeZAR } = calculateRentalCashflow(rental);
                   const arrearsInfo = calculatePropertyArrears(rental);
                   const totalArrears = Math.max(0, arrearsInfo.totalArrearsZAR);
                   const hasArrears = totalArrears > 0;
@@ -569,7 +569,7 @@ export default function GlobalDashboardPage() {
                           <p className="text-[11px] text-slate-500 truncate mt-0.5">
                             {(rental.leases?.length || 0) > 1 ? (
                               <span className="font-medium text-slate-700">
-                                {rental.leases.length} Units • {rental.leases.filter((l) => l.status === 'Occupied').length} Occupied • {formatZAR(rental.leases.filter((l) => l.status === 'Occupied').reduce((s, l) => s + l.monthlyRentZAR, 0))}/mo
+                                {rental.leases.length} Units • {rental.leases.filter((l) => l.status !== 'Vacant').length} Occupied • {formatZAR(rental.leases.filter((l) => l.status !== 'Vacant').reduce((s, l) => s + l.monthlyRentZAR, 0))}/mo
                               </span>
                             ) : (
                               <>Tenant: <span className="font-medium text-slate-700">{rental.leases?.[0]?.tenantName}</span> (Lease to {formatDate(rental.leases?.[0]?.leaseEndDate || '')})</>
@@ -597,7 +597,7 @@ export default function GlobalDashboardPage() {
                         <div>
                           <span className="text-[10px] uppercase font-semibold text-slate-400 block">Gross Rent</span>
                           <span className="font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                            <span>{formatZAR(rental.monthlyGrossRentZAR)}</span>
+                            <span>{formatZAR(totalGrossIncomeZAR)}</span>
                             <span className="ml-0.5 text-[10px] font-normal text-slate-400">/mo</span>
                           </span>
                         </div>

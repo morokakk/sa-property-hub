@@ -6,6 +6,10 @@ import {
   syncFundingTasks,
   syncFundingDelayNoticeTask,
 } from '../utils/taskSync';
+import {
+  computeFundingFacilityBalances,
+  isActiveSeniorDevFacility,
+} from '@/lib/calculations/fundingBalances';
 
 export const createFundingSlice: StateCreator<
   RootStoreState,
@@ -26,9 +30,74 @@ export const createFundingSlice: StateCreator<
       const prev = state.funding.find((f) => f.id === id);
       if (!prev) return state;
 
-      const next: FundingSource = { ...prev, ...updates };
+      let next: FundingSource = { ...prev, ...updates };
+      if (
+        updates.drawnAmountZAR === undefined &&
+        (updates.tranches !== undefined ||
+          updates.capitalAmountZAR !== undefined ||
+          updates.status !== undefined)
+      ) {
+        const recomputed = computeFundingFacilityBalances({
+          ...next,
+          drawnAmountZAR: undefined,
+        }).drawnZAR;
+        next = { ...next, drawnAmountZAR: recomputed };
+      }
+
+      const nextFlips =
+        next.linkedDealId !== prev.linkedDealId
+          ? state.flips.map((f) => {
+              const hasId = (f.linkedFundingIds || []).includes(id);
+              if (f.id === next.linkedDealId && !hasId) {
+                return { ...f, linkedFundingIds: [...(f.linkedFundingIds || []), id] };
+              }
+              if (f.id !== next.linkedDealId && hasId) {
+                return {
+                  ...f,
+                  linkedFundingIds: (f.linkedFundingIds || []).filter((fid) => fid !== id),
+                };
+              }
+              return f;
+            })
+          : state.flips;
+
+      const nextDrawn = computeFundingFacilityBalances(next).drawnZAR;
+      const nextIsSeniorActive = isActiveSeniorDevFacility(next);
+      const nextDevelopments = state.developments.map((d) => {
+        if (d.linkedFundingSourceId === id && next.linkedDealId !== d.id) {
+          return { ...d, linkedFundingSourceId: undefined };
+        }
+        if (next.linkedDealId === d.id) {
+          const isAlreadyPrimary = d.linkedFundingSourceId === id;
+          const hasOtherSeniorDebt =
+            Boolean(d.linkedFundingSourceId && d.linkedFundingSourceId !== id) ||
+            (!isAlreadyPrimary &&
+              ((d.developmentFacilityDrawnZAR || 0) > 0 ||
+                (d.developmentFacilityLimitZAR || 0) > 0));
+          if (isAlreadyPrimary) {
+            if (next.status === 'Settled') return d;
+            return {
+              ...d,
+              developmentFacilityLimitZAR: next.capitalAmountZAR,
+              developmentFacilityDrawnZAR: nextDrawn,
+            };
+          }
+          if (nextIsSeniorActive && !hasOtherSeniorDebt) {
+            return {
+              ...d,
+              linkedFundingSourceId: id,
+              developmentFacilityLimitZAR: next.capitalAmountZAR,
+              developmentFacilityDrawnZAR: nextDrawn,
+            };
+          }
+        }
+        return d;
+      });
+
       return {
         funding: state.funding.map((f) => (f.id === id ? next : f)),
+        flips: nextFlips,
+        developments: nextDevelopments,
         tasks: syncFundingTasks(state.tasks, next, prev),
       };
     }),

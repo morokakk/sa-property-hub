@@ -18,6 +18,14 @@ import {
   calculateRentalSec11aTax,
 } from '@/lib/calculations/rentals';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
+import {
+  computeFundingFacilityBalances,
+  isActiveSeniorDevFacility,
+} from '@/lib/calculations/fundingBalances';
+import {
+  isFundingLinkedToDevelopment,
+  isUnallocatedLiquidityFacility,
+} from '@/lib/calculations/entityLinks';
 import { usePortfolioStore } from '../usePortfolioStore';
 
 import { computeEquityAlerts } from './equityAlertsSelector';
@@ -54,40 +62,29 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
     (sum, r) => sum + (r.outstandingBondBalanceZAR || 0),
     0
   );
-  const totalFlipValue = activeFlips.reduce(
-    (sum, f) => sum + (f.targetExitPriceZAR || 0),
-    0
-  );
+  const totalFlipValue = activeFlips.reduce((sum, f) => {
+    const exitPrice = f.targetExitPriceZAR || 0;
+    const totalUnits = Math.max(1, f.numberOfUnits || 1);
+    const graduated = Math.max(0, f.graduatedUnitsCount || 0);
+    if (graduated > 0 && totalUnits > 1) {
+      const remainingShare = Math.max(0, (totalUnits - graduated) / totalUnits);
+      return sum + Math.round(exitPrice * remainingShare);
+    }
+    return sum + exitPrice;
+  }, 0);
   // Active drawn capital from newly secured general liquidity funding sources (e.g. general liquidity lines, unallocated facilities)
   // Excludes deal-linked facilities whose proceeds were utilized to acquire specific properties, and excludes seed facilities.
   const newlyDrawnCapital = funding
-    .filter(
-      (f) =>
-        f &&
-        f.id !== 'fund-1' &&
-        f.id !== 'fund-2' &&
-        f.id !== 'fund-standby' &&
-        f.id !== 'fund-standby-1' &&
-        f.status !== 'Standby' &&
-        f.status !== 'Settled' &&
-        f.fundingType !== 'Phased Own-Cash (Brick-by-Brick)' &&
-        f.fundingType !== 'Bank Bond' &&
-        (!f.linkedDealId ||
-          f.linkedDealName === 'General Portfolio Liquidity' ||
-          f.linkedDealName === 'General Operational Reserve' ||
-          f.linkedDealName === 'Liquid Operational Reserve')
-    )
-    .reduce((sum, f) => {
-      let drawn = 0;
-      if (typeof f.drawnAmountZAR === 'number') {
-        drawn = Math.max(0, f.drawnAmountZAR);
-      } else if (f.tranches && f.tranches.length > 0) {
-        drawn = f.tranches.filter((t) => t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
-      } else if (f.status === 'Active' || f.status === 'Accruing' || f.status === 'Matured') {
-        drawn = f.capitalAmountZAR || 0;
+    .filter((f) => {
+      if (!f || f.id === 'fund-1' || f.id === 'fund-2' || f.id === 'fund-standby' || f.id === 'fund-standby-1') {
+        return false;
       }
-      return sum + Math.max(0, drawn - (f.totalRepaidZAR || 0));
-    }, 0);
+      return (
+        computeFundingFacilityBalances(f).isInterestBearingExternalDebt &&
+        isUnallocatedLiquidityFacility(f)
+      );
+    })
+    .reduce((sum, f) => sum + computeFundingFacilityBalances(f).outstandingBalanceZAR, 0);
 
   const developments = state?.developments || [];
   const activeDevelopments = developments.filter((d) => d && d.currentPhase !== 'Completed');
@@ -115,24 +112,45 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
     0
   );
 
-  // Development loan liability not already represented by a linked non-Bank-Bond FundingSource
-  // in `funding` or already graduated onto an active RentalProperty's outstanding bond balance.
-  const unlinkedDevelopmentLiabilities = activeDevelopments
-    .filter(
-      (d) =>
-        !funding.some(
-          (f) =>
-            f &&
-            f.fundingType !== 'Bank Bond' &&
-            (f.id === d.linkedFundingSourceId || f.linkedDealId === d.id)
-        ) &&
-        !activeRentals.some(
-          (r) =>
-            r.convertedFromDevelopmentId === d.id &&
-            (r.outstandingBondBalanceZAR || 0) > 0
-        )
-    )
-    .reduce((sum, d) => sum + Math.max(0, (d.developmentFacilityDrawnZAR || 0) - (d.developmentFacilityRepaidZAR || 0)), 0);
+  // Precompute active graduated rental bond balances per originating development so
+  // hybrid/partial graduations never double-count debt across developments, funding, and rentals.
+  const activeGraduatedBondsByDev = new Map<string, number>();
+  for (const r of activeRentals) {
+    if (r.convertedFromDevelopmentId) {
+      const prev = activeGraduatedBondsByDev.get(r.convertedFromDevelopmentId) || 0;
+      activeGraduatedBondsByDev.set(
+        r.convertedFromDevelopmentId,
+        prev + Math.max(0, r.outstandingBondBalanceZAR || 0)
+      );
+    }
+  }
+
+  // Development loan liability not already represented by a linked active external senior FundingSource
+  // in `funding` or already graduated onto a RentalProperty (including sold/paid-off graduated rentals).
+  const unlinkedDevelopmentLiabilities = activeDevelopments.reduce((sum, d) => {
+    const hasActiveExternalFacility = funding.some(
+      (f) => isFundingLinkedToDevelopment(f, d) && isActiveSeniorDevFacility(f)
+    );
+    if (hasActiveExternalFacility) return sum;
+
+    const units = d.units || [];
+    const allUnitsSettledOrGraduated =
+      units.length > 0 &&
+      units.every((u) => u.status === 'Sold & Transferred' || Boolean(u.graduatedRentalId));
+    const hasAnyGraduatedRental = rentals.some(
+      (r) => r && r.convertedFromDevelopmentId === d.id
+    );
+    if (allUnitsSettledOrGraduated && hasAnyGraduatedRental) {
+      return sum;
+    }
+
+    const devOutstanding = Math.max(
+      0,
+      (d.developmentFacilityDrawnZAR || 0) - (d.developmentFacilityRepaidZAR || 0)
+    );
+    const graduatedBonds = activeGraduatedBondsByDev.get(d.id) || 0;
+    return sum + Math.max(0, devOutstanding - graduatedBonds);
+  }, 0);
   const totalDevelopmentLiabilities = totalDevelopmentDebtLiability;
 
   const liquidCapitalReserve = (state?.liquidCapitalReserve || 0) + newlyDrawnCapital;
@@ -144,48 +162,40 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
   const unallocatedFundingReserve = funding
     .filter(
       (f) =>
-        f &&
-        (!f.linkedDealId ||
-          f.linkedDealName === 'General Portfolio Liquidity' ||
-          f.linkedDealName === 'General Operational Reserve' ||
-          f.linkedDealName === 'Liquid Operational Reserve') &&
+        isUnallocatedLiquidityFacility(f) &&
         f.fundingType !== 'Phased Own-Cash (Brick-by-Brick)' &&
         (f.status === 'Active' || f.status === 'Accruing' || f.status === 'Standby')
     )
     .reduce((sum, f) => {
-      if (f.status === 'Standby') {
-        // Full facility is available undrawn
-        return sum + Math.max(0, (f.capitalAmountZAR || 0) - (f.totalRepaidZAR || 0));
-      }
-      if (f.tranches && f.tranches.length > 0) {
-        // Only undrawn tranches are available
-        return sum + f.tranches.filter((t) => !t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
+      const balances = computeFundingFacilityBalances(f);
+      if (f.status === 'Standby' || balances.hasTranches) {
+        return sum + balances.undrawnZAR;
       }
       return sum;
     }, 0);
 
-  // Private funding liability calculated strictly from drawn capital minus repayments (undrawn tranches, standby lines, settled facilities, Bank Bonds, and Phased Own-Cash carry R 0 external private debt)
-  const totalPrivateFundingLiability = funding
-    .filter(
-      (f) =>
-        f &&
-        f.status !== 'Settled' &&
-        f.fundingType !== 'Phased Own-Cash (Brick-by-Brick)' &&
-        f.fundingType !== 'Bank Bond'
-    )
-    .reduce((sum, f) => {
-      let drawn = 0;
-      if (f.status === 'Standby') {
-        drawn = 0;
-      } else if (typeof f.drawnAmountZAR === 'number') {
-        drawn = Math.max(0, f.drawnAmountZAR);
-      } else if (f.tranches && f.tranches.length > 0) {
-        drawn = f.tranches.filter((t) => t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
-      } else if (f.status === 'Active' || f.status === 'Accruing' || f.status === 'Matured') {
-        drawn = f.capitalAmountZAR || 0;
+  // Private funding liability calculated strictly from drawn capital minus repayments (undrawn tranches, standby lines, settled facilities, Bank Bonds, and Phased Own-Cash carry R 0 external private debt).
+  // For partially graduated developments, subtract each development's active graduated rental bonds at most once.
+  const remainingDevBondOffset = new Map<string, number>(activeGraduatedBondsByDev);
+  const totalPrivateFundingLiability = funding.reduce((sum, f) => {
+    if (!f) return sum;
+    const balances = computeFundingFacilityBalances(f);
+    if (!balances.isInterestBearingExternalDebt) return sum;
+    let netLiability = balances.outstandingBalanceZAR;
+    if (netLiability <= 0) return sum;
+
+    const linkedActiveDev = activeDevelopments.find((d) => isFundingLinkedToDevelopment(f, d));
+    if (linkedActiveDev) {
+      const remainingOffset = remainingDevBondOffset.get(linkedActiveDev.id) || 0;
+      if (remainingOffset > 0) {
+        const appliedOffset = Math.min(netLiability, remainingOffset);
+        netLiability -= appliedOffset;
+        remainingDevBondOffset.set(linkedActiveDev.id, remainingOffset - appliedOffset);
       }
-      return sum + Math.max(0, drawn - (f.totalRepaidZAR || 0));
-    }, 0);
+    }
+
+    return sum + netLiability;
+  }, 0);
 
   const totalFundingLiabilities = totalPrivateFundingLiability + totalBondLiabilities + unlinkedDevelopmentLiabilities;
   const netEquity = totalGrossAssetValue - totalFundingLiabilities;

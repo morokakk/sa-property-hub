@@ -126,7 +126,7 @@ export function mapDevelopmentToProposalDeal(
     primaryFunderType: (linkedFunding?.fundingType || 'Private Lender') as any,
     coFundersNotes: linkedFunding?.notes || '',
     promisedReturnType: (linkedFunding?.returnTermsType || 'Fixed Interest') as ReturnTermType,
-    promisedReturnRatePercent: linkedFunding?.returnRatePercent || 13.5,
+    promisedReturnRatePercent: linkedFunding?.returnRatePercent ?? 13.5,
     promisedPayoutSchedule: (linkedFunding?.paymentSchedule || 'Monthly Interest') as any,
     securityOffered: linkedFunding?.securityOffered || '1st Covering Mortgage Bond over Land & Works',
     monthlyRent: fin.retainedMonthlyGrossRentZAR,

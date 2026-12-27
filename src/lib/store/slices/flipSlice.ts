@@ -14,7 +14,7 @@ import {
   syncFlipTasks,
   cleanupCompletedFlipAutoTasks,
 } from '../utils/taskSync';
-import { calculateFlipFinancials } from '@/lib/calculations/flips';
+import { calculateFlipFinancials, getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
 import { calculateAgencyCommission, reconcilePropertyStatus } from '@/lib/calculations/rentals';
 import { calculateBondPrincipalFromRepayment } from '@/lib/calculations/propertyMetrics';
 import { omitDealOverride } from '@/lib/proposalCopy';
@@ -171,10 +171,11 @@ export const createFlipSlice: StateCreator<
     set((state) => ({
       flips: state.flips.map((f) => {
         if (f.id !== flipId) return f;
+        const tempId = `boq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const draftItem: BOQItem = { ...item, id: tempId };
         const newItem: BOQItem = {
-          ...item,
-          id: `boq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          varianceZAR: (item.actualCostZAR || 0) - (item.baselineTotalZAR || 0),
+          ...draftItem,
+          varianceZAR: getEffectiveBoqItemCostZAR(draftItem) - (draftItem.baselineTotalZAR || 0),
         };
         return {
           ...f,
@@ -193,7 +194,7 @@ export const createFlipSlice: StateCreator<
             if (item.id !== boqId) return item;
             const updated = { ...item, ...updates };
             updated.varianceZAR =
-              (updated.actualCostZAR || 0) - (updated.baselineTotalZAR || 0);
+              getEffectiveBoqItemCostZAR(updated) - (updated.baselineTotalZAR || 0);
             return updated;
           }),
         };

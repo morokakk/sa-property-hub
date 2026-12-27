@@ -31,6 +31,7 @@ import {
   INITIAL_TASKS,
   INITIAL_SUPPLIERS,
   INITIAL_INVESTOR_PROFILE,
+  INITIAL_MUNICIPAL_DIRECTORY,
 } from '@/lib/store/initialData';
 import { supabase } from '@/lib/supabaseClient';
 import type {
@@ -1716,6 +1717,144 @@ describe('migrateToCloud Execution Engine', () => {
       expect(unmapped[0].drawnAmountZAR).toBe(0);
       expect(unmapped[1].drawnAmountZAR).toBe(1_250_000);
       expect(unmapped[2].drawnAmountZAR).toBeUndefined();
+    });
+  });
+
+  describe('Batch A Mapper Parity (S3-01, S3-02, S3-03)', () => {
+    it('packs OpportunityDeal 6 underwriting fields and strips stale linkedEntity recurrence keys on mapTasks (S3-01, S3-02)', () => {
+      const opp: OpportunityDeal = {
+        id: 'opp-s301',
+        title: '12-Unit Block',
+        address: '10 Main St',
+        city: 'Johannesburg',
+        province: 'Gauteng',
+        source: 'Direct Owner',
+        openMarketValueZAR: 8_000_000,
+        purchasePrice: 6_000_000,
+        builtInEquityZAR: 2_000_000,
+        builtInEquityPercent: 25,
+        estimatedRehabCost: 0,
+        monthlyRentalEstimate: 90_000,
+        monthlyLevies: 0,
+        monthlyRatesTaxes: 4_000,
+        monthlyMaintenanceReserveZAR: 1_500,
+        monthlyPrepaidVendingFeeZAR: 250,
+        numberOfUnits: 12,
+        floorAreaSqm: 720,
+        isVatInclusiveDeveloperSale: true,
+        tenantPlacementFeePercent: 8,
+        annualInsurance: 12_000,
+        managementFeePercent: 8,
+        vacancyRatePercent: 5,
+        targetExitPrice: 8_000_000,
+        exitCommissionPercent: 5.75,
+        holdingPeriodMonths: 12,
+        strategy: 'Rental',
+        monthlyHoldingCostZAR: 0,
+        monthlyBondPaymentZAR: 0,
+        monthlyOtherHoldingCostZAR: 0,
+        loanToValuePercent: 80,
+        bondLTV: 80,
+        depositZAR: 0,
+        interestRatePercent: 11.75,
+        loanTermYears: 20,
+        annualCapitalGrowthPercent: 5,
+        annualRentalEscalationPercent: 6,
+        annualExpenseInflationPercent: 6,
+        bondTermYears: 20,
+        auctioneerCommissionZAR: 0,
+        municipalArrearsZAR: 0,
+        grossYield: 10,
+        capRate: 8,
+        netRoi: 12,
+        monthlyCashFlow: 0,
+        initialCapitalRequired: 0,
+        projectedFlipNetProfit: 0,
+        projectedFlipRoi: 0,
+        fundingRequiredZAR: 0,
+        capitalRaisedZAR: 0,
+        promisedReturnRatePercent: 0,
+        amenityScorecard: {} as any,
+        costs: {} as any,
+        ancillaryIncomes: [],
+        status: 'Screening',
+        createdAt: '2026-12-01T00:00:00Z',
+      };
+      const [mappedOpp] = mapOpportunities([opp], TEST_USER_ID);
+      expect(mappedOpp.costs).toMatchObject({
+        numberOfUnits: 12,
+        floorAreaSqm: 720,
+        isVatInclusiveDeveloperSale: true,
+        monthlyMaintenanceReserveZAR: 1_500,
+        monthlyPrepaidVendingFeeZAR: 250,
+        tenantPlacementFeePercent: 8,
+      });
+
+      const disabledWithStaleLinked: TaskItem = {
+        id: 'task-stale-rec',
+        title: 'One-off inspection',
+        dueDate: '2026-12-30',
+        priority: 'Medium',
+        status: 'Pending',
+        recurrence: 'None',
+        linkedEntity: {
+          type: 'general',
+          name: 'General',
+          recurrence: 'Monthly',
+          recurrenceEndDate: '2027-06-30',
+          recurrenceGroupId: 'grp-stale',
+        } as any,
+        createdAt: '2026-12-01T00:00:00Z',
+      };
+      const [mappedTask] = mapTasks([disabledWithStaleLinked], TEST_USER_ID);
+      expect((mappedTask.linked_entity as any).recurrence).toBeUndefined();
+      expect((mappedTask.linked_entity as any).recurrenceEndDate).toBeUndefined();
+      expect((mappedTask.linked_entity as any).recurrenceGroupId).toBeUndefined();
+    });
+
+    it('serializes municipalDirectory in mapProfile and marks customized directory as non-stock-demo (S3-03)', () => {
+      const customDirectory = [
+        ...INITIAL_MUNICIPAL_DIRECTORY,
+        {
+          id: 'muni-custom-1',
+          municipality: 'City of Test',
+          city: 'Johannesburg',
+          province: 'Gauteng',
+          department: 'Billing',
+          email: 'billing@test.gov.za',
+          isCustom: true,
+        },
+      ];
+
+      const profileRow = mapProfile(
+        INITIAL_INVESTOR_PROFILE,
+        { municipalDirectory: customDirectory as any },
+        TEST_USER_ID,
+        'investor@test.co.za'
+      );
+      expect(profileRow.municipal_directory).toEqual(customDirectory);
+
+      const defaultProfileRow = mapProfile(
+        INITIAL_INVESTOR_PROFILE,
+        {},
+        TEST_USER_ID,
+        'investor@test.co.za'
+      );
+      expect(defaultProfileRow.municipal_directory).toBeNull();
+
+      expect(
+        isStockDemoState({
+          rentals: INITIAL_RENTALS,
+          flips: INITIAL_FLIPS,
+          developments: INITIAL_DEVELOPMENTS,
+          opportunities: INITIAL_OPPORTUNITIES,
+          funding: INITIAL_FUNDING,
+          tasks: INITIAL_TASKS,
+          suppliers: INITIAL_SUPPLIERS,
+          investorProfile: INITIAL_INVESTOR_PROFILE,
+          municipalDirectory: customDirectory as any,
+        })
+      ).toBe(false);
     });
   });
 });

@@ -27,6 +27,8 @@ import {
 } from '@/lib/calculations/developments';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
+import { isFundingLinkedToDevelopment } from '@/lib/calculations/entityLinks';
+import { isActiveSeniorDevFacility } from '@/lib/calculations/fundingBalances';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import { cloneDealOverride, omitDealOverride } from '@/lib/proposalCopy';
 
@@ -215,13 +217,22 @@ export const createDevelopmentSlice: StateCreator<
           : u
       );
 
+      // Check whether this sale settles the final for-sale unit while retained units are already graduated onto a RentalProperty
+      const hasRemainingUnsoldForSaleUnits = updatedUnits.some(
+        (u) => u.status !== 'Retained for Rental' && u.status !== 'Sold & Transferred'
+      );
+      const hasGraduatedRetainedUnit = updatedUnits.some((u) => Boolean(u.graduatedRentalId));
+      const graduatedRental = hasGraduatedRetainedUnit
+        ? state.rentals.find((r) => r.convertedFromDevelopmentId === dev.id && r.status !== 'Sold')
+        : undefined;
+
       // Update linked funding source if exists
       let nextTasks = state.tasks;
       const updatedFunding = state.funding.map((f) => {
         const isTargetFacility = dev.linkedFundingSourceId
           ? f.id === dev.linkedFundingSourceId
-          : f.linkedDealId === dev.id;
-        if (isTargetFacility) {
+          : isFundingLinkedToDevelopment(f, dev);
+        if (isTargetFacility && (f.id === dev.linkedFundingSourceId || isActiveSeniorDevFacility(f))) {
           const updatedRepaid = (f.totalRepaidZAR || 0) + debtPayment;
           const nextDrawn =
             drawnDebt > 0 ? drawnDebt : (f.drawnAmountZAR ?? f.capitalAmountZAR ?? 0);
@@ -229,11 +240,23 @@ export const createDevelopmentSlice: StateCreator<
           if (isSettled) {
             nextTasks = cleanupSettledFundingAutoTasks(nextTasks, f.id);
           }
+          const shouldTransitionToBankBond =
+            !isSettled &&
+            !hasRemainingUnsoldForSaleUnits &&
+            hasGraduatedRetainedUnit &&
+            Boolean(graduatedRental);
           return {
             ...f,
             drawnAmountZAR: drawnDebt > 0 ? drawnDebt : f.drawnAmountZAR,
             totalRepaidZAR: updatedRepaid,
             status: isSettled ? ('Settled' as const) : f.status,
+            ...(shouldTransitionToBankBond && graduatedRental
+              ? {
+                  fundingType: 'Bank Bond' as const,
+                  linkedDealId: graduatedRental.id,
+                  linkedDealName: graduatedRental.title,
+                }
+              : {}),
           };
         }
         return f;
@@ -297,7 +320,13 @@ export const createDevelopmentSlice: StateCreator<
     const newRentalId = `rental-dev-${dev.id}-${Date.now()}`;
 
     const financials = calculateDevelopmentFinancials(dev);
-    const residualDebtForRental = financials.remainingDebtOnRetainedUnitsZAR;
+    const priorGraduatedBondsZAR = get()
+      .rentals.filter((r) => r.convertedFromDevelopmentId === dev.id)
+      .reduce((sum, r) => sum + Math.max(0, r.outstandingBondBalanceZAR || 0), 0);
+    const residualDebtForRental = Math.max(
+      0,
+      financials.remainingDebtOnRetainedUnitsZAR - priorGraduatedBondsZAR
+    );
     const hasRemainingUnsoldForSaleUnits = (dev.units || []).some(
       (u) => u.status !== 'Retained for Rental' && u.status !== 'Sold & Transferred'
     );

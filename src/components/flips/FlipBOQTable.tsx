@@ -62,6 +62,10 @@ export function FlipBOQTable({
     return acc + Math.max(0, retail - getEffectiveBoqItemCostZAR(i));
   }, 0);
   const contingencyBufferZAR = Math.max(0, flip.baselineRenovationBudgetZAR - totalActualCostZAR);
+  const effectivePerUnitCostZAR = Math.round(
+    (boqItems.length > 0 ? totalActualCostZAR : (flip.baselineRenovationBudgetZAR || 0)) /
+      Math.max(1, flip.numberOfUnits || 1)
+  );
 
   const completedCount = boqItems.filter((i) => i.status === 'Completed').length;
   const inProgressCount = boqItems.filter((i) => i.status === 'In Progress').length;
@@ -385,7 +389,7 @@ export function FlipBOQTable({
                 <div>{formatZAR(totalActualCostZAR)}</div>
                 {(flip.numberOfUnits || 1) > 1 && (
                   <div className="text-[10px] font-semibold text-slate-500">
-                    {formatZAR(Math.round((totalActualCostZAR || flip.baselineRenovationBudgetZAR || 0) / Math.max(1, flip.numberOfUnits || 1)), { compact: true })} / unit
+                    {formatZAR(effectivePerUnitCostZAR, { compact: true })} / unit
                   </div>
                 )}
               </td>

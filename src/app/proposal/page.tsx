@@ -8,11 +8,14 @@ import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
 import {
   generateLongTermProjection,
+  generateRentalLongTermProjection,
+  calculateRentalCashflow,
   calculateMonthlyBondRepayment,
   calculateDealDscr,
   calculateRateShockScenarios,
   calculatePaydownImpact,
 } from '@/lib/calculations/propertyMetrics';
+import { calculateFlipFinancials } from '@/lib/calculations/flips';
 import { formatProposalPitchForWhatsApp } from '@/lib/whatsappFormatter';
 import LongTermProjectionChart from '@/components/analytics/LongTermProjectionChart';
 import RateShockStrip from '@/components/analytics/RateShockStrip';
@@ -124,6 +127,7 @@ function getLinkedFundingDetails(
   dealTitle: string,
   fundingList: FundingSource[],
   staticDeal: {
+    linkedFundingIds?: string[];
     fundingRequiredZAR?: number;
     capitalRaisedZAR?: number;
     primaryFunderName?: string;
@@ -145,8 +149,12 @@ function getLinkedFundingDetails(
 ): LinkedFundingResult {
   const linked = fundingList.filter(
     (f) =>
-      f.linkedDealId === dealId ||
-      (f.linkedDealName && f.linkedDealName.trim().toLowerCase() === dealTitle.trim().toLowerCase())
+      f.status !== 'Standby' &&
+      f.status !== 'Settled' &&
+      (f.status as string) !== 'Repaid' &&
+      (f.linkedDealId === dealId ||
+        (staticDeal.linkedFundingIds || []).includes(f.id) ||
+        (f.linkedDealName && f.linkedDealName.trim().toLowerCase() === dealTitle.trim().toLowerCase()))
   );
 
   const totalLedgerSecured = linked.reduce((sum, f) => sum + (f.capitalAmountZAR || 0), 0);
@@ -256,7 +264,16 @@ function ProposalGeneratorContent() {
   // Combine Flips, Opportunities, and Active Rentals as pitch candidates
   const allDeals = useMemo(() => [
     ...flips.map((f) => {
+      const linkedFlipFunding = funding.filter(
+        (fs) => fs && (fs.linkedDealId === f.id || (f.linkedFundingIds || []).includes(fs.id))
+      );
+      const flipFin = calculateFlipFinancials(
+        f,
+        investorProfile?.defaultBondCancellationFeeZAR ?? 5200,
+        linkedFlipFunding
+      );
       const fundingDetails = getLinkedFundingDetails(f.id, f.title, funding, {
+        linkedFundingIds: f.linkedFundingIds,
         fundingRequiredZAR: f.fundingRequiredZAR,
         capitalRaisedZAR: f.capitalRaisedZAR,
         primaryFunderName: f.primaryFunderName,
@@ -306,11 +323,11 @@ function ProposalGeneratorContent() {
           compositeScore: 12,
         },
         acquisitionCosts: f.acquisitionCostsZAR,
-        renovationBudget: f.baselineRenovationBudgetZAR,
+        renovationBudget: flipFin.effectiveRenoCostZAR,
         strategy: f.strategy ?? 'Flip',
         source: f.source ?? 'Private Agent',
         auctioneerCommission: 0,
-        municipalArrears: 0,
+        municipalArrears: flipFin.totalMunicipalClearanceOutlayZAR,
         auctionReservePriceZAR: undefined,
         isNoReserveAuction: undefined,
         sheriffVatRegistered: undefined,
@@ -321,7 +338,8 @@ function ProposalGeneratorContent() {
         auctionRegistrationFeeZAR: undefined,
         isSection13Eligible: false,
         holdingDurationMonths: f.estimatedDurationMonths ?? 6,
-        exitCommissionPercent: f.exitCommissionPercent ?? 5.75,
+        exitCommissionPercent: flipFin.exitCommissionPercent,
+        flipFinancials: flipFin,
         bondCancellationFeeZAR: f.bondCancellationFeeZAR,
         earlyTerminationNoticeGiven: f.earlyTerminationNoticeGiven,
         earlyTerminationPenaltyZAR: f.earlyTerminationPenaltyZAR,
@@ -603,7 +621,7 @@ function ProposalGeneratorContent() {
         monthlyRent: holdingCosts.grossRentZAR,
         monthlyLevies: holdingCosts.monthlyLevies,
         monthlyRates: holdingCosts.monthlyRates,
-        annualInsurance: r.annualBuildingInsuranceZAR ?? 7_200,
+        annualInsurance: r.propertyType === 'Freehold House' ? (r.annualBuildingInsuranceZAR ?? 0) : 0,
         managementFeePercent: r.agencyCommissionPercent ?? 8,
         agencyVatApplicable: r.agencyVatApplicable ?? true,
         vacancyRatePercent: 5,
@@ -645,7 +663,7 @@ function ProposalGeneratorContent() {
       };
     }),
     ...developments.map((d) => mapDevelopmentToProposalDeal(d, funding)),
-  ], [flips, opportunities, rentals, developments, funding]);
+  ], [flips, opportunities, rentals, developments, funding, investorProfile]);
 
   const [selectedDealId, setSelectedDealId] = useState<string>(
     queryDealId || allDeals[0]?.id || ''
@@ -686,6 +704,9 @@ function ProposalGeneratorContent() {
 
   const projectionData = useMemo(() => {
     if (!deal || isFlip) return [];
+    if (deal.type === 'rental' && (deal as any).rawRental) {
+      return generateRentalLongTermProjection((deal as any).rawRental);
+    }
     const d = deal as any;
     const vacancyRate = deal.type === 'rental' && (deal.collectionRate ?? 100) < 90
       ? Math.max(5, Math.round(100 - deal.collectionRate))
@@ -740,9 +761,23 @@ function ProposalGeneratorContent() {
 
   const proposalRateShockScenarios = useMemo(() => {
     if (!deal || isFlip) return [];
+    if (deal.type === 'rental' && (deal as any).rawRental) {
+      const rawRental = (deal as any).rawRental;
+      const debt = rawRental.outstandingBondBalanceZAR ?? 0;
+      if (debt <= 0) return [];
+      const cf = calculateRentalCashflow(rawRental);
+      return calculateRateShockScenarios({
+        monthlyNoi: cf.monthlyNOI,
+        bondAmount: debt,
+        baseRatePercent: rawRental.bondInterestRatePercent ?? 11.75,
+        loanTermYears: rawRental.loanTermYears ?? 20,
+        minDscr: investorProfile?.minDscr ?? 1.2,
+      });
+    }
     const d = deal as any;
     const dscrResult = calculateDealDscr({
       purchasePrice: deal.purchasePrice,
+      propertyType: d.propertyType,
       monthlyRentalEstimate: deal.monthlyRent || Math.round(deal.purchasePrice * 0.009),
       monthlyLevies: deal.monthlyLevies || 0,
       monthlyRatesTaxes: deal.monthlyRates || 0,
@@ -849,7 +884,7 @@ function ProposalGeneratorContent() {
 
       const isDealFlip = initialStrategy === 'Flip';
       const duration = deal.holdingDurationMonths || 6;
-      const burn = deal.monthlyHoldingCost || (deal.monthlyBondHolding + deal.monthlyLeviesHolding + deal.monthlyRatesHolding + deal.monthlyOtherHolding);
+      const burn = deal.monthlyHoldingCost ?? (deal.monthlyBondHolding + deal.monthlyLeviesHolding + deal.monthlyRatesHolding + deal.monthlyOtherHolding);
       const isDealEviction = isEvictionActive(deal.occupantRisk);
       const dealEvictionCosts = calculateEvictionCarryingCost({
         risk: deal.occupantRisk,
@@ -1009,6 +1044,8 @@ function ProposalGeneratorContent() {
     );
   }, [activeDevelopment]);
   const devFin = isDevelopment ? (deal as any).developmentFinancials : undefined;
+  const flipFin = deal?.type === 'flip' ? (deal as any).flipFinancials : undefined;
+  const isManagedFlip = deal?.type === 'flip' && Boolean(flipFin);
 
   const holdingDuration =
     isDevelopment && activeDevelopment
@@ -1018,7 +1055,7 @@ function ProposalGeneratorContent() {
   const monthlyLevies = deal?.monthlyLeviesHolding ?? 0;
   const monthlyRates = deal?.monthlyRatesHolding ?? 0;
   const monthlyOther = deal?.monthlyOtherHolding ?? 0;
-  const monthlyBurnRate = deal?.monthlyHoldingCost || (monthlyBond + monthlyLevies + monthlyRates + monthlyOther);
+  const monthlyBurnRate = deal?.monthlyHoldingCost ?? (monthlyBond + monthlyLevies + monthlyRates + monthlyOther);
 
   const occupantRisk = deal?.occupantRisk;
   const isEviction = isEvictionActive(occupantRisk);
@@ -1032,7 +1069,12 @@ function ProposalGeneratorContent() {
   const evictionDelayMonths = evictionDelayDays / DAYS_PER_MONTH;
   const evictionDelayBurn = isFlip && isEviction ? evictionCosts.evictionDelayBurnZAR : 0;
   const legalEvictionReserve = isEviction ? Math.max(0, occupantRisk?.budgetedLegalEvictionCostZAR || 0) : 0;
-  const worksHoldingReserve = isFlip ? monthlyBurnRate * holdingDuration : 0;
+  const worksHoldingReserve = isManagedFlip
+    ? flipFin.totalHoldingCostZAR
+    : isFlip
+      ? monthlyBurnRate * holdingDuration
+      : 0;
+  const flipSyndicateInterest = isManagedFlip ? flipFin.totalSyndicateInterestZAR : 0;
   const totalHoldingReserve =
     isDevelopment && devFin
       ? devFin.totalCarryingCostZAR
@@ -1047,34 +1089,44 @@ function ProposalGeneratorContent() {
   const auctioneerCommission = deal?.auctioneerCommission ?? 0;
   const municipalArrears = deal?.municipalArrears ?? 0;
   const exitCommissionPercent = deal?.exitCommissionPercent ?? 5.75;
-  const exitCommission = isFlip && (deal?.targetExitPrice || 0) > 0 ? ((deal?.targetExitPrice || 0) * exitCommissionPercent) / 100 : 0;
+  const exitCommission = isManagedFlip
+    ? flipFin.exitCommissionZAR
+    : isFlip && (deal?.targetExitPrice || 0) > 0
+      ? ((deal?.targetExitPrice || 0) * exitCommissionPercent) / 100
+      : 0;
 
   const hasBond = (deal?.monthlyBondHolding ?? 0) > 0 || (deal?.bondLTV ?? 0) > 0;
   const defaultBondCancel = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
-  const bondCancellationFee = isFlip && hasBond
-    ? (deal?.bondCancellationFeeZAR !== undefined && deal?.bondCancellationFeeZAR !== null
-        ? deal.bondCancellationFeeZAR
-        : defaultBondCancel)
-    : 0;
-  const earlyPenalty = isFlip && hasBond && deal?.earlyTerminationNoticeGiven === false
-    ? (deal?.earlyTerminationPenaltyZAR !== undefined && deal?.earlyTerminationPenaltyZAR !== null
-        ? deal.earlyTerminationPenaltyZAR
-        : Math.round(3 * (deal?.monthlyBondHolding || 0)))
-    : 0;
-  const exitLegalCost = bondCancellationFee + earlyPenalty;
+  const bondCancellationFee = isManagedFlip
+    ? flipFin.bondCancellationFeeZAR
+    : isFlip && hasBond
+      ? (deal?.bondCancellationFeeZAR !== undefined && deal?.bondCancellationFeeZAR !== null
+          ? deal.bondCancellationFeeZAR
+          : defaultBondCancel)
+      : 0;
+  const earlyPenalty = isManagedFlip
+    ? flipFin.earlyPenaltyZAR
+    : isFlip && hasBond && deal?.earlyTerminationNoticeGiven === false
+      ? (deal?.earlyTerminationPenaltyZAR !== undefined && deal?.earlyTerminationPenaltyZAR !== null
+          ? deal.earlyTerminationPenaltyZAR
+          : Math.round(3 * (deal?.monthlyBondHolding || 0)))
+      : 0;
+  const exitLegalCost = isManagedFlip ? flipFin.totalExitLegalCostZAR : bondCancellationFee + earlyPenalty;
 
   const totalProjectCost =
     isDevelopment && devFin
       ? devFin.tdcZAR
-      : (deal?.purchasePrice || 0) +
-        (deal?.acquisitionCosts || 0) +
-        (deal?.renovationBudget || 0) +
-        legalEvictionReserve +
-        totalHoldingReserve +
-        auctioneerCommission +
-        municipalArrears +
-        exitCommission +
-        exitLegalCost;
+      : isManagedFlip
+        ? flipFin.totalAllInCostZAR + legalEvictionReserve + evictionDelayBurn
+        : (deal?.purchasePrice || 0) +
+          (deal?.acquisitionCosts || 0) +
+          (deal?.renovationBudget || 0) +
+          legalEvictionReserve +
+          totalHoldingReserve +
+          auctioneerCommission +
+          municipalArrears +
+          exitCommission +
+          exitLegalCost;
 
   const projectedNetProfit =
     isDevelopment && devFin
@@ -1083,9 +1135,11 @@ function ProposalGeneratorContent() {
   const netProjectROI =
     isDevelopment && devFin
       ? devFin.pocPercent
-      : totalProjectCost > 0
-      ? (projectedNetProfit / totalProjectCost) * 100
-      : 0;
+      : isManagedFlip && legalEvictionReserve === 0 && evictionDelayBurn === 0
+        ? flipFin.projectedRoiPercent
+        : totalProjectCost > 0
+          ? (projectedNetProfit / totalProjectCost) * 100
+          : 0;
   const loanToCost = totalProjectCost > 0 ? (capitalRequested / totalProjectCost) * 100 : 0;
   const netMonthlyCashflow =
     (deal?.monthlyRent || 0) +
@@ -3065,6 +3119,19 @@ function ProposalGeneratorContent() {
                         </td>
                       </tr>
                     )}
+                    {flipSyndicateInterest > 0 && (
+                      <tr data-testid="flip-syndicate-interest-row">
+                        <td className="p-2.5 font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
+                          <span>Linked Syndicate Interest</span>
+                          <span className="text-[10px] bg-slate-100 text-slate-600 font-semibold px-1.5 py-0.2 rounded border border-slate-200">
+                            {holdingDuration} Months
+                          </span>
+                        </td>
+                        <td className="p-2.5 font-bold text-slate-900">{formatZAR(flipSyndicateInterest)}</td>
+                        <td className="p-2.5 text-slate-700">{totalProjectCost > 0 ? formatPercent((flipSyndicateInterest / totalProjectCost) * 100) : '0%'}</td>
+                        <td className="p-2.5 text-slate-500">Drawn private funding facility interest during project term</td>
+                      </tr>
+                    )}
                     {isFlip && exitCommission > 0 && (
                       <tr data-testid="exit-commission-row">
                         <td className="p-2.5 font-medium flex items-center gap-1.5 flex-wrap">
@@ -3154,7 +3221,7 @@ function ProposalGeneratorContent() {
                     Target Capital Raise
                   </span>
                   <span className="font-extrabold text-slate-900 text-sm">
-                    {formatZAR(deal.fundingRequiredZAR || capitalRequested)}
+                    {formatZAR(deal.fundingRequiredZAR ?? capitalRequested)}
                   </span>
                 </div>
                 <div>
@@ -3170,7 +3237,7 @@ function ProposalGeneratorContent() {
                     Remaining Tranche Open
                   </span>
                   <span className="font-extrabold text-amber-700 text-sm">
-                    {formatZAR(Math.max(0, (deal.fundingRequiredZAR || capitalRequested) - (deal.capitalRaisedZAR || 0)))}
+                    {formatZAR(Math.max(0, (deal.fundingRequiredZAR ?? capitalRequested) - (deal.capitalRaisedZAR || 0)))}
                   </span>
                 </div>
                 {deal.primaryFunderName && (

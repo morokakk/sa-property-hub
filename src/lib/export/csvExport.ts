@@ -12,6 +12,8 @@ import {
 } from '@/types';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
+import { getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
+import { computeFundingFacilityBalances } from '@/lib/calculations/fundingBalances';
 import { formatZoningTransitionLabel } from '@/lib/calculations/zoning';
 import { formatSastDateISO, parseSaDateToISO } from '@/lib/utils/saDate';
 import type { CommissionInvoiceItem } from '@/types/mandates';
@@ -90,35 +92,11 @@ export function computeFundingDrawnAndUndrawn(f: FundingSource): {
   undrawnCapacityZAR: number;
   tranchesProgress: string;
 } {
-  let drawnAmountZAR = 0;
-  if (f.status === 'Settled' || f.status === 'Standby') {
-    drawnAmountZAR = 0;
-  } else if (typeof f.drawnAmountZAR === 'number') {
-    drawnAmountZAR = Math.max(0, f.drawnAmountZAR);
-  } else if (f.tranches && f.tranches.length > 0) {
-    drawnAmountZAR = f.tranches
-      .filter((t) => t.isDisbursed)
-      .reduce((s, t) => s + (t.amountZAR || 0), 0);
-  } else if (f.status === 'Active' || f.status === 'Accruing' || f.status === 'Matured') {
-    drawnAmountZAR = f.capitalAmountZAR || 0;
-  }
-
-  const outstandingBalanceZAR = Math.max(0, drawnAmountZAR - (f.totalRepaidZAR || 0));
-
-  let undrawnCapacityZAR = 0;
-  if (f.status === 'Settled') {
-    undrawnCapacityZAR = 0;
-  } else if (f.status === 'Standby') {
-    undrawnCapacityZAR = Math.max(0, (f.capitalAmountZAR || 0) - (f.totalRepaidZAR || 0));
-  } else if (typeof f.drawnAmountZAR === 'number') {
-    undrawnCapacityZAR = Math.max(0, (f.capitalAmountZAR || 0) - drawnAmountZAR);
-  } else if (f.tranches && f.tranches.length > 0) {
-    undrawnCapacityZAR = f.tranches
-      .filter((t) => !t.isDisbursed)
-      .reduce((s, t) => s + (t.amountZAR || 0), 0);
-  } else {
-    undrawnCapacityZAR = Math.max(0, (f.capitalAmountZAR || 0) - drawnAmountZAR);
-  }
+  const {
+    drawnZAR: drawnAmountZAR,
+    outstandingBalanceZAR,
+    undrawnZAR: undrawnCapacityZAR,
+  } = computeFundingFacilityBalances(f);
 
   let tranchesProgress = 'Single Facility';
   if (f.tranches && f.tranches.length > 0) {
@@ -243,7 +221,7 @@ export function buildRentalsCSV(rentals: RentalProperty[]): string {
       totalDepositHeld,
       cashflow.grossRentZAR,
       cashflow.ancillaryIncomeZAR || 0,
-      r.monthlyLeviesZAR || 0,
+      cashflow.effectiveLeviesZAR,
       r.monthlyRatesTaxesZAR || 0,
       r.annualBuildingInsuranceZAR || 0,
       escapeCSV(r.utilityType || ''),
@@ -302,6 +280,8 @@ export function buildBOQCSV(
   ];
 
   const rows = (boq || []).map((item) => {
+    const effectiveCost = getEffectiveBoqItemCostZAR(item);
+    const effectiveVariance = effectiveCost - (item.baselineTotalZAR || 0);
     return [
       escapeCSV(projectTitle),
       escapeCSV(item.category),
@@ -312,8 +292,8 @@ export function buildBOQCSV(
       escapeCSV(item.unit || 'sum'),
       item.baselineUnitCostZAR || 0,
       item.baselineTotalZAR || 0,
-      item.actualCostZAR || 0,
-      item.varianceZAR || 0,
+      effectiveCost,
+      effectiveVariance,
       item.retentionPercent || 0,
       item.isSponsoredOrBarter ? 'Yes' : 'No',
       item.isSponsoredOrBarter ? (item.commercialRetailValueZAR || item.baselineTotalZAR || 0) : '',

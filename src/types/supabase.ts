@@ -902,6 +902,7 @@ export type Database = {
           min_monthly_cashflow_zar: number | null
           min_net_roi_percent: number | null
           min_net_yield_percent: number | null
+          municipal_directory: Json | null
           physical_address: string | null
           proposal_copy_overrides: Json | null
           registration_or_id: string | null
@@ -947,6 +948,7 @@ export type Database = {
           min_monthly_cashflow_zar?: number | null
           min_net_roi_percent?: number | null
           min_net_yield_percent?: number | null
+          municipal_directory?: Json | null
           physical_address?: string | null
           proposal_copy_overrides?: Json | null
           registration_or_id?: string | null
@@ -992,6 +994,7 @@ export type Database = {
           min_monthly_cashflow_zar?: number | null
           min_net_roi_percent?: number | null
           min_net_yield_percent?: number | null
+          municipal_directory?: Json | null
           physical_address?: string | null
           proposal_copy_overrides?: Json | null
           registration_or_id?: string | null

@@ -11,12 +11,14 @@ import type {
   AiSettings,
   AnalyzerSectionId,
   ProposalCopyOverrides,
+  MunicipalContact,
 } from '@/types';
 import { sanitizeProposalOverridesMap } from '@/lib/proposalCopy';
 import {
   INITIAL_ANALYZER_DRAFT,
   EMPTY_ANALYZER_DRAFT,
   DEFAULT_AI_SETTINGS,
+  INITIAL_MUNICIPAL_DIRECTORY,
 } from '@/lib/store/initialData';
 import { migrateNegativeArrearsToRental } from '@/lib/calculations/arrears';
 
@@ -67,6 +69,7 @@ export interface PortfolioStateSnapshot {
   opportunities: OpportunityDeal[];
   suppliers: LocalSupplier[];
   tasks: TaskItem[];
+  municipalDirectory?: MunicipalContact[];
   investorProfile?: InvestorProfile;
   liquidCapitalReserve?: number;
   rentalForecastView?: 'wealth-only' | 'cashflow-only';
@@ -344,6 +347,30 @@ export function mergePortfolioState(
     }
   }
 
+  // 9. Merge Municipal Directory (cloud wins on matching ID; preserve local custom entries)
+  const INITIAL_MUNICIPAL_IDS = new Set(INITIAL_MUNICIPAL_DIRECTORY.map((m) => m.id));
+  let mergedMunicipalDirectory: MunicipalContact[] | undefined = undefined;
+  if (Array.isArray(cloudState.municipalDirectory) && cloudState.municipalDirectory.length > 0) {
+    mergedMunicipalDirectory = [...cloudState.municipalDirectory];
+    const cloudMuniIds = new Set(cloudState.municipalDirectory.map((m) => m.id));
+    for (const localMuni of localState.municipalDirectory || []) {
+      if (
+        (localMuni.isCustom || !INITIAL_MUNICIPAL_IDS.has(localMuni.id)) &&
+        !cloudMuniIds.has(localMuni.id)
+      ) {
+        mergedMunicipalDirectory.push(localMuni);
+        hasNewLocalItems = true;
+      }
+    }
+  } else if (
+    Array.isArray(localState.municipalDirectory) &&
+    localState.municipalDirectory.length > 0 &&
+    JSON.stringify(localState.municipalDirectory) !== JSON.stringify(INITIAL_MUNICIPAL_DIRECTORY)
+  ) {
+    mergedMunicipalDirectory = localState.municipalDirectory;
+    hasNewLocalItems = true;
+  }
+
   return {
     mergedState: {
       rentals: mergedRentals.map(migrateNegativeArrearsToRental),
@@ -353,6 +380,7 @@ export function mergePortfolioState(
       opportunities: mergedOpps,
       suppliers: mergedSuppliers,
       tasks: mergedTasks,
+      municipalDirectory: mergedMunicipalDirectory,
       investorProfile: mergedProfile,
       liquidCapitalReserve: mergedReserve,
       rentalForecastView: mergedForecast,

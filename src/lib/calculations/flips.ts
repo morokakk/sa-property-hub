@@ -1,4 +1,5 @@
 import { FlipProject, BOQItem, FundingSource, FundingTranche } from '@/types';
+import { computeFundingFacilityBalances } from './fundingBalances';
 
 export interface FlipFinancialSummary {
   totalBOQBaselineZAR: number;
@@ -156,15 +157,9 @@ export function calculateLinkedSyndicateDebtMetrics(
   let monthlySyndicateInterestZAR = 0;
 
   (linkedFunding || []).forEach((f) => {
-    if (
-      !f ||
-      f.status === 'Settled' ||
-      f.status === 'Standby' ||
-      (f.status as string) === 'Repaid' ||
-      f.fundingType === 'Phased Own-Cash (Brick-by-Brick)'
-    ) {
-      return;
-    }
+    if (!f) return;
+    const balances = computeFundingFacilityBalances(f);
+    if (!balances.isInterestBearingExternalDebt) return;
 
     const isInterestBearing =
       f.returnTermsType !== 'Equity Profit Split' &&
@@ -172,13 +167,7 @@ export function calculateLinkedSyndicateDebtMetrics(
       (f.returnRatePercent || 0) > 0;
     if (!isInterestBearing) return;
 
-    const rawDrawn =
-      f.tranches && f.tranches.length > 0
-        ? f.tranches
-            .filter((t) => t.isDisbursed)
-            .reduce((s, t) => s + (t.amountZAR || 0), 0)
-        : (f.drawnAmountZAR ?? f.capitalAmountZAR ?? 0);
-    const drawnPrincipal = Math.max(0, rawDrawn - (f.totalRepaidZAR || 0));
+    const drawnPrincipal = balances.outstandingBalanceZAR;
     if (drawnPrincipal <= 0) return;
 
     syndicateDebtDrawnPrincipalZAR += drawnPrincipal;
@@ -441,23 +430,17 @@ export function calculateFundingCampaignSummary(
       f &&
       f.status !== 'Settled' &&
       f.status !== 'Standby' &&
-      (f.status as string) !== 'Repaid'
+      (f.status as string) !== 'Repaid' &&
+      f.fundingType !== 'Bank Bond'
   );
   const totalCapitalCommittedZAR = activeFundingList.reduce(
     (s, f) => s + (f.capitalAmountZAR || 0),
     0
   );
-  const totalCapitalDisbursedZAR = activeFundingList.reduce((s, f) => {
-    if (f.tranches && f.tranches.length > 0) {
-      return (
-        s +
-        f.tranches
-          .filter((t) => t.isDisbursed)
-          .reduce((ts, t) => ts + (t.amountZAR || 0), 0)
-      );
-    }
-    return s + (f.capitalAmountZAR || 0);
-  }, 0);
+  const totalCapitalDisbursedZAR = activeFundingList.reduce(
+    (s, f) => s + computeFundingFacilityBalances(f).drawnZAR,
+    0
+  );
   const totalCapitalUndrawnZAR = Math.max(
     0,
     totalCapitalCommittedZAR - totalCapitalDisbursedZAR

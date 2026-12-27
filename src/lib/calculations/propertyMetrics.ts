@@ -153,7 +153,10 @@ export function calculateDealDscr(
 
   const levies = deal.propertyType === 'Freehold House' ? 0 : (deal.monthlyLevies || 0);
   const rates = deal.monthlyRatesTaxes || 0;
-  const insurance = Math.round((deal.annualInsurance || 0) / 12);
+  const insurance =
+    deal.propertyType === undefined || deal.propertyType === 'Freehold House'
+      ? Math.round((deal.annualInsurance || 0) / 12)
+      : 0;
   const maintenance = deal.monthlyMaintenanceReserveZAR ?? 0;
   const vending = deal.monthlyPrepaidVendingFeeZAR ?? 0;
   const communal = deal.monthlyCommunalServicesZAR ?? 0;

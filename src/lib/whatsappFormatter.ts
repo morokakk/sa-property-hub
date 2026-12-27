@@ -1,16 +1,14 @@
 import { formatZAR, formatPercent, formatDate } from './formatters';
-import { OpportunityDeal, FlipProject, InvestorProfile, DealStrategy, DealSource, RentalProperty, TenantPaymentRecord, OccupantRiskProfile, ReturnTermType, AncillaryIncome, UtilityStatement, LeaseInspectionRecord } from '@/types';
+import { OpportunityDeal, FlipProject, InvestorProfile, DealStrategy, DealSource, RentalProperty, TenantPaymentRecord, OccupantRiskProfile, ReturnTermType, AncillaryIncome, UtilityStatement, LeaseInspectionRecord, FundingSource } from '@/types';
 import {
   generateLongTermProjection,
-  calculateMonthlyBondRepayment,
-  calculateDealMetrics,
   computeOpportunityDealLiveMetrics,
 } from './calculations/propertyMetrics';
 import { calculatePropertyArrears, formatMonthLabel, getMonthKey, calculateTenantStatementTiers } from './calculations/arrears';
 import { isEvictionActive, calculateEvictionCarryingCost } from './calculations/occupantRisk';
 import { calculateInspectionDepositSummary, ensureInspectionItems } from './calculations/inspections';
 import { buildTenantEftReference } from './calculations/paymentReference';
-import { getEffectiveBoqItemCostZAR } from './calculations/flips';
+import { calculateFlipFinancials } from './calculations/flips';
 
 export interface ProposalPitchParams {
   deal: {
@@ -162,6 +160,9 @@ export function formatOpportunityForWhatsApp(
     text += formatPieActWhatsAppBlock(deal.occupantRisk);
   }
 
+  const isFreehold = deal.propertyType === 'Freehold House';
+  const liveMetrics = computeOpportunityDealLiveMetrics(deal, investorProfile);
+
   if (isDevelopment) {
     // DEVELOPMENT FEASIBILITY & SPLIT-EXIT SUMMARY
     const devMetrics = computeOpportunityDealLiveMetrics(deal, investorProfile);
@@ -194,44 +195,58 @@ export function formatOpportunityForWhatsApp(
       }*\n`;
     }
   } else if (isFlip) {
-    // BUY-AND-FLIP METRICS
+    // BUY-AND-FLIP METRICS (delegated to canonical computeOpportunityDealLiveMetrics)
     const holdingDuration = deal.holdingPeriodMonths || 6;
-    const bondLtv = deal.bondLTV ?? deal.loanToValuePercent ?? 100;
-    const monthlyBond = deal.monthlyBondPaymentZAR ?? (bondLtv > 0 ? calculateMonthlyBondRepayment(deal.purchasePrice * (bondLtv / 100), deal.interestRatePercent ?? 11.75, deal.bondTermYears ?? deal.loanTermYears ?? 20) : 0);
-    const monthlyLevies = deal.monthlyLevies ?? 0;
+    const defaultPrime = investorProfile?.defaultPrimeRatePercent ?? 11.75;
+    const effectiveRate =
+      deal.interestRatePercent ??
+      (deal.interestRateMargin !== undefined
+        ? defaultPrime + deal.interestRateMargin
+        : defaultPrime);
+    const monthlyBond = Math.round((liveMetrics.bondAmount * (effectiveRate / 100)) / 12);
+    const monthlyLevies = isFreehold ? 0 : (deal.monthlyLevies ?? 0);
     const monthlyRates = deal.monthlyRatesTaxes ?? 0;
-    const monthlyOther = deal.monthlyOtherHoldingCostZAR ?? 1500;
-    const monthlyBurnRate = deal.monthlyHoldingCostZAR || (monthlyBond + monthlyLevies + monthlyRates + monthlyOther);
+    const monthlyOther =
+      deal.occupantRisk?.monthlySiteSecurityZAR ?? deal.monthlyOtherHoldingCostZAR ?? 0;
+    const monthlyBurnRate = deal.monthlyHoldingCostZAR ?? liveMetrics.monthlyHoldingBurnZAR;
+    const holdingDelta =
+      deal.monthlyHoldingCostZAR !== undefined
+        ? (monthlyBurnRate - liveMetrics.monthlyHoldingBurnZAR) * holdingDuration
+        : 0;
 
     const isEviction = isEvictionActive(deal.occupantRisk);
-    const evictionCosts = calculateEvictionCarryingCost({
-      risk: deal.occupantRisk,
-      monthlyBondInterestZAR: monthlyBond,
-      monthlyRatesZAR: monthlyRates,
-      monthlyLeviesZAR: monthlyLevies,
-    });
-    const evictionDelayBurn = isEviction ? evictionCosts.evictionDelayBurnZAR : 0;
-    const legalEvictionReserve = isEviction ? Math.max(0, deal.occupantRisk?.budgetedLegalEvictionCostZAR || 0) : 0;
+    const evictionDelayBurn = liveMetrics.evictionDelayBurnZAR ?? 0;
+    const legalEvictionReserve = liveMetrics.evictionLegalCostZAR ?? 0;
     const totalHoldingReserve = (monthlyBurnRate * holdingDuration) + evictionDelayBurn;
 
-    const exitCommissionPercent = deal.exitCommissionPercent ?? 5.75;
-    const exitCommission = (deal.targetExitPrice || 0) > 0 ? ((deal.targetExitPrice || 0) * exitCommissionPercent) / 100 : 0;
-    const hasBond = monthlyBond > 0 || (deal.bondLTV ?? deal.loanToValuePercent ?? 0) > 0;
-    const bondCancellationFee = hasBond
-      ? (deal.bondCancellationFeeZAR !== undefined && deal.bondCancellationFeeZAR !== null ? deal.bondCancellationFeeZAR : 5200)
-      : 0;
-    const earlyPenalty = hasBond && deal.earlyTerminationNoticeGiven === false
-      ? (deal.earlyTerminationPenaltyZAR !== undefined && deal.earlyTerminationPenaltyZAR !== null ? deal.earlyTerminationPenaltyZAR : Math.round(3 * monthlyBond))
-      : 0;
-    const exitLegalCosts = bondCancellationFee + earlyPenalty;
+    const defaultAgentPct = investorProfile?.defaultAgentCommissionPercent ?? 5;
+    const exitCommissionPercent =
+      deal.exitCommissionPercent ??
+      (deal.vatExemptAgent
+        ? defaultAgentPct
+        : Number((defaultAgentPct * 1.15).toFixed(2)));
+    const exitCommission = liveMetrics.exitCommissionZAR ?? 0;
+    const earlyPenalty = liveMetrics.earlyPenaltyZAR ?? 0;
+    const exitLegalCosts = (liveMetrics.bondCancellationFeeZAR ?? 0) + earlyPenalty;
     const acquisitionLegalAndDuty = deal.costs.totalAcquisitionCost - deal.purchasePrice;
-    const totalProjectCost = deal.purchasePrice + acquisitionLegalAndDuty + deal.estimatedRehabCost + legalEvictionReserve + totalHoldingReserve + exitCommission + exitLegalCosts;
-    const projectedNetProfit = (deal.targetExitPrice || 0) - totalProjectCost;
-    const projectROI = totalProjectCost > 0 ? (projectedNetProfit / totalProjectCost) * 100 : 0;
-
-    const ltvVal = deal.bondLTV ?? deal.loanToValuePercent ?? 100;
-    const depositVal = deal.depositZAR !== undefined ? deal.depositZAR : Math.round(deal.purchasePrice * (1 - ltvVal / 100));
-    const initialCap = deal.initialCapitalRequired ?? (depositVal + acquisitionLegalAndDuty + deal.estimatedRehabCost + legalEvictionReserve);
+    const projectedNetProfit = liveMetrics.projectedFlipNetProfit - holdingDelta;
+    const totalProjectCost = (deal.targetExitPrice || 0) - projectedNetProfit;
+    const initialCap = liveMetrics.initialCapitalRequired;
+    const flipCashInvested = initialCap + totalHoldingReserve;
+    const nominalRoi =
+      holdingDelta === 0
+        ? liveMetrics.projectedFlipRoi
+        : flipCashInvested > 0
+          ? (projectedNetProfit / flipCashInvested) * 100
+          : totalProjectCost > 0
+            ? (projectedNetProfit / totalProjectCost) * 100
+            : 0;
+    const annualizedRoi =
+      holdingDelta === 0
+        ? liveMetrics.annualizedFlipRoi
+        : holdingDuration > 0
+          ? nominalRoi * (12 / holdingDuration)
+          : nominalRoi;
 
     text += `*CAPITAL & ACQUISITION BREAKDOWN (ZAR)*\n`;
     if (deal.openMarketValueZAR) {
@@ -269,51 +284,17 @@ export function formatOpportunityForWhatsApp(
     text += `• Total Project Outlay: *${formatZAR(totalProjectCost)}*\n`;
     text += `• Initial Capital Required (Day 1): *${formatZAR(initialCap)}*\n`;
 
-    const nominalRoi = projectROI;
-    const annualizedRoi = holdingDuration > 0 ? nominalRoi * (12 / holdingDuration) : nominalRoi;
-
     text += `\n*EXIT VALUATION & PROJECTED PROFIT*\n`;
     text += `• Target Exit Price: *${formatZAR(deal.targetExitPrice)}*\n`;
     text += `• Projected Net Flip Profit: *${formatZAR(projectedNetProfit)}* (After capex & carrying escrow)\n`;
     text += `• Net Project ROI: *${formatPercent(nominalRoi)}* (Nominal)\n`;
     text += `• Annualized Net ROI: *${formatPercent(annualizedRoi)}*\n`;
   } else {
-    // BUY-AND-HOLD RENTAL / BRRRR METRICS
-    const isEviction = isEvictionActive(deal.occupantRisk);
-    const legalEvictionReserve = isEviction ? Math.max(0, deal.occupantRisk?.budgetedLegalEvictionCostZAR || 0) : 0;
-    const ltvVal = deal.bondLTV ?? deal.loanToValuePercent ?? 100;
-    const depositVal = deal.depositZAR !== undefined ? deal.depositZAR : Math.round(deal.purchasePrice * (1 - ltvVal / 100));
-    const initialCap = deal.initialCapitalRequired ?? (depositVal + (deal.costs.totalAcquisitionCost - deal.purchasePrice) + deal.estimatedRehabCost + legalEvictionReserve);
-
-    const liveMetrics = calculateDealMetrics({
-      purchasePrice: deal.purchasePrice,
-      openMarketValueZAR: deal.openMarketValueZAR,
-      numberOfUnits: deal.numberOfUnits,
-      floorAreaSqm: deal.floorAreaSqm,
-      isVatInclusiveDeveloperSale: deal.isVatInclusiveDeveloperSale,
-      depositZAR: depositVal,
-      bondLTV: ltvVal,
-      loanToValuePercent: deal.loanToValuePercent,
-      interestRatePercent: deal.interestRatePercent,
-      loanTermYears: deal.bondTermYears ?? deal.loanTermYears ?? 20,
-      estimatedRehabCost: deal.estimatedRehabCost,
-      targetExitPrice: deal.targetExitPrice,
-      monthlyRentalEstimate: deal.monthlyRentalEstimate,
-      monthlyLevies: deal.monthlyLevies,
-      monthlyRatesTaxes: deal.monthlyRatesTaxes,
-      monthlyCommunalServicesZAR: deal.monthlyCommunalServicesZAR,
-      monthlyMaintenanceReserveZAR: deal.monthlyMaintenanceReserveZAR,
-      monthlyPrepaidVendingFeeZAR: deal.monthlyPrepaidVendingFeeZAR,
-      tenantPlacementFeePercent: deal.tenantPlacementFeePercent,
-      annualSpvAdminAuditFeeZAR: deal.annualSpvAdminAuditFeeZAR,
-      managementFeePercent: deal.managementFeePercent ?? 8,
-      agencyVatApplicable: deal.agencyVatApplicable ?? false,
-      vacancyRatePercent: deal.vacancyRatePercent ?? 5,
-      annualInsurance: deal.annualInsurance ?? 6000,
-      strategy: deal.strategy,
-      refinanceLtvPercent: deal.refinanceLtvPercent,
-      occupantRisk: deal.occupantRisk,
-    });
+    // BUY-AND-HOLD RENTAL / BRRRR METRICS (delegated to canonical computeOpportunityDealLiveMetrics)
+    const legalEvictionReserve = liveMetrics.evictionLegalCostZAR ?? 0;
+    const ltvVal = deal.bondLTV ?? deal.loanToValuePercent ?? 80;
+    const depositVal = liveMetrics.cashDeposit;
+    const initialCap = liveMetrics.initialCapitalRequired;
 
     text += `*FINANCIAL & ACQUISITION SUMMARY (ZAR)*\n`;
     if (deal.openMarketValueZAR) {
@@ -348,10 +329,10 @@ export function formatOpportunityForWhatsApp(
 
     text += `\n*CASH FLOW & YIELD PERFORMANCE*\n`;
     text += `• Est. Gross Rent: *${formatZAR(deal.monthlyRentalEstimate)}/m*\n`;
-    text += `• Gross Yield: *${formatPercent(deal.grossYield)}* | Cap Rate: *${formatPercent(deal.capRate)}*\n`;
+    text += `• Gross Yield: *${formatPercent(liveMetrics.grossYield)}* | Cap Rate: *${formatPercent(liveMetrics.capRate)}*\n`;
     const dscrStr = liveMetrics.dscr !== null ? `${liveMetrics.dscr.toFixed(2)}x` : 'N/A (Cash)';
     text += `• Debt Service Coverage (DSCR): *${dscrStr}* | 5-Yr IRR: *${formatPercent(liveMetrics.fiveYearIrrPercent)}*\n`;
-    text += `• Net Cash Flow: *${formatZAR(deal.monthlyCashFlow)}/m* (After bond, levies, rates${deal.monthlyCommunalServicesZAR ? ', communal services' : ''})\n`;
+    text += `• Net Cash Flow: *${formatZAR(liveMetrics.monthlyCashFlow)}/m* (After bond, levies, rates${deal.monthlyCommunalServicesZAR ? ', communal services' : ''})\n`;
     if (deal.monthlyCommunalServicesZAR) {
       text += `• Communal / Serviced OpEx: *${formatZAR(deal.monthlyCommunalServicesZAR)}/m* (Wi-Fi, cleaning, security, garden)\n`;
     }
@@ -396,7 +377,7 @@ export function formatOpportunityForWhatsApp(
       annualRentalEscalationPercent: deal.annualRentalEscalationPercent ?? 6.0,
       annualExpenseInflationPercent: deal.annualExpenseInflationPercent ?? 6.0,
       monthlyRentalEstimate: deal.monthlyRentalEstimate,
-      monthlyLevies: deal.monthlyLevies,
+      monthlyLevies: isFreehold ? 0 : (deal.monthlyLevies ?? 0),
       monthlyRatesTaxes: deal.monthlyRatesTaxes,
       monthlyCommunalServicesZAR: deal.monthlyCommunalServicesZAR,
       monthlyMaintenanceReserveZAR: deal.monthlyMaintenanceReserveZAR,
@@ -404,9 +385,9 @@ export function formatOpportunityForWhatsApp(
       tenantPlacementFeePercent: deal.tenantPlacementFeePercent,
       annualSpvAdminAuditFeeZAR: deal.annualSpvAdminAuditFeeZAR,
       managementFeePercent: deal.managementFeePercent,
-      agencyVatApplicable: deal.agencyVatApplicable,
+      agencyVatApplicable: deal.agencyVatApplicable ?? true,
       vacancyRatePercent: deal.vacancyRatePercent,
-      annualInsurance: deal.annualInsurance,
+      annualInsurance: isFreehold ? (deal.annualInsurance ?? 0) : 0,
     });
 
     if (projections.length >= 10) {
@@ -460,14 +441,20 @@ export function formatOpportunityForWhatsApp(
  */
 export function formatFlipForWhatsApp(
   flip: FlipProject,
-  investorProfile?: InvestorProfile
+  investorProfile?: InvestorProfile,
+  linkedFunding: FundingSource[] = []
 ): string {
-  const holdingDuration = flip.estimatedDurationMonths ?? 6;
+  const fin = calculateFlipFinancials(
+    flip,
+    investorProfile?.defaultBondCancellationFeeZAR ?? 5200,
+    linkedFunding
+  );
+  const holdingDuration = fin.flipHoldingMonths;
   const monthlyBond = flip.monthlyBondPaymentZAR ?? 0;
   const monthlyLevies = flip.monthlyLeviesZAR ?? 0;
   const monthlyRates = flip.monthlyRatesTaxesZAR ?? 0;
   const monthlyOther = flip.monthlyOtherHoldingCostZAR ?? 0;
-  const monthlyHolding = flip.monthlyHoldingCostZAR || (monthlyBond + monthlyLevies + monthlyRates + monthlyOther);
+  const monthlyHolding = fin.flipMonthlyHoldingCostZAR;
 
   const isEviction = isEvictionActive(flip.occupantRisk);
   const evictionCosts = calculateEvictionCarryingCost({
@@ -477,29 +464,24 @@ export function formatFlipForWhatsApp(
     monthlyLeviesZAR: monthlyLevies,
   });
   const evictionDelayBurn = isEviction ? evictionCosts.evictionDelayBurnZAR : 0;
-  const legalEvictionReserve = isEviction ? Math.max(0, flip.occupantRisk?.budgetedLegalEvictionCostZAR || 0) : 0;
-  const totalHoldingReserve = (monthlyHolding * holdingDuration) + evictionDelayBurn;
+  const legalEvictionReserve = isEviction
+    ? Math.max(0, flip.occupantRisk?.budgetedLegalEvictionCostZAR || 0)
+    : 0;
+  const totalHoldingReserve = fin.totalHoldingCostZAR + evictionDelayBurn;
 
-  const boqItems = flip.boq || [];
-  const boqSum = boqItems.reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0);
-  const hasSponsoredBoq = boqItems.some((i) => i.isSponsoredOrBarter);
-  const totalBoq = boqSum > 0 || hasSponsoredBoq ? boqSum : flip.baselineRenovationBudgetZAR;
-  const sec118Cost =
-    (flip.municipalClearance?.sec118ArrearsZAR || 0) +
-    (flip.municipalClearance?.advanceCouncilDepositZAR || 0);
-  const exitCommissionPercent = flip.exitCommissionPercent ?? 5.75;
-  const exitCommission = flip.targetExitPriceZAR > 0 ? (flip.targetExitPriceZAR * exitCommissionPercent) / 100 : 0;
-  const hasBond = (flip.monthlyBondPaymentZAR ?? 0) > 0;
-  const bondCancellationFee = hasBond
-    ? (flip.bondCancellationFeeZAR !== undefined && flip.bondCancellationFeeZAR !== null ? flip.bondCancellationFeeZAR : 5200)
-    : 0;
-  const earlyPenalty = hasBond && flip.earlyTerminationNoticeGiven === false
-    ? (flip.earlyTerminationPenaltyZAR !== undefined && flip.earlyTerminationPenaltyZAR !== null ? flip.earlyTerminationPenaltyZAR : Math.round(3 * (flip.monthlyBondPaymentZAR ?? 0)))
-    : 0;
-  const exitLegalCosts = bondCancellationFee + earlyPenalty;
-  const totalCost = flip.purchasePriceZAR + flip.acquisitionCostsZAR + totalBoq + legalEvictionReserve + totalHoldingReserve + sec118Cost + exitCommission + exitLegalCosts;
+  const totalBoq = fin.effectiveRenoCostZAR;
+  const sec118Cost = fin.totalMunicipalClearanceOutlayZAR;
+  const exitCommissionPercent = fin.exitCommissionPercent;
+  const exitCommission = fin.exitCommissionZAR;
+  const exitLegalCosts = fin.totalExitLegalCostZAR;
+  const totalCost = fin.totalAllInCostZAR + legalEvictionReserve + evictionDelayBurn;
   const netProfit = flip.targetExitPriceZAR - totalCost;
-  const nominalRoi = totalCost > 0 ? (netProfit / totalCost) * 100 : 0;
+  const nominalRoi =
+    legalEvictionReserve === 0 && evictionDelayBurn === 0
+      ? fin.projectedRoiPercent
+      : totalCost > 0
+        ? (netProfit / totalCost) * 100
+        : 0;
   const annualizedRoi = holdingDuration > 0 ? nominalRoi * (12 / holdingDuration) : nominalRoi;
 
   const fundingReq = flip.fundingRequiredZAR ?? Math.round(totalCost * 0.7);
@@ -526,11 +508,17 @@ export function formatFlipForWhatsApp(
   text += `• BOQ Renovation Spend: *${formatZAR(totalBoq)}* (Budget: ${formatZAR(flip.baselineRenovationBudgetZAR)})\n`;
   text += `• Holding Period Reserve: *${formatZAR(totalHoldingReserve)}* (${isEviction ? `${holdingDuration}m works + ~${flip.occupantRisk?.estimatedEvictionDelayDays}d legal` : `${holdingDuration} mos`} @ ${formatZAR(monthlyHolding)}/m)\n`;
   text += `  ↳ Bond: ${formatZAR(monthlyBond)} | Levies: ${formatZAR(monthlyLevies)} | Rates: ${formatZAR(monthlyRates)} | Security: ${formatZAR(monthlyOther)}\n`;
+  if (fin.totalSyndicateInterestZAR > 0) {
+    text += `• Linked Syndicate Interest: ${formatZAR(fin.totalSyndicateInterestZAR)}\n`;
+  }
   if (sec118Cost > 0) {
     text += `• Municipal Clearance (Sec 118): ${formatZAR(sec118Cost)}\n`;
   }
   if (exitCommission > 0) {
     text += `• Exit Commission (${exitCommissionPercent}%): ${formatZAR(exitCommission)}\n`;
+  }
+  if (exitLegalCosts > 0) {
+    text += `• Bond Cancellation & Exit Legal: ${formatZAR(exitLegalCosts)}\n`;
   }
   text += `• Total Capital Invested: *${formatZAR(totalCost)}*\n\n`;
 
@@ -581,7 +569,7 @@ export function formatProposalPitchForWhatsApp(
   const monthlyLevies = deal.monthlyLeviesHolding ?? 0;
   const monthlyRates = deal.monthlyRatesHolding ?? 0;
   const monthlyOther = deal.monthlyOtherHolding ?? 0;
-  const monthlyBurn = deal.monthlyHoldingCost || (monthlyBond + monthlyLevies + monthlyRates + monthlyOther);
+  const monthlyBurn = deal.monthlyHoldingCost ?? (monthlyBond + monthlyLevies + monthlyRates + monthlyOther);
 
   const isEviction = isEvictionActive(deal.occupantRisk);
   const evictionCosts = calculateEvictionCarryingCost({

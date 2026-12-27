@@ -22,6 +22,11 @@ import {
   buildFourPhaseBoqTranches,
   getTrancheBoqSignOffStatus,
 } from '@/lib/calculations/flips';
+import { computeFundingFacilityBalances } from '@/lib/calculations/fundingBalances';
+import {
+  isFundingLinkedToFlip,
+  isFundingLinkedToDevelopment,
+} from '@/lib/calculations/entityLinks';
 import {
   Coins,
   Plus,
@@ -68,26 +73,14 @@ const PAYMENT_TYPE_OPTIONS: string[] = [
 ];
 
 function getFundingDrawnAndUndrawn(f: FundingSource) {
-  if (f.status === 'Standby') {
-    return { drawn: 0, undrawn: f.capitalAmountZAR, drawnCount: 0, totalTranches: 0, hasTranches: false };
-  }
-  const hasTranches = Boolean(f.tranches && f.tranches.length > 0);
-  const drawnCount = hasTranches ? f.tranches!.filter((t) => t.isDisbursed).length : 0;
-  const totalTranches = hasTranches ? f.tranches!.length : 0;
-  if (f.status === 'Settled') {
-    return { drawn: 0, undrawn: 0, drawnCount, totalTranches, hasTranches };
-  }
-  if (typeof f.drawnAmountZAR === 'number') {
-    const drawn = Math.max(0, f.drawnAmountZAR);
-    const undrawn = Math.max(0, (f.capitalAmountZAR || 0) - drawn);
-    return { drawn, undrawn, drawnCount, totalTranches, hasTranches };
-  }
-  if (hasTranches) {
-    const drawn = f.tranches!.filter((t) => t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
-    const undrawn = f.tranches!.filter((t) => !t.isDisbursed).reduce((s, t) => s + t.amountZAR, 0);
-    return { drawn, undrawn, drawnCount, totalTranches, hasTranches: true };
-  }
-  return { drawn: f.capitalAmountZAR, undrawn: 0, drawnCount: 0, totalTranches: 0, hasTranches: false };
+  const b = computeFundingFacilityBalances(f);
+  return {
+    drawn: b.drawnZAR,
+    undrawn: b.undrawnZAR,
+    drawnCount: b.drawnCount,
+    totalTranches: b.totalTranches,
+    hasTranches: b.hasTranches,
+  };
 }
 
 export default function FundingTrackerPage() {
@@ -196,8 +189,12 @@ export default function FundingTrackerPage() {
       existingTranches: source.tranches,
     });
     const matchedTotal = matchedTranches.reduce((s, t) => s + t.amountZAR, 0);
+    const matchedDrawn = matchedTranches
+      .filter((t) => t.isDisbursed)
+      .reduce((s, t) => s + t.amountZAR, 0);
     updateFunding(sourceId, {
       tranches: matchedTranches,
+      drawnAmountZAR: matchedDrawn,
       ...(matchedTotal > source.capitalAmountZAR ? { capitalAmountZAR: matchedTotal } : {}),
     });
     setExpandedTranchesId(sourceId);
@@ -292,12 +289,14 @@ export default function FundingTrackerPage() {
     const { drawn } = getFundingDrawnAndUndrawn(f);
     return sum + drawn;
   }, 0);
-  const totalUndrawnFacilities = Math.max(0, totalFacilityCapacity - totalCapitalDrawn);
+  const totalUndrawnFacilities = funding.reduce(
+    (sum, f) => sum + computeFundingFacilityBalances(f).undrawnZAR,
+    0
+  );
   const totalRepayments = funding.reduce((sum, f) => sum + (f.totalRepaidZAR || 0) + (f.totalInterestPaidZAR || 0), 0);
   const totalOutstanding = summary.totalPrivateFundingLiability;
   const isInterestBearingFacility = (f: FundingSource) =>
-    f.status !== 'Settled' &&
-    f.status !== 'Standby' &&
+    computeFundingFacilityBalances(f).isInterestBearingExternalDebt &&
     (f.returnTermsType === 'Fixed Interest' || f.returnTermsType === 'Monthly Coupon');
 
   const totalMonthlyInterestExpense = funding
@@ -354,8 +353,7 @@ export default function FundingTrackerPage() {
           ? Math.round((activeDrawnBalance * (item.returnRatePercent / 100)) / 12)
           : 0;
         const isActiveBulletFacility =
-          item.status !== 'Settled' &&
-          item.status !== 'Standby' &&
+          computeFundingFacilityBalances(item).isInterestBearingExternalDebt &&
           item.returnTermsType === 'Bullet Repayment';
         const accruedBulletMonthlyInterest = isActiveBulletFacility
           ? Math.round((activeDrawnBalance * (item.returnRatePercent / 100)) / 12)
@@ -365,10 +363,8 @@ export default function FundingTrackerPage() {
             ? Math.round(((activeDrawnBalance * (item.returnRatePercent / 100)) / 365) * item.delayExtensionDays)
             : 0;
 
-        const linkedDev = developments.find(
-          (d) => d.id === item.linkedDealId || d.linkedFundingSourceId === item.id
-        );
-        const linkedFlip = flips.find((f) => f.id === item.linkedDealId);
+        const linkedDev = developments.find((d) => isFundingLinkedToDevelopment(item, d));
+        const linkedFlip = flips.find((f) => isFundingLinkedToFlip(item, f));
         const linkedDeal =
           linkedDev ||
           linkedFlip ||

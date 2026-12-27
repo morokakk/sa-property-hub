@@ -12,6 +12,7 @@ import {
   INITIAL_SUPPLIERS,
   INITIAL_INVESTOR_PROFILE,
   INITIAL_ANALYZER_DRAFT,
+  INITIAL_MUNICIPAL_DIRECTORY,
 } from '@/lib/store/initialData';
 import type {
   RentalProperty,
@@ -491,5 +492,79 @@ describe('mergePortfolioState Engine', () => {
     );
     expect(result.mergedState.proposalOverridesByDealId?.[INITIAL_RENTALS[0].id]).toBeUndefined();
     expect(result.hasNewLocalItems).toBe(true);
+  });
+
+  it('merges municipalDirectory preserving cloud entries and local custom contacts without flagging unmodified defaults (S3-03)', () => {
+    const customLocal = {
+      id: 'muni-local-custom',
+      municipality: 'Tshwane Custom',
+      city: 'Pretoria',
+      province: 'Gauteng',
+      department: 'Billing',
+      email: 'custom@tshwane.gov.za',
+      isCustom: true,
+    };
+
+    // Legacy null cloud row + unmodified default local directory -> no spurious hasNewLocalItems
+    const legacyDefaultRes = mergePortfolioState(
+      {
+        rentals: [],
+        flips: [],
+        funding: [],
+        opportunities: [],
+        suppliers: [],
+        tasks: [],
+        municipalDirectory: undefined,
+      },
+      {
+        rentals: [],
+        flips: [],
+        funding: [],
+        opportunities: [],
+        suppliers: [],
+        tasks: [],
+        municipalDirectory: INITIAL_MUNICIPAL_DIRECTORY,
+      }
+    );
+    expect(legacyDefaultRes.mergedState.municipalDirectory).toBeUndefined();
+    expect(legacyDefaultRes.hasNewLocalItems).toBe(false);
+
+    // Populated cloud directory + custom local contact -> keeps both and flags hasNewLocalItems
+    const cloudCustom = {
+      id: 'muni-cloud-custom',
+      municipality: 'Cape Town Custom',
+      city: 'Cape Town',
+      province: 'Western Cape',
+      department: 'Rates',
+      email: 'rates@capetown.gov.za',
+      isCustom: true,
+    };
+    const mergedRes = mergePortfolioState(
+      {
+        rentals: [],
+        flips: [],
+        funding: [],
+        opportunities: [],
+        suppliers: [],
+        tasks: [],
+        municipalDirectory: [...INITIAL_MUNICIPAL_DIRECTORY, cloudCustom] as any,
+      },
+      {
+        rentals: [],
+        flips: [],
+        funding: [],
+        opportunities: [],
+        suppliers: [],
+        tasks: [],
+        municipalDirectory: [...INITIAL_MUNICIPAL_DIRECTORY, customLocal] as any,
+      }
+    );
+    expect(mergedRes.mergedState.municipalDirectory?.some((m) => m.id === 'muni-cloud-custom')).toBe(
+      true
+    );
+    expect(mergedRes.mergedState.municipalDirectory?.some((m) => m.id === 'muni-local-custom')).toBe(
+      true
+    );
+    expect(mergedRes.hasNewLocalItems).toBe(true);
   });
 });

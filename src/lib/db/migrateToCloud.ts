@@ -12,6 +12,7 @@ import type {
   AnalyzerDraft,
   AiSettings,
   ProposalCopyOverrides,
+  MunicipalContact,
 } from '@/types';
 import {
   DEMO_RENTAL_IDS,
@@ -31,6 +32,7 @@ import {
   INITIAL_TASKS,
   INITIAL_SUPPLIERS,
   INITIAL_INVESTOR_PROFILE,
+  INITIAL_MUNICIPAL_DIRECTORY,
 } from '@/lib/store/initialData';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import {
@@ -309,6 +311,13 @@ export function isStockDemoState(state?: PortfolioMigrationPayload | null): bool
   });
   if (isAnyTaskModified) return false;
 
+  if (
+    Array.isArray(state.municipalDirectory) &&
+    JSON.stringify(state.municipalDirectory) !== JSON.stringify(INITIAL_MUNICIPAL_DIRECTORY)
+  ) {
+    return false;
+  }
+
   return true;
 }
 
@@ -320,6 +329,7 @@ export interface PortfolioMigrationPayload {
   opportunities?: OpportunityDeal[];
   suppliers?: LocalSupplier[];
   tasks?: TaskItem[];
+  municipalDirectory?: MunicipalContact[];
   liquidCapitalReserve?: number;
   investorProfile?: InvestorProfile;
   analyzerDraft?: AnalyzerDraft;
@@ -416,6 +426,7 @@ export function mapProfile(
     aiSettings?: AiSettings;
     analyzerDraft?: AnalyzerDraft;
     proposalOverridesByDealId?: Record<string, ProposalCopyOverrides>;
+    municipalDirectory?: MunicipalContact[];
   },
   userId: string,
   userEmail?: string
@@ -467,6 +478,9 @@ export function mapProfile(
       return baseDraft;
     })() as any,
     proposal_copy_overrides: (extra.proposalOverridesByDealId || {}) as any,
+    municipal_directory: Array.isArray(extra.municipalDirectory)
+      ? (JSON.parse(JSON.stringify(extra.municipalDirectory)) as any)
+      : null,
     bank_name: profile.bankName || null,
     account_holder: profile.accountHolder || null,
     account_number: profile.accountNumber || null,
@@ -981,11 +995,18 @@ export function mapOpportunities(opportunities: OpportunityDeal[] = [], userId: 
 
 export function mapTasks(tasks: TaskItem[] = [], userId: string): TaskInsert[] {
   return tasks.map((t, index) => {
-    const linkedEntityData = t.linkedEntity ? { ...t.linkedEntity } : { type: 'general', name: 'General' };
+    const rawLinked = t.linkedEntity ? { ...t.linkedEntity } : { type: 'general', name: 'General' };
+    const {
+      recurrence: _staleRec,
+      recurrenceEndDate: _staleEnd,
+      recurrenceGroupId: _staleGroup,
+      ...cleanLinked
+    } = rawLinked as Record<string, unknown>;
+    const linkedEntityData: Record<string, unknown> = { ...cleanLinked };
     if (t.recurrence && t.recurrence !== 'None') {
-      (linkedEntityData as any).recurrence = t.recurrence;
-      if (t.recurrenceEndDate) (linkedEntityData as any).recurrenceEndDate = t.recurrenceEndDate;
-      if (t.recurrenceGroupId) (linkedEntityData as any).recurrenceGroupId = t.recurrenceGroupId;
+      linkedEntityData.recurrence = t.recurrence;
+      if (t.recurrenceEndDate) linkedEntityData.recurrenceEndDate = t.recurrenceEndDate;
+      if (t.recurrenceGroupId) linkedEntityData.recurrenceGroupId = t.recurrenceGroupId;
     }
     return {
       id: t.id || `task-${index + 1}-${Date.now()}`,
@@ -1153,7 +1174,8 @@ export async function migrateToCloud(options?: {
       dirty.has('rentalForecastView') ||
       dirty.has('aiSettings') ||
       dirty.has('analyzerDraft') ||
-      dirty.has('proposalOverridesByDealId');
+      dirty.has('proposalOverridesByDealId') ||
+      dirty.has('municipalDirectory');
     const shouldSyncRentals = !isPartialSync || dirty.has('rentals');
     const shouldSyncFunding = !isPartialSync || dirty.has('funding');
     const shouldSyncFlips = !isPartialSync || dirty.has('flips');
@@ -1172,6 +1194,7 @@ export async function migrateToCloud(options?: {
             aiSettings: state.aiSettings,
             analyzerDraft: state.analyzerDraft,
             proposalOverridesByDealId: state.proposalOverridesByDealId,
+            municipalDirectory: state.municipalDirectory,
           },
           userId,
           user.email

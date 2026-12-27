@@ -77,6 +77,12 @@ export const createOpportunitySlice: StateCreator<
   deleteOpportunity: (id) =>
     set((state) => ({
       opportunities: state.opportunities.filter((o) => o.id !== id),
+      funding: (state.funding || []).map((f) =>
+        f.linkedDealId === id
+          ? { ...f, linkedDealId: undefined, linkedDealName: undefined }
+          : f
+      ),
+      tasks: (state.tasks || []).filter((t) => t.linkedEntity?.id !== id),
       proposalOverridesByDealId: omitDealOverride(state.proposalOverridesByDealId, id),
     })),
 
@@ -223,7 +229,7 @@ export const createOpportunitySlice: StateCreator<
       currentPhase: 'Acquisition & Conveyancing',
       linkedFundingIds,
       fundingRequiredZAR:
-        opp.fundingRequiredZAR ||
+        opp.fundingRequiredZAR ??
         Math.round((opp.purchasePrice + totalAcquisitionCosts + municipalArrears + baselineRehab) * 0.7),
       capitalRaisedZAR: opp.capitalRaisedZAR || 0,
       primaryFunderName: opp.primaryFunderName,
@@ -231,7 +237,7 @@ export const createOpportunitySlice: StateCreator<
       primaryFunderType: opp.primaryFunderType,
       coFundersNotes: opp.coFundersNotes,
       promisedReturnType: opp.promisedReturnType || 'Fixed Interest',
-      promisedReturnRatePercent: opp.promisedReturnRatePercent || 14.0,
+      promisedReturnRatePercent: opp.promisedReturnRatePercent ?? 14.0,
       promisedPayoutSchedule: opp.promisedPayoutSchedule || 'Monthly Interest',
       securityOffered: opp.securityOffered || '2nd Mortgage Bond registered over title deed',
       status: 'Active',
@@ -385,12 +391,12 @@ export const createOpportunitySlice: StateCreator<
       purchasePriceZAR: opp.purchasePrice,
       purchaseDate: new Date().toISOString().split('T')[0],
       outstandingBondBalanceZAR: bondAmount,
-      bondInterestRatePercent: opp.interestRatePercent || 11.75,
+      bondInterestRatePercent: opp.interestRatePercent ?? 11.75,
       loanTermYears: opp.loanTermYears || 20,
       monthlyBondPaymentZAR: opp.costs
         ? calculateMonthlyBondRepayment(
             bondAmount,
-            opp.interestRatePercent || 11.75,
+            opp.interestRatePercent ?? 11.75,
             opp.loanTermYears || 20
           )
         : 0,

@@ -47,21 +47,29 @@ export function useFlipSelection(flipsProp?: FlipProject[]): UseFlipSelectionRet
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
 
   const investorProfile = usePortfolioStore((state) => state.investorProfile);
+  const funding = usePortfolioStore((state) => state.funding);
+
+  const linkedFunding = useMemo(() => {
+    if (!activeFlip) return [];
+    return funding.filter(
+      (f) => f && (f.linkedDealId === activeFlip.id || (activeFlip.linkedFundingIds || []).includes(f.id))
+    );
+  }, [activeFlip, funding]);
 
   const copyWhatsAppSummary = useCallback(() => {
     if (!activeFlip) return;
-    const text = formatFlipForWhatsApp(activeFlip, investorProfile);
+    const text = formatFlipForWhatsApp(activeFlip, investorProfile, linkedFunding);
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(text).catch(() => {});
     }
     setCopiedWhatsApp(true);
     setTimeout(() => setCopiedWhatsApp(false), 2500);
-  }, [activeFlip, investorProfile]);
+  }, [activeFlip, investorProfile, linkedFunding]);
 
   const shareViaWhatsAppUrl = useMemo(() => {
     if (!activeFlip) return '#';
-    return `https://wa.me/?text=${encodeURIComponent(formatFlipForWhatsApp(activeFlip, investorProfile))}`;
-  }, [activeFlip, investorProfile]);
+    return `https://wa.me/?text=${encodeURIComponent(formatFlipForWhatsApp(activeFlip, investorProfile, linkedFunding))}`;
+  }, [activeFlip, investorProfile, linkedFunding]);
 
   return {
     viewTab,

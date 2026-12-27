@@ -87,6 +87,8 @@ export function RentalPaymentsTab({
     activeTenantLease ? { leaseId: activeTenantLease.id } : undefined
   );
 
+  const consolidatedArrearsZAR = calculatePropertyArrears(property).effectiveArrearsZAR;
+
   return (
     <div className="p-4 space-y-4 bg-white text-xs">
       {/* 1. Tenant / Unit Selector Pill Bar (Multi-Unit Consolidated + Individual Leases Only) */}
@@ -104,16 +106,18 @@ export function RentalPaymentsTab({
           >
             <Building2 className="w-3.5 h-3.5" />
             <span>All Units (Consolidated)</span>
-            {property.unpaidUtilityArrearsZAR && property.unpaidUtilityArrearsZAR > 0 ? (
+            {consolidatedArrearsZAR > 0 ? (
               <span className="text-[9px] font-extrabold bg-rose-500 text-white px-1.5 py-0.2 rounded-full">
-                -{formatZAR(property.unpaidUtilityArrearsZAR, { compact: true })}
+                -{formatZAR(consolidatedArrearsZAR, { compact: true })}
               </span>
             ) : null}
           </button>
 
           {leases.map((lease) => {
             const isSelected = activeTenantTab === lease.id;
-            const leaseArrears = lease.unpaidUtilityArrearsZAR || 0;
+            const leaseArrears = calculatePropertyArrears(property, undefined, {
+              leaseId: lease.id,
+            }).effectiveArrearsZAR;
             return (
               <button
                 key={lease.id}
