@@ -774,7 +774,7 @@ export default function FundingTrackerPage() {
                 </h3>
                 <div
                   className="text-xs text-slate-300 mt-2 bg-slate-950/80 px-2.5 py-1.5 rounded-lg border border-slate-800 w-fit flex flex-wrap items-center gap-1.5"
-                  title={`Free Cash: ${formatZAR(summary.freeUnallocatedCash)} (${formatZAR(summary.liquidCapitalReserve)} Bank − ${formatZAR(summary.ringFencedWorkingCapital)} Ring-Fenced) + Standby Facilities: ${formatZAR(summary.unallocatedFundingReserve)} = Net Deployable Purchasing Power: ${formatZAR(summary.totalAvailablePurchasingPower)} (Gross War Chest: ${formatZAR(summary.deployableWarChest)})`}
+                  title={`Free Cash: ${formatZAR(summary.freeUnallocatedCash)} (${formatZAR(summary.liquidCapitalReserve)} Bank − ${formatZAR(summary.ringFencedWorkingCapital)} Ring-Fenced) + Standby Credit: ${formatZAR(summary.unallocatedFundingReserve)} = Net Deployable Purchasing Power: ${formatZAR(summary.totalAvailablePurchasingPower)}`}
                 >
                   <span className="text-slate-300">
                     {summary.freeUnallocatedCash < 0 ? 'Cash Shortfall:' : 'Free Cash:'}
@@ -787,11 +787,10 @@ export default function FundingTrackerPage() {
                     {formatZAR(summary.freeUnallocatedCash)}
                   </strong>
                   <span className="text-slate-400 font-bold px-0.5">+</span>
-                  <span className="text-slate-300">Standby Facilities:</span>
+                  <span className="text-slate-300">Standby Credit:</span>
                   <strong className="font-semibold text-white tabular-nums">{formatZAR(summary.unallocatedFundingReserve)}</strong>
-                  <span className="text-slate-500 px-0.5">•</span>
-                  <span className="text-slate-400">Total Capital:</span>
-                  <strong className="font-semibold text-slate-200 tabular-nums">{formatZAR(summary.deployableWarChest)}</strong>
+                  <span className="text-slate-400 font-bold px-0.5">=</span>
+                  <strong className="font-semibold text-emerald-400 tabular-nums">{formatZAR(summary.totalAvailablePurchasingPower)}</strong>
                 </div>
               </div>
             </div>
