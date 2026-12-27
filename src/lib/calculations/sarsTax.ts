@@ -40,6 +40,40 @@ export function calculateDeedsOfficeFee(propertyValue: number): number {
 }
 
 export const SA_VAT_RATE = 0.15;
+export const SA_VAT_MULTIPLIER = 1.15;
+export const SA_VAT_FRACTION = SA_VAT_RATE / SA_VAT_MULTIPLIER; // Exact 15 / 115
+
+export const SA_CORPORATE_TAX_RATE = 0.27;
+export const SA_TOP_MARGINAL_TAX_RATE = 0.45;
+export const SA_CORPORATE_TAX_RATE_PERCENT = 27;
+export const SA_TOP_MARGINAL_TAX_RATE_PERCENT = 45;
+
+export const SA_SECTION_13SEX_BUILDING_BASE_RATIO = 0.55;
+export const SA_SECTION_13SEX_ANNUAL_RATE = 0.05;
+export const SA_SECTION_13SEX_MIN_UNITS = 5;
+export const SA_SECTION_13SEX_YEARS = 20;
+
+export const DEFAULT_BOND_CANCELLATION_FEE_ZAR = 5_200;
+export const DEFAULT_NCA_BOND_INITIATION_FEE_ZAR = 6_037;
+
+/**
+ * High Court Rule 68(5)(c)(xiv) & Magistrates' Court Annexure 2 Table C Item 2(d)(xvi)
+ * statutory Sheriff commission tiers (ex VAT).
+ * Intercepts are exact integer ZAR values to prevent IEEE-754 1-ULP drift (e.g. 100_000 * 0.035).
+ */
+export const RULE_68_SHERIFF_TARIFF = {
+  TIER1_MAX_ZAR: 100_000,
+  TIER2_MAX_ZAR: 400_000,
+  TIER1_RATE: 0.06,
+  TIER2_RATE: 0.035,
+  TIER3_RATE: 0.015,
+  MIN_BASE_EX_VAT_ZAR: 3_000,
+  MAX_BASE_EX_VAT_ZAR: 40_000,
+  FLOOR_THRESHOLD_ZAR: 50_000, // 3_000 / 0.06
+  TIER2_INTERCEPT_EX_VAT_ZAR: 2_500, // 6_000 - 100_000 * 0.035
+  TIER3_INTERCEPT_EX_VAT_ZAR: 10_500, // 16_500 - 400_000 * 0.015
+  CAP_THRESHOLD_ZAR: 400_000 + (40_000 - 16_500) / 0.015, // 1,966,666.6666666667
+} as const;
 
 export interface LssaFeeBand {
   readonly from: number;
@@ -200,7 +234,7 @@ export function computeAcquisitionCosts(
  */
 export function calculateSection13sex(
   purchasePrice: number,
-  taxRatePercent: number = 27,
+  taxRatePercent: number = SA_CORPORATE_TAX_RATE_PERCENT,
   isEligible: boolean = true
 ): import('@/types').Section13sexCalculation {
   if (!isEligible || purchasePrice <= 0) {
@@ -215,12 +249,12 @@ export function calculateSection13sex(
   }
 
   // 55% deemed building cost for an acquired developer unit
-  const buildingDeductionBaseZAR = Math.round(purchasePrice * 0.55);
+  const buildingDeductionBaseZAR = Math.round(purchasePrice * SA_SECTION_13SEX_BUILDING_BASE_RATIO);
   // 5% annual write-off
-  const annualAllowanceZAR = Math.round(buildingDeductionBaseZAR * 0.05);
+  const annualAllowanceZAR = Math.round(buildingDeductionBaseZAR * SA_SECTION_13SEX_ANNUAL_RATE);
   // Rand cash tax savings
   const annualTaxSavingsZAR = Math.round(annualAllowanceZAR * (taxRatePercent / 100));
-  const twentyYearCumulativeSavingsZAR = annualTaxSavingsZAR * 20;
+  const twentyYearCumulativeSavingsZAR = annualTaxSavingsZAR * SA_SECTION_13SEX_YEARS;
 
   return {
     isEligible: true,
@@ -360,14 +394,18 @@ export function calculateSheriffCommissionZAR(
     };
   }
 
-  const tier1 = Math.min(purchasePriceZAR, 100_000) * 0.06;
-  const tier2 = Math.max(0, Math.min(purchasePriceZAR, 400_000) - 100_000) * 0.035;
-  const tier3 = Math.max(0, purchasePriceZAR - 400_000) * 0.015;
+  const tier1 = Math.min(purchasePriceZAR, RULE_68_SHERIFF_TARIFF.TIER1_MAX_ZAR) * RULE_68_SHERIFF_TARIFF.TIER1_RATE;
+  const tier2 =
+    Math.max(0, Math.min(purchasePriceZAR, RULE_68_SHERIFF_TARIFF.TIER2_MAX_ZAR) - RULE_68_SHERIFF_TARIFF.TIER1_MAX_ZAR) *
+    RULE_68_SHERIFF_TARIFF.TIER2_RATE;
+  const tier3 = Math.max(0, purchasePriceZAR - RULE_68_SHERIFF_TARIFF.TIER2_MAX_ZAR) * RULE_68_SHERIFF_TARIFF.TIER3_RATE;
   const rawBase = tier1 + tier2 + tier3;
 
-  const isFloorApplied = rawBase < 3_000;
-  const isCapped = rawBase > 40_000;
-  const baseExVat = round2(Math.min(40_000, Math.max(3_000, rawBase)));
+  const isFloorApplied = rawBase < RULE_68_SHERIFF_TARIFF.MIN_BASE_EX_VAT_ZAR;
+  const isCapped = rawBase > RULE_68_SHERIFF_TARIFF.MAX_BASE_EX_VAT_ZAR;
+  const baseExVat = round2(
+    Math.min(RULE_68_SHERIFF_TARIFF.MAX_BASE_EX_VAT_ZAR, Math.max(RULE_68_SHERIFF_TARIFF.MIN_BASE_EX_VAT_ZAR, rawBase))
+  );
   const vat = isVatRegistered ? round2(baseExVat * SA_VAT_RATE) : 0;
   const total = round2(baseExVat + vat);
 

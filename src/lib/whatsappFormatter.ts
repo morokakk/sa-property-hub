@@ -9,6 +9,7 @@ import { isEvictionActive, calculateEvictionCarryingCost } from './calculations/
 import { calculateInspectionDepositSummary, ensureInspectionItems } from './calculations/inspections';
 import { buildTenantEftReference } from './calculations/paymentReference';
 import { calculateFlipFinancials } from './calculations/flips';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from './calculations/sarsTax';
 
 export interface ProposalPitchParams {
   deal: {
@@ -446,7 +447,7 @@ export function formatFlipForWhatsApp(
 ): string {
   const fin = calculateFlipFinancials(
     flip,
-    investorProfile?.defaultBondCancellationFeeZAR ?? 5200,
+    investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR,
     linkedFunding
   );
   const holdingDuration = fin.flipHoldingMonths;
@@ -589,7 +590,7 @@ export function formatProposalPitchForWhatsApp(
 
   const hasBond = (deal.monthlyBondHolding ?? 0) > 0 || (deal.bondLTV ?? 0) > 0;
   const bondCancellationFee = isFlip && hasBond
-    ? (deal.bondCancellationFeeZAR !== undefined && deal.bondCancellationFeeZAR !== null ? deal.bondCancellationFeeZAR : 5200)
+    ? (deal.bondCancellationFeeZAR !== undefined && deal.bondCancellationFeeZAR !== null ? deal.bondCancellationFeeZAR : DEFAULT_BOND_CANCELLATION_FEE_ZAR)
     : 0;
   const earlyPenalty = isFlip && hasBond && deal.earlyTerminationNoticeGiven === false
     ? (deal.earlyTerminationPenaltyZAR !== undefined && deal.earlyTerminationPenaltyZAR !== null ? deal.earlyTerminationPenaltyZAR : Math.round(3 * (deal.monthlyBondHolding || 0)))

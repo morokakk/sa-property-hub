@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import TopHeader from '@/components/navigation/TopHeader';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import {
+  DEFAULT_BOND_CANCELLATION_FEE_ZAR,
   computeAcquisitionCosts,
   calculateSection13sex,
   countActivePortfolioUnits,
@@ -1151,7 +1152,7 @@ export default function OpportunityAnalyzerPage() {
       municipalArrearsZAR: municipalArrears,
       exitCommissionPercent: effectiveExitCommissionPercent,
       bondCancellationFeeZAR: bondCancellationFee,
-      defaultBondCancellationFeeZAR: investorProfile?.defaultBondCancellationFeeZAR ?? 5200,
+      defaultBondCancellationFeeZAR: investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR,
       earlyTerminationNoticeGiven,
       earlyTerminationPenaltyZAR: earlyTerminationPenalty,
       monthlyMaintenanceReserveZAR: monthlyMaintenanceReserve,
@@ -1448,7 +1449,7 @@ export default function OpportunityAnalyzerPage() {
       exitCommissionPercent: effectiveExitCommissionPercent,
       municipalClearanceZAR: municipalArrears,
       bondCancellationFeeZAR: bondCancellationFee,
-      defaultBondCancellationFeeZAR: investorProfile?.defaultBondCancellationFeeZAR ?? 5200,
+      defaultBondCancellationFeeZAR: investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR,
       earlyTerminationNoticeGiven,
       earlyPenaltyZAR: earlyTerminationPenalty,
       occupantRisk,
@@ -1633,7 +1634,7 @@ export default function OpportunityAnalyzerPage() {
     municipalArrearsZAR: municipalArrears,
     exitCommissionPercent: effectiveExitCommissionPercent,
     bondCancellationFeeZAR: bondCancellationFee,
-    defaultBondCancellationFeeZAR: investorProfile?.defaultBondCancellationFeeZAR ?? 5200,
+    defaultBondCancellationFeeZAR: investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR,
     earlyTerminationNoticeGiven,
     earlyTerminationPenaltyZAR: earlyTerminationPenalty,
     monthlyMaintenanceReserveZAR: monthlyMaintenanceReserve,
@@ -2102,7 +2103,7 @@ export default function OpportunityAnalyzerPage() {
     const nextPropType = draft?.propertyType ?? 'Sectional Title Apartment';
     const nextMargin = draft?.interestRateMargin ?? 0.0;
     const nextPrime = investorProfile?.defaultPrimeRatePercent ?? 10.75;
-    const nextDefaultBondCancel = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
+    const nextDefaultBondCancel = investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR;
 
     setTitle(draft?.title ?? '');
     setAddress(draft?.address ?? '');
@@ -3759,7 +3760,7 @@ export default function OpportunityAnalyzerPage() {
                             <input
                               type="number"
                               min="0"
-                              value={bondCancellationFee !== undefined ? bondCancellationFee : (investorProfile?.defaultBondCancellationFeeZAR ?? 5200)}
+                              value={bondCancellationFee !== undefined ? bondCancellationFee : (investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR)}
                               onChange={(e) => {
                                 const val = Number(e.target.value);
                                 setBondCancellationFee(val);
@@ -3913,7 +3914,7 @@ export default function OpportunityAnalyzerPage() {
                         <input
                           type="number"
                           min="0"
-                          value={bondCancellationFee !== undefined ? bondCancellationFee : (investorProfile?.defaultBondCancellationFeeZAR ?? 5200)}
+                          value={bondCancellationFee !== undefined ? bondCancellationFee : (investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR)}
                           onChange={(e) => {
                             const val = Number(e.target.value);
                             setBondCancellationFee(val);

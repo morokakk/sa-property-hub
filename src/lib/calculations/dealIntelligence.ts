@@ -1,4 +1,5 @@
 import { DealStrategy, InvestorProfile } from '@/types';
+import { formatZAR } from '@/lib/formatters';
 import {
   InvestmentNode,
   findInvestmentNode,
@@ -103,10 +104,7 @@ const CRITERION_LABELS: Record<string, string> = {
 };
 
 function formatCompactZAR(amount: number): string {
-  const rounded = Math.round(amount);
-  const abs = Math.abs(rounded);
-  const sign = rounded < 0 ? '-' : '';
-  return `${sign}R ${abs.toLocaleString('en-ZA')}`;
+  return formatZAR(Number.isFinite(amount) ? Math.round(amount) || 0 : 0);
 }
 
 function resolveNode(nodeOrCity?: InvestmentNode | string): InvestmentNode | undefined {

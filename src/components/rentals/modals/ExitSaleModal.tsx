@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { RentalProperty } from '@/types';
 import { formatZAR, formatDate } from '@/lib/formatters';
 import { calculateDisposalMetrics } from '@/lib/calculations/rentals';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from '@/lib/calculations/sarsTax';
 import { formatSastDateISO } from '@/lib/utils/saDate';
 import { CheckCircle2, X, AlertTriangle, ShieldCheck, FileText } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
@@ -49,7 +50,7 @@ export const ExitSaleModal: React.FC<ExitSaleModalProps> = ({
   const defaultComm = investorProfile?.vatExemptAgent
     ? (investorProfile?.defaultAgentCommissionPercent ?? 5.0)
     : Number(((investorProfile?.defaultAgentCommissionPercent ?? 5.0) * 1.15).toFixed(2));
-  const defaultBondCancel = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
+  const defaultBondCancel = investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR;
   const hasActiveBond = (property?.outstandingBondBalanceZAR || 0) > 0;
 
   const [localSalePrice, setLocalSalePrice] = useState<number>(0);

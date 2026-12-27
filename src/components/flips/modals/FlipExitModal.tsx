@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { FlipProject } from '@/types';
 import { formatZAR } from '@/lib/formatters';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from '@/lib/calculations/sarsTax';
 import { CheckCircle2, X, FileText, AlertTriangle } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
@@ -52,7 +53,7 @@ export const FlipExitModal: React.FC<FlipExitModalProps> = ({
   const defaultComm = investorProfile?.vatExemptAgent
     ? (investorProfile?.defaultAgentCommissionPercent ?? 5.0)
     : Number(((investorProfile?.defaultAgentCommissionPercent ?? 5.0) * 1.15).toFixed(2));
-  const defaultBondCancel = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
+  const defaultBondCancel = investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR;
   const hasActiveBond = (flip?.monthlyBondPaymentZAR || 0) > 0;
 
   const [localSalePrice, setLocalSalePrice] = useState<number>(0);

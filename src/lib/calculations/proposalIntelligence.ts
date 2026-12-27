@@ -2,7 +2,8 @@ import { DealSource, DealStrategy, InvestorProfile, OccupantRiskProfile, ReturnT
 import { findInvestmentNode, evaluateNodeBenchmarks, getEffectiveNodeBenchmarks } from '@/lib/constants/investmentNodes';
 import { isEvictionActive } from './occupantRisk';
 import { RateShockScenario } from './propertyMetrics';
-import { calculateBondRegistrationFee } from './sarsTax';
+import { calculateBondRegistrationFee, DEFAULT_NCA_BOND_INITIATION_FEE_ZAR } from './sarsTax';
+import { formatZAR } from '@/lib/formatters';
 
 export type CanonicalProposalReturnType = Extract<
   ReturnTermType,
@@ -120,10 +121,7 @@ export interface StrengthsAndMitigantsResult {
 }
 
 function formatCompactZAR(amount: number): string {
-  const rounded = Math.round(amount);
-  const abs = Math.abs(rounded);
-  const sign = rounded < 0 ? '-' : '';
-  return `${sign}R ${abs.toLocaleString('en-ZA')}`;
+  return formatZAR(Number.isFinite(amount) ? Math.round(amount) || 0 : 0);
 }
 
 function roundTo10k(amount: number, minAmount: number = 100_000): number {
@@ -596,7 +594,7 @@ export function calculateCapitalStackSplit(params: {
   if (strategy === 'BRRRR' && targetExitPriceZAR > 0) {
     const effectiveRefiLtv = Math.min(100, Math.max(10, refinanceLtvPercent || 75));
     brrrrRefinanceLoanZAR = Math.round(targetExitPriceZAR * (effectiveRefiLtv / 100));
-    const defaultRefiCosts = calculateBondRegistrationFee(brrrrRefinanceLoanZAR) + 6037; // LPC bond reg + R6,037 NCA bank initiation fee
+    const defaultRefiCosts = calculateBondRegistrationFee(brrrrRefinanceLoanZAR) + DEFAULT_NCA_BOND_INITIATION_FEE_ZAR; // LPC bond reg + R6,037 NCA bank initiation fee
     const effectiveRefiCosts = refinanceCostsZAR ?? defaultRefiCosts;
     const totalTakeoutRequirement = lenderTotalPayoutZAR + seniorDebtZAR + effectiveRefiCosts;
     brrrrRefinanceShortfallZAR = Math.max(0, Math.round(totalTakeoutRequirement - brrrrRefinanceLoanZAR));

@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { FlipProject, FundingSource } from '@/types';
 import { calculateArchivedFlipFinancials } from '@/lib/calculations/flips';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from '@/lib/calculations/sarsTax';
 import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
 import { PropertyTypeBadge } from '@/components/common/PropertyTypeBadge';
 import {
@@ -29,7 +30,7 @@ export interface FlipSoldArchiveViewProps {
 export function FlipSoldArchiveView({
   completedFlips,
   funding = [],
-  defaultBondCancellationFeeZAR = 5200,
+  defaultBondCancellationFeeZAR = DEFAULT_BOND_CANCELLATION_FEE_ZAR,
   onReopenFlip,
   onSwitchToActive,
   convertedRentalId,

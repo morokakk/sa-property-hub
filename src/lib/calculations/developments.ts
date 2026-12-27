@@ -29,6 +29,16 @@ import {
   getEffectiveBoqItemCostZAR,
   resolveMunicipalityName,
 } from './flips';
+import {
+  SA_CORPORATE_TAX_RATE_PERCENT,
+  SA_SECTION_13SEX_ANNUAL_RATE,
+  SA_SECTION_13SEX_BUILDING_BASE_RATIO,
+  SA_SECTION_13SEX_MIN_UNITS,
+  SA_SECTION_13SEX_YEARS,
+  SA_TOP_MARGINAL_TAX_RATE_PERCENT,
+  SA_VAT_FRACTION,
+  SA_VAT_MULTIPLIER,
+} from './sarsTax';
 
 export interface BankReadinessPillar {
   met: boolean;
@@ -314,7 +324,7 @@ export function calculateDevelopmentFinancials(
       netProfitBeforeTaxZAR: 0,
       pocPercent: 0,
       taxEntityType: 'Company (27%)',
-      effectiveTaxRatePercent: 27,
+      effectiveTaxRatePercent: SA_CORPORATE_TAX_RATE_PERCENT,
       estimatedTaxProvisionZAR: 0,
       netProfitAfterTaxZAR: 0,
       afterTaxPocPercent: 0,
@@ -507,14 +517,14 @@ export function calculateDevelopmentFinancials(
   if (isVatRegisteredDeveloper) {
     // Strip 15% output VAT only on for-sale units (retained residential rental units are VAT-exempt supply)
     const netForSaleGdvZAR =
-      projectedSalesGdvZAR > 0 ? Math.round(projectedSalesGdvZAR / 1.15) : 0;
+      projectedSalesGdvZAR > 0 ? Math.round(projectedSalesGdvZAR / SA_VAT_MULTIPLIER) : 0;
     outputVatZAR = projectedSalesGdvZAR - netForSaleGdvZAR;
     netRealizableGdvZAR = netForSaleGdvZAR + retainedUnitsGdvZAR;
 
     // Extract reclaimable input tax using SARS 15/115 tax fraction, apportioned by for-sale GDV share
     const forSaleShare = gdvInclVatZAR > 0 ? projectedSalesGdvZAR / gdvInclVatZAR : 0;
     claimableInputVatZAR = Math.round(
-      vatBearingTdcCostsZAR * (15 / 115) * forSaleShare
+      vatBearingTdcCostsZAR * SA_VAT_FRACTION * forSaleShare
     );
     netProfitBeforeTaxZAR =
       (netRealizableGdvZAR + claimableInputVatZAR) - tdcZAR;
@@ -535,10 +545,10 @@ export function calculateDevelopmentFinancials(
 
   const effectiveTaxRatePercent =
     taxEntityType === 'Trust'
-      ? 45
+      ? SA_TOP_MARGINAL_TAX_RATE_PERCENT
       : taxEntityType === 'Individual'
-        ? 45
-        : 27;
+        ? SA_TOP_MARGINAL_TAX_RATE_PERCENT
+        : SA_CORPORATE_TAX_RATE_PERCENT;
 
   const estimatedTaxProvisionZAR =
     netProfitBeforeTaxZAR > 0
@@ -631,7 +641,7 @@ export function calculateDevelopmentFinancials(
 
   const totalSaleUnitsNetGdvZAR = isVatRegisteredDeveloper
     ? projectedSalesGdvZAR > 0
-      ? Math.round(projectedSalesGdvZAR / 1.15)
+      ? Math.round(projectedSalesGdvZAR / SA_VAT_MULTIPLIER)
       : 0
     : projectedSalesGdvZAR;
 
@@ -670,7 +680,7 @@ export function calculateDevelopmentFinancials(
   );
   const retainedAnnualGrossRentZAR = retainedMonthlyGrossRentZAR * 12;
 
-  const isSection13SexEligible = unitsRetainedCount >= 5;
+  const isSection13SexEligible = unitsRetainedCount >= SA_SECTION_13SEX_MIN_UNITS;
 
   const retainedCostBasisZAR = unitsRetainedForRental.reduce((acc, u) => {
     const basis = u.allocatedCostBasisZAR;
@@ -678,11 +688,11 @@ export function calculateDevelopmentFinancials(
   }, 0);
 
   const section13sexDeductionBaseZAR = isSection13SexEligible
-    ? Math.round(retainedCostBasisZAR * 0.55)
+    ? Math.round(retainedCostBasisZAR * SA_SECTION_13SEX_BUILDING_BASE_RATIO)
     : 0;
 
   const section13sexAnnualAllowanceZAR = isSection13SexEligible
-    ? Math.round(section13sexDeductionBaseZAR * 0.05)
+    ? Math.round(section13sexDeductionBaseZAR * SA_SECTION_13SEX_ANNUAL_RATE)
     : 0;
 
   const section13sexAnnualTaxSavingZAR = isSection13SexEligible
@@ -714,7 +724,7 @@ export function calculateDevelopmentFinancials(
     tdcZAR > 0 ? Math.round((gdvInclVatZAR / tdcZAR) * 100) / 100 : 0;
 
   const section13sexTwentyYearSavingsZAR =
-    section13sexAnnualTaxSavingZAR * 20;
+    section13sexAnnualTaxSavingZAR * SA_SECTION_13SEX_YEARS;
 
   const totalHoldingAndContingencyZAR =
     totalCarryingCostZAR + contingencyReserveZAR;
@@ -754,7 +764,7 @@ export function calculateDevelopmentFinancials(
     0
   );
 
-  const unitsNeededForSection13Sex = Math.max(0, 5 - unitsRetainedCount);
+  const unitsNeededForSection13Sex = Math.max(0, SA_SECTION_13SEX_MIN_UNITS - unitsRetainedCount);
 
   // 12. Node-Derived Suburb End-User Bond Ceiling & 4-Pillar Bank Readiness
   const avgUnitSqm =
@@ -938,7 +948,7 @@ export function getUnitNetProceedsZAR(
     typeof listPriceVatInclZAR === 'number' && !isNaN(listPriceVatInclZAR) && listPriceVatInclZAR > 0
       ? listPriceVatInclZAR
       : 0;
-  return isVatRegisteredDeveloper ? Math.round(safe / 1.15) : safe;
+  return isVatRegisteredDeveloper ? Math.round(safe / SA_VAT_MULTIPLIER) : safe;
 }
 
 const WIPEOUT_PRIORITY: Partial<Record<DevUnitStatus, number>> = {

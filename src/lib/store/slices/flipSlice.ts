@@ -17,6 +17,11 @@ import {
 import { calculateFlipFinancials, getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
 import { calculateAgencyCommission, reconcilePropertyStatus } from '@/lib/calculations/rentals';
 import { calculateBondPrincipalFromRepayment } from '@/lib/calculations/propertyMetrics';
+import {
+  SA_SECTION_13SEX_ANNUAL_RATE,
+  SA_SECTION_13SEX_BUILDING_BASE_RATIO,
+  SA_SECTION_13SEX_MIN_UNITS,
+} from '@/lib/calculations/sarsTax';
 import { omitDealOverride } from '@/lib/proposalCopy';
 
 function mintStatementToken(): string {
@@ -401,7 +406,7 @@ export const createFlipSlice: StateCreator<
       });
 
       const isMultiLetOrBuildToRent = isMultiUnit || flip.projectStrategy === 'build_to_rent';
-      const isSec13Sex = unitsGraduating >= 5;
+      const isSec13Sex = unitsGraduating >= SA_SECTION_13SEX_MIN_UNITS;
 
       targetRental = {
         id: newRentalId,
@@ -441,7 +446,7 @@ export const createFlipSlice: StateCreator<
         section13SexEligible: isSec13Sex ? true : undefined,
         // Store gross 5% annual allowance; rentals.ts multiplies by active entity tax rate
         section13sexAnnualShieldZAR: isSec13Sex
-          ? Math.round(totalCostBasis * 0.55 * 0.05)
+          ? Math.round(totalCostBasis * SA_SECTION_13SEX_BUILDING_BASE_RATIO * SA_SECTION_13SEX_ANNUAL_RATE)
           : undefined,
         cocChecklist: flip.cocChecklist ? { ...flip.cocChecklist } : undefined,
         driveVault: flip.driveVault ? { ...flip.driveVault } : undefined,
@@ -488,10 +493,10 @@ export const createFlipSlice: StateCreator<
             ).monthlyAgentFeeZAR
           : 0;
 
-      const isSec13Sex = newTotalGraduated >= 5 || Boolean(existingRental.section13SexEligible);
+      const isSec13Sex = newTotalGraduated >= SA_SECTION_13SEX_MIN_UNITS || Boolean(existingRental.section13SexEligible);
       const sec13Shield = isSec13Sex
         ? existingRental.section13sexAnnualShieldZAR ||
-          Math.round(totalCostBasis * 0.55 * 0.05)
+          Math.round(totalCostBasis * SA_SECTION_13SEX_BUILDING_BASE_RATIO * SA_SECTION_13SEX_ANNUAL_RATE)
         : existingRental.section13sexAnnualShieldZAR;
 
       targetRental = {

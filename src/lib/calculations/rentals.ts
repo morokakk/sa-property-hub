@@ -1,6 +1,17 @@
 import { RentalProperty, Lease, ArchivedLease } from '@/types';
 import { calculateMonthlyBondRepayment, calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { calculatePropertyArrears, getMonthKey, isLeaseActiveInMonth } from '@/lib/calculations/arrears';
+import {
+  DEFAULT_BOND_CANCELLATION_FEE_ZAR,
+  SA_CORPORATE_TAX_RATE,
+  SA_TOP_MARGINAL_TAX_RATE,
+  SA_VAT_MULTIPLIER,
+  SA_VAT_RATE,
+} from './sarsTax';
+import { getSaTaxYearInfo, type SaTaxYearInfo } from '@/lib/utils/saDate';
+
+export { getSaTaxYearInfo };
+export type { SaTaxYearInfo };
 
 export interface RentalTaxCalculationResult {
   entityType: 'Company (27%)' | 'Individual (45%)' | 'Pre-Tax';
@@ -42,10 +53,10 @@ export function calculateRentalTaxProvision(
   if (!property) {
     const rate =
       resolvedDefaultEntity === 'Individual (45%)'
-        ? 0.45
+        ? SA_TOP_MARGINAL_TAX_RATE
         : resolvedDefaultEntity === 'Pre-Tax'
         ? 0
-        : 0.27;
+        : SA_CORPORATE_TAX_RATE;
     const label =
       resolvedDefaultEntity === 'Individual (45%)'
         ? 'Individual 45%'
@@ -216,7 +227,7 @@ export function calculateAgencyCommission(
   const isVatExemptVendor = agencyName?.trim().toLowerCase() === 'igrow rentals';
   const effectiveVat = !isVatExemptVendor && vatApplicable;
   const baseComm = (grossRentZAR || 0) * ((commissionPercent || 0) / 100);
-  const monthlyAgentFeeZAR = Math.round(baseComm * (effectiveVat ? 1.15 : 1.0));
+  const monthlyAgentFeeZAR = Math.round(baseComm * (effectiveVat ? SA_VAT_MULTIPLIER : 1.0));
   const effectiveCommissionPercent = grossRentZAR > 0 ? Number(((monthlyAgentFeeZAR / grossRentZAR) * 100).toFixed(1)) : (commissionPercent || 0);
 
   return {
@@ -268,7 +279,7 @@ export function calculateDisposalMetrics(
     ? options.hasActiveBond
     : bond > 0;
 
-  const defaultBondCancel = options?.defaultBondCancellationFeeZAR ?? 5200;
+  const defaultBondCancel = options?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR;
   // Point 2: Strict Zero-Override Guard
   const bondCancellationFeeZAR = !hasBond
     ? 0
@@ -349,7 +360,7 @@ export function deriveBaseCommissionPercentFromFee(
   fallbackPercent: number = 8
 ): number {
   if (!grossRentZAR || grossRentZAR <= 0) return fallbackPercent;
-  const exVatFee = vatApplicable ? monthlyFeeZAR / 1.15 : monthlyFeeZAR;
+  const exVatFee = vatApplicable ? monthlyFeeZAR / SA_VAT_MULTIPLIER : monthlyFeeZAR;
   return Number(((exVatFee / grossRentZAR) * 100).toFixed(2));
 }
 
@@ -430,7 +441,7 @@ export function calculateConsolidatedStatementBreakdown(
   const ancillary = rental.ancillaryIncomes || [];
   const ancillaryNetZAR = ancillary.reduce((s, a) => s + (a.monthlyRentZAR || 0), 0);
   const ancillaryVatZAR = ancillary.reduce(
-    (s, a) => s + (a.vatApplicable ? Math.round((a.monthlyRentZAR || 0) * 0.15) : 0),
+    (s, a) => s + (a.vatApplicable ? Math.round((a.monthlyRentZAR || 0) * SA_VAT_RATE) : 0),
     0
   );
   const consolidatedBaseRentZAR = residentialRentZAR + ancillaryNetZAR;
@@ -511,15 +522,15 @@ export function calculateRentalSec11aTax({
 
   let taxRate = 0.31;
   if (rental.taxEntityTypeOverride === 'Individual (45%)') {
-    taxRate = 0.45;
+    taxRate = SA_TOP_MARGINAL_TAX_RATE;
   } else if (rental.taxEntityTypeOverride === 'Company (27%)') {
-    taxRate = 0.27;
+    taxRate = SA_CORPORATE_TAX_RATE;
   } else if (rental.taxEntityTypeOverride === 'Pre-Tax') {
     taxRate = 0;
   } else if (defaultTaxEntityType === 'Company (27%)') {
-    taxRate = 0.27;
+    taxRate = SA_CORPORATE_TAX_RATE;
   } else if (defaultTaxEntityType === 'Individual (45%)') {
-    taxRate = 0.45;
+    taxRate = SA_TOP_MARGINAL_TAX_RATE;
   } else if (defaultTaxEntityType === 'Pre-Tax') {
     taxRate = 0;
   } else {
@@ -601,20 +612,7 @@ export function calculatePortfolioOccupancyYtd(
   underwritingTargetPercent = 95.0
 ): PortfolioOccupancyResult {
   const activeRentals = (rentals || []).filter((r) => r && r.status !== 'Sold');
-  const year = referenceDate.getFullYear();
-  const month = referenceDate.getMonth(); // 0 = Jan, 1 = Feb, 2 = Mar...
-
-  // SA Tax Year starts 1 March
-  const startYear = month >= 2 ? year : year - 1;
-  const elapsedMonths = Math.min(12, Math.max(1, month >= 2 ? month - 2 + 1 : 10 + (month + 1)));
-
-  // Generate elapsed tax year month keys in format 'YYYY-MM'
-  const elapsedMonthKeys: string[] = [];
-  for (let i = 0; i < elapsedMonths; i++) {
-    const calendarMonth = (2 + i) % 12; // 2 = March (0-indexed)
-    const calendarYear = 2 + i >= 12 ? startYear + 1 : startYear;
-    elapsedMonthKeys.push(`${calendarYear}-${String(calendarMonth + 1).padStart(2, '0')}`);
-  }
+  const { elapsedMonths, elapsedMonthKeys } = getSaTaxYearInfo(referenceDate);
 
   let totalUnitMonths = 0;
   let occupiedUnitMonths = 0;
@@ -689,52 +687,6 @@ export function calculatePortfolioOccupancyYtd(
     underwritingTargetPercent,
     variancePercent,
     elapsedMonths,
-  };
-}
-
-/**
- * 9. South African Tax Year Period Helper (1 March – 28/29 February)
- */
-export interface SaTaxYearInfo {
-  startYear: number;
-  endYear: number;
-  startDateStr: string;
-  endDateStr: string;
-  elapsedMonths: number;
-  elapsedMonthKeys: string[];
-  label: string;
-}
-
-export function getSaTaxYearInfo(targetDate: Date = new Date()): SaTaxYearInfo {
-  const year = targetDate.getFullYear();
-  const month = targetDate.getMonth(); // 0 = Jan, 1 = Feb, 2 = Mar...
-
-  const startYear = month >= 2 ? year : year - 1;
-  const endYear = startYear + 1;
-  const startDateStr = `${startYear}-03-01`;
-  const isLeap = (endYear % 4 === 0 && endYear % 100 !== 0) || endYear % 400 === 0;
-  const endDateStr = `${endYear}-02-${isLeap ? '29' : '28'}`;
-
-  const rawElapsed = month >= 2 ? month - 2 + 1 : 10 + (month + 1);
-  const elapsedMonths = Math.min(12, Math.max(1, rawElapsed));
-
-  const elapsedMonthKeys: string[] = [];
-  for (let i = 0; i < elapsedMonths; i++) {
-    const calendarMonth = (2 + i) % 12;
-    const calendarYear = 2 + i >= 12 ? startYear + 1 : startYear;
-    elapsedMonthKeys.push(`${calendarYear}-${String(calendarMonth + 1).padStart(2, '0')}`);
-  }
-
-  const label = `SA Tax Year ${startYear}/${String(endYear).slice(2)} (1 Mar ${startYear} – ${isLeap ? '29' : '28'} Feb ${endYear})`;
-
-  return {
-    startYear,
-    endYear,
-    startDateStr,
-    endDateStr,
-    elapsedMonths,
-    elapsedMonthKeys,
-    label,
   };
 }
 

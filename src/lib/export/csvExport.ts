@@ -15,7 +15,7 @@ import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
 import { computeFundingFacilityBalances } from '@/lib/calculations/fundingBalances';
 import { formatZoningTransitionLabel } from '@/lib/calculations/zoning';
-import { formatSastDateISO, parseSaDateToISO } from '@/lib/utils/saDate';
+import { formatSastDateISO, getSaTaxYearInfo, parseSaDateToISO } from '@/lib/utils/saDate';
 import type { CommissionInvoiceItem } from '@/types/mandates';
 
 export function formatZoningSummary(zoning?: ZoningProfile): string {
@@ -675,21 +675,7 @@ function slugifyRef(title: string): string {
 
 /** Months (YYYY-MM) from 1 March of the current SA tax year up to and including the asOf month. */
 function getTaxYearToDateMonths(asOf: Date): string[] {
-  const year = asOf.getFullYear();
-  const month = asOf.getMonth(); // 0 = Jan
-  const startYear = month >= 2 ? year : year - 1;
-  const months: string[] = [];
-  let y = startYear;
-  let m = 2; // March
-  while (y < year || (y === year && m <= month)) {
-    months.push(`${y}-${String(m + 1).padStart(2, '0')}`);
-    m += 1;
-    if (m > 11) {
-      m = 0;
-      y += 1;
-    }
-  }
-  return months;
+  return getSaTaxYearInfo(asOf).elapsedMonthKeys;
 }
 
 function buildPropertyJournalLines(

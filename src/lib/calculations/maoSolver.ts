@@ -10,7 +10,9 @@
 import { DealSource, OccupantRiskProfile } from '@/types';
 import { isEvictionActive } from './occupantRisk';
 import {
-  SA_VAT_RATE,
+  DEFAULT_BOND_CANCELLATION_FEE_ZAR,
+  RULE_68_SHERIFF_TARIFF,
+  SA_VAT_MULTIPLIER,
   calculateSheriffCommissionZAR,
   calculatePrivateAuctionCommissionZAR,
 } from './sarsTax';
@@ -23,8 +25,6 @@ interface AuctionCommissionSegment {
   a: number;
   b: number;
 }
-
-const SHERIFF_CAP_THRESHOLD_ZAR = 400_000 + (40_000 - 16_500) / 0.015; // 1,966,666.6666666667
 
 function getAuctionCommissionSegments(params: {
   source?: DealSource;
@@ -44,13 +44,13 @@ function getAuctionCommissionSegments(params: {
   }
 
   if (params.source === 'Sheriff Auction') {
-    const v = params.sheriffVatRegistered !== false ? 1 + SA_VAT_RATE : 1;
+    const v = params.sheriffVatRegistered !== false ? SA_VAT_MULTIPLIER : 1;
     return [
-      { minExclusive: 0, maxInclusive: 50_000, a: 3_000 * v, b: 0 },
-      { minExclusive: 50_000, maxInclusive: 100_000, a: 0, b: 0.06 * v },
-      { minExclusive: 100_000, maxInclusive: 400_000, a: 2_500 * v, b: 0.035 * v },
-      { minExclusive: 400_000, maxInclusive: SHERIFF_CAP_THRESHOLD_ZAR, a: 10_500 * v, b: 0.015 * v },
-      { minExclusive: SHERIFF_CAP_THRESHOLD_ZAR, maxInclusive: Infinity, a: 40_000 * v, b: 0 },
+      { minExclusive: 0, maxInclusive: RULE_68_SHERIFF_TARIFF.FLOOR_THRESHOLD_ZAR, a: RULE_68_SHERIFF_TARIFF.MIN_BASE_EX_VAT_ZAR * v, b: 0 },
+      { minExclusive: RULE_68_SHERIFF_TARIFF.FLOOR_THRESHOLD_ZAR, maxInclusive: RULE_68_SHERIFF_TARIFF.TIER1_MAX_ZAR, a: 0, b: RULE_68_SHERIFF_TARIFF.TIER1_RATE * v },
+      { minExclusive: RULE_68_SHERIFF_TARIFF.TIER1_MAX_ZAR, maxInclusive: RULE_68_SHERIFF_TARIFF.TIER2_MAX_ZAR, a: RULE_68_SHERIFF_TARIFF.TIER2_INTERCEPT_EX_VAT_ZAR * v, b: RULE_68_SHERIFF_TARIFF.TIER2_RATE * v },
+      { minExclusive: RULE_68_SHERIFF_TARIFF.TIER2_MAX_ZAR, maxInclusive: RULE_68_SHERIFF_TARIFF.CAP_THRESHOLD_ZAR, a: RULE_68_SHERIFF_TARIFF.TIER3_INTERCEPT_EX_VAT_ZAR * v, b: RULE_68_SHERIFF_TARIFF.TIER3_RATE * v },
+      { minExclusive: RULE_68_SHERIFF_TARIFF.CAP_THRESHOLD_ZAR, maxInclusive: Infinity, a: RULE_68_SHERIFF_TARIFF.MAX_BASE_EX_VAT_ZAR * v, b: 0 },
     ];
   }
 
@@ -61,7 +61,7 @@ function getAuctionCommissionSegments(params: {
         minExclusive: 0,
         maxInclusive: Infinity,
         a: 0,
-        b: pct * (1 + SA_VAT_RATE),
+        b: pct * SA_VAT_MULTIPLIER,
       },
     ];
   }
@@ -273,7 +273,7 @@ export function calculateFlipMao(params: FlipMaoParams): FlipMaoResult {
   const ltv = Math.max(0, bondLtvPercent);
   const rate = Math.max(0, interestRatePercent || (params.bondInterestRatePercent ?? 0));
   const hasBond = ltv > 0;
-  const defaultBondCancel = params.defaultBondCancellationFeeZAR ?? 5200;
+  const defaultBondCancel = params.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR;
   const bondCancellation = !hasBond
     ? 0
     : (params.bondCancellationFeeZAR ?? defaultBondCancel);
@@ -446,7 +446,7 @@ export function calculateRentalMao(params: RentalMaoParams): RentalMaoResult {
   const vacancyLossAnnual = Math.round(grossAnnualRent * (Math.max(0, vacancyRatePercent) / 100));
   const effectiveGrossRentAnnual = grossAnnualRent - vacancyLossAnnual;
 
-  const vatMultiplier = agencyVatApplicable !== false ? 1.15 : 1.0;
+  const vatMultiplier = agencyVatApplicable !== false ? SA_VAT_MULTIPLIER : 1.0;
   const managementFeeAnnual = Math.round(grossAnnualRent * (Math.max(0, managementFeePercent) / 100) * vatMultiplier);
   const placementFeeAnnual = Math.round(grossAnnualRent * (Math.max(0, tenantPlacementFeePercent) / 100) * vatMultiplier);
   const spvAdminFeeAnnual = Math.round(Math.max(0, annualSpvAdminAuditFeeZAR));

@@ -79,6 +79,7 @@ import {
   identifyAnalyticsUser,
 } from '@/lib/analytics/posthogClient';
 import { LSSA_FEE_GUIDELINE_2026_07 } from '@/lib/calculations/sarsTax';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from '@/lib/calculations/sarsTax';
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
@@ -143,7 +144,7 @@ function SettingsContent() {
     investorProfile.defaultAgentCommissionPercent ?? 5.0
   );
   const [defaultBondCancellationFee, setDefaultBondCancellationFee] = useState<number>(
-    investorProfile.defaultBondCancellationFeeZAR ?? 5200
+    investorProfile.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR
   );
   const [defaultTaxEntity, setDefaultTaxEntity] = useState<'Company (27%)' | 'Individual (45%)' | 'Pre-Tax' | undefined>(
     investorProfile.defaultTaxEntityType
@@ -230,7 +231,7 @@ function SettingsContent() {
       setRemittanceInstructions(profile.remittanceInstructions || '');
       setDefaultPrimeRate(profile.defaultPrimeRatePercent ?? 10.75);
       setDefaultCommission(profile.defaultAgentCommissionPercent ?? 5.0);
-      setDefaultBondCancellationFee(profile.defaultBondCancellationFeeZAR ?? 5200);
+      setDefaultBondCancellationFee(profile.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR);
       setDefaultTaxEntity(profile.defaultTaxEntityType);
       setVatExemptAgent(profile.vatExemptAgent ?? false);
       setMinNetYield(profile.minNetYieldPercent ?? 8.0);
@@ -453,7 +454,7 @@ function SettingsContent() {
       remittanceInstructions !== (investorProfile.remittanceInstructions || '') ||
       defaultPrimeRate !== (investorProfile.defaultPrimeRatePercent ?? 10.75) ||
       defaultCommission !== (investorProfile.defaultAgentCommissionPercent ?? 5.0) ||
-      defaultBondCancellationFee !== (investorProfile.defaultBondCancellationFeeZAR ?? 5200) ||
+      defaultBondCancellationFee !== (investorProfile.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR) ||
       defaultTaxEntity !== investorProfile.defaultTaxEntityType ||
       vatExemptAgent !== (investorProfile.vatExemptAgent ?? false) ||
       minNetYield !== (investorProfile.minNetYieldPercent ?? 8.0) ||

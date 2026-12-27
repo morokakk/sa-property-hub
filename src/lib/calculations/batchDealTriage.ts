@@ -12,6 +12,7 @@ import {
   getEffectiveNodeBenchmarks,
 } from '@/lib/constants/investmentNodes';
 import {
+  DEFAULT_BOND_CANCELLATION_FEE_ZAR,
   calculateAuctionBidHeadroom,
   calculatePrivateAuctionCommissionZAR,
   calculateSheriffCommissionZAR,
@@ -159,7 +160,7 @@ export function scoreBatchDeals(
     investorProfile.defaultAgentCommissionPercent ?? 5.0,
     Boolean(investorProfile.vatExemptAgent)
   );
-  const defaultBondCancel = investorProfile.defaultBondCancellationFeeZAR ?? 5_200;
+  const defaultBondCancel = investorProfile.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR;
 
   return rows.map((row) => {
     const node = findInvestmentNode(row.suburbCity);

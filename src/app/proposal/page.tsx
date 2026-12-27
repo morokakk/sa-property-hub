@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import TopHeader from '@/components/navigation/TopHeader';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from '@/lib/calculations/sarsTax';
 import {
   generateLongTermProjection,
   generateRentalLongTermProjection,
@@ -269,7 +270,7 @@ function ProposalGeneratorContent() {
       );
       const flipFin = calculateFlipFinancials(
         f,
-        investorProfile?.defaultBondCancellationFeeZAR ?? 5200,
+        investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR,
         linkedFlipFunding
       );
       const fundingDetails = getLinkedFundingDetails(f.id, f.title, funding, {
@@ -1096,7 +1097,7 @@ function ProposalGeneratorContent() {
       : 0;
 
   const hasBond = (deal?.monthlyBondHolding ?? 0) > 0 || (deal?.bondLTV ?? 0) > 0;
-  const defaultBondCancel = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
+  const defaultBondCancel = investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR;
   const bondCancellationFee = isManagedFlip
     ? flipFin.bondCancellationFeeZAR
     : isFlip && hasBond

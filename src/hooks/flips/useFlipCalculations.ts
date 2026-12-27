@@ -9,6 +9,7 @@ import {
   MilestonePhaseTargets,
 } from '@/lib/calculations/flips';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from '@/lib/calculations/sarsTax';
 
 export interface UseFlipCalculationsReturn {
   financials: FlipFinancialSummary | null;
@@ -23,7 +24,7 @@ export function useFlipCalculations(
 ): UseFlipCalculationsReturn {
   const storeFunding = usePortfolioStore((state) => state.funding);
   const defaultBondCancellationFeeZAR = usePortfolioStore(
-    (state) => state.investorProfile?.defaultBondCancellationFeeZAR ?? 5200
+    (state) => state.investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR
   );
   const funding = fundingProp ?? storeFunding;
 

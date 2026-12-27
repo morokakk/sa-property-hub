@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from '@/lib/calculations/sarsTax';
 import {
   RentalProperty,
   FlipProject,
@@ -236,7 +237,7 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
   // 3. Projected Flip Profits & SARS Provisional Tax Reserve:
   let totalGrossProjectedFlipProfits = 0;
   let totalSarsFlipTaxReserve = 0;
-  const defaultBondCancellationFeeZAR = state?.investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
+  const defaultBondCancellationFeeZAR = state?.investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR;
 
   activeFlips.forEach((f) => {
     const linkedFlipFunding = funding.filter(

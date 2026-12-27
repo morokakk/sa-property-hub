@@ -10,6 +10,7 @@ import {
   LocalSupplier,
 } from '@/types';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from '@/lib/calculations/sarsTax';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { getSaTaxYearInfo } from '@/lib/calculations/rentals';
 import { calculateFlipFinancials, calculateArchivedFlipFinancials, getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
@@ -128,7 +129,7 @@ export function buildAssumptionsAndGuideSheet(
   const effectiveAgentCommPct = vatExemptAgent
     ? agentCommPct
     : Number((agentCommPct * 1.15).toFixed(2));
-  const bondCancelFeeZAR = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
+  const bondCancelFeeZAR = investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR;
   const minNetYieldPct = investorProfile?.minNetYieldPercent ?? 8.0;
   const minMonthlyCashflowZAR = investorProfile?.minMonthlyCashflowZAR ?? 1500;
   const minFlipRoiPct = investorProfile?.minFlipRoiPercent ?? 18.0;
@@ -578,7 +579,7 @@ export function buildPortfolioWorkbook(
   ];
 
   const flipsData = flips.map((f) => {
-    const defaultBondFee = investorProfile?.defaultBondCancellationFeeZAR ?? 5200;
+    const defaultBondFee = investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR;
     const linkedFlipFunding = (funding || []).filter(
       (fs) => fs && (fs.linkedDealId === f.id || (f.linkedFundingIds || []).includes(fs.id))
     );

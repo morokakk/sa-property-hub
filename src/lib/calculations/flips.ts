@@ -1,5 +1,6 @@
 import { FlipProject, BOQItem, FundingSource, FundingTranche } from '@/types';
 import { computeFundingFacilityBalances } from './fundingBalances';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from './sarsTax';
 
 export interface FlipFinancialSummary {
   totalBOQBaselineZAR: number;
@@ -195,7 +196,7 @@ export function calculateLinkedSyndicateDebtMetrics(
  */
 export function calculateFlipFinancials(
   flip?: FlipProject | null,
-  defaultBondCancellationFeeZAR: number = 5200,
+  defaultBondCancellationFeeZAR: number = DEFAULT_BOND_CANCELLATION_FEE_ZAR,
   linkedFunding: FundingSource[] = []
 ): FlipFinancialSummary {
   if (!flip) {
@@ -483,7 +484,7 @@ export function calculateFundingCampaignSummary(
  */
 export function calculateArchivedFlipFinancials(
   flip?: FlipProject | null,
-  defaultBondCancellationFeeZAR: number = 5200,
+  defaultBondCancellationFeeZAR: number = DEFAULT_BOND_CANCELLATION_FEE_ZAR,
   linkedFunding: FundingSource[] = []
 ): ArchivedFlipFinancials {
   if (!flip) {

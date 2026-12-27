@@ -1,6 +1,17 @@
 import { AcquisitionCostBreakdown, AmenityDistance, AmenityScorecard, AncillaryIncome, DealStrategy, DevelopmentExitMode, DevelopmentSoftCosts, DevelopmentType, InvestorProfile, Lease, LongTermProjectionYear, OccupantRiskProfile, OpportunityDeal, PropertyTitleType, RentalProperty } from '@/types';
 import { calculateEvictionCarryingCost } from './occupantRisk';
-import { computeAcquisitionCosts, calculateBondRegistrationFee } from './sarsTax';
+import {
+  computeAcquisitionCosts,
+  calculateBondRegistrationFee,
+  DEFAULT_BOND_CANCELLATION_FEE_ZAR,
+  SA_CORPORATE_TAX_RATE_PERCENT,
+  SA_SECTION_13SEX_ANNUAL_RATE,
+  SA_SECTION_13SEX_BUILDING_BASE_RATIO,
+  SA_SECTION_13SEX_MIN_UNITS,
+  SA_TOP_MARGINAL_TAX_RATE_PERCENT,
+  SA_VAT_FRACTION,
+  SA_VAT_MULTIPLIER,
+} from './sarsTax';
 import { calculateDevelopmentSoftCostsTotal } from './developments';
 
 /**
@@ -143,7 +154,7 @@ export function calculateDealDscr(
   const vacLoss = (grossRent * vacRate) / 100;
   const effectiveGrossRent = grossRent - vacLoss;
 
-  const vatMult = deal.agencyVatApplicable !== false ? 1.15 : 1.0;
+  const vatMult = deal.agencyVatApplicable !== false ? SA_VAT_MULTIPLIER : 1.0;
   const mgmtFeePercent = deal.managementFeePercent ?? 8.0;
   const agentMgt = (grossRent * (mgmtFeePercent / 100)) * vatMult;
 
@@ -592,7 +603,7 @@ export function calculateEffectiveExitCommission(
   if (typeof overridePercent === 'number') {
     return overridePercent;
   }
-  return vatExemptAgent ? defaultAgentCommissionPercent : Number((defaultAgentCommissionPercent * 1.15).toFixed(4));
+  return vatExemptAgent ? defaultAgentCommissionPercent : Number((defaultAgentCommissionPercent * SA_VAT_MULTIPLIER).toFixed(4));
 }
 
 export function calculateDealMetrics(params: {
@@ -704,7 +715,7 @@ export function calculateDealMetrics(params: {
     defaultAgentCommissionPercent = 5.0,
     vatExemptAgent = false,
     bondCancellationFeeZAR: providedBondCancellationFee,
-    defaultBondCancellationFeeZAR = 5200,
+    defaultBondCancellationFeeZAR = DEFAULT_BOND_CANCELLATION_FEE_ZAR,
     earlyTerminationNoticeGiven = true,
     earlyTerminationPenaltyZAR: providedEarlyPenalty,
     occupantRisk,
@@ -792,7 +803,7 @@ export function calculateDealMetrics(params: {
   const grossMonthlyRent = monthlyRentalEstimate;
   const vacancyLoss = (grossMonthlyRent * vacancyRatePercent) / 100;
   const effectiveGrossRent = grossMonthlyRent - vacancyLoss;
-  const vatMultiplier = agencyVatApplicable !== false ? 1.15 : 1.0;
+  const vatMultiplier = agencyVatApplicable !== false ? SA_VAT_MULTIPLIER : 1.0;
   const managementFee = (grossMonthlyRent * (managementFeePercent / 100)) * vatMultiplier;
   const monthlyPlacementFee = (grossMonthlyRent * ((tenantPlacementFeePercent || 0) / 100)) * vatMultiplier;
   const monthlySpvAdminZAR = (annualSpvAdminAuditFeeZAR || 0) / 12;
@@ -1085,7 +1096,7 @@ export function calculateDealMetrics(params: {
   const isVatRegDev = params.isVatRegisteredDeveloper !== false;
   const forSaleGdvInclVatZAR = Math.round(devGdvInclVatZAR * forSaleShare);
   const devOutputVatZAR = isVatRegDev
-    ? Math.round(forSaleGdvInclVatZAR * (15 / 115))
+    ? Math.round(forSaleGdvInclVatZAR * SA_VAT_FRACTION)
     : 0;
   const devNetRealizableGdvZAR = devGdvInclVatZAR - devOutputVatZAR;
 
@@ -1100,7 +1111,7 @@ export function calculateDealMetrics(params: {
     devHardBuildCostZAR + devContingencyZAR + devVatBearingSoftCostsZAR;
   const devClaimableInputVatZAR =
     isVatRegDev && forSaleShare > 0
-      ? Math.round(devVatBearingCostsZAR * (15 / 115) * forSaleShare)
+      ? Math.round(devVatBearingCostsZAR * SA_VAT_FRACTION * forSaleShare)
       : 0;
   const devNetProfitBeforeTaxZAR =
     (devNetRealizableGdvZAR + devClaimableInputVatZAR) - devTdcZAR;
@@ -1115,7 +1126,7 @@ export function calculateDealMetrics(params: {
     devTdcZAR > 0 ? Number((((grossMonthlyRent * 12) / devTdcZAR) * 100).toFixed(2)) : 0;
 
   const netProceedsPerUnitZAR = isVatRegDev
-    ? Math.round(devAvgUnitPriceZAR / 1.15)
+    ? Math.round(devAvgUnitPriceZAR / SA_VAT_MULTIPLIER)
     : devAvgUnitPriceZAR;
   const devUnitsRequiredForDebtWipeout =
     devSeniorFacilityLimitZAR <= 0 || netProceedsPerUnitZAR <= 0
@@ -1125,10 +1136,10 @@ export function calculateDealMetrics(params: {
   const devRemainingDebtOnRetainedZAR = Math.max(0, devSeniorFacilityLimitZAR - devSoldProceedsNetVatZAR);
   const devRetainedMonthlyRentZAR =
     devUnitsCount > 0 ? Math.round((grossMonthlyRent / devUnitsCount) * devUnitsRetainedCount) : 0;
-  const devIsSection13SexEligible = devUnitsRetainedCount >= 5;
-  const effectiveEntityTaxRate = Math.max(0, params.entityTaxRatePercent ?? 27) / 100;
+  const devIsSection13SexEligible = devUnitsRetainedCount >= SA_SECTION_13SEX_MIN_UNITS;
+  const effectiveEntityTaxRate = Math.max(0, params.entityTaxRatePercent ?? SA_CORPORATE_TAX_RATE_PERCENT) / 100;
   const devSection13SexAnnualShieldZAR = devIsSection13SexEligible
-    ? Math.round((devTdcPerUnitZAR * devUnitsRetainedCount) * 0.55 * 0.05 * effectiveEntityTaxRate)
+    ? Math.round((devTdcPerUnitZAR * devUnitsRetainedCount) * SA_SECTION_13SEX_BUILDING_BASE_RATIO * SA_SECTION_13SEX_ANNUAL_RATE * effectiveEntityTaxRate)
     : 0;
 
   const finalInitialCapitalRequired =
@@ -1272,7 +1283,7 @@ export function computeOpportunityDealLiveMetrics(
     defaultAgentCommissionPercent: investorProfile?.defaultAgentCommissionPercent ?? 5,
     vatExemptAgent: deal.vatExemptAgent,
     bondCancellationFeeZAR: deal.bondCancellationFeeZAR,
-    defaultBondCancellationFeeZAR: investorProfile?.defaultBondCancellationFeeZAR ?? 5200,
+    defaultBondCancellationFeeZAR: investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR,
     earlyTerminationNoticeGiven: deal.earlyTerminationNoticeGiven,
     earlyTerminationPenaltyZAR: deal.earlyTerminationPenaltyZAR,
     occupantRisk: deal.occupantRisk,
@@ -1294,10 +1305,10 @@ export function computeOpportunityDealLiveMetrics(
     preSalesHurdlePercent: deal.preSalesHurdlePercent,
     entityTaxRatePercent:
       investorProfile?.defaultTaxEntityType === 'Individual (45%)'
-        ? 45
+        ? SA_TOP_MARGINAL_TAX_RATE_PERCENT
         : investorProfile?.defaultTaxEntityType === 'Pre-Tax'
         ? 0
-        : 27,
+        : SA_CORPORATE_TAX_RATE_PERCENT,
   });
 }
 
@@ -1510,7 +1521,7 @@ export function calculateRentalCashflow(property: {
     } else if (typeof property.agencyCommissionPercent === 'number' && property.agencyCommissionPercent > 0) {
       const isVatExemptVendor = property.agencyName?.trim().toLowerCase() === 'igrow rentals';
       const baseCommission = totalGrossIncomeZAR * (property.agencyCommissionPercent / 100);
-      const vatMultiplier = !isVatExemptVendor && property.agencyVatApplicable !== false ? 1.15 : 1.0;
+      const vatMultiplier = !isVatExemptVendor && property.agencyVatApplicable !== false ? SA_VAT_MULTIPLIER : 1.0;
       agencyCommissionZAR = Math.round(baseCommission * vatMultiplier);
     }
   }
@@ -1602,7 +1613,7 @@ export function computeRentalPropertyMetrics(property: {
   let agentFee = property.monthlyAgentFeeZAR || 0;
   if (!agentFee && property.managementType === 'Agency' && property.agencyCommissionPercent) {
     const baseComm = totalGrossIncomeZAR * (property.agencyCommissionPercent / 100);
-    const vatMult = property.agencyVatApplicable !== false ? 1.15 : 1.0;
+    const vatMult = property.agencyVatApplicable !== false ? SA_VAT_MULTIPLIER : 1.0;
     agentFee = Math.round(baseComm * vatMult);
   }
 
@@ -1788,7 +1799,7 @@ export function generateLongTermProjection(
   const monthlyRent = deal.monthlyRentalEstimate ?? 0;
   const vacancyRate = deal.vacancyRatePercent ?? 5;
   const vacancyLoss = (monthlyRent * vacancyRate) / 100;
-  const vatMultiplier = deal.agencyVatApplicable !== false ? 1.15 : 1.0;
+  const vatMultiplier = deal.agencyVatApplicable !== false ? SA_VAT_MULTIPLIER : 1.0;
   const managementFee = (monthlyRent * ((deal.managementFeePercent ?? 8) / 100)) * vatMultiplier;
   const placementFee = (monthlyRent * ((deal.tenantPlacementFeePercent ?? 0) / 100)) * vatMultiplier;
   const monthlySpvAdmin = (deal.annualSpvAdminAuditFeeZAR ?? 0) / 12;

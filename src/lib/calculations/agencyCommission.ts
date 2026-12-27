@@ -6,7 +6,10 @@ import type {
   PropertyMandate,
 } from '@/types/mandates';
 
-export const SA_VAT_RATE = 0.15;
+import { SA_VAT_RATE } from './sarsTax';
+import { getSaTaxYearKeyForBillingMonth } from '@/lib/utils/saDate';
+
+export { SA_VAT_RATE, getSaTaxYearKeyForBillingMonth };
 export const MAX_BULK_COMMISSION_BATCH = 50;
 
 export type CommissionSettlementDirection = 'deducted_from_trust' | 'invoice_owner';
@@ -528,20 +531,6 @@ export interface ManagerCommissionLedgerSummary {
 export interface ManagerCommissionRegisterCsvOptions {
   ownerNameByMandateId?: ReadonlyMap<string, string>;
   ownerNameByUserId?: ReadonlyMap<string, string>;
-}
-
-/**
- * Maps a `YYYY-MM` billing month to its South African tax year key.
- * SA tax year runs 1 March – 28/29 February (e.g. `2026-03`..`2027-02` -> `FY2027`).
- */
-export function getSaTaxYearKeyForBillingMonth(billingMonth: string): string | null {
-  const trimmed = (billingMonth || '').trim();
-  const match = trimmed.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const fyYear = month >= 3 ? year + 1 : year;
-  return `FY${fyYear}`;
 }
 
 function matchesCommissionPeriod(billingMonth: string, periodFilter: string): boolean {

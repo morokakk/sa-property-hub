@@ -11,6 +11,12 @@ import {
 import { RootStoreState, DevelopmentSlice } from '../types';
 import { INITIAL_DEVELOPMENTS } from '../initialData';
 import {
+  SA_SECTION_13SEX_ANNUAL_RATE,
+  SA_SECTION_13SEX_BUILDING_BASE_RATIO,
+  SA_SECTION_13SEX_MIN_UNITS,
+  SA_VAT_MULTIPLIER,
+} from '@/lib/calculations/sarsTax';
+import {
   syncDevelopmentApprovalTasks,
   cleanupCompletedDevelopmentAutoTasks,
   cleanupSettledFundingAutoTasks,
@@ -193,7 +199,7 @@ export const createDevelopmentSlice: StateCreator<
 
       // Net proceeds: output VAT stripped if VAT registered developer (15% standard rate)
       const netProceeds = dev.isVatRegisteredDeveloper
-        ? Math.round(effectivePrice / 1.15)
+        ? Math.round(effectivePrice / SA_VAT_MULTIPLIER)
         : effectivePrice;
 
       const drawnDebt = dev.developmentFacilityDrawnZAR || 0;
@@ -351,10 +357,10 @@ export const createDevelopmentSlice: StateCreator<
     );
     const totalGrossRent = retainedUnits.reduce((sum, u) => sum + (u.estimatedMonthlyRentZAR || 0), 0);
     const totalFloorArea = retainedUnits.reduce((sum, u) => sum + (u.floorAreaSqm || 0), 0);
-    const isSection13Sex = retainedUnits.length >= 5;
+    const isSection13Sex = retainedUnits.length >= SA_SECTION_13SEX_MIN_UNITS;
     // Gross 5% annual deduction (rentals.ts applies entity taxRate to section13sexAnnualShieldZAR)
     const section13sexAnnualAllowance = isSection13Sex
-      ? Math.round(totalCostBasis * 0.55 * 0.05)
+      ? Math.round(totalCostBasis * SA_SECTION_13SEX_BUILDING_BASE_RATIO * SA_SECTION_13SEX_ANNUAL_RATE)
       : undefined;
 
     const leases: Lease[] = retainedUnits.map((u, idx) => {

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import TopHeader from '@/components/navigation/TopHeader';
+import { DEFAULT_BOND_CANCELLATION_FEE_ZAR } from '@/lib/calculations/sarsTax';
 import { useFlipSelection, useFlipModalManager, useFlipCalculations } from '@/hooks/flips';
 import { FlipProjectTabs } from '@/components/flips/FlipProjectTabs';
 import { FlipActivePipeline } from '@/components/flips/FlipActivePipeline';
@@ -38,7 +39,7 @@ export default function FlipsManagerPage() {
   const tasks = usePortfolioStore((state) => state.tasks);
   const funding = usePortfolioStore((state) => state.funding);
   const defaultBondCancellationFeeZAR = usePortfolioStore(
-    (state) => state.investorProfile?.defaultBondCancellationFeeZAR ?? 5200
+    (state) => state.investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR
   );
 
   const [convertedRentalId, setConvertedRentalId] = React.useState<string | null>(null);

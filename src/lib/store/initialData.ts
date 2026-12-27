@@ -22,6 +22,7 @@ import {
   TenantPaymentRecord,
 } from '@/types';
 import {
+  DEFAULT_BOND_CANCELLATION_FEE_ZAR,
   computeAcquisitionCosts,
   calculateSection13sex,
   calculateSheriffCommissionZAR,
@@ -3629,7 +3630,7 @@ export const INITIAL_INVESTOR_PROFILE: InvestorProfile = {
   defaultPrimeRatePercent: 10.75,
   baselineHurdleYieldPercent: 10.0,
   defaultAgentCommissionPercent: 5.0,
-  defaultBondCancellationFeeZAR: 5200,
+  defaultBondCancellationFeeZAR: DEFAULT_BOND_CANCELLATION_FEE_ZAR,
   defaultTaxEntityType: 'Company (27%)',
   minNetYieldPercent: 8.0,
   minMonthlyCashflowZAR: 1500,
