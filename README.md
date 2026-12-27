@@ -9,7 +9,7 @@
 [![React](https://img.shields.io/badge/React-19.3-blue.svg)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4.3-38bdf8.svg)](https://tailwindcss.com/)
 [![Zustand](https://img.shields.io/badge/Zustand-v5.1-orange.svg)](https://github.com/pmndrs/zustand)
-[![Tests](https://img.shields.io/badge/Vitest-1990%20Passed%20(187%20Files)-brightgreen.svg)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Vitest-2056%20Passed%20(193%20Files)-brightgreen.svg)](https://vitest.dev/)
 [![E2E](https://img.shields.io/badge/Playwright-Multi--Device-purple.svg)](https://playwright.dev/)
 [![Compliance](https://img.shields.io/badge/SARS%20%2F%20LPC%20%2F%20RHA-2026%20Compliant-emerald.svg)](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/sarsTax.ts)
 
@@ -181,7 +181,7 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 | **Document Processing** | PDF-Lib / PDF.js | `pdf-lib ^1.17.1`, `pdfjs-dist ^6.3.289`, `html2pdf.js ^0.14.0` |
 | **Database & Cloud** | Supabase | `@supabase/supabase-js ^2.117.2` (RLS, Google OAuth, persistent rate limits, cloud sync) |
 | **Product Telemetry** | PostHog | `posthog-js ^1.438.24` (5 POPIA-safe POC metric groups & input masking) |
-| **Unit & Integration** | Vitest | `5.1.2` (187 test files, 1,990 passing tests) |
+| **Unit & Integration** | Vitest | `5.1.2` (193 test files, 2,056 passing tests) |
 | **End-to-End (E2E)** | Playwright | `^1.63.0` (Mobile, Tablet, Desktop responsive regression suite) |
 | **Mutation Testing** | Stryker | `@stryker-mutator/core ^10.0.0` |
 
@@ -285,6 +285,8 @@ npm run build
 │   │   ├── calculations/             # Tier 4: Pure 100% Deterministic ZAR Engines
 │   │   │   ├── agencyCommission.ts   # Commission, 15% SA VAT & trust vs owner-direct split
 │   │   │   ├── batchDealTriage.ts    # 6-channel Buy-Box triage engine for Batch Deal Scout
+│   │   │   ├── entityLinks.ts        # Shared cross-module funding/deal link predicates
+│   │   │   ├── fundingBalances.ts    # Canonical drawn/undrawn balances & debt eligibility
 │   │   │   ├── portfolioGroups.ts    # Case-insensitive folder bucketing & canonical rent sums
 │   │   │   ├── propertyMetrics.ts    # Cap rates, cashflow, IRR, DSCR formulas
 │   │   │   ├── developments.ts       # TDC, GDV, POC%, VAT claims, debt wipeout & hybrid split-exit math

@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.9.3 — Financial Consolidation, Security Hardening & Analyzer Parity] - 2026-12-27
+
+### Security & Cloud Sync Hardening (Clean-Sweep Batches 1–2)
+- **Strict Capability Token & Email Origin Hardening (`get_public_tenant_statement`, `sendStatementEmail.ts`, `posthogClient.ts`)**: Removed un-tokenized `id` fallback on cloud rows inside `public.get_public_tenant_statement` (preserving local fallback for un-tokenized demo leases `lease-1`..`lease-4`), minted `crypto.randomUUID()` tokens for non-demo cloud leases without breaking `isStockDemoState`, locked emailed `statementUrl` links to same-origin `/statement/` paths via `resolveTrustedAppOrigin`, upgraded rate-limit IP extraction to `extractFeedbackClientIp`, blocked backslash open redirects (`/\evil.com`) in `returnTo` sanitizers, and redacted `/invite/[token]` capability tokens in PostHog telemetry.
+- **Cross-User Switch & `SIGNED_OUT` Sync Isolation (`useAutoCloudSync.ts`, `hydrateFromCloud.ts`)**: Cleared `pendingExplicitDeletes` and suppressed `mutatedBeforeHydration` during `resetToDemoData()`, reset sync state on direct cross-user account switches without `SIGNED_OUT`, bound `last_sync_user_id` on empty cloud accounts, and never skipped applying isolated snapshots on cross-user contamination.
+- **Drawdown, BOQ Delete & Backup Integrity (`20261231_clean_sweep_batch1_db_fixes.sql`, `systemSlice.ts`)**: Added `public.funding_sources.drawn_amount_zar` round-trip persistence, tracked last-item `boq_items` deletions (`1 -> 0`) in `pendingExplicitDeletes` while preserving empty-array bulk-wipe protection, validated `importPortfolioJSON` structure and collection types with migration on restore, summed duplicate `periodMonth` lines in `arrears.ts`, delegated `calculateRentalHoldingCosts` to canonical `calculateRentalCashflow`, fixed `unlinkedDevelopmentLiabilities` `Bank Bond` / `linkedDealId` handling, and guarded managed "Mark Month as Paid" against double-submit duplicates.
+
+### Consolidation Batch A — Cloud Sync & Mapper Parity (`S3-01`–`S3-03`)
+- **`OpportunityDeal` JSONB-First Hydration & `TaskItem` Recurrence (`hydrateFromCloud.ts`, `migrateToCloud.ts`)**: Reversed fallback precedence so packed `costs` JSONB values override Postgres column `DEFAULT`s for 6 underwriting fields (preserving explicit `0` / `false`), and stripped/packed `recurrence`, `recurrenceEndDate`, and `recurrenceGroupId` cleanly to prevent `'None'` wipes and legacy zombie resurrection.
+- **`municipalDirectory` Cloud Sync (`20270101_profiles_municipal_directory.sql`)**: Added `public.profiles.municipal_directory jsonb`, wired `'municipalDirectory'` into `SYNCED_SLICE_KEYS`, `shouldSyncProfile`, `isStockDemoState`, `mapProfile`/`unmapProfile`, `mergePortfolioState`, and `resetToDemoData`.
+
+### Consolidation Batch B — SSOT Calculation Delegation (`S1-01`–`S1-07`, `S1-09`, `S1-10`)
+- **Proposal, WhatsApp & Dashboard Parity (`b28a9f4`)**: Delegated `/proposal` flips to `calculateFlipFinancials` (preserving live builder overrides and adding the `Linked Syndicate Interest` breakdown row), `/proposal` rentals to `generateRentalLongTermProjection` and `calculateRentalCashflow` (with Freehold-only insurance guards), `whatsappFormatter.ts` to `computeOpportunityDealLiveMetrics` and `calculateFlipFinancials`, `calculateDealDscr` to Freehold-only insurance, and `/dashboard` Active Rentals to `totalGrossIncomeZAR` and `l.status !== 'Vacant'`.
+- **Exports, Managed KPIs & Nullish Zero Guards (`b28a9f4`)**: Delegated `exportITR12TaxReport` agency commission to `cashflow.agencyCommissionZAR * 12` (preserving `iGrow Rentals` VAT exemption), switched BOQ CSV/Excel/Development Sheet 3 & `flipSlice` variance to `getEffectiveBoqItemCostZAR` and Rentals CSV/Excel to `effectiveLeviesZAR`, aligned `ManagedRentalSummaryKpis` and `RentalPaymentsTab` arrears pills with canonical helpers, and replaced zero-swallowing `||` fallbacks with `??` across 6 sites.
+
+### Consolidation Batch C — Funding Balances & Cross-Module Entity Links (`S1-08`, `S2-01`–`S2-07`, `b28a9f4`)
+- **Shared Pure Helpers (`fundingBalances.ts`, `entityLinks.ts`)**: Unified drawn/undrawn balances and external debt eligibility (`drawnAmountZAR` checked first, `Settled`/`Repaid` = `R 0` undrawn, `'Bank Bond'` & `'Phased Own-Cash'` excluded from external interest) across `/funding`, `flips.ts`, `FlipFundingCampaignCard.tsx`, `csvExport.ts`, and `portfolioSummarySelector.ts`, and synced `drawnAmountZAR` in `handleMatchFacilityToBoq`.
+- **Graduation Debt Accounting & Bidirectional Link Sync**: Pro-rated partial multi-unit flip valuations in `portfolioSummarySelector.ts` and `FlipToRentalModal.tsx`; cleared/recomputed `graduatedUnitsCount` on `deleteRental`; prevented zombie debt on sold/paid-off graduated rentals, subtracted prior graduated bonds in `graduateRetainedUnitsToRental` (offsetting at most once per development), and transitioned senior facilities to `'Bank Bond'` on final for-sale unit settlement; guarded `Standby`/`Phased Own-Cash` against wiping/clobbering senior dev debt; synced `flips[].linkedFundingIds`, `developments[].linkedFundingSourceId`, `drawnAmountZAR`, and `Standby -> Active` transitions in `updateFunding` / `AddFundingModal`; fixed Proposal `getLinkedFundingDetails` (`Standby`/`Settled` & `linkedFundingIds`); and cleaned up `funding`/`tasks` links in `deleteOpportunity`.
+
+### Analyzer Parity & Funding Banner Polish (`3e39779`, `a4209cf`, `138bcd6`)
+- **Saved-Deal `Edit in Calculator` & Pipeline Card Parity**: Aligned saved-deal `undefined` fallbacks in `src/app/analyzer/page.tsx` (`vacancyRatePercent ?? 5.0`, optional reserves `?? 0`), switched `PipelineDealCard.tsx` to `liveDealMetrics.monthlyCashFlow`, and added Freehold guards inside `createSampleOpportunity` (`src/lib/store/initialData.ts`) — live-verified on `opp-4` (`1.17x` DSCR, `R 1 803/mo`) and `opp-3` (`0.72x` DSCR).
+- **Available Buying Power Equation Pill (`src/app/funding/page.tsx`)**: Simplified the pill to a pure additive breakdown (`Cash Shortfall: -R 57 150 + Standby Credit: R 450 000 = R 392 850`), removing the redundant `Total Capital:` suffix and renaming `Standby Facilities:` to `Standby Credit:`.
+
+### Verified
+- `node scripts/auditZeroMathAndEmojis.mjs`: `0` math violations, `0` emoji violations.
+- `npx tsc --noEmit`: Exited with code `0`.
+- `npx vitest run --maxWorkers=4`: `193/193` test files passed (`2,056/2,056` tests passed).
+- Live browser spot-checks confirmed on `https://www.moremelaproperties.co.za` (`/settings` Reset Demo, `/funding`, `/analyzer`).
+
 ## [Unreleased]
 
 ### Added / Changed
