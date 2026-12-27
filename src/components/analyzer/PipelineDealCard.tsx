@@ -149,7 +149,7 @@ function PipelineDealCard({
         capRate: deal.capRate ?? liveDealMetrics.capRate,
         grossYield: deal.grossYield ?? liveDealMetrics.grossYield,
         netRoi: deal.netRoi ?? liveDealMetrics.netRoi,
-        monthlyCashFlow: deal.monthlyCashFlow ?? liveDealMetrics.monthlyCashFlow,
+        monthlyCashFlow: liveDealMetrics.monthlyCashFlow,
         initialCapitalRequired:
           deal.initialCapitalRequired ?? liveDealMetrics.initialCapitalRequired,
         projectedFlipRoi: deal.projectedFlipRoi ?? liveDealMetrics.projectedFlipRoi,
@@ -498,10 +498,10 @@ function PipelineDealCard({
           ) : (
             <div
               className={`text-base sm:text-lg font-extrabold tabular-nums tracking-tight mt-0.5 ${
-                deal.monthlyCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                liveDealMetrics.monthlyCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-600'
               }`}
             >
-              <span>{formatZAR(deal.monthlyCashFlow)}</span>
+              <span>{formatZAR(liveDealMetrics.monthlyCashFlow)}</span>
               <span className="ml-0.5 text-xs font-normal text-slate-400">/mo</span>
               <span className="text-xs font-bold text-slate-600 ml-1.5">
                 ({formatPercent(deal.grossYield)} Gross)
@@ -742,7 +742,7 @@ function PipelineDealCard({
                     Sec 118 Arrears: <strong>{formatZAR(deal.municipalArrearsZAR)}</strong>
                   </span>
                 )}
-                <span>Net Monthly Cashflow: <strong className={deal.monthlyCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-600'}>{formatZAR(deal.monthlyCashFlow)}</strong></span>
+                <span>Net Monthly Cashflow: <strong className={liveDealMetrics.monthlyCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-600'}>{formatZAR(liveDealMetrics.monthlyCashFlow)}</strong></span>
                 {deal.section13sex?.isEligible && (
                   <span className="text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded font-semibold inline-flex items-center border border-emerald-200">
                     SARS Sec 13sex: +{formatZAR(deal.section13sex.annualTaxSavingsZAR)}/yr Shield
