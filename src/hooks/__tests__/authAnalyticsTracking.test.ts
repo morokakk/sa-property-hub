@@ -58,6 +58,7 @@ vi.mock('@/lib/analytics/posthogClient', () => ({
 
 vi.mock('@/lib/db/hydrateFromCloud', () => ({
   hydrateFromCloud: vi.fn().mockResolvedValue({ success: true, hydrated: true }),
+  isApplyingCloudSnapshot: { current: false },
 }));
 
 vi.mock('@/lib/db/migrateToCloud', () => ({

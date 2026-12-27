@@ -76,4 +76,42 @@ describe('DirectorySlice - Suppliers Actions', () => {
     expect(explicitOk).toBe(true);
     expect(usePortfolioStore.getState().suppliers).toEqual([customSupplier]);
   });
+
+  it('rejects arrays, empty objects, and invalid field types in importPortfolioJSON without wiping live portfolio (P1-13)', () => {
+    usePortfolioStore.getState().resetToDemoData();
+    const seedRental = usePortfolioStore.getState().rentals[0];
+    expect(seedRental).toBeDefined();
+    usePortfolioStore.setState({ rentals: [seedRental], liquidCapitalReserve: 250_000 });
+
+    expect(usePortfolioStore.getState().importPortfolioJSON('[]')).toBe(false);
+    expect(usePortfolioStore.getState().importPortfolioJSON('{}')).toBe(false);
+    expect(usePortfolioStore.getState().importPortfolioJSON('{"rentals":"bad"}')).toBe(false);
+    expect(
+      usePortfolioStore
+        .getState()
+        .importPortfolioJSON('{"rentals":[],"liquidCapitalReserve":"lots"}')
+    ).toBe(false);
+    expect(
+      usePortfolioStore
+        .getState()
+        .importPortfolioJSON('{"rentals":[],"investorProfile":[]}')
+    ).toBe(false);
+
+    // Live state must remain completely untouched
+    expect(usePortfolioStore.getState().rentals).toHaveLength(1);
+    expect(usePortfolioStore.getState().rentals[0].id).toBe(seedRental.id);
+    expect(usePortfolioStore.getState().liquidCapitalReserve).toBe(250_000);
+
+    // Valid backup migrates legacy opportunity status Analyzing -> Screening
+    const validBackupOk = usePortfolioStore.getState().importPortfolioJSON(
+      JSON.stringify({
+        rentals: [],
+        opportunities: [{ id: 'opp-legacy', status: 'Analyzing' }],
+        liquidCapitalReserve: 120_000,
+      })
+    );
+    expect(validBackupOk).toBe(true);
+    expect(usePortfolioStore.getState().opportunities[0].status).toBe('Screening');
+    expect(usePortfolioStore.getState().liquidCapitalReserve).toBe(120_000);
+  });
 });

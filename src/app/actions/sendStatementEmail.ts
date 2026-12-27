@@ -5,6 +5,8 @@ import { generateStatementEmailHtml } from '@/lib/email/statementEmailTemplate';
 import { formatMonthLabel } from '@/lib/calculations/arrears';
 import { StatementBankingDetails } from '@/types';
 import { checkPersistentRateLimit } from '@/lib/security/persistentRateLimit';
+import { extractFeedbackClientIp } from '@/lib/feedback/sanitizeFeedbackRoute';
+import { sanitizeTrustedStatementUrl } from '@/lib/url/resolveTrustedAppOrigin';
 
 export interface SendStatementEmailPayload {
   to: string;
@@ -60,10 +62,7 @@ export async function sendStatementEmail(
       try {
         const { headers } = await import('next/headers');
         const headerList = await headers();
-        clientIp =
-          headerList.get('x-forwarded-for')?.split(',')[0].trim() ||
-          headerList.get('x-real-ip') ||
-          'unknown-client';
+        clientIp = extractFeedbackClientIp((name) => headerList.get(name));
       } catch {
         // Fallback when headers context is unavailable
       }
@@ -166,6 +165,18 @@ export async function sendStatementEmail(
       };
     }
 
+    let trustedStatementUrl = '';
+    if (statementUrl && statementUrl.trim()) {
+      const sanitized = sanitizeTrustedStatementUrl(statementUrl);
+      if (!sanitized) {
+        return {
+          success: false,
+          error: 'Invalid statement URL. Must be a trusted same-origin /statement/ link.',
+        };
+      }
+      trustedStatementUrl = sanitized;
+    }
+
     const subject = `Your Monthly Rental & Utility Statement - ${displayPeriod}`.replace(/[\r\n]+/g, ' ').trim();
 
     const html = generateStatementEmailHtml({
@@ -174,7 +185,7 @@ export async function sendStatementEmail(
       unitName,
       billingPeriod: displayPeriod,
       totalAmountDueFormatted,
-      statementUrl,
+      statementUrl: trustedStatementUrl,
       landlordName,
       filename,
       remainingLeaseTerm,

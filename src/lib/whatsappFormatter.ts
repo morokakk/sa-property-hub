@@ -10,6 +10,7 @@ import { calculatePropertyArrears, formatMonthLabel, getMonthKey, calculateTenan
 import { isEvictionActive, calculateEvictionCarryingCost } from './calculations/occupantRisk';
 import { calculateInspectionDepositSummary, ensureInspectionItems } from './calculations/inspections';
 import { buildTenantEftReference } from './calculations/paymentReference';
+import { getEffectiveBoqItemCostZAR } from './calculations/flips';
 
 export interface ProposalPitchParams {
   deal: {
@@ -479,8 +480,10 @@ export function formatFlipForWhatsApp(
   const legalEvictionReserve = isEviction ? Math.max(0, flip.occupantRisk?.budgetedLegalEvictionCostZAR || 0) : 0;
   const totalHoldingReserve = (monthlyHolding * holdingDuration) + evictionDelayBurn;
 
-  const boqSum = (flip.boq || []).reduce((s, i) => s + (i.actualCostZAR || i.baselineTotalZAR || 0), 0);
-  const totalBoq = boqSum > 0 ? boqSum : flip.baselineRenovationBudgetZAR;
+  const boqItems = flip.boq || [];
+  const boqSum = boqItems.reduce((s, i) => s + getEffectiveBoqItemCostZAR(i), 0);
+  const hasSponsoredBoq = boqItems.some((i) => i.isSponsoredOrBarter);
+  const totalBoq = boqSum > 0 || hasSponsoredBoq ? boqSum : flip.baselineRenovationBudgetZAR;
   const sec118Cost =
     (flip.municipalClearance?.sec118ArrearsZAR || 0) +
     (flip.municipalClearance?.advanceCouncilDepositZAR || 0);

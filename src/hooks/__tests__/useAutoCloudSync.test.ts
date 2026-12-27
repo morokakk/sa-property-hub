@@ -9,6 +9,7 @@ import {
   cancelPendingPush,
   hasPendingCloudWrites,
   flushPendingPushThenHydrate,
+  resetPortfolioToDemoSilently,
   isHydratingFromCloud,
   isPushing,
   __resetAutoCloudSyncForTests,
@@ -524,6 +525,112 @@ describe('useAutoCloudSync & useCloudSyncStore', () => {
       expect(hydrateFromCloud).toHaveBeenCalledTimes(3);
       expect(useCloudSyncStore.getState().status).toBe('synced');
       expect(useCloudSyncStore.getState().error).toBeNull();
+    } finally {
+      unsub();
+    }
+  });
+
+  it('clears pendingExplicitDeletes on markSignedOut and suppresses mutation tracking during resetPortfolioToDemoSilently (P1-05)', async () => {
+    const unsub = startPortfolioMutationListener();
+    try {
+      const initialTasks = usePortfolioStore.getState().tasks;
+      usePortfolioStore.setState({ tasks: [initialTasks[0]] });
+      usePortfolioStore.setState({ tasks: [] });
+      expect(hasPendingCloudWrites()).toBe(true);
+
+      markSignedOut();
+      expect(hasPendingCloudWrites()).toBe(false);
+
+      resetPortfolioToDemoSilently();
+      expect(hasPendingCloudWrites()).toBe(false);
+
+      let skipApplyArg = false;
+      vi.mocked(hydrateFromCloud).mockImplementationOnce(async (opts) => {
+        skipApplyArg = Boolean(opts?.shouldSkipApply?.());
+        return { success: true, hydrated: true };
+      });
+      await hydrateNow();
+      expect(skipApplyArg).toBe(false);
+    } finally {
+      unsub();
+    }
+  });
+
+  it('does not re-push stale local edits when hydrateFromCloud reports crossUserPurged (P0-01)', async () => {
+    const unsub = startPortfolioMutationListener();
+    try {
+      usePortfolioStore.setState({ rentals: [...usePortfolioStore.getState().rentals] });
+      expect(hasPendingCloudWrites()).toBe(true);
+
+      vi.mocked(hydrateFromCloud).mockResolvedValueOnce({
+        success: true,
+        hydrated: true,
+        crossUserPurged: true,
+      });
+
+      await hydrateNow({ forceFresh: true });
+      await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS + 200);
+
+      expect(migrateToCloud).not.toHaveBeenCalled();
+      expect(hasPendingCloudWrites()).toBe(false);
+      expect(useCloudSyncStore.getState().status).toBe('synced');
+    } finally {
+      unsub();
+    }
+  });
+
+  it('records explicitDeletes.boq_items when deleting the last BOQ item across all flips (P1-07)', async () => {
+    vi.mocked(hydrateFromCloud).mockResolvedValueOnce({ success: true, hydrated: true });
+    await hydrateNow();
+
+    vi.mocked(migrateToCloud).mockResolvedValueOnce({
+      success: true,
+      counts: { flips: 1, boqItems: 0 } as any,
+    });
+
+    const unsub = startPortfolioMutationListener();
+    try {
+      const baseFlip = usePortfolioStore.getState().flips[0];
+      usePortfolioStore.setState({
+        flips: [
+          {
+            ...baseFlip,
+            boq: [
+              {
+                id: 'boq-only-one',
+                category: 'Electrical & Lighting',
+                itemDescription: 'Single remaining line item',
+                unit: 'item',
+                quantity: 1,
+                baselineUnitCostZAR: 1000,
+                baselineTotalZAR: 1000,
+                actualCostZAR: 1000,
+                varianceZAR: 0,
+                supplierOrContractor: 'Test',
+                status: 'Not Started',
+              },
+            ],
+          },
+        ],
+      });
+      await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+      vi.mocked(migrateToCloud).mockClear();
+
+      vi.mocked(migrateToCloud).mockResolvedValueOnce({
+        success: true,
+        counts: { flips: 1, boqItems: 0 } as any,
+      });
+
+      // Now delete the last remaining BOQ item across all flips (1 -> 0)
+      const currentFlip = usePortfolioStore.getState().flips[0];
+      usePortfolioStore.setState({
+        flips: [{ ...currentFlip, boq: [] }],
+      });
+      await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+
+      expect(migrateToCloud).toHaveBeenCalledTimes(1);
+      const arg = vi.mocked(migrateToCloud).mock.calls[0]?.[0];
+      expect(arg?.explicitDeletes?.boq_items).toEqual(['boq-only-one']);
     } finally {
       unsub();
     }

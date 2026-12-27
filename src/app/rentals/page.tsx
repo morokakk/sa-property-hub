@@ -40,6 +40,10 @@ import {
   managerRecordPayment,
   managerUpsertApplicant,
 } from '@/app/actions/managedPropertyWrites';
+import {
+  buildManagedPaymentFlightKey,
+  runWithManagedPaymentLock,
+} from '@/lib/mandates/managedPaymentGuard';
 import { supabase } from '@/lib/supabaseClient';
 
 const ValidationErrorModal = dynamic(() => import('@/components/common/ValidationErrorModal'), { ssr: false });
@@ -174,6 +178,8 @@ export default function RentalPortfolioPage() {
     initialAmount?: number;
     initialLeaseId?: string;
   } | null>(null);
+  const inFlightManagedPaymentKeysRef = useRef<Set<string>>(new Set());
+  const [inFlightManagedPaymentKeys, setInFlightManagedPaymentKeys] = useState<string[]>([]);
   const bulkAddRentals = usePortfolioStore((s) => s.bulkAddRentals);
   const setRentalsPortfolioGroup = usePortfolioStore((s) => s.setRentalsPortfolioGroup);
   const tasks = usePortfolioStore((s) => s.tasks);
@@ -441,35 +447,47 @@ export default function RentalPortfolioPage() {
       showToast('No active lease found on this property.');
       return;
     }
-    const token = await getAccessToken();
-    if (!token) {
-      showToast('Session expired. Please sign in again.');
-      return;
-    }
-    const res = await managerRecordPayment({
+    const flightKey = buildManagedPaymentFlightKey(
       propertyId,
-      mandateId,
-      leaseId: resolvedLeaseId,
-      amountReceivedZAR: payload.amountReceivedZAR,
-      periodMonth: payload.periodMonth,
-      paymentDate: payload.paymentDate,
-      paymentMethod: payload.paymentMethod,
-      reference: payload.reference,
-      notes: payload.notes,
-      allocations: payload.allocations,
-      accessToken: token,
-    });
-    if (!res.success || !res.payment) {
-      showToast(res.error || 'Failed to record tenant payment.');
-      return;
-    }
-    appendManagedPaymentRecord(propertyId, res.payment as TenantPaymentRecord, mandateId);
-    trackPrivacySafeEvent('lease_payment_logged', {
-      isMultiLet: (targetProp.leases?.length ?? 0) > 1,
-      hasPaymentRef: Boolean(payload.reference && payload.reference.trim().length > 0),
-    });
-    setManagedPaymentTarget(null);
-    showToast(`Payment of ${formatZAR(payload.amountReceivedZAR)} recorded.`);
+      resolvedLeaseId,
+      payload.periodMonth || payload.paymentDate.slice(0, 7)
+    );
+    await runWithManagedPaymentLock(
+      inFlightManagedPaymentKeysRef.current,
+      flightKey,
+      () => setInFlightManagedPaymentKeys(Array.from(inFlightManagedPaymentKeysRef.current)),
+      async () => {
+        const token = await getAccessToken();
+        if (!token) {
+          showToast('Session expired. Please sign in again.');
+          return;
+        }
+        const res = await managerRecordPayment({
+          propertyId,
+          mandateId,
+          leaseId: resolvedLeaseId,
+          amountReceivedZAR: payload.amountReceivedZAR,
+          periodMonth: payload.periodMonth,
+          paymentDate: payload.paymentDate,
+          paymentMethod: payload.paymentMethod,
+          reference: payload.reference,
+          notes: payload.notes,
+          allocations: payload.allocations,
+          accessToken: token,
+        });
+        if (!res.success || !res.payment) {
+          showToast(res.error || 'Failed to record tenant payment.');
+          return;
+        }
+        appendManagedPaymentRecord(propertyId, res.payment as TenantPaymentRecord, mandateId);
+        trackPrivacySafeEvent('lease_payment_logged', {
+          isMultiLet: (targetProp.leases?.length ?? 0) > 1,
+          hasPaymentRef: Boolean(payload.reference && payload.reference.trim().length > 0),
+        });
+        setManagedPaymentTarget(null);
+        showToast(`Payment of ${formatZAR(payload.amountReceivedZAR)} recorded.`);
+      }
+    );
   };
 
   const handleManagedMarkMonthPaid = async (
@@ -1155,6 +1173,9 @@ export default function RentalPortfolioPage() {
                                 }
                               : noop
                           }
+                          isRecordingPayment={inFlightManagedPaymentKeys.some((k) =>
+                            k.startsWith(`${managedProp.id}:`)
+                          )}
                           onShowToast={showToast}
                           onDeleteProperty={noop}
                           onUpdateProperty={noop}

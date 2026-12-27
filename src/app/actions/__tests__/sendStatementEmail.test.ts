@@ -40,7 +40,7 @@ describe('sendStatementEmail Server Action', () => {
     unitName: 'Unit 4B',
     billingPeriod: 'October 2026',
     totalAmountDueFormatted: 'R 12,450.00',
-    statementUrl: 'https://propertyhub.co.za/statement/lease-1?month=2026-10',
+    statementUrl: 'https://moremelaproperties.co.za/statement/lease-1?month=2026-10',
     pdfBase64: 'JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2Jq',
     landlordName: 'Apex Properties Ltd',
   };
@@ -265,7 +265,7 @@ describe('sendStatementEmail Server Action', () => {
         unitName: 'Suite 1201',
         billingPeriod: 'November 2026',
         totalAmountDueFormatted: 'R 25,000.00',
-        statementUrl: 'https://propertyhub.co.za/statement/lease-456?month=2026-11',
+        statementUrl: 'https://moremelaproperties.co.za/statement/lease-456?month=2026-11',
         landlordName: 'Oceanic Holdings Ltd',
         filename: 'Statement_November_2026.pdf',
         remainingLeaseTerm: '5 Months',
@@ -276,7 +276,7 @@ describe('sendStatementEmail Server Action', () => {
       expect(html).toContain('Suite 1201');
       expect(html).toContain('November 2026');
       expect(html).toContain('R 25,000.00');
-      expect(html).toContain('https://propertyhub.co.za/statement/lease-456?month=2026-11');
+      expect(html).toContain('https://moremelaproperties.co.za/statement/lease-456?month=2026-11');
       expect(html).toContain('Oceanic Holdings Ltd');
       expect(html).toContain('Statement_November_2026.pdf');
       expect(html).toContain('Remaining Lease Term:');
@@ -291,14 +291,14 @@ describe('sendStatementEmail Server Action', () => {
         propertyName: 'Cottage Rosebank',
         billingPeriod: 'October 2026',
         totalAmountDueFormatted: 'R 6,500.00',
-        statementUrl: 'https://propertyhub.co.za/statement/lease-99',
+        statementUrl: 'https://moremelaproperties.co.za/statement/lease-99',
         filename: 'Statement_October_2026.pdf',
       });
 
       expect(html).toContain('Dear <strong>Tenant</strong>');
       expect(html).toContain('Cottage Rosebank');
       expect(html).toContain('R 6,500.00');
-      expect(html).toContain('https://propertyhub.co.za/statement/lease-99');
+      expect(html).toContain('https://moremelaproperties.co.za/statement/lease-99');
       expect(html).toContain('Statement_October_2026.pdf');
       expect(html).not.toContain('Remaining Lease Term:');
     });
@@ -328,7 +328,7 @@ describe('sendStatementEmail Server Action', () => {
         unitName: 'Unit 4B',
         billingPeriod: 'October 2026',
         totalAmountDueFormatted: 'R 18,500.00',
-        statementUrl: 'https://propertyhub.co.za/statement/lease-1?month=2026-10',
+        statementUrl: 'https://moremelaproperties.co.za/statement/lease-1?month=2026-10',
         landlordName: 'Apex Properties Ltd',
         filename: 'Statement_October_2026.pdf',
         bankingDetails: {
@@ -359,7 +359,7 @@ describe('sendStatementEmail Server Action', () => {
         propertyName: 'Sandhurst Executive Suite',
         billingPeriod: 'October 2026',
         totalAmountDueFormatted: 'R 18,500.00',
-        statementUrl: 'https://propertyhub.co.za/statement/lease-1',
+        statementUrl: 'https://moremelaproperties.co.za/statement/lease-1',
         filename: 'Statement_October_2026.pdf',
       });
 
@@ -370,7 +370,7 @@ describe('sendStatementEmail Server Action', () => {
         propertyName: 'Sandhurst Executive Suite',
         billingPeriod: 'October 2026',
         totalAmountDueFormatted: 'R 18,500.00',
-        statementUrl: 'https://propertyhub.co.za/statement/lease-1',
+        statementUrl: 'https://moremelaproperties.co.za/statement/lease-1',
         filename: 'Statement_October_2026.pdf',
         bankingDetails: {
           bankName: 'FNB',
@@ -438,6 +438,60 @@ describe('sendStatementEmail Server Action', () => {
       expect(blocked.success).toBe(false);
       expect(blocked.error).toContain('Rate limit exceeded');
       expect(mockSend).toHaveBeenCalledTimes(5);
+    });
+
+    it('accepts unauthenticated dev localhost /statement/ demo URLs and rejects external phishing domains (P1-01)', async () => {
+      process.env.RESEND_API_KEY = 're_test_12345';
+      mockSend.mockResolvedValue({ data: { id: 'msg_ok' }, error: null });
+
+      const localhostRes = await sendStatementEmail({
+        ...validPayload,
+        statementUrl: 'http://localhost:3000/statement/lease-1?month=2026-10',
+      });
+      expect(localhostRes.success).toBe(true);
+
+      const phishingRes = await sendStatementEmail({
+        ...validPayload,
+        statementUrl: 'https://evil.com/statement/lease-1',
+      });
+      expect(phishingRes.success).toBe(false);
+      expect(phishingRes.error).toContain('Invalid statement URL');
+
+      const wrongPathRes = await sendStatementEmail({
+        ...validPayload,
+        statementUrl: 'https://moremelaproperties.co.za/settings',
+      });
+      expect(wrongPathRes.success).toBe(false);
+      expect(wrongPathRes.error).toContain('Invalid statement URL');
+
+      const htmlExternal = generateStatementEmailHtml({
+        tenantName: 'Thabo Mokoena',
+        propertyName: 'Sandhurst Executive Suite',
+        billingPeriod: 'October 2026',
+        totalAmountDueFormatted: 'R 18,500.00',
+        statementUrl: 'https://evil.com/statement/lease-1',
+        filename: 'Statement_October_2026.pdf',
+      });
+      expect(htmlExternal).not.toContain('evil.com');
+      expect(htmlExternal).not.toContain('View Secure Online Statement');
+    });
+
+    it('buckets statement rate limits using extractFeedbackClientIp header precedence (P1-01)', async () => {
+      process.env.RESEND_API_KEY = 're_test_12345';
+      process.env.ENABLE_STATEMENT_RATE_LIMIT_IN_TEST = 'true';
+      mockSend.mockResolvedValue({ data: { id: 'msg_rl_ip' }, error: null });
+
+      const { extractFeedbackClientIp } = await import('@/lib/feedback/sanitizeFeedbackRoute');
+      const fakeHeaders = new Map<string, string>([
+        ['x-vercel-forwarded-for', '198.51.100.10'],
+        ['x-real-ip', '203.0.113.5'],
+        ['x-forwarded-for', '10.0.0.1'],
+      ]);
+      expect(extractFeedbackClientIp((k) => fakeHeaders.get(k) ?? null)).toBe('198.51.100.10');
+      fakeHeaders.delete('x-vercel-forwarded-for');
+      expect(extractFeedbackClientIp((k) => fakeHeaders.get(k) ?? null)).toBe('203.0.113.5');
+      fakeHeaders.delete('x-real-ip');
+      expect(extractFeedbackClientIp((k) => fakeHeaders.get(k) ?? null)).toBe('10.0.0.1');
     });
   });
 });

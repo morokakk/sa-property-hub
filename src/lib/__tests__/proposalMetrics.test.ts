@@ -40,6 +40,7 @@ describe('Proposal Metrics & Rental Holding Costs Alignment', () => {
       ...sandhurstRental,
       id: 'rental-freehold-1',
       propertyType: 'Freehold House',
+      leases: [],
       monthlyLeviesZAR: 2_500, // Should be ignored (0) for Freehold
       annualBuildingInsuranceZAR: 12_000, // 1 000/mo
       monthlyBondPaymentZAR: 10_000,
@@ -55,6 +56,48 @@ describe('Proposal Metrics & Rental Holding Costs Alignment', () => {
     expect(holdingCosts.monthlyOther).toBe(1500 + 500 + 1000 + 150); // 3 150
     expect(holdingCosts.monthlyHoldingCost).toBe(10000 + 0 + 1200 + 3150); // 14 350
     expect(holdingCosts.netMonthlyCashflow).toBe(15000 - 14350); // 650
+  });
+
+  it('aligns seeded rental-4 (multi-unit + vacant + communal services) exactly with calculateRentalCashflow (P1-09)', () => {
+    const rental4 = INITIAL_RENTALS.find((r) => r.id === 'rental-4')!;
+    expect(rental4).toBeDefined();
+
+    const holdingCosts = calculateRentalHoldingCosts(rental4);
+    const canonical = calculateRentalCashflow(rental4);
+
+    expect(holdingCosts.grossRentZAR).toBe(canonical.grossRentZAR);
+    expect(holdingCosts.netMonthlyCashflow).toBe(canonical.netMonthlyCashflowZAR);
+    expect(holdingCosts.netMonthlyCashflow).toBe(10_600);
+  });
+
+  it('ignores building insurance on non-Freehold properties and applies dynamic agencyCommissionPercent when monthlyAgentFeeZAR is 0 (P1-09)', () => {
+    const sectionalWithInsAndDynamicAgent: RentalProperty = {
+      ...sandhurstRental,
+      id: 'rental-sectional-dynamic',
+      propertyType: 'Sectional Title Apartment',
+      leases: [],
+      monthlyGrossRentZAR: 10_000,
+      ancillaryIncomes: [],
+      monthlyLeviesZAR: 1_000,
+      monthlyRatesTaxesZAR: 500,
+      monthlyBondPaymentZAR: 0,
+      monthlyMaintenanceReserveZAR: 0,
+      monthlyPrepaidVendingFeeZAR: 0,
+      monthlyCommunalServicesZAR: 0,
+      annualBuildingInsuranceZAR: 12_000, // Must be ignored on non-Freehold
+      managementType: 'Agency',
+      agencyName: 'Local Agency',
+      agencyCommissionPercent: 8,
+      agencyVatApplicable: true,
+      monthlyAgentFeeZAR: 0,
+    };
+
+    const holdingCosts = calculateRentalHoldingCosts(sectionalWithInsAndDynamicAgent);
+    const canonical = calculateRentalCashflow(sectionalWithInsAndDynamicAgent);
+
+    expect(holdingCosts.monthlyOther).toBe(canonical.agencyCommissionZAR);
+    expect(holdingCosts.monthlyOther).toBe(920); // 8% * 10,000 * 1.15
+    expect(holdingCosts.netMonthlyCashflow).toBe(canonical.netMonthlyCashflowZAR);
   });
 
   describe('POPIA Tenant Masking Defaults', () => {

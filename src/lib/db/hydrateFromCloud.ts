@@ -36,6 +36,7 @@ export interface HydrationResult {
   success: boolean;
   hydrated: boolean;
   hasNewLocalItems?: boolean;
+  crossUserPurged?: boolean;
   error?: string;
 }
 
@@ -469,6 +470,7 @@ export function unmapFundingSources(
     linkedDealName: fs.linked_deal_name || undefined,
     totalRepaidZAR: toNum(fs.total_repaid_zar, 0),
     totalInterestPaidZAR: toNullableNum(fs.total_interest_paid_zar),
+    drawnAmountZAR: toNullableNum(fs.drawn_amount_zar),
     lastPaymentReference: fs.last_payment_reference || undefined,
     status: (fs.status as any) || 'Active',
     notes: fs.notes || undefined,
@@ -731,9 +733,17 @@ let activeHydrationPromise: Promise<HydrationResult> | null = null;
 
 export async function hydrateFromCloud(options?: {
   shouldSkipApply?: () => boolean;
+  forceFresh?: boolean;
 }): Promise<HydrationResult> {
   if (activeHydrationPromise) {
-    return activeHydrationPromise;
+    if (!options?.forceFresh) {
+      return activeHydrationPromise;
+    }
+    try {
+      await activeHydrationPromise;
+    } catch {
+      // Proceed to fresh hydration for the switched account
+    }
   }
 
   activeHydrationPromise = (async () => {
@@ -842,8 +852,14 @@ export async function hydrateFromCloud(options?: {
               console.warn('Failed to update localStorage sync keys during cross-user purge', e);
             }
           }
+        } else if (typeof localStorage !== 'undefined') {
+          try {
+            localStorage.setItem('last_sync_user_id', user.id);
+          } catch (e) {
+            console.warn('Failed to persist last_sync_user_id for empty cloud account', e);
+          }
         }
-        return { success: true, hydrated: false };
+        return { success: true, hydrated: false, crossUserPurged: isCrossUserContamination };
       }
 
       // 2. Unmap DB records to domain models
@@ -893,8 +909,9 @@ export async function hydrateFromCloud(options?: {
         hasNewLocalItems = mergeResult.hasNewLocalItems;
       }
 
-      // 4. Update Zustand store atomically (unless user edited local state while fetch was in flight)
-      if (options?.shouldSkipApply?.()) {
+      // 4. Update Zustand store atomically (unless user edited local state while fetch was in flight;
+      //    never skip applying User B's isolated snapshot on cross-user account switch)
+      if (!isCrossUserContamination && options?.shouldSkipApply?.()) {
         return {
           success: true,
           hydrated: false,
@@ -937,6 +954,7 @@ export async function hydrateFromCloud(options?: {
         success: true,
         hydrated: true,
         hasNewLocalItems,
+        crossUserPurged: isCrossUserContamination,
       };
     } catch (err: any) {
       console.error('hydrateFromCloud failed:', err);

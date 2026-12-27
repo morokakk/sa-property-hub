@@ -139,8 +139,9 @@ export function getPaymentAllocationForMonth(
   month: string
 ): number {
   if (payment.allocations && payment.allocations.length > 0) {
-    const match = payment.allocations.find((a) => a.periodMonth === month);
-    return match ? match.amountZAR : 0;
+    return payment.allocations
+      .filter((a) => a.periodMonth === month)
+      .reduce((sum, a) => sum + (a.amountZAR || 0), 0);
   }
   const pMonth = payment.periodMonth || getMonthKey(payment.paymentDate);
   return pMonth === month ? payment.amountReceivedZAR : 0;
@@ -154,8 +155,9 @@ export function getWriteOffAllocationForMonth(
   month: string
 ): number {
   if (writeOff.allocations && writeOff.allocations.length > 0) {
-    const match = writeOff.allocations.find((a) => a.periodMonth === month);
-    return match ? match.amountZAR : 0;
+    return writeOff.allocations
+      .filter((a) => a.periodMonth === month)
+      .reduce((sum, a) => sum + (a.amountZAR || 0), 0);
   }
   const wMonth = getMonthKey(writeOff.date);
   return wMonth === month ? writeOff.amountZAR : 0;

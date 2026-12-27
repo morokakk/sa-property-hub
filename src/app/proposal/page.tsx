@@ -600,7 +600,7 @@ function ProposalGeneratorContent() {
         promisedReturnRatePercent: fundingDetails.promisedReturnRatePercent,
         promisedPayoutSchedule: fundingDetails.promisedPayoutSchedule,
         securityOffered: fundingDetails.securityOffered,
-        monthlyRent: r.monthlyGrossRentZAR,
+        monthlyRent: holdingCosts.grossRentZAR,
         monthlyLevies: holdingCosts.monthlyLevies,
         monthlyRates: holdingCosts.monthlyRates,
         annualInsurance: r.annualBuildingInsuranceZAR ?? 7_200,
@@ -618,7 +618,7 @@ function ProposalGeneratorContent() {
         refinanceLtvPercent: undefined,
         depositZAR: Math.max(0, openMarket - (r.outstandingBondBalanceZAR || 0)),
         loanToValue: openMarket > 0 ? Math.round(((r.outstandingBondBalanceZAR || 0) / openMarket) * 100) : 70,
-        interestRatePercent: r.bondInterestRatePercent || 11.75,
+        interestRatePercent: r.bondInterestRatePercent ?? 11.75,
         loanTermYears: 20,
         annualCapitalGrowthPercent: 5.0,
         annualRentalEscalationPercent: r.leases?.[0]?.annualEscalationPercent || 6.0,
@@ -2822,7 +2822,7 @@ function ProposalGeneratorContent() {
                   <div className="flex items-center gap-4 flex-wrap">
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-500 block">Contracted Gross Rent</span>
-                      <strong className="text-slate-900 font-mono">{formatZAR(deal.rawRental?.monthlyGrossRentZAR ?? deal.monthlyRent)}/mo</strong>
+                      <strong className="text-slate-900 font-mono">{formatZAR(deal.monthlyRent)}/mo</strong>
                     </div>
                     <div className="border-l border-emerald-300 pl-4">
                       <span className="text-[10px] uppercase font-bold text-slate-500 block">Actual Collected (Last 12 Mo Avg)</span>

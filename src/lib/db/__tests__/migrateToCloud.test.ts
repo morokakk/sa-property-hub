@@ -14,6 +14,7 @@ import {
   PortfolioMigrationPayload,
   isStockDemoState,
 } from '../migrateToCloud';
+import { unmapFundingSources } from '../hydrateFromCloud';
 import {
   getKnownHydratedManagerIds,
   isApplyingCloudSnapshot,
@@ -24,6 +25,11 @@ import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import {
   INITIAL_RENTALS,
   INITIAL_FLIPS,
+  INITIAL_DEVELOPMENTS,
+  INITIAL_OPPORTUNITIES,
+  INITIAL_FUNDING,
+  INITIAL_TASKS,
+  INITIAL_SUPPLIERS,
   INITIAL_INVESTOR_PROFILE,
 } from '@/lib/store/initialData';
 import { supabase } from '@/lib/supabaseClient';
@@ -1639,6 +1645,77 @@ describe('migrateToCloud Execution Engine', () => {
       } finally {
         unsub();
       }
+    });
+  });
+
+  describe('Batch 1 DB Fixes (P1-04 statementToken & P1-06 drawnAmountZAR)', () => {
+    it('mints statementTokens on cloud-mapped leases and archivedLeases without mutating initialData or breaking isStockDemoState (P1-04)', () => {
+      const origTokenBefore = INITIAL_RENTALS[0].leases[0]?.statementToken;
+      const mapped = mapRentals(INITIAL_RENTALS, TEST_USER_ID);
+      expect(INITIAL_RENTALS[0].leases[0]?.statementToken).toBe(origTokenBefore);
+
+      const firstMappedLeases = mapped[0].leases as Array<{ id: string; statementToken?: string }>;
+      expect(firstMappedLeases.length).toBeGreaterThan(0);
+      expect(firstMappedLeases[0].statementToken).toBeTruthy();
+
+      const rentalWithArchived = INITIAL_RENTALS.find((r) => (r.archivedLeases || []).length > 0)!;
+      const mappedWithArchived = mapped.find((m) => m.id === rentalWithArchived.id)!;
+      const archivedLeases = mappedWithArchived.archived_leases as Array<{ statementToken?: string }>;
+      expect(archivedLeases[0].statementToken).toBeTruthy();
+
+      const tokenizedRentals = INITIAL_RENTALS.map((r) => ({
+        ...r,
+        leases: (r.leases || []).map((l) => ({ ...l, statementToken: `tok-${l.id}` })),
+        archivedLeases: (r.archivedLeases || []).map((l) => ({ ...l, statementToken: `tok-${l.id}` })),
+      }));
+      expect(
+        isStockDemoState({
+          rentals: tokenizedRentals,
+          flips: INITIAL_FLIPS,
+          developments: INITIAL_DEVELOPMENTS,
+          opportunities: INITIAL_OPPORTUNITIES,
+          funding: INITIAL_FUNDING,
+          tasks: INITIAL_TASKS,
+          suppliers: INITIAL_SUPPLIERS,
+          investorProfile: INITIAL_INVESTOR_PROFILE,
+        })
+      ).toBe(true);
+    });
+
+    it('round-trips FundingSource.drawnAmountZAR across 0, positive partial drawdown, and undefined/null (P1-06)', () => {
+      const base: FundingSource = {
+        id: 'fund-drawn-1',
+        lenderName: 'Test Bank',
+        entityOrContact: 'Credit Desk',
+        emailPhone: 'credit@bank.co.za',
+        fundingType: 'Private Lender',
+        capitalAmountZAR: 3_000_000,
+        disbursementDate: '2026-01-10',
+        maturityDate: '2027-01-10',
+        returnTermsType: 'Fixed Interest',
+        returnRatePercent: 12,
+        paymentSchedule: 'Monthly Interest',
+        totalRepaidZAR: 0,
+        status: 'Active',
+      };
+
+      const mapped = mapFundingSources(
+        [
+          { ...base, id: 'f-zero', drawnAmountZAR: 0 },
+          { ...base, id: 'f-part', drawnAmountZAR: 1_250_000 },
+          { ...base, id: 'f-undef', drawnAmountZAR: undefined },
+        ],
+        TEST_USER_ID
+      );
+
+      expect(mapped[0].drawn_amount_zar).toBe(0);
+      expect(mapped[1].drawn_amount_zar).toBe(1_250_000);
+      expect(mapped[2].drawn_amount_zar).toBeNull();
+
+      const unmapped = unmapFundingSources(mapped as any);
+      expect(unmapped[0].drawnAmountZAR).toBe(0);
+      expect(unmapped[1].drawnAmountZAR).toBe(1_250_000);
+      expect(unmapped[2].drawnAmountZAR).toBeUndefined();
     });
   });
 });

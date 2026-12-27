@@ -201,6 +201,24 @@ describe('generateRentalLongTermProjection Adapter', () => {
     const yr1 = projections[0];
     expect(yr1.costs).toBe((950 + 500 + 600) * 12);
   });
+
+  it('preserves explicit 0% bondInterestRatePercent instead of falling back to 11.75% (P1-11)', () => {
+    const zeroRateRental: RentalProperty = {
+      ...sampleRental,
+      id: 'rental-zero-rate',
+      outstandingBondBalanceZAR: 500_000,
+      bondInterestRatePercent: 0,
+      monthlyBondPaymentZAR: 0,
+      loanTermYears: 20,
+    };
+
+    const projections = generateRentalLongTermProjection(zeroRateRental);
+    expect(projections).toHaveLength(20);
+    // At 0% interest over 20 years (240 months), annual principal payment is 500,000 / 20 = 25,000 (not ~65,000 at 11.75%)
+    expect(projections[0].bondPayment).toBe(25_000);
+    expect(projections[0].outstandingBond).toBe(475_000);
+    expect(projections[19].outstandingBond).toBe(0);
+  });
 });
 
 

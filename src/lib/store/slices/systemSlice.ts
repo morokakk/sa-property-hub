@@ -20,6 +20,10 @@ import {
   INITIAL_DEVELOPMENTS,
 } from '../initialData';
 import { sanitizePersistedDevelopments } from '../hydrationHelpers';
+import {
+  migratePersistedOpportunities,
+  migratePersistedRental,
+} from '../persistence/portfolioMigrations';
 import { sanitizeProposalOverridesMap } from '@/lib/proposalCopy';
 
 export const createSystemSlice: StateCreator<
@@ -114,23 +118,83 @@ export const createSystemSlice: StateCreator<
   importPortfolioJSON: (jsonString: string) => {
     try {
       const parsed = JSON.parse(jsonString);
-      if (parsed && typeof parsed === 'object') {
-        set({
-          rentals: parsed.rentals || [],
-          flips: parsed.flips || [],
-          funding: parsed.funding || [],
-          opportunities: parsed.opportunities || [],
-          developments: sanitizePersistedDevelopments(parsed.developments),
-          suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : INITIAL_SUPPLIERS,
-          tasks: parsed.tasks || [],
-          municipalDirectory: parsed.municipalDirectory || INITIAL_MUNICIPAL_DIRECTORY,
-          liquidCapitalReserve: parsed.liquidCapitalReserve || 0,
-          investorProfile: parsed.investorProfile || INITIAL_INVESTOR_PROFILE,
-          proposalOverridesByDealId: sanitizeProposalOverridesMap(parsed.proposalOverridesByDealId),
-        });
-        return true;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return false;
       }
-      return false;
+
+      const record = parsed as Record<string, unknown>;
+      const recognizedCollectionKeys = [
+        'rentals',
+        'flips',
+        'developments',
+        'opportunities',
+        'funding',
+      ] as const;
+      if (!recognizedCollectionKeys.some((key) => key in record)) {
+        return false;
+      }
+
+      const arrayKeys = [
+        'rentals',
+        'flips',
+        'developments',
+        'funding',
+        'opportunities',
+        'tasks',
+        'suppliers',
+        'municipalDirectory',
+      ] as const;
+      for (const key of arrayKeys) {
+        if (record[key] !== undefined && !Array.isArray(record[key])) {
+          return false;
+        }
+      }
+
+      if (
+        record.liquidCapitalReserve !== undefined &&
+        (typeof record.liquidCapitalReserve !== 'number' ||
+          !Number.isFinite(record.liquidCapitalReserve))
+      ) {
+        return false;
+      }
+
+      if (
+        record.investorProfile !== undefined &&
+        (!record.investorProfile ||
+          typeof record.investorProfile !== 'object' ||
+          Array.isArray(record.investorProfile))
+      ) {
+        return false;
+      }
+
+      const rawRentals = Array.isArray(record.rentals) ? record.rentals : [];
+      const migratedRentals = rawRentals.map((rental: any) => {
+        const defaultRental = INITIAL_RENTALS.find((r) => r && r.id === rental?.id);
+        return migratePersistedRental(rental, defaultRental);
+      });
+
+      const rawOpportunities = Array.isArray(record.opportunities)
+        ? record.opportunities
+        : [];
+      const migratedOpportunities = migratePersistedOpportunities(rawOpportunities);
+
+      set({
+        rentals: migratedRentals,
+        flips: Array.isArray(record.flips) ? record.flips : [],
+        funding: Array.isArray(record.funding) ? record.funding : [],
+        opportunities: migratedOpportunities,
+        developments: sanitizePersistedDevelopments(record.developments),
+        suppliers: Array.isArray(record.suppliers) ? record.suppliers : INITIAL_SUPPLIERS,
+        tasks: Array.isArray(record.tasks) ? record.tasks : [],
+        municipalDirectory: Array.isArray(record.municipalDirectory)
+          ? record.municipalDirectory
+          : INITIAL_MUNICIPAL_DIRECTORY,
+        liquidCapitalReserve:
+          typeof record.liquidCapitalReserve === 'number' ? record.liquidCapitalReserve : 0,
+        investorProfile: (record.investorProfile as any) || INITIAL_INVESTOR_PROFILE,
+        proposalOverridesByDealId: sanitizeProposalOverridesMap(record.proposalOverridesByDealId),
+      });
+      return true;
     } catch (e) {
       console.error('Failed to parse portfolio JSON', e);
       return false;

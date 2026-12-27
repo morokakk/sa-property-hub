@@ -67,6 +67,7 @@ export interface RentalCardProps {
   onDeletePayment: (propertyId: string, paymentId: string, amount: number, date: string) => void;
   onDeleteWriteOff: (propertyId: string, writeOffId: string, amount: number, date: string) => void;
   onMarkMonthPaid: (propertyId: string, month: string, amountDue: number, leaseId?: string) => void;
+  isRecordingPayment?: boolean;
   onShowToast: (message: string) => void;
   onDeleteProperty: (propertyId: string, propertyTitle: string) => void;
   onUpdateProperty: (propertyId: string, updates: Partial<RentalProperty>) => void;
@@ -107,6 +108,7 @@ function RentalCard({
   onDeletePayment,
   onDeleteWriteOff,
   onMarkMonthPaid,
+  isRecordingPayment = false,
   onShowToast,
   onDeleteProperty,
   onUpdateProperty,
@@ -430,6 +432,7 @@ function RentalCard({
             onMarkMonthPaid={(month, amountDue, leaseId) =>
               onMarkMonthPaid(property.id, month, amountDue, leaseId)
             }
+            isRecordingPayment={isRecordingPayment}
             onShowToast={onShowToast}
           />
         )}

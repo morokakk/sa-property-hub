@@ -504,6 +504,7 @@ export type Database = {
           delay_extension_days: number | null
           delay_notes: string | null
           disbursement_date: string
+          drawn_amount_zar: number | null
           email_phone: string
           entity_or_contact: string
           funding_type: string
@@ -533,6 +534,7 @@ export type Database = {
           delay_extension_days?: number | null
           delay_notes?: string | null
           disbursement_date?: string
+          drawn_amount_zar?: number | null
           email_phone?: string
           entity_or_contact?: string
           funding_type: string
@@ -562,6 +564,7 @@ export type Database = {
           delay_extension_days?: number | null
           delay_notes?: string | null
           disbursement_date?: string
+          drawn_amount_zar?: number | null
           email_phone?: string
           entity_or_contact?: string
           funding_type?: string

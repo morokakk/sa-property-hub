@@ -230,6 +230,9 @@ export function isStockDemoState(state?: PortfolioMigrationPayload | null): bool
     return false;
   }
 
+  const stripStatementToken = <T extends { statementToken?: string }>(items?: T[]) =>
+    (items || []).map(({ statementToken: _statementToken, ...rest }) => rest);
+
   const initialRentalsMap = new Map(INITIAL_RENTALS.map((r) => [r.id, r]));
   const isAnyRentalModified = rentals.some((r) => {
     const orig = initialRentalsMap.get(r.id);
@@ -244,7 +247,11 @@ export function isStockDemoState(state?: PortfolioMigrationPayload | null): bool
       (r.portfolioGroup?.replace(/\s+/g, ' ').trim() || '') !==
         (orig.portfolioGroup?.replace(/\s+/g, ' ').trim() || '') ||
       JSON.stringify(r.zoningProfile) !== JSON.stringify(orig.zoningProfile) ||
-      JSON.stringify(r.applicants || []) !== JSON.stringify(orig.applicants || [])
+      JSON.stringify(r.applicants || []) !== JSON.stringify(orig.applicants || []) ||
+      JSON.stringify(stripStatementToken(r.leases)) !==
+        JSON.stringify(stripStatementToken(orig.leases)) ||
+      JSON.stringify(stripStatementToken(r.archivedLeases)) !==
+        JSON.stringify(stripStatementToken(orig.archivedLeases))
     );
   });
   if (isAnyRentalModified) return false;
@@ -471,6 +478,26 @@ export function mapProfile(
   };
 }
 
+function mintCloudStatementToken(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `st-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function ensureCloudLeaseTokens<T extends { statementToken?: string }>(
+  leases: T[] | undefined
+): T[] {
+  if (!Array.isArray(leases)) return [];
+  return leases.map((lease) => {
+    const cloned = JSON.parse(JSON.stringify(lease)) as T;
+    if (typeof cloned.statementToken !== 'string' || cloned.statementToken.trim().length === 0) {
+      cloned.statementToken = mintCloudStatementToken();
+    }
+    return cloned;
+  });
+}
+
 export function mapRentals(rentals: RentalProperty[] = [], userId: string): PropertyInsert[] {
   return rentals.map((r, index) => ({
     id: r.id || `rental-${index + 1}-${Date.now()}`,
@@ -495,8 +522,8 @@ export function mapRentals(rentals: RentalProperty[] = [], userId: string): Prop
     extra_monthly_payment_zar: toNullableNumeric(r.extraMonthlyPaymentZAR),
     bond_payment_effective_date: r.bondPaymentEffectiveDate || null,
     bond_revision_note: r.bondRevisionNote || null,
-    leases: (r.leases ? JSON.parse(JSON.stringify(r.leases)) : []) as any,
-    archived_leases: (r.archivedLeases ? JSON.parse(JSON.stringify(r.archivedLeases)) : []) as any,
+    leases: ensureCloudLeaseTokens(r.leases) as any,
+    archived_leases: ensureCloudLeaseTokens(r.archivedLeases) as any,
     applicants: (Array.isArray(r.applicants) ? JSON.parse(JSON.stringify(r.applicants)) : []) as any,
     management_type: r.managementType || null,
     agency_name: r.agencyName || null,
@@ -753,6 +780,7 @@ export function mapFundingSources(funding: FundingSource[] = [], userId: string)
     linked_deal_name: fs.linkedDealName || null,
     total_repaid_zar: toNumeric(fs.totalRepaidZAR, 0),
     total_interest_paid_zar: toNullableNumeric(fs.totalInterestPaidZAR),
+    drawn_amount_zar: toNullableNumeric(fs.drawnAmountZAR),
     last_payment_reference: fs.lastPaymentReference || null,
     status: fs.status || 'Active',
     notes: fs.notes || null,
@@ -1220,29 +1248,99 @@ export async function migrateToCloud(options?: {
       if (propError) throw new Error(`Rentals sync failed: ${propError.message}`);
       counts.properties = rowsToUpsert.length;
 
-      if (mergedByPropId.size > 0) {
-        recordKnownHydratedManagerIds(allNewlyMergedIds);
+      // Reflect newly minted cloud statementTokens back into usePortfolioStore without triggering push
+      const mintedLeaseTokens = new Map<string, Map<string, string>>();
+      const mintedArchivedTokens = new Map<string, Map<string, string>>();
+      const localRentalsById = new Map((state.rentals || []).map((r) => [r.id, r]));
+      for (const row of rowsToUpsert) {
+        const rowId = typeof row.id === 'string' ? row.id : '';
+        const localRental = rowId ? localRentalsById.get(rowId) : undefined;
+        if (!localRental) continue;
+
+        const rowLeases = Array.isArray(row.leases) ? (row.leases as Array<{ id?: string; statementToken?: string }>) : [];
+        const localLeasesById = new Map((localRental.leases || []).map((l) => [l.id, l]));
+        for (const rl of rowLeases) {
+          if (!rl?.id || typeof rl.statementToken !== 'string' || !rl.statementToken.trim()) continue;
+          const prevToken = localLeasesById.get(rl.id)?.statementToken;
+          if (!prevToken || !prevToken.trim()) {
+            let map = mintedLeaseTokens.get(rowId);
+            if (!map) {
+              map = new Map<string, string>();
+              mintedLeaseTokens.set(rowId, map);
+            }
+            map.set(rl.id, rl.statementToken);
+          }
+        }
+
+        const rowArchived = Array.isArray(row.archived_leases)
+          ? (row.archived_leases as Array<{ id?: string; statementToken?: string }>)
+          : [];
+        const localArchivedById = new Map((localRental.archivedLeases || []).map((l) => [l.id, l]));
+        for (const rl of rowArchived) {
+          if (!rl?.id || typeof rl.statementToken !== 'string' || !rl.statementToken.trim()) continue;
+          const prevToken = localArchivedById.get(rl.id)?.statementToken;
+          if (!prevToken || !prevToken.trim()) {
+            let map = mintedArchivedTokens.get(rowId);
+            if (!map) {
+              map = new Map<string, string>();
+              mintedArchivedTokens.set(rowId, map);
+            }
+            map.set(rl.id, rl.statementToken);
+          }
+        }
+      }
+
+      if (mergedByPropId.size > 0 || mintedLeaseTokens.size > 0 || mintedArchivedTokens.size > 0) {
+        if (allNewlyMergedIds.length > 0) {
+          recordKnownHydratedManagerIds(allNewlyMergedIds);
+        }
         isApplyingCloudSnapshot.current = true;
         try {
           usePortfolioStore.setState((prev) => ({
             rentals: (prev.rentals || []).map((rental) => {
               const fields = mergedByPropId.get(rental.id);
-              if (!fields) return rental;
+              const leaseTokens = mintedLeaseTokens.get(rental.id);
+              const archivedTokens = mintedArchivedTokens.get(rental.id);
+              if (!fields && !leaseTokens && !archivedTokens) return rental;
               return {
                 ...rental,
-                paymentRecords: appendMissingEntriesById(
-                  rental.paymentRecords,
-                  fields.payment_records
-                ),
-                maintenanceHistory: appendMissingEntriesById(
-                  rental.maintenanceHistory,
-                  fields.maintenance_history
-                ),
-                meterReadings: appendMissingEntriesById(
-                  rental.meterReadings,
-                  fields.meter_readings
-                ),
-                applicants: appendMissingEntriesById(rental.applicants, fields.applicants),
+                ...(fields
+                  ? {
+                      paymentRecords: appendMissingEntriesById(
+                        rental.paymentRecords,
+                        fields.payment_records
+                      ),
+                      maintenanceHistory: appendMissingEntriesById(
+                        rental.maintenanceHistory,
+                        fields.maintenance_history
+                      ),
+                      meterReadings: appendMissingEntriesById(
+                        rental.meterReadings,
+                        fields.meter_readings
+                      ),
+                      applicants: appendMissingEntriesById(rental.applicants, fields.applicants),
+                    }
+                  : {}),
+                ...(leaseTokens
+                  ? {
+                      leases: (rental.leases || []).map((lease) => {
+                        const token = leaseTokens.get(lease.id);
+                        return token && !lease.statementToken
+                          ? { ...lease, statementToken: token }
+                          : lease;
+                      }),
+                    }
+                  : {}),
+                ...(archivedTokens
+                  ? {
+                      archivedLeases: (rental.archivedLeases || []).map((lease) => {
+                        const token = archivedTokens.get(lease.id);
+                        return token && !lease.statementToken
+                          ? { ...lease, statementToken: token }
+                          : lease;
+                      }),
+                    }
+                  : {}),
               };
             }),
           }));

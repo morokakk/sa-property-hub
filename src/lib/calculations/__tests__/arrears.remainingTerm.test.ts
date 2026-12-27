@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { calculateRemainingLeaseTerm } from '../arrears';
+import {
+  calculateRemainingLeaseTerm,
+  getPaymentAllocationForMonth,
+  getWriteOffAllocationForMonth,
+} from '../arrears';
 
 describe('calculateRemainingLeaseTerm', () => {
   it('returns "Expired (Month-to-Month)" if leaseEndDate is undefined, null, or empty', () => {
@@ -56,5 +60,49 @@ describe('calculateRemainingLeaseTerm', () => {
   it('returns "Expired (Month-to-Month)" for unparseable or completely invalid dates', () => {
     expect(calculateRemainingLeaseTerm('2026-05', 'not-a-valid-date')).toBe('Expired (Month-to-Month)');
     expect(calculateRemainingLeaseTerm('2026-05', 'null')).toBe('Expired (Month-to-Month)');
+  });
+});
+
+describe('Allocation summation for duplicate periodMonth lines (P1-10)', () => {
+  it('sums multiple payment allocation lines sharing the same periodMonth', () => {
+    expect(
+      getPaymentAllocationForMonth(
+        {
+          id: 'pay-dup-1',
+          propertyId: 'prop-1',
+          periodMonth: '2026-12',
+          paymentDate: '2026-12-05',
+          amountReceivedZAR: 15_000,
+          paymentMethod: 'EFT',
+          createdAt: '2026-12-05T00:00:00Z',
+          allocations: [
+            { periodMonth: '2026-12', amountZAR: 10_000 },
+            { periodMonth: '2026-12', amountZAR: 5_000 },
+            { periodMonth: '2026-11', amountZAR: 2_000 },
+          ],
+        },
+        '2026-12'
+      )
+    ).toBe(15_000);
+  });
+
+  it('sums multiple write-off allocation lines sharing the same periodMonth', () => {
+    expect(
+      getWriteOffAllocationForMonth(
+        {
+          id: 'wo-dup-1',
+          date: '2026-12-10',
+          amountZAR: 3_500,
+          reason: 'Settlement / discount agreed',
+          createdAt: '2026-12-10T00:00:00Z',
+          allocations: [
+            { periodMonth: '2026-12', amountZAR: 2_000 },
+            { periodMonth: '2026-12', amountZAR: 1_500 },
+            { periodMonth: '2026-11', amountZAR: 500 },
+          ],
+        },
+        '2026-12'
+      )
+    ).toBe(3_500);
   });
 });

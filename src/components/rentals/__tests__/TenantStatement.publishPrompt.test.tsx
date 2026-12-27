@@ -3,6 +3,7 @@ import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { DEMO_RENTAL_IDS, isDemoRentalProperty } from '@/lib/db/mergePortfolioState';
 import { isDemoDevelopment } from '@/lib/calculations/commentsLedger';
+import { sanitizeInternalReturnTo } from '@/lib/utils/urlSanitizer';
 import CloudPublishModal from '../CloudPublishModal';
 import PublishLinkGuidanceBanner from '../PublishLinkGuidanceBanner';
 
@@ -344,6 +345,27 @@ describe('Tenant Statement Link Publishing & Auth Prompt Workflow', () => {
       expect(bannerHtml).toContain('Cloud Deal Room Publishing');
       expect(bannerHtml).toContain('href="/developments"');
       expect(bannerHtml).toContain('Return to Developments');
+    });
+
+    it('blocks backslash and protocol-relative open redirects in returnTo sanitizers (P1-02)', () => {
+      expect(sanitizeInternalReturnTo('/\\evil.com', '/auctions')).toBe('/auctions');
+      expect(sanitizeInternalReturnTo('\\evil.com', '/auctions')).toBe('/auctions');
+      expect(sanitizeInternalReturnTo('//evil.com', '/auctions')).toBe('/auctions');
+      expect(sanitizeInternalReturnTo('https://evil.com', '/auctions')).toBe('/auctions');
+      expect(sanitizeInternalReturnTo('javascript:alert(1)', '/rentals')).toBe('/rentals');
+      expect(sanitizeInternalReturnTo('/rentals', '/auctions')).toBe('/rentals');
+      expect(sanitizeInternalReturnTo('rentals', '/auctions')).toBe('/rentals');
+      expect(sanitizeInternalReturnTo('/auctions?tab=upcoming', '/rentals')).toBe('/auctions?tab=upcoming');
+
+      const backslashBanner = renderToString(
+        <PublishLinkGuidanceBanner
+          action="publish_link"
+          returnTo="/\evil.com"
+          currentUser={{ id: 'user-1' }}
+        />
+      );
+      expect(backslashBanner).toContain('href="/rentals"');
+      expect(backslashBanner).not.toContain('evil.com');
     });
   });
 });

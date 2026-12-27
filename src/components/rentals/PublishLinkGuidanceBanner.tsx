@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Cloud } from 'lucide-react';
+import { sanitizeInternalReturnTo } from '@/lib/utils/urlSanitizer';
 
 export interface PublishLinkGuidanceBannerProps {
   action?: string | null;
@@ -44,11 +45,7 @@ export default function PublishLinkGuidanceBanner({
 
       {currentUser && (
         <Link
-          href={
-            returnTo && !returnTo.startsWith('//') && !returnTo.includes('://')
-              ? (returnTo.startsWith('/') ? returnTo : `/${returnTo}`)
-              : '/rentals'
-          }
+          href={sanitizeInternalReturnTo(returnTo, '/rentals')}
           data-testid="return-to-rentals-btn"
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white shrink-0 shadow-xs transition-colors text-center"
         >

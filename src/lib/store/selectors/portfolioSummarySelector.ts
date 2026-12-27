@@ -115,9 +115,23 @@ export function computePortfolioSummary(state: PortfolioSummaryInput): Portfolio
     0
   );
 
-  // Development loan liability not already represented by a linked FundingSource in `funding`
+  // Development loan liability not already represented by a linked non-Bank-Bond FundingSource
+  // in `funding` or already graduated onto an active RentalProperty's outstanding bond balance.
   const unlinkedDevelopmentLiabilities = activeDevelopments
-    .filter((d) => !d.linkedFundingSourceId || !funding.some((f) => f && (f.id === d.linkedFundingSourceId || f.linkedDealId === d.id)))
+    .filter(
+      (d) =>
+        !funding.some(
+          (f) =>
+            f &&
+            f.fundingType !== 'Bank Bond' &&
+            (f.id === d.linkedFundingSourceId || f.linkedDealId === d.id)
+        ) &&
+        !activeRentals.some(
+          (r) =>
+            r.convertedFromDevelopmentId === d.id &&
+            (r.outstandingBondBalanceZAR || 0) > 0
+        )
+    )
     .reduce((sum, d) => sum + Math.max(0, (d.developmentFacilityDrawnZAR || 0) - (d.developmentFacilityRepaidZAR || 0)), 0);
   const totalDevelopmentLiabilities = totalDevelopmentDebtLiability;
 

@@ -74,3 +74,42 @@ export function resolveTrustedAppOrigin(candidate?: string): string {
 
   return fallbackOrigin;
 }
+
+/**
+ * Validates that a tenant statement URL points to a trusted app origin
+ * (matching `resolveTrustedAppOrigin`, including localhost in non-production)
+ * and targets a `/statement/<token_or_demo_id>` path without traversal.
+ */
+export function sanitizeTrustedStatementUrl(rawUrl?: string | null): string | undefined {
+  if (typeof rawUrl !== 'string') return undefined;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || /[\u0000-\u001F\u007F\\]/.test(trimmed)) {
+    return undefined;
+  }
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return undefined;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return undefined;
+    }
+    if (parsed.username || parsed.password) {
+      return undefined;
+    }
+    const trustedOrigin = resolveTrustedAppOrigin(parsed.origin);
+    if (parsed.origin !== trustedOrigin) {
+      return undefined;
+    }
+    if (
+      !/^\/statement\/[^/?#]+/.test(parsed.pathname) ||
+      parsed.pathname.includes('..') ||
+      parsed.pathname.includes('\\')
+    ) {
+      return undefined;
+    }
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}

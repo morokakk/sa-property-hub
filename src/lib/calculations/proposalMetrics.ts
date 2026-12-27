@@ -1,5 +1,6 @@
 import { Lease, RentalProperty } from '@/types';
 import { calculatePropertyArrears, calculateMonthlyLedger } from './arrears';
+import { calculateRentalCashflow } from './propertyMetrics';
 
 export interface RentalHoldingCosts {
   monthlyBond: number;
@@ -7,27 +8,27 @@ export interface RentalHoldingCosts {
   monthlyRates: number;
   monthlyOther: number;
   monthlyHoldingCost: number;
+  grossRentZAR: number;
+  ancillaryIncomeZAR: number;
   netMonthlyCashflow: number;
 }
 
 /**
  * Computes monthly holding costs and net cashflow for a rental property,
- * matching the Rentals page card / propertyMetrics expense model.
+ * delegating directly to canonical calculateRentalCashflow.
  */
 export function calculateRentalHoldingCosts(rental: RentalProperty): RentalHoldingCosts {
+  const cf = calculateRentalCashflow(rental);
   const monthlyBond = rental.monthlyBondPaymentZAR || 0;
-  const monthlyLevies = rental.propertyType === 'Freehold House' ? 0 : (rental.monthlyLeviesZAR || 0);
+  const monthlyLevies = cf.effectiveLeviesZAR;
   const monthlyRates = rental.monthlyRatesTaxesZAR || 0;
   const monthlyOther =
-    (rental.monthlyAgentFeeZAR || 0) +
+    cf.agencyCommissionZAR +
     (rental.monthlyMaintenanceReserveZAR || 0) +
-    Math.round((rental.annualBuildingInsuranceZAR || 0) / 12) +
-    (rental.monthlyPrepaidVendingFeeZAR || 0);
-
-  const monthlyHoldingCost = monthlyBond + monthlyLevies + monthlyRates + monthlyOther;
-  const grossRent = rental.monthlyGrossRentZAR || 0;
-  const ancillary = (rental.ancillaryIncomes || []).reduce((sum, a) => sum + (a.monthlyRentZAR || 0), 0);
-  const netMonthlyCashflow = grossRent + ancillary - monthlyHoldingCost;
+    cf.monthlyInsuranceZAR +
+    (rental.monthlyPrepaidVendingFeeZAR || 0) +
+    cf.monthlyCommunalServicesZAR;
+  const monthlyHoldingCost = cf.totalMonthlyExpensesZAR;
 
   return {
     monthlyBond,
@@ -35,7 +36,9 @@ export function calculateRentalHoldingCosts(rental: RentalProperty): RentalHoldi
     monthlyRates,
     monthlyOther,
     monthlyHoldingCost,
-    netMonthlyCashflow,
+    grossRentZAR: cf.grossRentZAR,
+    ancillaryIncomeZAR: cf.ancillaryIncomeZAR,
+    netMonthlyCashflow: cf.netMonthlyCashflowZAR,
   };
 }
 

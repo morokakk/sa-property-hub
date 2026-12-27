@@ -64,7 +64,13 @@ import {
 import { formatZAR, formatPercent } from '@/lib/formatters';
 import NodeBenchmarkEditor from '@/components/settings/NodeBenchmarkEditor';
 import { CustomNodeBenchmarkOverride, InvestorProfile, AiSettings } from '@/types';
-import { pushNow, markSignedOut, flushPendingPushThenHydrate } from '@/hooks/useAutoCloudSync';
+import {
+  pushNow,
+  markSignedOut,
+  flushPendingPushThenHydrate,
+  resetPortfolioToDemoSilently,
+} from '@/hooks/useAutoCloudSync';
+import { sanitizeInternalReturnTo } from '@/lib/utils/urlSanitizer';
 import {
   resetAnalyticsSession,
   syncAnalyticsStorageMode,
@@ -98,7 +104,6 @@ function SettingsContent() {
   const updateInvestorProfile = usePortfolioStore((state) => state.updateInvestorProfile);
   const aiSettings = usePortfolioStore((state) => state.aiSettings);
   const updateAiSettings = usePortfolioStore((state) => state.updateAiSettings);
-  const resetToDemoData = usePortfolioStore((state) => state.resetToDemoData);
 
   // Active Tab & View Mode State
   const [activeTab, setActiveTab] = useState<SettingsTab>('entity');
@@ -417,12 +422,7 @@ function SettingsContent() {
     if (authLoading || !currentUser || actionParam !== 'unlock_auctions') return;
     if (hasRedirectedAfterAuthRef.current) return;
     hasRedirectedAfterAuthRef.current = true;
-    const safeTarget =
-      returnToParam && !returnToParam.startsWith('//') && !returnToParam.includes('://')
-        ? returnToParam.startsWith('/')
-          ? returnToParam
-          : `/${returnToParam}`
-        : '/auctions';
+    const safeTarget = sanitizeInternalReturnTo(returnToParam, '/auctions');
     router.replace(safeTarget);
   }, [authLoading, currentUser, actionParam, returnToParam, router]);
 
@@ -658,9 +658,12 @@ function SettingsContent() {
     await supabase.auth.signOut();
     resetAnalyticsSession();
     syncAnalyticsStorageMode('local_only');
-    resetToDemoData();
+    resetPortfolioToDemoSilently();
     if (typeof localStorage !== 'undefined') {
       try {
+        localStorage.removeItem('last_sync_user_id');
+        localStorage.removeItem('cloud_sync_completed');
+        localStorage.removeItem('cloud_sync_timestamp');
         localStorage.removeItem('sa_prop_hub_feedback_log');
       } catch {
         // Ignore storage errors on sign-out cleanup

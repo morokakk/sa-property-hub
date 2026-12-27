@@ -41,6 +41,7 @@ export interface RentalPaymentsTabProps {
   onDeletePayment: (paymentId: string, amount: number, date: string) => void;
   onDeleteWriteOff: (writeOffId: string, amount: number, date: string) => void;
   onMarkMonthPaid: (month: string, amountDue: number, leaseId?: string) => void;
+  isRecordingPayment?: boolean;
   onShowToast: (message: string) => void;
   investorProfile?: InvestorProfile;
   accessMode?: 'owner' | 'ops_manager' | 'full_agent';
@@ -56,6 +57,7 @@ export function RentalPaymentsTab({
   onDeletePayment,
   onDeleteWriteOff,
   onMarkMonthPaid,
+  isRecordingPayment = false,
   onShowToast,
   investorProfile,
   accessMode = 'owner',
@@ -207,6 +209,7 @@ export function RentalPaymentsTab({
               <button
                 type="button"
                 data-testid={`mark-month-paid-btn-${property.id}`}
+                disabled={isRecordingPayment}
                 onClick={() => {
                   onMarkMonthPaid(
                     currentTabArrearsInfo.currentMonth,
@@ -214,11 +217,15 @@ export function RentalPaymentsTab({
                     activeTenantLease?.id
                   );
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded shadow-2xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded shadow-2xs transition-colors cursor-pointer"
                 title="1-Click: Mark month as Paid in Full"
               >
                 <CheckCircle2 className="w-3 h-3" />
-                <span>Mark Month as Paid ({formatZAR(currentTabArrearsInfo.currentMonthDueZAR)})</span>
+                <span>
+                  {isRecordingPayment
+                    ? 'Recording...'
+                    : `Mark Month as Paid (${formatZAR(currentTabArrearsInfo.currentMonthDueZAR)})`}
+                </span>
               </button>
             )}
             <button

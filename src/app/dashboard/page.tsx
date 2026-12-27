@@ -16,6 +16,7 @@ import { formatZAR, formatPercent, formatDate } from '@/lib/formatters';
 import { calculateRentalCashflow } from '@/lib/calculations/propertyMetrics';
 import { calculatePropertyArrears } from '@/lib/calculations/arrears';
 import { calculateDevelopmentFinancials } from '@/lib/calculations/developments';
+import { getEffectiveBoqItemCostZAR } from '@/lib/calculations/flips';
 import type { DevelopmentProject } from '@/types';
 import {
   TrendingUp,
@@ -633,7 +634,7 @@ export default function GlobalDashboardPage() {
               <div data-sensitive="true" className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {activeFlips.map((flip) => {
                   const totalBoqActual = (flip.boq || []).reduce(
-                    (sum, item) => sum + (item.actualCostZAR || item.baselineTotalZAR || 0),
+                    (sum, item) => sum + getEffectiveBoqItemCostZAR(item),
                     0
                   );
                   const progressPct =

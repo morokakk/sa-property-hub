@@ -347,4 +347,31 @@ describe('PostHogProvider Client-Side Telemetry & POPIA Privacy Masking', () => 
 
     expect(posthog.capture).not.toHaveBeenCalled();
   });
+
+  it('scrubs capability tokens on /invite/<token> routes and genericizes $title via before_send (P1-03)', () => {
+    const rawEvent = {
+      uuid: 'evt-invite-1',
+      event: '$pageview',
+      properties: {
+        $current_url: 'https://moremelaproperties.co.za/invite/deadbeef1234567890abcdef?source=email',
+        $pathname: '/invite/deadbeef1234567890abcdef',
+        $prev_pageview_pathname: '/invite/prev-token-xyz',
+        $referrer: 'https://moremelaproperties.co.za/invite/deadbeef1234567890abcdef',
+        $title: 'Mandate Invite for Sandhurst Executive Suite',
+      },
+    } as unknown as CaptureResult;
+
+    const scrubbed = posthogBeforeSend(rawEvent);
+
+    expect(scrubbed).not.toBeNull();
+    expect(scrubbed?.properties.$current_url).toBe(
+      'https://moremelaproperties.co.za/invite/[redacted_token]?source=email'
+    );
+    expect(scrubbed?.properties.$pathname).toBe('/invite/[redacted_token]');
+    expect(scrubbed?.properties.$prev_pageview_pathname).toBe('/invite/[redacted_token]');
+    expect(scrubbed?.properties.$referrer).toBe(
+      'https://moremelaproperties.co.za/invite/[redacted_token]'
+    );
+    expect(scrubbed?.properties.$title).toBe('Mandate Invitation Portal (Redacted)');
+  });
 });

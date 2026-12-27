@@ -851,4 +851,104 @@ describe('hydrateFromCloud Execution Engine', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('binds last_sync_user_id on empty cloud account so a subsequent direct account switch triggers contamination purge (P0-01)', async () => {
+    const storageMap = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn((k: string) => storageMap.get(k) ?? null),
+      setItem: vi.fn((k: string, v: string) => {
+        storageMap.set(k, v);
+      }),
+      removeItem: vi.fn((k: string) => {
+        storageMap.delete(k);
+      }),
+    });
+
+    try {
+      (supabase.auth.getUser as any).mockResolvedValue({
+        data: { user: { id: 'user-empty-first', email: 'empty1@example.com' } },
+        error: null,
+      });
+      (supabase.from as any).mockImplementation(() => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+      }));
+
+      const res = await hydrateFromCloud();
+      expect(res.success).toBe(true);
+      expect(res.hydrated).toBe(false);
+      expect(storageMap.get('last_sync_user_id')).toBe('user-empty-first');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('never honors shouldSkipApply when isCrossUserContamination is true (P0-01)', async () => {
+    const storageMap = new Map<string, string>([['last_sync_user_id', 'user-a']]);
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn((k: string) => storageMap.get(k) ?? null),
+      setItem: vi.fn((k: string, v: string) => {
+        storageMap.set(k, v);
+      }),
+      removeItem: vi.fn((k: string) => {
+        storageMap.delete(k);
+      }),
+    });
+
+    try {
+      usePortfolioStore.setState({
+        rentals: [
+          {
+            ...usePortfolioStore.getState().rentals[0],
+            id: 'user-a-private-rental',
+            title: 'User A Private Asset',
+          },
+        ],
+      });
+
+      (supabase.auth.getUser as any).mockResolvedValue({
+        data: { user: { id: 'user-b', email: 'userb@example.com' } },
+        error: null,
+      });
+      (supabase.from as any).mockImplementation((table: string) => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({
+            data:
+              table === 'properties'
+                ? [
+                    {
+                      id: 'user-b-cloud-rental',
+                      user_id: 'user-b',
+                      title: 'User B Cloud Asset',
+                      address: '10 Cloud St',
+                      city: 'Johannesburg',
+                      market_value_zar: 1500000,
+                      monthly_gross_rent_zar: 12000,
+                      status: 'Occupied',
+                      leases: [],
+                      maintenance_history: [],
+                    },
+                  ]
+                : [],
+            error: null,
+          }),
+        }),
+      }));
+
+      const res = await hydrateFromCloud({ shouldSkipApply: () => true });
+      expect(res.success).toBe(true);
+      expect(res.hydrated).toBe(true);
+      expect(res.crossUserPurged).toBe(true);
+      expect(storageMap.get('last_sync_user_id')).toBe('user-b');
+      expect(
+        usePortfolioStore.getState().rentals.some((r) => r.id === 'user-a-private-rental')
+      ).toBe(false);
+      expect(
+        usePortfolioStore.getState().rentals.some((r) => r.id === 'user-b-cloud-rental')
+      ).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

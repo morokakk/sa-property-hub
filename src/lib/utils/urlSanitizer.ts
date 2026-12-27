@@ -41,3 +41,37 @@ export function sanitizeSafeExternalUrl(url?: string | null): string | undefined
   }
   return sanitizeSafeHttpUrl(`https://${trimmed}`);
 }
+
+/**
+ * Validates an internal app `returnTo` path, blocking open redirects via
+ * backslashes (`/\evil.com`), protocol-relative paths (`//evil.com`),
+ * schemes (`https://`, `javascript:`), whitespace, and control characters.
+ */
+export function sanitizeInternalReturnTo(
+  rawReturnTo?: string | null,
+  fallback = '/'
+): string {
+  if (typeof rawReturnTo !== 'string') return fallback;
+  if (/[\\\u0000-\u001F\u007F]/.test(rawReturnTo)) return fallback;
+
+  const trimmed = rawReturnTo.trim();
+  if (!trimmed || /\s/.test(trimmed) || trimmed.includes('://') || trimmed.startsWith('//')) {
+    return fallback;
+  }
+
+  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (normalized.startsWith('//') || /^\/[a-zA-Z][a-zA-Z0-9+.-]*:/.test(normalized)) {
+    return fallback;
+  }
+
+  try {
+    const base = 'https://placeholder.invalid';
+    const parsed = new URL(normalized, base);
+    if (parsed.origin !== base) {
+      return fallback;
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return fallback;
+  }
+}

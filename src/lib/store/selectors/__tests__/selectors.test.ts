@@ -279,5 +279,101 @@ describe('Portfolio Selectors: computeEquityAlerts & computePortfolioSummary', (
       expect(summary.totalFundingLiabilities).toBe(1_900_000);
       expect(summary.netEquity).toBe(2_100_000);
     });
+
+    it('prevents double-counting f.linkedDealId-only development debt and preserves Bank Bond development debt (P1-08)', () => {
+      const baseDev = {
+        id: 'dev-link-1',
+        title: 'Linked Dev',
+        address: '10 Oak St',
+        city: 'Johannesburg',
+        developmentType: 'Subdivision & Cluster' as const,
+        isVatRegisteredDeveloper: true,
+        currentPhase: 'Superstructure' as const,
+        preApprovalMonths: 6,
+        constructionMonths: 9,
+        sellDownMonths: 4,
+        landPurchasePriceZAR: 1_000_000,
+        acquisitionCostsZAR: 0,
+        sec118ArrearsZAR: 0,
+        softCosts: {
+          townPlannerZAR: 0,
+          architectZAR: 0,
+          structuralCivilEngineerZAR: 0,
+          quantitySurveyorZAR: 0,
+          nhbrcEnrolmentFeeZAR: 0,
+          councilBulkContributionsZAR: 0,
+          planScrutinyAndSubdivisionFeesZAR: 0,
+          marketingAndShowUnitZAR: 0,
+        },
+        totalBuildableAreaSqm: 400,
+        budgetedHardCostPerSqmZAR: 9500,
+        contingencyPercent: 5,
+        boqItems: [],
+        monthlyPreApprovalHoldingBurnZAR: 0,
+        monthlyConstructionHoldingBurnZAR: 0,
+        developmentFacilityLimitZAR: 3_000_000,
+        developmentFacilityDrawnZAR: 2_000_000,
+        developmentFacilityRepaidZAR: 0,
+        preSalesHurdlePercent: 40,
+        approvals: {} as any,
+        units: [],
+      };
+
+      // Case A: Private Lender linked ONLY via f.linkedDealId (no d.linkedFundingSourceId) -> counted ONCE (2M, not 4M)
+      const privateLinkedSummary = computePortfolioSummary({
+        rentals: [],
+        flips: [],
+        liquidCapitalReserve: 0,
+        developments: [baseDev],
+        funding: [
+          {
+            id: 'fund-priv-dev',
+            lenderName: 'Syndicate Lender',
+            entityOrContact: 'Desk',
+            emailPhone: 'a@b.co.za',
+            fundingType: 'Private Lender',
+            capitalAmountZAR: 2_000_000,
+            drawnAmountZAR: 2_000_000,
+            disbursementDate: '2026-01-01',
+            maturityDate: '2027-01-01',
+            returnTermsType: 'Fixed Interest',
+            returnRatePercent: 12,
+            paymentSchedule: 'Monthly Interest',
+            linkedDealId: 'dev-link-1',
+            totalRepaidZAR: 0,
+            status: 'Active',
+          },
+        ],
+      });
+      expect(privateLinkedSummary.totalFundingLiabilities).toBe(2_000_000);
+
+      // Case B: Bank Bond linked via d.linkedFundingSourceId -> NOT dropped to R 0 (remains 2M)
+      const bankBondLinkedSummary = computePortfolioSummary({
+        rentals: [],
+        flips: [],
+        liquidCapitalReserve: 0,
+        developments: [{ ...baseDev, linkedFundingSourceId: 'fund-bank-dev' }],
+        funding: [
+          {
+            id: 'fund-bank-dev',
+            lenderName: 'Senior Bank',
+            entityOrContact: 'Commercial',
+            emailPhone: 'c@bank.co.za',
+            fundingType: 'Bank Bond',
+            capitalAmountZAR: 3_000_000,
+            drawnAmountZAR: 2_000_000,
+            disbursementDate: '2026-01-01',
+            maturityDate: '2027-01-01',
+            returnTermsType: 'Fixed Interest',
+            returnRatePercent: 11,
+            paymentSchedule: 'Monthly Interest',
+            linkedDealId: 'dev-link-1',
+            totalRepaidZAR: 0,
+            status: 'Active',
+          },
+        ],
+      });
+      expect(bankBondLinkedSummary.totalFundingLiabilities).toBe(2_000_000);
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { StatementBankingDetails } from '@/types';
-import { sanitizeSafeHttpUrl } from '@/lib/utils/urlSanitizer';
+import { sanitizeTrustedStatementUrl } from '@/lib/url/resolveTrustedAppOrigin';
 import { buildTenantEftReference } from '@/lib/calculations/paymentReference';
 
 export interface GenerateEmailHtmlParams {
@@ -53,7 +53,7 @@ export function generateStatementEmailHtml(params: GenerateEmailHtmlParams): str
   const safeLandlordName = landlordName ? escapeHtml(landlordName) : undefined;
   const safeFilename = escapeHtml(filename);
   const safeRemainingLeaseTerm = remainingLeaseTerm ? escapeHtml(remainingLeaseTerm) : undefined;
-  const validatedUrl = sanitizeSafeHttpUrl(statementUrl);
+  const validatedUrl = sanitizeTrustedStatementUrl(statementUrl);
   const safeStatementUrl = validatedUrl ? escapeHtml(validatedUrl) : undefined;
 
   const safeBankingDetails = bankingDetails

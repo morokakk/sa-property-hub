@@ -87,6 +87,22 @@ let mutatedBeforeHydration = false;
 const pendingExplicitDeletes: Partial<Record<CloudCollectionTable, Set<string>>> = {};
 const pendingDirtySlices = new Set<string>();
 
+function clearPendingExplicitDeletes() {
+  for (const key of Object.keys(pendingExplicitDeletes) as CloudCollectionTable[]) {
+    delete pendingExplicitDeletes[key];
+  }
+}
+
+/** Resets the portfolio store to stock demo state without marking slices dirty for cloud sync. */
+export function resetPortfolioToDemoSilently() {
+  isApplyingCloudSnapshot.current = true;
+  try {
+    usePortfolioStore.getState().resetToDemoData();
+  } finally {
+    isApplyingCloudSnapshot.current = false;
+  }
+}
+
 export function hasPendingCloudWrites(): boolean {
   return (
     debounceTimer !== null ||
@@ -108,7 +124,7 @@ const COLLECTION_SLICE_TO_TABLE: ReadonlyArray<{
   { sliceKey: 'suppliers', table: 'suppliers' },
 ];
 
-export async function hydrateNow(): Promise<void> {
+export async function hydrateNow(options?: { forceFresh?: boolean }): Promise<void> {
   cancelPendingPush();
   setSync({ isAuthenticated: true, status: 'syncing', error: null });
   const hadPreHydrationEdits =
@@ -121,10 +137,19 @@ export async function hydrateNow(): Promise<void> {
   try {
     const res = await hydrateFromCloud({
       shouldSkipApply: () => mutatedDuringHydration || hadPreHydrationEdits,
+      forceFresh: options?.forceFresh,
     });
     if (res.success) {
       hasHydratedThisSession = true;
-      if (mutatedDuringHydration || hadPreHydrationEdits || pendingDirtySlices.size > 0) {
+      if (res.crossUserPurged) {
+        mutatedBeforeHydration = false;
+        mutatedDuringHydration = false;
+        pendingDirtySlices.clear();
+        clearPendingExplicitDeletes();
+        recordSyncedNow();
+        syncAnalyticsStorageMode('cloud_synced');
+        trackPrivacySafeEvent('cloud_sync_triggered', { status: 'synced' });
+      } else if (mutatedDuringHydration || hadPreHydrationEdits || pendingDirtySlices.size > 0) {
         mutatedBeforeHydration = false;
         shouldResyncLocalEdits = true;
       } else {
@@ -219,9 +244,7 @@ export async function pushNow(options?: { allowPreHydrationFlush?: boolean }): P
           res.error.startsWith('CLOUD_PORTFOLIO_EXISTS')
         ) {
           pendingDirtySlices.clear();
-          for (const key of Object.keys(pendingExplicitDeletes) as CloudCollectionTable[]) {
-            delete pendingExplicitDeletes[key];
-          }
+          clearPendingExplicitDeletes();
           mutatedBeforeHydration = false;
           pendingRepush = false;
           shouldRehydrateAfterDemoGuard = true;
@@ -335,9 +358,11 @@ export function markSignedOut() {
   pendingRepush = false;
   hasHydratedThisSession = false;
   mutatedBeforeHydration = false;
+  mutatedDuringHydration = false;
   lastFailedOp = null;
   activeSessionUserId = null;
   pendingDirtySlices.clear();
+  clearPendingExplicitDeletes();
   resetKnownHydratedManagerIds();
   useManagedRentalsStore.getState().resetManagedPortfolio();
   setSync({ isAuthenticated: false, status: 'local_only', error: null, lastSyncedAt: null });
@@ -368,6 +393,30 @@ export function startPortfolioMutationListener(): () => void {
           pendingExplicitDeletes[table] = new Set();
         }
         pendingExplicitDeletes[table]!.add(deletedId);
+      }
+    }
+
+    // Track explicit 1 -> 0 transition on flattened BOQ item IDs across flips (P1-07)
+    if (
+      state.flips !== prev.flips &&
+      (emptiedCollections.length === 0 ||
+        (emptiedCollections.length === 1 && emptiedCollections[0].sliceKey === 'flips'))
+    ) {
+      const prevBoqIds = (prev.flips || []).flatMap((f) =>
+        Array.isArray(f?.boq)
+          ? f.boq.map((b) => b?.id).filter((id): id is string => Boolean(id))
+          : []
+      );
+      const nextBoqIds = (state.flips || []).flatMap((f) =>
+        Array.isArray(f?.boq)
+          ? f.boq.map((b) => b?.id).filter((id): id is string => Boolean(id))
+          : []
+      );
+      if (prevBoqIds.length === 1 && nextBoqIds.length === 0) {
+        if (!pendingExplicitDeletes.boq_items) {
+          pendingExplicitDeletes.boq_items = new Set();
+        }
+        pendingExplicitDeletes.boq_items.add(prevBoqIds[0]);
       }
     }
 
@@ -453,9 +502,7 @@ export function __resetAutoCloudSyncForTests() {
   activeSessionUserId = null;
   pendingDirtySlices.clear();
   resetKnownHydratedManagerIds();
-  for (const key of Object.keys(pendingExplicitDeletes) as CloudCollectionTable[]) {
-    delete pendingExplicitDeletes[key];
-  }
+  clearPendingExplicitDeletes();
   useCloudSyncStore.setState({ status: 'local_only', lastSyncedAt: null, error: null, isAuthenticated: false });
 }
 
@@ -490,7 +537,7 @@ export function useAutoCloudSync() {
         resetAnalyticsSession();
         syncAnalyticsStorageMode('local_only');
         try {
-          usePortfolioStore.getState().resetToDemoData();
+          resetPortfolioToDemoSilently();
           if (typeof localStorage !== 'undefined') {
             localStorage.removeItem('last_sync_user_id');
             localStorage.removeItem('cloud_sync_completed');
@@ -519,12 +566,23 @@ export function useAutoCloudSync() {
             // Non-blocking
           }
         }
-        if (
+        const isCrossUserSwitch = Boolean(
           (activeSessionUserId && activeSessionUserId !== session.user.id) ||
           (lastSyncUserId && lastSyncUserId !== session.user.id)
-        ) {
-          useManagedRentalsStore.getState().resetManagedPortfolio();
+        );
+        if (isCrossUserSwitch) {
+          cancelPendingPush();
+          isPushing.current = false;
+          pendingRepush = false;
+          hasHydratedThisSession = false;
+          mutatedBeforeHydration = false;
+          mutatedDuringHydration = false;
+          lastFailedOp = null;
+          pendingDirtySlices.clear();
+          clearPendingExplicitDeletes();
           resetKnownHydratedManagerIds();
+          useManagedRentalsStore.getState().resetManagedPortfolio();
+          resetPortfolioToDemoSilently();
         }
         activeSessionUserId = session.user.id;
 
@@ -557,8 +615,8 @@ export function useAutoCloudSync() {
           }
         }
 
-        if (isHydratingFromCloud.current) return;
-        await hydrateNow();
+        if (isHydratingFromCloud.current && !isCrossUserSwitch) return;
+        await hydrateNow({ forceFresh: isCrossUserSwitch });
         // Non-blocking mandate & commission invoice hydration on session startup so Dashboard deadlines, exports & /rentals switcher stay fresh
         if (session.access_token) {
           const managedStore = useManagedRentalsStore.getState();

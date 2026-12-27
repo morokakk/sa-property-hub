@@ -1909,7 +1909,7 @@ export function generateRentalLongTermProjection(property: RentalProperty): Long
     purchasePrice: effectivePrice,
     openMarketValueZAR: property.marketValueZAR || property.purchasePriceZAR || 0,
     depositZAR,
-    interestRatePercent: property.bondInterestRatePercent || 11.75,
+    interestRatePercent: property.bondInterestRatePercent ?? 11.75,
     bondTermYears: property.loanTermYears ?? 20,
     contractualMonthlyBondPaymentZAR: property.monthlyBondPaymentZAR,
     annualCapitalGrowthPercent: 5.0,
