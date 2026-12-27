@@ -2353,7 +2353,7 @@ export default function OpportunityAnalyzerPage() {
       setIsAuctionCommissionManual(false);
     }
     setStrategy(deal.strategy ?? 'Rental');
-    setVacancyRate(deal.vacancyRatePercent ?? 6.0);
+    setVacancyRate(deal.vacancyRatePercent ?? 5.0);
     setManagementFee(deal.managementFeePercent ?? 8.0);
     setAgencyVatApplicable(deal.agencyVatApplicable !== false);
     setHoldingPeriodMonths(deal.holdingPeriodMonths ?? 6);
@@ -2366,9 +2366,9 @@ export default function OpportunityAnalyzerPage() {
     );
     setEarlyTerminationNoticeGiven(deal.earlyTerminationNoticeGiven ?? true);
     setEarlyTerminationPenalty(deal.earlyTerminationPenaltyZAR);
-    setMonthlyMaintenanceReserve(deal.monthlyMaintenanceReserveZAR !== undefined ? deal.monthlyMaintenanceReserveZAR : (analyzerDraft?.monthlyMaintenanceReserveZAR ?? 800));
-    setMonthlyPrepaidVendingFee(deal.monthlyPrepaidVendingFeeZAR !== undefined ? deal.monthlyPrepaidVendingFeeZAR : (analyzerDraft?.monthlyPrepaidVendingFeeZAR ?? 150));
-    setMonthlyCommunalServices(deal.monthlyCommunalServicesZAR !== undefined ? deal.monthlyCommunalServicesZAR : (analyzerDraft?.monthlyCommunalServicesZAR ?? 0));
+    setMonthlyMaintenanceReserve(deal.monthlyMaintenanceReserveZAR ?? 0);
+    setMonthlyPrepaidVendingFee(deal.monthlyPrepaidVendingFeeZAR ?? 0);
+    setMonthlyCommunalServices(deal.monthlyCommunalServicesZAR ?? 0);
     setNumberOfUnits(deal.numberOfUnits ?? 1);
     setFloorAreaSqm(deal.floorAreaSqm ?? 0);
     const isDevSale = deal.isVatInclusiveDeveloperSale ?? (deal.source === 'iGrow Rentals');

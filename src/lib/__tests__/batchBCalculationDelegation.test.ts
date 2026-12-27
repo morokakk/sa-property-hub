@@ -16,6 +16,7 @@ import {
 } from '@/lib/calculations/flips';
 import {
   calculateDealDscr,
+  calculateDealMetrics,
   calculateRentalCashflow,
   computeOpportunityDealLiveMetrics,
   generateRentalLongTermProjection,
@@ -171,6 +172,56 @@ describe('Consolidation Batch B — SSOT Calculation Delegation', () => {
       expect(calculateDealDscr(sectional, INITIAL_INVESTOR_PROFILE).monthlyNoi).toBe(
         calculateDealDscr(freehold, INITIAL_INVESTOR_PROFILE).monthlyNoi + 1_000
       );
+    });
+
+    it('matches Live Analyzer DSCR when loading saved opp-4 (1.17x) and opp-3 (0.72x) with Edit in Calculator fallbacks', () => {
+      const loadIntoCalculator = (dealId: 'opp-4' | 'opp-3') => {
+        const deal = INITIAL_OPPORTUNITIES.find((o) => o.id === dealId)!;
+        const isFreehold = deal.propertyType === 'Freehold House';
+        return calculateDealMetrics({
+          strategy: deal.strategy ?? 'Rental',
+          purchasePrice: deal.purchasePrice,
+          openMarketValueZAR: deal.openMarketValueZAR,
+          numberOfUnits: deal.numberOfUnits,
+          floorAreaSqm: deal.floorAreaSqm,
+          isVatInclusiveDeveloperSale: deal.isVatInclusiveDeveloperSale,
+          estimatedRehabCost: deal.estimatedRehabCost ?? 0,
+          monthlyRentalEstimate: deal.monthlyRentalEstimate ?? 0,
+          monthlyLevies: isFreehold ? 0 : (deal.monthlyLevies ?? 0),
+          monthlyRatesTaxes: deal.monthlyRatesTaxes ?? 0,
+          annualInsurance: isFreehold ? (deal.annualInsurance ?? 0) : 0,
+          managementFeePercent: deal.managementFeePercent ?? 8.0,
+          agencyVatApplicable: deal.agencyVatApplicable !== false,
+          vacancyRatePercent: deal.vacancyRatePercent ?? 5.0,
+          monthlyMaintenanceReserveZAR: deal.monthlyMaintenanceReserveZAR ?? 0,
+          monthlyPrepaidVendingFeeZAR: deal.monthlyPrepaidVendingFeeZAR ?? 0,
+          monthlyCommunalServicesZAR: deal.monthlyCommunalServicesZAR ?? 0,
+          tenantPlacementFeePercent: deal.tenantPlacementFeePercent ?? 0,
+          annualSpvAdminAuditFeeZAR: deal.annualSpvAdminAuditFeeZAR ?? 0,
+          targetExitPrice: deal.targetExitPrice ?? 0,
+          holdingPeriodMonths: deal.holdingPeriodMonths ?? 6,
+          loanToValuePercent: deal.bondLTV ?? deal.loanToValuePercent ?? 100,
+          depositZAR: deal.depositZAR,
+          bondLTV: deal.bondLTV ?? deal.loanToValuePercent ?? 100,
+          interestRatePercent: deal.interestRatePercent,
+          loanTermYears: deal.bondTermYears ?? deal.loanTermYears ?? 20,
+          costs: deal.costs,
+        });
+      };
+
+      const opp4 = INITIAL_OPPORTUNITIES.find((o) => o.id === 'opp-4')!;
+      const opp3 = INITIAL_OPPORTUNITIES.find((o) => o.id === 'opp-3')!;
+
+      const calc4 = loadIntoCalculator('opp-4');
+      const calc3 = loadIntoCalculator('opp-3');
+
+      expect(calc4.dscr?.toFixed(2)).toBe('1.17');
+      expect(calc4.dscr).toBe(calculateDealDscr(opp4, INITIAL_INVESTOR_PROFILE).dscr);
+      expect(calc4.dscr).toBe(computeOpportunityDealLiveMetrics(opp4, INITIAL_INVESTOR_PROFILE).dscr);
+
+      expect(calc3.dscr?.toFixed(2)).toBe('0.72');
+      expect(calc3.dscr).toBe(calculateDealDscr(opp3, INITIAL_INVESTOR_PROFILE).dscr);
+      expect(calc3.dscr).toBe(computeOpportunityDealLiveMetrics(opp3, INITIAL_INVESTOR_PROFILE).dscr);
     });
   });
 
