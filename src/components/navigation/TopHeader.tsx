@@ -90,6 +90,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
   const isStandalonePublicRoute =
     pathname?.startsWith('/statement') ||
     pathname?.startsWith('/privacy') ||
+    pathname?.startsWith('/terms') ||
     pathname?.startsWith('/deal-room');
   if (isStandalonePublicRoute) {
     return null;

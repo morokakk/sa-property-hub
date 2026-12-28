@@ -23,8 +23,8 @@ describe('ClientOnly SSR & Sidebar Route Guard (SSR-01, SSR-02)', () => {
     mockPathname = '/';
   });
 
-  it('streams full SSR HTML on /, /about, and /privacy without spinner while keeping AuthHydrator mounted', () => {
-    for (const route of ['/', '/about', '/privacy']) {
+  it('streams full SSR HTML on /, /about, /privacy, and /terms without spinner while keeping AuthHydrator mounted', () => {
+    for (const route of ['/', '/about', '/privacy', '/terms']) {
       mockPathname = route;
       const html = renderToString(
         <ClientOnly>
@@ -70,6 +70,9 @@ describe('ClientOnly SSR & Sidebar Route Guard (SSR-01, SSR-02)', () => {
     expect(renderToString(<Sidebar />)).toBe('');
 
     mockPathname = '/about';
+    expect(renderToString(<Sidebar />)).toBe('');
+
+    mockPathname = '/terms';
     expect(renderToString(<Sidebar />)).toBe('');
 
     mockPathname = '/dashboard';

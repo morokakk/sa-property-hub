@@ -693,6 +693,13 @@ export default function DealRoomViewer({ dealRoomData, token }: DealRoomViewerPr
         >
           Privacy Notice
         </Link>
+        {' '}&bull;{' '}
+        <Link
+          href="/terms"
+          className="text-emerald-700 hover:text-emerald-800 underline font-semibold"
+        >
+          Terms
+        </Link>
       </footer>
     </div>
   );

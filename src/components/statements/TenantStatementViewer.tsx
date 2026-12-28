@@ -1921,6 +1921,13 @@ export default function TenantStatementViewer({
           >
             Privacy Notice
           </Link>
+          {' • '}
+          <Link
+            href="/terms"
+            className="text-emerald-700 hover:text-emerald-800 underline font-semibold"
+          >
+            Terms
+          </Link>
         </footer>
       </div>
     </div>

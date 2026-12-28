@@ -13,6 +13,7 @@ import {
   FileText,
   TrendingUp,
   ShieldCheck,
+  Scale,
   Settings,
   Menu,
   X,
@@ -64,6 +65,7 @@ export function Sidebar({ initialCollapsed }: { initialCollapsed?: boolean } = {
     pathname?.startsWith('/welcome') ||
     pathname?.startsWith('/statement') ||
     pathname?.startsWith('/privacy') ||
+    pathname?.startsWith('/terms') ||
     pathname?.startsWith('/about') ||
     pathname?.startsWith('/deal-room') ||
     pathname?.startsWith('/invite');
@@ -666,10 +668,11 @@ function SidebarContent({
 
         {/* Legal & POPIA Footer */}
         {isCollapsed ? (
-          <div className="py-3 px-2 border-t border-slate-800/80 bg-slate-950/40 flex justify-center">
+          <div className="py-3 px-2 border-t border-slate-800/80 bg-slate-950/40 flex flex-col items-center gap-1">
             <Link
               href="/privacy"
               data-testid="sidebar-privacy-link"
+              title="Privacy, POPIA & Legal Disclaimer"
               aria-label="Privacy, POPIA & Legal Disclaimer"
               onMouseEnter={(e) =>
                 showTooltipForElement(e.currentTarget, 'Privacy, POPIA & Legal Disclaimer')
@@ -682,22 +685,50 @@ function SidebarContent({
               onClick={hideTooltip}
               className="h-10 w-10 mx-auto flex items-center justify-center rounded-lg text-emerald-400 hover:bg-slate-800/80 hover:text-emerald-300 transition-colors"
             >
-              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <ShieldCheck className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            </Link>
+            <Link
+              href="/terms"
+              data-testid="sidebar-terms-link"
+              title="Terms & Conditions"
+              aria-label="Terms & Conditions"
+              onMouseEnter={(e) =>
+                showTooltipForElement(e.currentTarget, 'Terms & Conditions')
+              }
+              onMouseLeave={hideTooltip}
+              onFocus={(e) =>
+                handleFocusTooltip(e, 'Terms & Conditions')
+              }
+              onBlur={hideTooltip}
+              onClick={hideTooltip}
+              className="h-10 w-10 mx-auto flex items-center justify-center rounded-lg text-emerald-400 hover:bg-slate-800/80 hover:text-emerald-300 transition-colors"
+            >
+              <Scale className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             </Link>
           </div>
         ) : (
-          <div className="p-4 border-t border-slate-800/80 bg-slate-950/40 space-y-1 text-[10px] text-slate-500">
+          <div className="p-4 border-t border-slate-800/80 bg-slate-950/40 space-y-1.5 text-[10px] text-slate-500">
             <p className="font-medium text-slate-400">
               Moremela Properties (Pty) Ltd • POC Estimates Only
             </p>
-            <Link
-              href="/privacy"
-              data-testid="sidebar-privacy-link"
-              className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 hover:underline font-semibold transition-colors"
-            >
-              <ShieldCheck className="w-3 h-3 shrink-0" />
-              <span>Privacy, POPIA &amp; Legal Disclaimer</span>
-            </Link>
+            <div className="flex flex-col items-start gap-1">
+              <Link
+                href="/privacy"
+                data-testid="sidebar-privacy-link"
+                className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 hover:underline font-semibold transition-colors"
+              >
+                <ShieldCheck className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                <span>Privacy, POPIA &amp; Legal Disclaimer</span>
+              </Link>
+              <Link
+                href="/terms"
+                data-testid="sidebar-terms-link"
+                className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 hover:underline font-semibold transition-colors"
+              >
+                <Scale className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                <span>Terms &amp; AUP</span>
+              </Link>
+            </div>
           </div>
         )}
       </aside>
@@ -914,19 +945,30 @@ function SidebarContent({
             </div>
 
             {/* Drawer Legal & POPIA Footer */}
-            <div className="p-4 border-t border-slate-800/80 bg-slate-950/60 shrink-0 space-y-1 text-[10px] text-slate-500">
+            <div className="p-4 border-t border-slate-800/80 bg-slate-950/60 shrink-0 space-y-1.5 text-[10px] text-slate-500">
               <p className="font-medium text-slate-400">
                 Moremela Properties (Pty) Ltd • POC Estimates Only
               </p>
-              <Link
-                href="/privacy"
-                onClick={() => setIsMobileDrawerOpen(false)}
-                data-testid="sidebar-mobile-privacy-link"
-                className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 hover:underline font-semibold transition-colors"
-              >
-                <ShieldCheck className="w-3 h-3 shrink-0" />
-                <span>Privacy, POPIA &amp; Legal Disclaimer</span>
-              </Link>
+              <div className="flex flex-col items-start gap-1">
+                <Link
+                  href="/privacy"
+                  onClick={() => setIsMobileDrawerOpen(false)}
+                  data-testid="sidebar-mobile-privacy-link"
+                  className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 hover:underline font-semibold transition-colors"
+                >
+                  <ShieldCheck className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                  <span>Privacy, POPIA &amp; Legal Disclaimer</span>
+                </Link>
+                <Link
+                  href="/terms"
+                  onClick={() => setIsMobileDrawerOpen(false)}
+                  data-testid="sidebar-mobile-terms-link"
+                  className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 hover:underline font-semibold transition-colors"
+                >
+                  <Scale className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                  <span>Terms &amp; AUP</span>
+                </Link>
+              </div>
             </div>
           </div>
         </div>

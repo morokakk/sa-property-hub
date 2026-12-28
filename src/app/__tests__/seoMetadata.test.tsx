@@ -84,7 +84,7 @@ describe('Technical SEO, OpenGraph, JSON-LD & Crawler Rules', () => {
     const rule = Array.isArray(config.rules) ? config.rules[0] : config.rules;
 
     expect(rule.userAgent).toBe('*');
-    expect(rule.allow).toEqual(['/', '/analyzer', '/auctions', '/privacy', '/get-started']);
+    expect(rule.allow).toEqual(['/', '/analyzer', '/auctions', '/privacy', '/terms', '/get-started']);
     expect(rule.allow).not.toContain('/welcome');
     expect(rule.disallow).toEqual([
       '/dashboard',
@@ -106,6 +106,7 @@ describe('Technical SEO, OpenGraph, JSON-LD & Crawler Rules', () => {
       'https://www.moremelaproperties.co.za/analyzer',
       'https://www.moremelaproperties.co.za/auctions',
       'https://www.moremelaproperties.co.za/privacy',
+      'https://www.moremelaproperties.co.za/terms',
       'https://www.moremelaproperties.co.za/get-started',
     ]);
   });

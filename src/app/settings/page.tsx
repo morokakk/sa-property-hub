@@ -28,6 +28,7 @@ import {
   EyeOff,
   Key,
   ShieldCheck,
+  Scale,
   Cloud,
   Database as DbIcon,
   RefreshCw,
@@ -1064,6 +1065,13 @@ function SettingsContent() {
                     className="text-emerald-700 hover:text-emerald-800 underline font-semibold"
                   >
                     Privacy &amp; POPIA Policy
+                  </Link>
+                  {' • '}
+                  <Link
+                    href="/terms"
+                    className="text-emerald-700 hover:text-emerald-800 underline font-semibold"
+                  >
+                    Terms &amp; Conditions
                   </Link>
                 </p>
               </div>
@@ -2751,6 +2759,14 @@ function SettingsContent() {
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Privacy &amp; POPIA Policy</span>
+              </Link>
+              <span className="text-slate-300">•</span>
+              <Link
+                href="/terms"
+                className="font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
+              >
+                <Scale className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Terms &amp; Conditions</span>
               </Link>
             </div>
 

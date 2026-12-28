@@ -345,6 +345,9 @@ export default function WelcomePage() {
             <Link href="/privacy" className="hover:text-emerald-700 transition-colors font-medium">
               Privacy &amp; POPIA
             </Link>
+            <Link href="/terms" className="hover:text-emerald-700 transition-colors font-medium">
+              Terms
+            </Link>
           </div>
         </div>
       </footer>

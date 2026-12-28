@@ -7,10 +7,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   Printer,
-  Database,
-  Key,
-  UserCheck,
-  Lock,
   Building2,
   Mail,
   Globe,
@@ -74,24 +70,30 @@ export default function PrivacyNoticePage() {
               <span>← Back to Workspace</span>
             </Link>
 
-            <button
-              type="button"
-              onClick={handlePrint}
-              data-testid="privacy-print-btn"
-              className="inline-flex items-center gap-2 text-xs font-semibold text-slate-950 bg-[#10B981] hover:bg-emerald-400 px-4 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Print / Save PDF</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                href="/terms"
+                data-testid="privacy-terms-link"
+                className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200 hover:text-white bg-slate-800/80 hover:bg-slate-800 border border-slate-700 px-3.5 py-2 rounded-lg transition-colors"
+              >
+                <Scale className="w-3.5 h-3.5 text-[#10B981]" strokeWidth={1.75} />
+                <span>Terms &amp; Conditions</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={handlePrint}
+                data-testid="privacy-print-btn"
+                className="inline-flex items-center gap-2 text-xs font-semibold text-slate-950 bg-[#10B981] hover:bg-emerald-400 px-4 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Print / Save PDF</span>
+              </button>
+            </div>
           </div>
 
-          {/* Institutional Badge, Title & Subtitle */}
+          {/* Institutional Title & Subtitle (no eyebrow pill) */}
           <div className="space-y-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950/80 text-[#10B981] border border-[#10B981]/40 print:bg-emerald-50 print:text-emerald-900 print:border-emerald-300">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>POPIA &amp; Statutory Compliance Framework</span>
-            </div>
-
             <h1 className="font-heading text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white print:text-slate-950">
               Privacy Notice &amp; Legal Disclaimers
             </h1>
@@ -122,7 +124,7 @@ export default function PrivacyNoticePage() {
                 Proof of Concept (POC) Pilot &amp; Financial / Statutory Estimate Disclaimer
               </h2>
               <p className="text-xs font-semibold text-amber-900">
-                Mandatory Statutory Disclosure — South African Real Estate Underwriting &amp; Portfolio Hub
+                Mandatory Statutory Disclosure: South African Real Estate Underwriting &amp; Portfolio Hub
               </p>
             </div>
           </div>
@@ -148,13 +150,13 @@ export default function PrivacyNoticePage() {
             <div className="bg-white/90 rounded-xl p-4 border border-amber-200/90 space-y-1.5">
               <div className="font-bold text-slate-900 flex items-center gap-1.5">
                 <Scale className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                <span>Clause 2: No Financial, Tax, or Legal Advice — FAIS &amp; SARS Disclaimer</span>
+                <span>Clause 2: No Financial, Tax, or Legal Advice (FAIS &amp; SARS Disclaimer)</span>
               </div>
               <p className="text-slate-700">
-                All mathematical outputs—including progressive SARS Transfer Duty brackets, Section 13sex building
+                All mathematical outputs (including progressive SARS Transfer Duty brackets, Section 13sex building
                 allowances, Law Society of South Africa (LSSA) conveyancing and bond registration guideline scales, Section 118
                 municipal clearance estimates, Inclining Block Tariff (IBT) utility dispute calculations, and PIE Act
-                eviction reserves—are automated underwriting approximations provided strictly for informational and
+                eviction reserves) are automated underwriting approximations provided strictly for informational and
                 modeling purposes.{' '}
                 <strong className="font-bold text-slate-900">
                   {LEGAL_ENTITY} (Reg. No: {CIPC_REG_NUMBER})
@@ -169,24 +171,16 @@ export default function PrivacyNoticePage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* 3. EXECUTIVE SUMMARY STRIP (4 PRIVACY PILLARS)                            */}
+        {/* 3. EXECUTIVE SUMMARY STRIP (Hairline-divided 4-column plain-text grid)    */}
         {/* ========================================================================= */}
         <section aria-label="Four Privacy Pillars" className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-              Executive Summary — 4 Privacy &amp; Security Pillars
-            </h2>
-            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-              POPIA Act 4 of 2013 Aligned
-            </span>
-          </div>
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+            Executive Summary: 4 Privacy &amp; Security Pillars
+          </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200">
             {/* Pillar 1 */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-2">
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
-                <Database className="w-4 h-4" />
-              </div>
+            <div className="p-4 sm:p-5 space-y-1.5 sm:border-b sm:border-r lg:border-b-0 lg:border-r-0 border-slate-200">
               <h3 className="text-xs font-bold text-slate-900">1. Local-First by Default</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Calculators and portfolio data remain in browser <code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">localStorage</code> (
@@ -195,10 +189,7 @@ export default function PrivacyNoticePage() {
             </div>
 
             {/* Pillar 2 */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-2">
-              <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
-                <Key className="w-4 h-4" />
-              </div>
+            <div className="p-4 sm:p-5 space-y-1.5 sm:border-b lg:border-b-0 border-slate-200">
               <h3 className="text-xs font-bold text-slate-900">2. Zero Cloud Storage of AI Keys</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Bring-Your-Own-Key (BYOK) credentials (Anthropic/Gemini) stay in local browser memory and are stripped (
@@ -207,10 +198,7 @@ export default function PrivacyNoticePage() {
             </div>
 
             {/* Pillar 3 */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-2">
-              <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
-                <UserCheck className="w-4 h-4" />
-              </div>
+            <div className="p-4 sm:p-5 space-y-1.5 sm:border-r lg:border-r-0 border-slate-200">
               <h3 className="text-xs font-bold text-slate-900">3. POPIA Operator &amp; Mandate Safeguards</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Tenant vetting scorecards and guarantor contacts are redacted on public{' '}
@@ -221,10 +209,7 @@ export default function PrivacyNoticePage() {
             </div>
 
             {/* Pillar 4 */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-2">
-              <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700">
-                <Lock className="w-4 h-4" />
-              </div>
+            <div className="p-4 sm:p-5 space-y-1.5">
               <h3 className="text-xs font-bold text-slate-900">4. Mandate-Scoped RLS Isolation</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Cloud records in Supabase (<code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">eu-central-1</code>) enforce
@@ -236,34 +221,35 @@ export default function PrivacyNoticePage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* 4. QUICK-JUMP TABLE OF CONTENTS (Print-Hidden)                            */}
+        {/* 4. QUICK-JUMP TABLE OF CONTENTS (Plain wrapping text links, print:hidden) */}
         {/* ========================================================================= */}
         <nav
           aria-label="Privacy Notice Table of Contents"
-          className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3 print:hidden"
+          className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 print:hidden"
         >
           <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-              <FileText className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Statutory Sections Index (Quick Jump)</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-700 inline-flex items-center gap-1.5">
+              <FileText className="w-3.5 h-3.5 text-slate-500" strokeWidth={1.75} />
+              <span>Statutory Sections Index</span>
             </span>
             <span className="text-[11px] text-slate-400">12 Consolidated Clauses</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+          <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 text-xs">
             {TOC_SECTIONS.map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-700 hover:text-emerald-800 hover:bg-emerald-50/70 transition-colors font-medium"
-              >
-                <span className="w-5 h-5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
-                  {item.number}
-                </span>
-                <span className="truncate">{item.title}</span>
-              </a>
+              <li key={item.id}>
+                <a
+                  href={`#${item.id}`}
+                  className="inline-flex items-baseline gap-2 text-slate-700 hover:text-emerald-800 hover:underline leading-snug transition-colors"
+                >
+                  <span className="font-mono text-[11px] font-semibold text-slate-400 shrink-0">
+                    {item.number}.
+                  </span>
+                  <span>{item.title}</span>
+                </a>
+              </li>
             ))}
-          </div>
+          </ol>
         </nav>
 
         {/* ========================================================================= */}
@@ -273,7 +259,7 @@ export default function PrivacyNoticePage() {
           {/* Introductory Block */}
           <section className="space-y-3 pb-6 border-b border-slate-200">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-              Official Privacy Notice — {LEGAL_ENTITY}
+              Official Privacy Notice: {LEGAL_ENTITY}
             </h2>
             <p className="text-slate-700">
               This Privacy Notice for <strong className="text-slate-900">{LEGAL_ENTITY}</strong> (Registration No:{' '}
@@ -333,7 +319,7 @@ export default function PrivacyNoticePage() {
                   <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">profile</code>). Once signed in,
                   changes synchronize automatically via debounced Cloud Sync. Granting or accepting a{' '}
                   <strong>Property Management Mandate</strong> requires Cloud Sync so Owner and Managing Agent share
-                  authoritative server-side records—delegated client data is <strong>never</strong> cached in browser{' '}
+                  authoritative server-side records; delegated client data is <strong>never</strong> cached in browser{' '}
                   <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">localStorage</code>.
                 </p>
               </div>
@@ -399,17 +385,17 @@ export default function PrivacyNoticePage() {
                   <strong>does not process platform subscription payments, credit cards, debit cards, or debit orders</strong>.
                   Any landlord banking details configured in the Settings workspace are used strictly to display direct
                   Electronic Funds Transfer (EFT) remittance instructions on tenant statements and municipal dispute
-                  letters—no funds or rental payments ever pass through Moremela Properties (Pty) Ltd.
+                  letters; no funds or rental payments ever pass through Moremela Properties (Pty) Ltd.
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
-                <h3 className="font-bold text-emerald-950">
-                  1E. Tri-Party Data Processing Roles (POPIA Compliance — Owner, Managing Agent &amp; Platform)
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <h3 className="font-bold text-slate-900">
+                  1E. Tri-Party Data Processing Roles (POPIA Compliance: Owner, Managing Agent &amp; Platform)
                 </h3>
                 <p className="text-slate-700">
                   In terms of the Protection of Personal Information Act (POPIA), when a Property Owner inputs tenant,
-                  lease, utility, guarantor, or contractor records—or delegates a property to a third-party Managing
+                  lease, utility, guarantor, or contractor records, or delegates a property to a third-party Managing
                   Agent under a digital mandate:
                 </p>
                 <ul className="list-disc pl-5 space-y-1 text-slate-700">
@@ -616,7 +602,7 @@ export default function PrivacyNoticePage() {
               <li>
                 <strong>PostHog Product Telemetry Identifiers:</strong> Where PostHog analytics is active, it uses
                 first-party browser storage/cookies (<code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">ph_*</code>) or in-memory session identifiers strictly to
-                measure feature stability and masked UX diagnostics—never for cross-site advertising.
+                measure feature stability and masked UX diagnostics, never for cross-site advertising.
               </li>
               <li>
                 <strong>Ephemeral In-Memory Isolation for Delegated Portfolios:</strong> Third-party client properties
@@ -726,8 +712,8 @@ export default function PrivacyNoticePage() {
             <ul className="list-disc pl-5 space-y-1.5 text-slate-700">
               <li>
                 <strong>Self-Service Data Portability (JSON / CSV / Excel):</strong> At any time, you can export your
-                complete portfolio state—including properties, leases, flips, BOQ line items, funding sources, and SARS
-                general ledger journals—to open <strong>JSON</strong>, <strong>CSV</strong>, or multi-sheet{' '}
+                complete portfolio state (including properties, leases, flips, BOQ line items, funding sources, and SARS
+                general ledger journals) to open <strong>JSON</strong>, <strong>CSV</strong>, or multi-sheet{' '}
                 <strong>Excel (.xlsx)</strong> formats via the Sidebar or{' '}
                 <Link href="/settings" className="text-emerald-700 hover:underline font-semibold">
                   /settings
@@ -747,7 +733,7 @@ export default function PrivacyNoticePage() {
               </li>
               <li>
                 <strong>Immediate Mandate Revocation &amp; Owner Record Preservation:</strong> When a Property Owner
-                revokes a Managing Agent&apos;s mandate—or when a mandate expires—the Managing Agent&apos;s access
+                revokes a Managing Agent&apos;s mandate, or when a mandate expires, the Managing Agent&apos;s access
                 terminates immediately at the database/API layer while all underlying property, lease, and tenant
                 records remain intact under the Property Owner&apos;s account as Responsible Party.
               </li>
@@ -777,11 +763,11 @@ export default function PrivacyNoticePage() {
           {/* SECTION 10 */}
           <section id="section-10" className="scroll-mt-6 space-y-4 pb-6 border-b border-slate-200">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-              10. Specific Privacy Rights &amp; Cross-Border Transfers (Republic of South Africa — POPIA)
+              10. Specific Privacy Rights &amp; Cross-Border Transfers (Republic of South Africa: POPIA)
             </h2>
 
-            <div className="p-4 rounded-xl bg-sky-50/80 border border-sky-200 space-y-2">
-              <h3 className="font-bold text-sky-950">
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <h3 className="font-bold text-slate-900">
                 POPIA Section 72 Cross-Border Transfer Disclosure
               </h3>
               <p className="text-slate-700">
@@ -802,7 +788,7 @@ export default function PrivacyNoticePage() {
 
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <h3 className="font-bold text-slate-900">
-                Information Regulator (South Africa) — Statutory Escalation Channel
+                Information Regulator (South Africa): Statutory Escalation Channel
               </h3>
               <p className="text-slate-700">
                 If you believe we are unlawfully processing your personal information, we encourage you to contact our
@@ -924,6 +910,18 @@ export default function PrivacyNoticePage() {
                 </span>
                 <p className="font-semibold text-sm">Gauteng, Republic of South Africa</p>
               </div>
+
+              <div className="space-y-1">
+                <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400 print:text-slate-500 flex items-center gap-1.5">
+                  <Scale className="w-3.5 h-3.5 text-[#10B981]" strokeWidth={1.75} />
+                  <span>Related Policy</span>
+                </span>
+                <p className="font-semibold text-sm">
+                  <Link href="/terms" className="underline hover:text-[#10B981]">
+                    Terms &amp; Conditions
+                  </Link>
+                </p>
+              </div>
             </div>
           </section>
         </div>
@@ -934,12 +932,14 @@ export default function PrivacyNoticePage() {
             © <span suppressHydrationWarning>{new Date().getFullYear()}</span> <strong className="text-slate-700">{LEGAL_ENTITY}</strong> (Reg. No:{' '}
             {CIPC_REG_NUMBER}) • All Rights Reserved.
           </div>
-          <div className="flex items-center gap-4 print:hidden">
-            <Link href="/settings" className="text-slate-600 hover:text-slate-900 font-semibold">
+          <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-x-5 gap-y-2 shrink-0 print:hidden">
+            <Link href="/terms" className="text-slate-600 hover:text-slate-900 font-semibold whitespace-nowrap">
+              Terms &amp; Conditions
+            </Link>
+            <Link href="/settings" className="text-slate-600 hover:text-slate-900 font-semibold whitespace-nowrap">
               Investor Profile &amp; Settings
             </Link>
-            <span>•</span>
-            <Link href="/dashboard" className="text-emerald-700 hover:text-emerald-800 font-semibold">
+            <Link href="/dashboard" className="text-emerald-700 hover:text-emerald-800 font-semibold whitespace-nowrap">
               Return to Portfolio Dashboard ➔
             </Link>
           </div>
