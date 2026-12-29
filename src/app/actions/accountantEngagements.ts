@@ -685,11 +685,16 @@ export async function createAccountantQuery(
   const query = queryRow ? mapAccountantActivityRow(queryRow) : undefined;
 
   // Owner email is strictly server-side for the optional Resend alert and NEVER returned to client.
+  const shouldEmail = input.notifyOwnerByEmail !== false;
   const ownerEmail = typeof result.ownerEmail === 'string' ? result.ownerEmail.trim() : '';
   const apiKey = process.env.RESEND_API_KEY?.trim();
 
   let emailSent = false;
   let emailError: string | undefined;
+
+  if (!shouldEmail) {
+    return { success: true, query, emailSent: false };
+  }
 
   if (!ownerEmail) {
     emailError = 'Owner email is unavailable; query logged in-app.';

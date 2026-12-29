@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState, useEffect, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { usePortfolioStore, usePortfolioSummary } from '@/lib/store/usePortfolioStore';
 import { formatZAR } from '@/lib/formatters';
@@ -20,6 +21,7 @@ import {
   CloudOff,
   Loader2,
   AlertCircle,
+  MessageSquare,
 } from 'lucide-react';
 import Link from 'next/link';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
@@ -29,6 +31,12 @@ import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import { downloadPortfolioBackupJSON } from '@/lib/export/portfolioJsonBackup';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
+import { useAccountantWorkbenchStore } from '@/lib/store/useAccountantWorkbenchStore';
+
+const OwnerAccountantQueriesDrawer = dynamic(
+  () => import('@/components/accountant/OwnerAccountantQueriesDrawer'),
+  { ssr: false }
+);
 
 function CloudSyncStatusPill() {
   const status = useCloudSyncStore((s) => s.status);
@@ -98,6 +106,19 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
 
   const summary = usePortfolioSummary();
   const isAuthenticated = useCloudSyncStore((s) => s.isAuthenticated);
+  const storeOwnerAccountantEngagements = useAccountantWorkbenchStore((s) => s.ownerEngagements);
+  const storeUnreadAccountantQueries = useAccountantWorkbenchStore((s) => s.unreadQueryCount);
+  const ownerAccountantEngagements =
+    typeof window === 'undefined'
+      ? useAccountantWorkbenchStore.getState().ownerEngagements
+      : storeOwnerAccountantEngagements;
+  const unreadAccountantQueryCount =
+    typeof window === 'undefined'
+      ? useAccountantWorkbenchStore.getState().unreadQueryCount
+      : storeUnreadAccountantQueries;
+  const showAccountantQueriesTrigger =
+    isAuthenticated &&
+    (ownerAccountantEngagements.length > 0 || unreadAccountantQueryCount > 0);
   const rentals = usePortfolioStore((state) => state.rentals);
   const flips = usePortfolioStore((state) => state.flips);
   const developments = usePortfolioStore((state) => state.developments);
@@ -142,6 +163,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
   const [notification, setNotification] = useState<{ text: string; isError?: boolean } | null>(null);
   const [isMounted, setIsMounted] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [isAccountantDrawerOpen, setIsAccountantDrawerOpen] = useState(false);
   const [pendingConfirmAction, setPendingConfirmAction] = useState<'reset' | 'clear' | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
@@ -270,6 +292,26 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
         {/* Row 2 on mobile / Right on desktop */}
         <div className="flex flex-wrap items-center justify-between md:justify-end gap-2 sm:gap-2.5 w-full md:w-auto min-w-0">
           <CloudSyncStatusPill />
+          {showAccountantQueriesTrigger && (
+            <button
+              type="button"
+              data-testid="top-header-accountant-queries-btn"
+              onClick={() => setIsAccountantDrawerOpen(true)}
+              title="Open Accountant Queries & Export Audit Log"
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 shrink-0 transition-colors cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span>Accountant Queries</span>
+              {unreadAccountantQueryCount > 0 && (
+                <span
+                  data-testid="top-header-accountant-unread-badge"
+                  className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-bold flex items-center justify-center tabular-nums leading-none"
+                >
+                  {unreadAccountantQueryCount}
+                </span>
+              )}
+            </button>
+          )}
           {/* Net Equity Quick Pill (Visible on large desktop) */}
           <div className="hidden xl:flex bg-slate-50 border border-slate-200/90 px-3.5 py-1.5 rounded-lg items-center gap-2.5 shrink-0 shadow-2xs">
             <div className="w-6 h-6 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
@@ -464,6 +506,14 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
         onConfirm={handleConfirmAction}
         onCancel={() => setPendingConfirmAction(null)}
       />
+
+      {isAccountantDrawerOpen && (
+        <OwnerAccountantQueriesDrawer
+          isOpen={isAccountantDrawerOpen}
+          onClose={() => setIsAccountantDrawerOpen(false)}
+          onShowToast={(msg, isErr) => showNotification(msg, isErr)}
+        />
+      )}
     </header>
   );
 }

@@ -3,7 +3,10 @@
 import React from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { AccountantClientProfile } from '@/types/accountant';
-import type { AccountantWorkbenchViewModel } from '@/lib/calculations/accountantWorkbench';
+import {
+  formatRateTwoDecimals,
+  type AccountantWorkbenchViewModel,
+} from '@/lib/calculations/accountantWorkbench';
 import { formatPercent, formatZAR } from '@/lib/formatters';
 
 interface OverviewTaxProfileTabProps {
@@ -151,7 +154,7 @@ export default function OverviewTaxProfileTab({
                   Default SA Prime Rate
                 </th>
                 <td className="py-2.5 px-4 text-slate-800 tabular-nums">
-                  {formatPercent(profile.defaultPrimeRatePercent)}
+                  {formatRateTwoDecimals(profile.defaultPrimeRatePercent)}
                 </td>
               </tr>
               <tr>

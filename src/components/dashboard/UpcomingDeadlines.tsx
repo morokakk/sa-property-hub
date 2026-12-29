@@ -3,6 +3,8 @@
 import React from 'react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
+import { useAccountantWorkbenchStore } from '@/lib/store/useAccountantWorkbenchStore';
+import { resolveEffectiveAccountantStatus } from '@/lib/accountant/projectAccountantClientSnapshot';
 import { formatDate, formatZAR } from '@/lib/formatters';
 import { Calendar, Clock, AlertTriangle, Building2, Coins, Hammer, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
@@ -20,6 +22,13 @@ export default function UpcomingDeadlines() {
     (typeof window === 'undefined'
       ? useManagedRentalsStore.getState().ownerMandates
       : storeOwnerMandates) ?? [];
+  const storeOwnerAccountantEngagements = useAccountantWorkbenchStore(
+    (state) => state.ownerEngagements
+  );
+  const ownerAccountantEngagements =
+    (typeof window === 'undefined'
+      ? useAccountantWorkbenchStore.getState().ownerEngagements
+      : storeOwnerAccountantEngagements) ?? [];
   const flips =
     (typeof window === 'undefined' ? usePortfolioStore.getState().flips : storeFlips) ?? [];
   const funding =
@@ -36,7 +45,7 @@ export default function UpcomingDeadlines() {
     id: string;
     title: string;
     date: string;
-    type: 'conveyancing' | 'coupon' | 'flip' | 'lease' | 'development' | 'mandate';
+    type: 'conveyancing' | 'coupon' | 'flip' | 'lease' | 'development' | 'mandate' | 'accountant';
     badge: string;
     badgeColor: string;
     detail: string;
@@ -241,6 +250,37 @@ export default function UpcomingDeadlines() {
         detail: `${m.managerEmail} • ${
           m.accessLevel === 'full_agent' ? 'Full Managing Agent' : 'Operations Manager'
         }`,
+        isUrgentDispute: isUrgent,
+      });
+    }
+  });
+
+  // 9. Expiring Accountant Engagements (Optional expiry only; within 30 days or expired within 14 days)
+  ownerAccountantEngagements.forEach((eng) => {
+    if (!eng.expiresAt) return;
+    const effectiveStatus = resolveEffectiveAccountantStatus(eng.status, eng.expiresAt);
+    if (effectiveStatus !== 'active' && effectiveStatus !== 'expired') return;
+    const expiry = new Date(eng.expiresAt);
+    if (isNaN(expiry.getTime())) return;
+    const diffDays = Math.ceil(
+      (expiry.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24)
+    );
+    if (diffDays <= 30 && diffDays >= -14) {
+      const label = eng.firmLabel || eng.accountantEmail;
+      const isUrgent = diffDays <= 7;
+      deadlines.push({
+        id: `accountant-${eng.id}`,
+        title:
+          diffDays < 0
+            ? `Accountant Access Expired: ${label}`
+            : `Accountant Access Expiring: ${label}`,
+        date: eng.expiresAt,
+        type: 'accountant',
+        badge: diffDays < 0 ? 'Accountant Expired' : 'Accountant Expiring',
+        badgeColor: isUrgent
+          ? 'bg-rose-100 text-rose-800 border-rose-300 font-bold'
+          : 'bg-amber-100 text-amber-800 border-amber-300 font-semibold',
+        detail: `${eng.accountantEmail} • Read-Only Workbench`,
         isUrgentDispute: isUrgent,
       });
     }

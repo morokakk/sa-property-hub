@@ -4,13 +4,20 @@ import type {
   FlipProject,
   FundingSource,
   InvestorProfile,
+  LinkedEntity,
   TenantPaymentRecord,
   PortfolioSummary,
   RentalProperty,
+  TaskItem,
   Transaction,
 } from '@/types';
 import type { CommissionInvoiceItem } from '@/types/mandates';
-import type { AccountantClientProfile, AccountantClientSnapshot } from '@/types/accountant';
+import type {
+  AccountantActivityItem,
+  AccountantClientProfile,
+  AccountantClientSnapshot,
+  AccountantEntityType,
+} from '@/types/accountant';
 import {
   formatSastDateISO,
   getSaTaxYearInfo,
@@ -652,4 +659,142 @@ export function downloadCsvWithBom(csvContent: string, filename: string): void {
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+// ============================================================================
+// Phase 2: Query Feedback Loop, Audit Formatting & Task Conversion Helpers
+// ============================================================================
+
+export const ACCOUNTANT_QUERY_CATEGORIES = [
+  'Missing Invoice / Supporting Slip',
+  'VAT Classification Check',
+  'Repairs vs. Capital Improvement',
+  'Bond Interest / IT3(b) Mismatch',
+  'Unreconciled Transaction',
+  'General Tax Query',
+] as const;
+
+export type AccountantQueryCategory = (typeof ACCOUNTANT_QUERY_CATEGORIES)[number];
+
+const QUERY_CATEGORY_PREFIX_RE = /^\[Category:\s*([^\]]+)\]\s*\n*/i;
+
+export function formatAccountantQueryBody(category: string, details: string): string {
+  const cleanDetails = (details || '').trim();
+  const cleanCategory = (category || '').trim();
+  if (!cleanCategory) return cleanDetails;
+  return `[Category: ${cleanCategory}]\n\n${cleanDetails}`;
+}
+
+export function parseAccountantQueryBody(rawBody?: string | null): {
+  category: string | null;
+  details: string;
+} {
+  const text = typeof rawBody === 'string' ? rawBody.trim() : '';
+  if (!text) return { category: null, details: '' };
+  const match = text.match(QUERY_CATEGORY_PREFIX_RE);
+  if (!match) return { category: null, details: text };
+  return {
+    category: match[1].trim() || null,
+    details: text.slice(match[0].length).trim(),
+  };
+}
+
+export function buildAccountantQueryTaskId(queryId: string): string {
+  return `task-acct-query-${queryId}`;
+}
+
+export function mapAccountantQueryToTaskInput(
+  query: AccountantActivityItem,
+  now: Date = new Date()
+): Omit<TaskItem, 'createdAt'> {
+  const parsed = parseAccountantQueryBody(query.body);
+  const entityType: LinkedEntity['type'] =
+    query.entityType === 'rental' ||
+    query.entityType === 'flip' ||
+    query.entityType === 'development' ||
+    query.entityType === 'funding'
+      ? query.entityType
+      : 'general';
+
+  const descParts: string[] = [];
+  if (parsed.category) descParts.push(`Category: ${parsed.category}`);
+  if (query.taxYear) descParts.push(`Tax Year: ${query.taxYear}`);
+  if (query.entityLabel) descParts.push(`Reference: ${query.entityLabel}`);
+  if (parsed.details) descParts.push(parsed.details);
+
+  const dueDate = formatSastDateISO(new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000));
+
+  return {
+    id: buildAccountantQueryTaskId(query.id),
+    title: `Accountant Query: ${query.title}`,
+    description: descParts.join(' | '),
+    dueDate,
+    priority: 'High',
+    status: 'Pending',
+    linkedEntity: {
+      type: entityType,
+      ...(entityType !== 'general' && query.entityId ? { id: query.entityId } : {}),
+      name: query.entityLabel || 'Accountant Query',
+    },
+  };
+}
+
+export function formatRateTwoDecimals(value: number | undefined | null): string {
+  if (value === undefined || value === null || Number.isNaN(value)) {
+    return '0.00%';
+  }
+  return `${value.toFixed(2)}%`;
+}
+
+const EXPORT_TYPE_LABELS: Record<string, string> = {
+  gl_journal_csv: 'Accountant GL Journal (.csv)',
+  itr12_xlsx: 'SARS ITR12 Tax Schedule (.xlsx)',
+  portfolio_xlsx: 'Master Portfolio Workbook (.xlsx)',
+  rentals_csv: 'Rentals Register (.csv)',
+  funding_csv: 'Funding & Debt Ledger (.csv)',
+  manager_commissions_csv: 'Manager Commission Register (.csv)',
+  flip_boq_csv: 'Flip BOQ (.csv)',
+  development_xlsx: 'Development 5-Sheet Pack (.xlsx)',
+};
+
+export function formatExportTypeLabel(exportType: string): string {
+  const key = (exportType || '').trim();
+  return EXPORT_TYPE_LABELS[key] || key.replace(/_/g, ' ') || 'Export';
+}
+
+export function getAssetOptionsForEntityScope(
+  snapshot: AccountantClientSnapshot,
+  entityType: AccountantEntityType
+): Array<{ id: string; label: string }> {
+  if (entityType === 'rental') {
+    return (snapshot.rentals || []).map((r) => ({ id: r.id, label: r.title }));
+  }
+  if (entityType === 'flip') {
+    return (snapshot.flips || []).map((f) => ({ id: f.id, label: f.title }));
+  }
+  if (entityType === 'development') {
+    return (snapshot.developments || []).map((d) => ({ id: d.id, label: d.title }));
+  }
+  if (entityType === 'funding') {
+    return (snapshot.funding || []).map((f) => ({ id: f.id, label: f.lenderName }));
+  }
+  if (entityType === 'commission_invoice') {
+    return [
+      ...(snapshot.ownerCommissionInvoices || []),
+      ...(snapshot.managerCommissionInvoices || []),
+    ].map((inv) => ({ id: inv.id, label: inv.metadata?.invoiceNumber || inv.title }));
+  }
+  return [];
+}
+
+export function countOpenAccountantQueries(
+  queries: ReadonlyArray<AccountantActivityItem>
+): number {
+  let count = 0;
+  for (const item of queries || []) {
+    if (item && item.kind === 'query' && item.status !== 'cleared') {
+      count += 1;
+    }
+  }
+  return count;
 }

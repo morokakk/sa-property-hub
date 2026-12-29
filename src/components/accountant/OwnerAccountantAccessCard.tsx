@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Briefcase,
   Check,
   Copy,
   Mail,
+  MessageSquare,
   Send,
   ShieldCheck,
   Trash2,
@@ -24,6 +26,11 @@ import {
 } from '@/lib/calculations/accountantWorkbench';
 import type { AccountantEngagement, AccountantEngagementStatus } from '@/types/accountant';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
+
+const OwnerAccountantQueriesDrawer = dynamic(
+  () => import('@/components/accountant/OwnerAccountantQueriesDrawer'),
+  { ssr: false }
+);
 
 function getStatusBadgeMeta(status: AccountantEngagementStatus): {
   label: string;
@@ -60,6 +67,7 @@ function buildInviteLink(token: string): string {
 
 export default function OwnerAccountantAccessCard() {
   const ownerEngagements = useAccountantWorkbenchStore((s) => s.ownerEngagements);
+  const unreadQueryCount = useAccountantWorkbenchStore((s) => s.unreadQueryCount);
   const isLoading = useAccountantWorkbenchStore((s) => s.isLoading);
   const lastFetchedAt = useAccountantWorkbenchStore((s) => s.lastFetchedAt);
   const fetchOwnerAccountantSummary = useAccountantWorkbenchStore(
@@ -78,6 +86,7 @@ export default function OwnerAccountantAccessCard() {
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pendingRevoke, setPendingRevoke] = useState<AccountantEngagement | null>(null);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -293,10 +302,26 @@ export default function OwnerAccountantAccessCard() {
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 self-start sm:self-auto">
-          <ShieldCheck className="w-3.5 h-3.5" />
-          1:1 POPIA Read-Only
-        </span>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            data-testid="settings-open-accountant-drawer-btn"
+            onClick={() => setIsDrawerOpen(true)}
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-800 bg-white hover:bg-slate-50 px-2.5 py-1 rounded-full border border-slate-300 cursor-pointer"
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
+            <span>View Queries &amp; Export Log</span>
+            {unreadQueryCount > 0 && (
+              <span className="min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-bold flex items-center justify-center tabular-nums leading-none">
+                {unreadQueryCount}
+              </span>
+            )}
+          </button>
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            1:1 POPIA Read-Only
+          </span>
+        </div>
       </div>
 
       {/* Invite Controls (div, not <form>, because this card mounts inside /settings' outer <form>) */}
@@ -569,6 +594,14 @@ export default function OwnerAccountantAccessCard() {
         onConfirm={() => void handleConfirmRevoke()}
         onCancel={() => setPendingRevoke(null)}
       />
+
+      {isDrawerOpen && (
+        <OwnerAccountantQueriesDrawer
+          isOpen={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          onShowToast={(text, isError) => setNotice({ text, isError })}
+        />
+      )}
     </div>
   );
 }

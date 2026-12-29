@@ -13,6 +13,8 @@ import {
   HardHat,
   LayoutDashboard,
   Lock,
+  MessageSquare,
+  MessageSquarePlus,
   ReceiptText,
   ShieldCheck,
 } from 'lucide-react';
@@ -31,17 +33,20 @@ import {
 import {
   buildAccountantWorkbenchViewModel,
   buildSaTaxYearOptions,
+  countOpenAccountantQueries,
 } from '@/lib/calculations/accountantWorkbench';
-import type { IncomingAccountantEngagement } from '@/types/accountant';
+import type { AccountantEntityType, IncomingAccountantEngagement } from '@/types/accountant';
 import type { CommissionInvoiceItem } from '@/types/mandates';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import AccountantExportsMenu from './AccountantExportsMenu';
+import RaiseAccountantQueryModal from './RaiseAccountantQueryModal';
 import OverviewTaxProfileTab from './tabs/OverviewTaxProfileTab';
 import RentalsGlTab from './tabs/RentalsGlTab';
 import FlipsBoqTab from './tabs/FlipsBoqTab';
 import DevelopmentsTab from './tabs/DevelopmentsTab';
 import FundingDebtTab from './tabs/FundingDebtTab';
 import CommissionsTab from './tabs/CommissionsTab';
+import QueriesTab from './tabs/QueriesTab';
 
 const CommissionInvoicePrintModal = dynamic(
   () => import('@/components/mandates/CommissionInvoicePrintModal'),
@@ -54,7 +59,8 @@ type WorkbenchTabKey =
   | 'flips'
   | 'developments'
   | 'funding'
-  | 'commissions';
+  | 'commissions'
+  | 'queries';
 
 const WORKBENCH_TABS: { key: WorkbenchTabKey; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'overview', label: 'Overview & Tax Profile', icon: LayoutDashboard },
@@ -63,18 +69,35 @@ const WORKBENCH_TABS: { key: WorkbenchTabKey; label: string; icon: React.Compone
   { key: 'developments', label: 'Developments', icon: HardHat },
   { key: 'funding', label: 'Funding & Debt', icon: Coins },
   { key: 'commissions', label: 'Commissions', icon: ReceiptText },
+  { key: 'queries', label: 'Queries', icon: MessageSquare },
 ];
+
+function mapTabToEntityScope(tab: WorkbenchTabKey): AccountantEntityType {
+  if (tab === 'rentals') return 'rental';
+  if (tab === 'flips') return 'flip';
+  if (tab === 'developments') return 'development';
+  if (tab === 'funding') return 'funding';
+  if (tab === 'commissions') return 'commission_invoice';
+  return 'portfolio';
+}
 
 export default function AccountantWorkbenchClient() {
   const isAuthenticated = useCloudSyncStore((s) => s.isAuthenticated);
   const incomingEngagements = useAccountantWorkbenchStore((s) => s.incomingEngagements);
   const activeEngagementId = useAccountantWorkbenchStore((s) => s.activeEngagementId);
   const clientSnapshot = useAccountantWorkbenchStore((s) => s.clientSnapshot);
+  const clientQueries = useAccountantWorkbenchStore((s) => s.clientQueries);
   const isLoading = useAccountantWorkbenchStore((s) => s.isLoading);
   const isLoadingClient = useAccountantWorkbenchStore((s) => s.isLoadingClient);
   const error = useAccountantWorkbenchStore((s) => s.error);
   const fetchIncomingEngagements = useAccountantWorkbenchStore((s) => s.fetchIncomingEngagements);
   const loadClientPortfolio = useAccountantWorkbenchStore((s) => s.loadClientPortfolio);
+  const refreshClientQueries = useAccountantWorkbenchStore((s) => s.refreshClientQueries);
+
+  const openQueriesCount = useMemo(
+    () => countOpenAccountantQueries(clientQueries),
+    [clientQueries]
+  );
 
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [didCheckSession, setDidCheckSession] = useState(false);
@@ -90,6 +113,7 @@ export default function AccountantWorkbenchClient() {
   const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
   const [pendingDecline, setPendingDecline] = useState<IncomingAccountantEngagement | null>(null);
   const [inspectedInvoice, setInspectedInvoice] = useState<CommissionInvoiceItem | null>(null);
+  const [isRaiseQueryOpen, setIsRaiseQueryOpen] = useState(false);
 
   const showNotice = useCallback((text: string, isError = false) => {
     setNotice({ text, isError });
@@ -441,7 +465,16 @@ export default function AccountantWorkbenchClient() {
             </div>
 
             {activeSnapshot && viewModel && (
-              <div className="self-start lg:self-end">
+              <div className="self-start lg:self-end flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="accountant-raise-query-btn"
+                  onClick={() => setIsRaiseQueryOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <MessageSquarePlus className="w-3.5 h-3.5 text-emerald-700" />
+                  Raise Query
+                </button>
                 <AccountantExportsMenu
                   engagement={activeSnapshot.engagement}
                   accessToken={accessToken}
@@ -513,6 +546,18 @@ export default function AccountantWorkbenchClient() {
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
                     <span>{tab.label}</span>
+                    {tab.key === 'queries' && openQueriesCount > 0 && (
+                      <span
+                        data-testid="accountant-queries-tab-badge"
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
+                          isActive
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-amber-100 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {openQueriesCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -576,6 +621,17 @@ export default function AccountantWorkbenchClient() {
                 onInspectInvoice={(inv) => setInspectedInvoice(inv)}
               />
             )}
+
+            {activeTab === 'queries' && (
+              <QueriesTab
+                queries={clientQueries}
+                accessToken={accessToken}
+                engagementId={activeSnapshot.engagement.id}
+                onOpenRaiseModal={() => setIsRaiseQueryOpen(true)}
+                onNotice={showNotice}
+                onRefreshQueries={refreshClientQueries}
+              />
+            )}
           </div>
         ) : activeEngagements.length === 0 && pendingEngagements.length > 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
@@ -587,9 +643,26 @@ export default function AccountantWorkbenchClient() {
       <CommissionInvoicePrintModal
         invoice={inspectedInvoice}
         isOpen={inspectedInvoice !== null}
+        isAccountantReadOnly={true}
         onClose={() => setInspectedInvoice(null)}
         onShowToast={(msg) => showNotice(msg)}
       />
+
+      {activeSnapshot && (
+        <RaiseAccountantQueryModal
+          isOpen={isRaiseQueryOpen}
+          onClose={() => setIsRaiseQueryOpen(false)}
+          engagementId={activeSnapshot.engagement.id}
+          accessToken={accessToken}
+          snapshot={activeSnapshot}
+          defaultTaxYear={selectedTaxYear.key}
+          initialEntityType={mapTabToEntityScope(activeTab)}
+          onQueryCreated={(msg) => {
+            showNotice(msg);
+            setActiveTab('queries');
+          }}
+        />
+      )}
 
       <ConfirmActionModal
         isOpen={pendingDecline !== null}

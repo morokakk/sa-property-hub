@@ -28,7 +28,7 @@ const LEGAL_ENTITY = 'Moremela Properties (Pty) Ltd';
 const CIPC_REG_NUMBER = '2026/838397/07';
 const PLATFORM_DOMAIN = 'https://www.moremelaproperties.co.za';
 const CONTACT_EMAIL = 'morokakk@outlook.com';
-const LAST_UPDATED = 'December 2026';
+const LAST_UPDATED = '29 December 2026';
 
 const TOC_SECTIONS = [
   { id: 'section-1', number: '1', title: 'What Information Do We Collect?' },
@@ -204,7 +204,9 @@ export default function PrivacyNoticePage() {
                 Tenant vetting scorecards and guarantor contacts are redacted on public{' '}
                 <code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">/statement/[token]</code> routes,
                 tenant names are masked on <code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">/proposal</code>,
-                and Owner wealth, bond, and tax fields are strictly redacted server-side from delegated Managing Agents.
+                Owner wealth, bond, and tax fields are strictly redacted server-side from delegated Managing Agents,
+                and external accountants receive read-only allow-list financial snapshots with pipeline drafts, BYOK keys,
+                private notes, tenant contacts, and bank account numbers redacted.
               </p>
             </div>
 
@@ -214,7 +216,7 @@ export default function PrivacyNoticePage() {
               <p className="text-xs text-slate-600 leading-relaxed">
                 Cloud records in Supabase (<code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">eu-central-1</code>) enforce
                 per-account PostgreSQL Row-Level Security (<code className="font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">auth.uid() = user_id</code>)
-                plus Owner-authorized, time-bound Managing Agent allow-list RPCs.
+                plus Owner-authorized allow-list RPCs for both Managing Agents and External Accountants.
               </p>
             </div>
           </div>
@@ -318,9 +320,10 @@ export default function PrivacyNoticePage() {
                   <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">email</code>, and{' '}
                   <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">profile</code>). Once signed in,
                   changes synchronize automatically via debounced Cloud Sync. Granting or accepting a{' '}
-                  <strong>Property Management Mandate</strong> requires Cloud Sync so Owner and Managing Agent share
-                  authoritative server-side records; delegated client data is <strong>never</strong> cached in browser{' '}
-                  <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">localStorage</code>.
+                  <strong>Property Management Mandate</strong> or an <strong>Accountant Workbench Engagement</strong>{' '}
+                  requires Cloud Sync so Owner and authorized Operator share authoritative server-side records;
+                  delegated client data and client financial books are <strong>never</strong> cached in browser{' '}
+                  <code className="font-mono text-xs bg-white px-1 py-0.5 rounded border border-slate-200">localStorage</code>.
                 </p>
               </div>
 
@@ -360,6 +363,12 @@ export default function PrivacyNoticePage() {
                     store the invited Managing Agent&apos;s email address, access scope (Operations Manager vs. Full
                     Managing Agent), rent collection model, commission terms, mandate start/expiry dates, and delegated
                     activity audit timestamps.
+                  </li>
+                  <li>
+                    <strong>Accountant Engagement Metadata:</strong> When an Owner invites an external accountant to the
+                    read-only Accountant Workbench, we store the accountant&apos;s email address, optional practice label,
+                    export permission flag (<code className="font-mono text-xs bg-white px-1 py-0.5 rounded border border-slate-200">allow_exports</code>),
+                    optional expiry date, financial query threads and owner replies, and export audit log entries.
                   </li>
                 </ul>
               </div>
@@ -410,6 +419,13 @@ export default function PrivacyNoticePage() {
                     <strong>Authorized Operator</strong> (Sections 20 and 21 of POPIA) under the Owner&apos;s
                     time-bound digital mandate, granted scoped operational access strictly to designated properties while
                     confidential Owner-only wealth, bond, tax, and private funding fields remain redacted server-side.
+                  </li>
+                  <li>
+                    An appointed <strong>External Accountant / Tax Practitioner</strong> acts as an{' '}
+                    <strong>Authorized Operator</strong> (Sections 20 and 21 of POPIA) under the Owner&apos;s
+                    1:1 read-only Accountant Workbench engagement. Accountants receive minimized financial snapshots for
+                    reporting and tax filing only, while unbought deal pipeline drafts, BYOK AI keys, private notes,
+                    tenant vetting scorecards, tenant contact details, and bank account numbers remain redacted server-side.
                   </li>
                   <li>
                     <strong>{LEGAL_ENTITY}</strong> acts strictly as a <strong>Sub-Operator / Platform Operator</strong>{' '}
@@ -483,6 +499,12 @@ export default function PrivacyNoticePage() {
                 entries for mandate creation, acceptance, renewal, and revocation.
               </li>
               <li>
+                <strong>Accountant Financial Reporting, Query Resolution &amp; Export Audit Logging:</strong> To serve
+                read-only allow-list financial snapshots to Owner-authorized external accountants, record context-anchored
+                financial queries and Owner replies, enforce export permissions server-side, and maintain an audit log
+                of accountant exports.
+              </li>
+              <li>
                 <strong>Product Stability &amp; Masked UX Diagnostics:</strong> To diagnose UI bottlenecks, calculation
                 errors, and feature adoption using input-masked PostHog product telemetry without profiling individual
                 tenants or exposing private portfolio values.
@@ -499,8 +521,9 @@ export default function PrivacyNoticePage() {
               We do not sell, rent, or trade your personal or portfolio data to third-party data brokers or marketing
               agencies. Aside from <strong>Owner-initiated Property Management Mandates</strong> (where scoped
               operational rental and tenant data is shared solely with the Managing Agent explicitly authorized by the
-              Property Owner for the mandate&apos;s duration), we only share data with essential infrastructure
-              sub-processors required to deliver the platform:
+              Property Owner for the mandate&apos;s duration) and <strong>Owner-initiated Accountant Workbench Engagements</strong>{' '}
+              (where minimized read-only financial records are shared solely with the external accountant explicitly invited
+              by the Owner), we only share data with essential infrastructure sub-processors required to deliver the platform:
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -605,10 +628,12 @@ export default function PrivacyNoticePage() {
                 measure feature stability and masked UX diagnostics, never for cross-site advertising.
               </li>
               <li>
-                <strong>Ephemeral In-Memory Isolation for Delegated Portfolios:</strong> Third-party client properties
-                accessed by a Managing Agent are held strictly in ephemeral session memory (never written to{' '}
+                <strong>Ephemeral In-Memory Isolation for Delegated Portfolios &amp; Accountant Client Books:</strong>{' '}
+                Third-party client properties accessed by a Managing Agent and client financial books reviewed on{' '}
+                <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">/accountant</code> are held strictly
+                in ephemeral session memory (never written to{' '}
                 <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">sa_property_portfolio_hub_v1</code>)
-                and are cleared immediately on Sign Out.
+                and are cleared immediately on Sign Out or account switch.
               </li>
               <li>
                 <strong>Automatic Sign-Out Purge:</strong> When you click <strong>Sign Out</strong> in the Settings
@@ -639,10 +664,11 @@ export default function PrivacyNoticePage() {
               </li>
               <li>
                 <strong>Statutory SARS Tax, PPRA &amp; Mandate Audit Retention:</strong> Where landlord-generated tenant
-                statements, statutory compliance records, or Property Management Mandate grants, revocations, and
-                delegated activity audit trails are stored in Cloud Sync, records may be retained for up to five (5)
-                years in accordance with the South African Tax Administration Act, No. 28 of 2011, the Property
-                Practitioners Act (PPRA), and the Companies Act, No. 71 of 2008.
+                statements, statutory compliance records, Property Management Mandate grants, revocations, delegated
+                activity audit trails, or Accountant Workbench query threads and export audit logs are stored in Cloud
+                Sync, records may be retained for up to five (5) years in accordance with the South African Tax
+                Administration Act, No. 28 of 2011 (SARS TAA), the Property Practitioners Act (PPRA), and the Companies
+                Act, No. 71 of 2008.
               </li>
             </ul>
           </section>
@@ -661,12 +687,12 @@ export default function PrivacyNoticePage() {
                 <strong>Mandate-Scoped PostgreSQL Row-Level Security (RLS) &amp; Server-Side Redaction:</strong> Every
                 cloud table enforces{' '}
                 <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">auth.uid() = user_id</code>{' '}
-                isolation at the database engine layer. Delegated Managing Agents never receive direct{' '}
-                <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">SELECT</code> access to{' '}
-                <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">public.properties</code>; instead,
-                active non-expired mandates are served exclusively through an allow-list{' '}
-                <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">SECURITY DEFINER</code> RPC that
-                strips all Owner wealth, bond, tax, and private funding fields server-side.
+                isolation at the database engine layer. Delegated Managing Agents and External Accountants never receive
+                direct <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">SELECT</code> access to core
+                portfolio tables such as <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">public.properties</code>;
+                instead, active non-expired mandates and accountant engagements are served exclusively through allow-list{' '}
+                <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">SECURITY DEFINER</code> RPCs that
+                strip restricted fields server-side.
               </li>
               <li>
                 <strong>Unguessable 128-Bit Statement Tokens:</strong> Public tenant statements are protected by
@@ -732,10 +758,10 @@ export default function PrivacyNoticePage() {
                 .
               </li>
               <li>
-                <strong>Immediate Mandate Revocation &amp; Owner Record Preservation:</strong> When a Property Owner
-                revokes a Managing Agent&apos;s mandate, or when a mandate expires, the Managing Agent&apos;s access
-                terminates immediately at the database/API layer while all underlying property, lease, and tenant
-                records remain intact under the Property Owner&apos;s account as Responsible Party.
+                <strong>Immediate Mandate &amp; Accountant Engagement Revocation:</strong> When a Property Owner revokes
+                a Managing Agent&apos;s mandate or an External Accountant&apos;s engagement, or when either expires,
+                access terminates immediately at the database/API layer while all underlying property, lease, tenant,
+                and financial records remain intact under the Property Owner&apos;s account as Responsible Party.
               </li>
               <li>
                 <strong>Compliance &amp; Fraud Prevention Retention:</strong> Upon receiving a verified termination

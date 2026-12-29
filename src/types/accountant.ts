@@ -133,6 +133,7 @@ export interface CreateAccountantQueryInput {
   taxYear?: string | null;
   title: string;
   body: string;
+  notifyOwnerByEmail?: boolean;
   appOrigin?: string;
   accessToken?: string;
 }

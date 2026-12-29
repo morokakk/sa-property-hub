@@ -58,6 +58,11 @@ describe('Official POPIA Privacy Policy (/privacy) & Legal Footers', () => {
     expect(html).toContain('1E. Tri-Party Data Processing Roles (POPIA Compliance');
     expect(html).toContain('Responsible Party');
     expect(html).toContain('Operator');
+    expect(html).toContain('External Accountant / Tax Practitioner');
+    expect(html).toContain('Accountant Engagement Metadata:');
+    expect(html).toContain('Accountant Financial Reporting, Query Resolution &amp; Export Audit Logging:');
+    expect(html).toContain('Ephemeral In-Memory Isolation for Delegated Portfolios &amp; Accountant Client Books:');
+    expect(html).toContain('SARS TAA');
     expect(html).toContain('1F. Product Analytics, Telemetry &amp; Masked Session Diagnostics (PostHog)');
     expect(html).toContain('maskAllInputs: true');
 

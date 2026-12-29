@@ -13,6 +13,8 @@ import {
   listIncomingAccountantEngagements,
   listOwnerAccountantEngagements,
 } from '@/app/actions/accountantEngagements';
+import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { syncAccountantExpiryTasks } from '@/lib/store/utils/taskSync';
 
 function countUnreadOwnerQueries(items: AccountantActivityItem[]): number {
   let count = 0;
@@ -119,6 +121,15 @@ export const useAccountantWorkbenchStore = create<AccountantWorkbenchStoreState>
             engRes.success || actRes.success ? new Date().toISOString() : state.lastFetchedAt,
         };
       });
+
+      // Sync optional 30-day expiring accountant engagement alerts only when tasks change
+      if (engRes.success) {
+        const portfolioState = usePortfolioStore.getState();
+        const nextTasks = syncAccountantExpiryTasks(portfolioState.tasks, engRes.engagements);
+        if (nextTasks !== portfolioState.tasks) {
+          usePortfolioStore.setState({ tasks: nextTasks });
+        }
+      }
     } catch (err: any) {
       set({
         isLoading: false,

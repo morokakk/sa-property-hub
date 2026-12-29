@@ -111,6 +111,7 @@ export function formatCommissionInvoiceWhatsApp(invoice: CommissionInvoiceItem):
 export interface CommissionInvoicePrintModalProps {
   invoice: CommissionInvoiceItem | null;
   isOpen: boolean;
+  isAccountantReadOnly?: boolean;
   onClose: () => void;
   onShowToast?: (message: string) => void;
 }
@@ -118,6 +119,7 @@ export interface CommissionInvoicePrintModalProps {
 export const CommissionInvoicePrintModal: React.FC<CommissionInvoicePrintModalProps> = ({
   invoice,
   isOpen,
+  isAccountantReadOnly = false,
   onClose,
   onShowToast,
 }) => {
@@ -444,7 +446,9 @@ export const CommissionInvoicePrintModal: React.FC<CommissionInvoicePrintModalPr
               </p>
             ) : (
               <p className="font-medium">
-                Payable by Property Owner via EFT to Agency Account below.
+                {isAccountantReadOnly && !hasBankDetails
+                  ? 'Payable by Property Owner via EFT (agency banking details redacted in accountant view).'
+                  : 'Payable by Property Owner via EFT to Agency Account below.'}
               </p>
             )}
           </div>
@@ -531,24 +535,26 @@ export const CommissionInvoicePrintModal: React.FC<CommissionInvoicePrintModalPr
 
         {/* Footer Actions (Hidden on Print) */}
         <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 commission-print-hidden">
-          <button
-            type="button"
-            data-testid="commission-print-copy-btn"
-            onClick={handleCopySummary}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-semibold text-xs transition-colors cursor-pointer"
-          >
-            {copied ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" strokeWidth={1.75} />
-                <span>Copied Summary</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5 text-slate-600 shrink-0" strokeWidth={1.75} />
-                <span>Copy WhatsApp Summary</span>
-              </>
-            )}
-          </button>
+          {!isAccountantReadOnly && (
+            <button
+              type="button"
+              data-testid="commission-print-copy-btn"
+              onClick={handleCopySummary}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-semibold text-xs transition-colors cursor-pointer"
+            >
+              {copied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" strokeWidth={1.75} />
+                  <span>Copied Summary</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5 text-slate-600 shrink-0" strokeWidth={1.75} />
+                  <span>Copy WhatsApp Summary</span>
+                </>
+              )}
+            </button>
+          )}
 
           <div className="flex items-center gap-2 ml-auto">
             <button
