@@ -7,6 +7,7 @@ import { generateStatementEmailHtml } from '@/lib/email/statementEmailTemplate';
 import { resetInMemoryRateLimits } from '@/lib/security/persistentRateLimit';
 
 const mockSend = vi.fn();
+const mockGetUser = vi.fn();
 
 // Mock Resend SDK
 vi.mock('resend', () => {
@@ -16,6 +17,17 @@ vi.mock('resend', () => {
         send: mockSend,
       };
     },
+  };
+});
+
+// Mock Supabase client for server-side JWT verification on non-demo statement emails
+vi.mock('@supabase/supabase-js', () => {
+  return {
+    createClient: vi.fn(() => ({
+      auth: {
+        getUser: mockGetUser,
+      },
+    })),
   };
 });
 
@@ -492,6 +504,114 @@ describe('sendStatementEmail Server Action', () => {
       expect(extractFeedbackClientIp((k) => fakeHeaders.get(k) ?? null)).toBe('203.0.113.5');
       fakeHeaders.delete('x-real-ip');
       expect(extractFeedbackClientIp((k) => fakeHeaders.get(k) ?? null)).toBe('10.0.0.1');
+    });
+  });
+
+  describe('4. Soft-Gate POC Auth Rules (Demo vs. Non-Demo Statement Emails)', () => {
+    it('allows unauthenticated stock demo lease emails including ?month=... query params and trailing slashes', async () => {
+      process.env.RESEND_API_KEY = 're_test_12345';
+      mockSend.mockResolvedValue({ data: { id: 'msg_demo_ok' }, error: null });
+
+      const withQuery = await sendStatementEmail({
+        ...validPayload,
+        statementUrl: 'https://moremelaproperties.co.za/statement/lease-1?month=2026-03',
+      });
+      expect(withQuery.success).toBe(true);
+      expect(withQuery.messageId).toBe('msg_demo_ok');
+
+      const withTrailingSlashAndQuery = await sendStatementEmail({
+        ...validPayload,
+        propertyId: 'rental-1',
+        leaseId: 'lease-1',
+        statementUrl: 'https://moremelaproperties.co.za/statement/lease-1/?month=2026-03',
+      });
+      expect(withTrailingSlashAndQuery.success).toBe(true);
+      expect(mockGetUser).not.toHaveBeenCalled();
+    });
+
+    it('rejects unauthenticated non-demo lease emails with AUTH_REQUIRED without calling Resend', async () => {
+      process.env.RESEND_API_KEY = 're_test_12345';
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon_key_test';
+
+      const result = await sendStatementEmail({
+        ...validPayload,
+        propertyId: 'rental-1741234567890',
+        leaseId: 'lease-custom-999',
+        statementUrl: 'https://moremelaproperties.co.za/statement/user-uuid-token-999?month=2026-03',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.errorCode).toBe('AUTH_REQUIRED');
+      expect(result.error).toContain('Sign in is required');
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it('rejects spoofed demo propertyId when the statement URL token is non-demo', async () => {
+      process.env.RESEND_API_KEY = 're_test_12345';
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon_key_test';
+
+      const result = await sendStatementEmail({
+        ...validPayload,
+        propertyId: 'rental-1',
+        leaseId: 'lease-1',
+        statementUrl: 'https://moremelaproperties.co.za/statement/user-uuid-token-999?month=2026-03',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.errorCode).toBe('AUTH_REQUIRED');
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it('rejects non-demo emails with invalid or expired accessToken', async () => {
+      process.env.RESEND_API_KEY = 're_test_12345';
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon_key_test';
+      mockGetUser.mockResolvedValueOnce({
+        data: { user: null },
+        error: { message: 'JWT expired' },
+      });
+
+      const result = await sendStatementEmail({
+        ...validPayload,
+        propertyId: 'rental-custom-1',
+        leaseId: 'lease-custom-1',
+        statementUrl: 'https://moremelaproperties.co.za/statement/user-uuid-token-999?month=2026-03',
+        accessToken: 'expired-jwt-token',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.errorCode).toBe('AUTH_REQUIRED');
+      expect(mockGetUser).toHaveBeenCalledWith('expired-jwt-token');
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it('allows authenticated non-demo emails when Supabase verifies accessToken', async () => {
+      process.env.RESEND_API_KEY = 're_test_12345';
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon_key_test';
+      mockGetUser.mockResolvedValueOnce({
+        data: { user: { id: 'user-uuid-abc', email: 'owner@example.com' } },
+        error: null,
+      });
+      mockSend.mockResolvedValueOnce({
+        data: { id: 'msg_authed_non_demo' },
+        error: null,
+      });
+
+      const result = await sendStatementEmail({
+        ...validPayload,
+        propertyId: 'rental-custom-1',
+        leaseId: 'lease-custom-1',
+        statementUrl: 'https://moremelaproperties.co.za/statement/user-uuid-token-999?month=2026-03',
+        accessToken: 'valid-jwt-token',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.messageId).toBe('msg_authed_non_demo');
+      expect(mockGetUser).toHaveBeenCalledWith('valid-jwt-token');
+      expect(mockSend).toHaveBeenCalledTimes(1);
     });
   });
 });

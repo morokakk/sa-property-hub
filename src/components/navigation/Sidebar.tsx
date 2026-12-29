@@ -44,6 +44,7 @@ import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import { downloadPortfolioBackupJSON } from '@/lib/export/portfolioJsonBackup';
 import FeedbackModal from '@/components/common/FeedbackModal';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
+import ImportAuthGateModal from '@/components/common/ImportAuthGateModal';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import {
   SIDEBAR_WIDTH_EXPANDED,
@@ -148,6 +149,7 @@ function SidebarContent({
   // Mobile Drawer State
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
+  const [showJsonImportGate, setShowJsonImportGate] = useState(false);
   const [pendingConfirmAction, setPendingConfirmAction] = useState<'reset' | 'clear' | null>(null);
   const [isMounted, setIsMounted] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(Boolean(initialCollapsed));
@@ -253,6 +255,18 @@ function SidebarContent({
     trackPrivacySafeEvent('portfolio_exported', { format: 'json' });
     downloadPortfolioBackupJSON(usePortfolioStore.getState());
     showDrawerNotice('Exported to JSON backup.');
+  };
+
+  const handleTriggerJsonImport = () => {
+    if (!isAuthenticated) {
+      setIsMobileDrawerOpen(false);
+      setShowJsonImportGate(true);
+      return;
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      fileInputRef.current.click();
+    }
   };
 
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -948,17 +962,15 @@ function SidebarContent({
                     <span>Download JSON Backup</span>
                   </button>
 
-                  <label className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer text-left">
+                  <button
+                    type="button"
+                    data-testid="sidebar-restore-json-btn"
+                    onClick={handleTriggerJsonImport}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer text-left"
+                  >
                     <Upload className="w-4 h-4 text-teal-400 shrink-0" />
                     <span>Restore from JSON</span>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".json"
-                      className="hidden"
-                      onChange={handleImportJSON}
-                    />
-                  </label>
+                  </button>
 
                   {showResetDemo && (
                     <button
@@ -1086,6 +1098,20 @@ function SidebarContent({
         tone={pendingConfirmAction === 'clear' ? 'danger' : 'primary'}
         onConfirm={handleConfirmAction}
         onCancel={() => setPendingConfirmAction(null)}
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json"
+        className="hidden"
+        onChange={handleImportJSON}
+      />
+
+      <ImportAuthGateModal
+        isOpen={showJsonImportGate}
+        onClose={() => setShowJsonImportGate(false)}
+        returnTo={pathname || '/dashboard'}
+        mode="json_restore"
       />
     </>
   );

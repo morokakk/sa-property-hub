@@ -48,6 +48,11 @@ import { supabase } from '@/lib/supabaseClient';
 
 const ValidationErrorModal = dynamic(() => import('@/components/common/ValidationErrorModal'), { ssr: false });
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
+import ImportAuthGateModal from '@/components/common/ImportAuthGateModal';
+import LocalBackupNudgeBanner, {
+  tryShowLocalBackupNudge,
+} from '@/components/common/LocalBackupNudgeBanner';
+import { isDemoRentalProperty } from '@/lib/db/mergePortfolioState';
 const TenantStatement = dynamic(() => import('@/components/rentals/TenantStatement'), { ssr: false });
 const MeterReadingsModal = dynamic(() => import('@/components/rentals/MeterReadingsModal'), { ssr: false });
 const UnifiedPdfVerificationModal = dynamic(() => import('@/components/rentals/UnifiedPdfVerificationModal'), { ssr: false });
@@ -123,6 +128,8 @@ export default function RentalPortfolioPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
   const [errorModalOpen, setErrorModalOpen] = useState(false);
+  const [showImportAuthGate, setShowImportAuthGate] = useState(false);
+  const [showLocalBackupNudge, setShowLocalBackupNudge] = useState(false);
   const [validationErrors, setValidationErrors] = useState<ValidationErrorItem[]>([]);
   const [uploadedFileName, setUploadedFileName] = useState('');
   const [viewMode, setViewMode] = useState<'cards' | 'ledger'>('cards');
@@ -839,7 +846,13 @@ export default function RentalPortfolioPage() {
             <RentalExportDropdown
               id="rentals-itr12"
               label="Data & Exports"
-              onTriggerImport={() => excelInputRef.current?.click()}
+              onTriggerImport={() => {
+                if (!isAuthenticated) {
+                  setShowImportAuthGate(true);
+                  return;
+                }
+                excelInputRef.current?.click();
+              }}
               onDownloadTemplate={handleDownloadTemplate}
               onExportCsv={handleExportCsv}
               onExportAccountantJournal={handleExportAccountantJournal}
@@ -883,6 +896,11 @@ export default function RentalPortfolioPage() {
         }
       />
       <main className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
+        <LocalBackupNudgeBanner
+          isVisible={showLocalBackupNudge && !isAuthenticated}
+          returnTo="/rentals"
+          onDismiss={() => setShowLocalBackupNudge(false)}
+        />
         {showPortfolioSwitcher && (
           <div
             data-testid="rentals-portfolio-scope-switcher"
@@ -1836,7 +1854,19 @@ export default function RentalPortfolioPage() {
           }
         />
       )}
-      <RentalFormModal isOpen={modals.isRentalFormOpen} editingProperty={modals.editingProperty} onClose={modals.closeRentalForm} onOpenNoticeModal={modals.openNoticeModal} onSave={(p, isNew) => { handleAddRental(p, isNew, modals.editingProperty?.id); modals.closeRentalForm(); }} />
+      <RentalFormModal
+        isOpen={modals.isRentalFormOpen}
+        editingProperty={modals.editingProperty}
+        onClose={modals.closeRentalForm}
+        onOpenNoticeModal={modals.openNoticeModal}
+        onSave={(p, isNew) => {
+          handleAddRental(p, isNew, modals.editingProperty?.id);
+          if (isNew && !isDemoRentalProperty(p.id) && tryShowLocalBackupNudge(isAuthenticated)) {
+            setShowLocalBackupNudge(true);
+          }
+          modals.closeRentalForm();
+        }}
+      />
       <SarbPmtModal isOpen={modals.isPmtOpen} property={modals.pmtProperty} onClose={modals.closePmtCalculator} />
       <UnifiedPdfVerificationModal isOpen={directPdf.queue.length > 0} queue={directPdf.queue} onClose={directPdf.clearQueue} onOpenTenantStatement={(id) => { directPdf.clearQueue(); modals.openStatementModal(id); }} />
       <TenantStatement propertyId={modals.statementPropertyId} isOpen={Boolean(modals.statementPropertyId)} onClose={modals.closeStatementModal} onOpenMeterReadings={() => { const id = modals.statementPropertyId; modals.closeStatementModal(); if (id) modals.openMeterModal(id); }} />
@@ -1879,6 +1909,12 @@ export default function RentalPortfolioPage() {
         fileName={uploadedFileName}
         templateType="rentals"
         errors={validationErrors}
+      />
+      <ImportAuthGateModal
+        isOpen={showImportAuthGate}
+        onClose={() => setShowImportAuthGate(false)}
+        returnTo="/rentals"
+        mode="spreadsheet"
       />
       {isAuthenticated && delegateModalState && (
         <DelegatePropertyModal

@@ -61,6 +61,10 @@ import {
   ProjectCommentStatus,
 } from '@/types';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
+import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
+import LocalBackupNudgeBanner, {
+  tryShowLocalBackupNudge,
+} from '@/components/common/LocalBackupNudgeBanner';
 
 const ProjectCommentsLedgerModal = dynamic(
   () => import('@/components/developments/ProjectCommentsLedgerModal'),
@@ -120,6 +124,8 @@ export default function DevelopmentsPage() {
   const [showAfterTax, setShowAfterTax] = useState(false);
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
   const [isLedgerOpen, setIsLedgerOpen] = useState(false);
+  const isAuthenticated = useCloudSyncStore((s) => s.isAuthenticated);
+  const [showLocalBackupNudge, setShowLocalBackupNudge] = useState(false);
   const [exportToast, setExportToast] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
@@ -520,6 +526,11 @@ export default function DevelopmentsPage() {
       />
 
       <main className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
+        <LocalBackupNudgeBanner
+          isVisible={showLocalBackupNudge && !isAuthenticated}
+          returnTo="/developments"
+          onDismiss={() => setShowLocalBackupNudge(false)}
+        />
         {exportToast && (
           <div
             role="status"
@@ -993,6 +1004,9 @@ export default function DevelopmentsPage() {
           if (isNew) {
             usePortfolioStore.getState().addDevelopment(project as DevelopmentProject);
             if (project.id) setSelectedDevId(project.id);
+            if (!isDemoDevelopment(project.id) && tryShowLocalBackupNudge(isAuthenticated)) {
+              setShowLocalBackupNudge(true);
+            }
           } else if (activeDev) {
             usePortfolioStore.getState().updateDevelopment(activeDev.id, project);
           }

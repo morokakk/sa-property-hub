@@ -29,6 +29,7 @@ import { useCloudSyncStore, retrySync } from '@/hooks/useAutoCloudSync';
 import { isStockDemoState } from '@/lib/db/migrateToCloud';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
+import ImportAuthGateModal from '@/components/common/ImportAuthGateModal';
 import { downloadPortfolioBackupJSON } from '@/lib/export/portfolioJsonBackup';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { useAccountantWorkbenchStore } from '@/lib/store/useAccountantWorkbenchStore';
@@ -164,6 +165,7 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
   const [isMounted, setIsMounted] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [isAccountantDrawerOpen, setIsAccountantDrawerOpen] = useState(false);
+  const [showJsonImportGate, setShowJsonImportGate] = useState(false);
   const [pendingConfirmAction, setPendingConfirmAction] = useState<'reset' | 'clear' | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
@@ -246,6 +248,17 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
     trackPrivacySafeEvent('portfolio_exported', { format: 'json' });
     downloadPortfolioBackupJSON(usePortfolioStore.getState());
     showNotification('Portfolio state exported to JSON backup.');
+  };
+
+  const handleTriggerJsonImport = () => {
+    if (!isAuthenticated) {
+      setShowJsonImportGate(true);
+      return;
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      fileInputRef.current.click();
+    }
   };
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -417,20 +430,16 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
               )}
             </div>
 
-            <label
+            <button
+              type="button"
+              data-testid="top-header-import-json-btn"
+              onClick={handleTriggerJsonImport}
               title="Import state from JSON file"
               className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium min-h-[36px] min-w-[36px] justify-center"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>Import</span>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json"
-                className="hidden"
-                onChange={handleImport}
-              />
-            </label>
+            </button>
           </div>
 
           {/* Tablet Icon-Only / Compact Controls (md to xl) */}
@@ -460,18 +469,15 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
             >
               <Download className="w-4 h-4" />
             </button>
-            <label
+            <button
+              type="button"
+              data-testid="top-header-import-json-tablet-btn"
+              onClick={handleTriggerJsonImport}
               title="Import JSON"
               className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
             >
               <Upload className="w-4 h-4" />
-              <input
-                type="file"
-                accept=".json"
-                className="hidden"
-                onChange={handleImport}
-              />
-            </label>
+            </button>
           </div>
         </div>
       </div>
@@ -507,6 +513,14 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
         onCancel={() => setPendingConfirmAction(null)}
       />
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json"
+        className="hidden"
+        onChange={handleImport}
+      />
+
       {isAccountantDrawerOpen && (
         <OwnerAccountantQueriesDrawer
           isOpen={isAccountantDrawerOpen}
@@ -514,6 +528,13 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
           onShowToast={(msg, isErr) => showNotification(msg, isErr)}
         />
       )}
+
+      <ImportAuthGateModal
+        isOpen={showJsonImportGate}
+        onClose={() => setShowJsonImportGate(false)}
+        returnTo={pathname || '/dashboard'}
+        mode="json_restore"
+      />
     </header>
   );
 }

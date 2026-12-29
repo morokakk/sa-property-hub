@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import {
   FileUp,
   Download,
@@ -14,7 +15,9 @@ import {
 } from 'lucide-react';
 import type { ValidationErrorItem } from '@/lib/import/excelImport';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
+import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
 import ValidationErrorModal from './ValidationErrorModal';
+import ImportAuthGateModal from './ImportAuthGateModal';
 
 interface ImportDropdownProps {
   type: 'pipeline' | 'rentals' | 'flips';
@@ -37,9 +40,12 @@ export default function ImportDropdown({
   exportCsvLabel = 'Export CSV',
   exportCsvDescription = 'Export active records and itemized line items',
 }: ImportDropdownProps) {
+  const pathname = usePathname();
+  const isAuthenticated = useCloudSyncStore((state) => state.isAuthenticated);
   const [isOpen, setIsOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorModalOpen, setErrorModalOpen] = useState(false);
+  const [showAuthGateModal, setShowAuthGateModal] = useState(false);
   const [validationErrors, setValidationErrors] = useState<ValidationErrorItem[]>([]);
   const [uploadedFileName, setUploadedFileName] = useState('');
   const [toastMessage, setToastMessage] = useState<{ text: string; isWarning?: boolean } | null>(null);
@@ -93,6 +99,10 @@ export default function ImportDropdown({
 
   const handleTriggerUpload = () => {
     setIsOpen(false);
+    if (!isAuthenticated) {
+      setShowAuthGateModal(true);
+      return;
+    }
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
       fileInputRef.current.click();
@@ -375,6 +385,16 @@ export default function ImportDropdown({
         fileName={uploadedFileName}
         templateType={type}
         errors={validationErrors}
+      />
+
+      <ImportAuthGateModal
+        isOpen={showAuthGateModal}
+        onClose={() => setShowAuthGateModal(false)}
+        returnTo={
+          pathname ||
+          (type === 'flips' ? '/flips' : type === 'pipeline' ? '/analyzer' : '/rentals')
+        }
+        mode="spreadsheet"
       />
 
       {/* Action Toast Notification */}

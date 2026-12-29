@@ -129,6 +129,7 @@ export default function TenantStatement({
   const [copiedToast, setCopiedToast] = useState(false);
   const [copiedToastMessage, setCopiedToastMessage] = useState('WhatsApp Statement copied to clipboard!');
   const [showCloudPublishModal, setShowCloudPublishModal] = useState(false);
+  const [cloudPublishIntent, setCloudPublishIntent] = useState<'publish_link' | 'email_statement'>('publish_link');
   const [pendingDeleteStatement, setPendingDeleteStatement] = useState<{
     id: string;
     label: string;
@@ -185,6 +186,7 @@ export default function TenantStatement({
     setStatusMessage(null);
     setIsShareDropdownOpen(false);
     setShowCloudPublishModal(false);
+    setCloudPublishIntent('publish_link');
     setCopiedToast(false);
     setCopiedBankField(null);
     setDragActive(false);
@@ -675,6 +677,7 @@ export default function TenantStatement({
       if (!user) {
         setIsPublishingLink(false);
         // Local Storage Only mode: Do NOT copy a link that will 404 for the tenant.
+        setCloudPublishIntent('publish_link');
         setShowCloudPublishModal(true);
         return;
       }
@@ -753,6 +756,7 @@ export default function TenantStatement({
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const isDemo = isDemoRentalProperty(rental.id);
     let token = selectedLease.statementToken;
+    let sessionAccessToken: string | undefined;
 
     if (!isDemo) {
       setIsSendingEmail(true);
@@ -761,6 +765,7 @@ export default function TenantStatement({
         try {
           const { data: sessionData } = await supabase.auth.getSession();
           user = sessionData?.session?.user ?? null;
+          sessionAccessToken = sessionData?.session?.access_token;
           if (!user) {
             const { data: userData } = await supabase.auth.getUser();
             user = userData?.user ?? null;
@@ -769,30 +774,33 @@ export default function TenantStatement({
           user = null;
         }
 
-        if (!user) {
+        if (!user || !sessionAccessToken) {
           setIsSendingEmail(false);
           setIsShareDropdownOpen(false);
+          setCloudPublishIntent('email_statement');
           setShowCloudPublishModal(true);
           return;
         }
 
-        if (!token) {
-          token = crypto.randomUUID();
-          const updatedLeases = (rental.leases || []).map((l) =>
-            l.id === selectedLease.id ? { ...l, statementToken: token } : l
-          );
-          updateRental(rental.id, { leases: updatedLeases });
-        }
+        if (isOwner) {
+          if (!token) {
+            token = crypto.randomUUID();
+            const updatedLeases = (rental.leases || []).map((l) =>
+              l.id === selectedLease.id ? { ...l, statementToken: token } : l
+            );
+            updateRental(rental.id, { leases: updatedLeases });
+          }
 
-        const res = await migrateToCloud({ state: usePortfolioStore.getState() });
-        if (!res.success) {
-          setIsSendingEmail(false);
-          setStatusMessage({
-            text: `Cloud publish failed: ${res.error || 'Unable to publish statement to cloud.'}`,
-            isError: true,
-          });
-          setTimeout(() => setStatusMessage(null), 5000);
-          return;
+          const res = await migrateToCloud({ state: usePortfolioStore.getState() });
+          if (!res.success) {
+            setIsSendingEmail(false);
+            setStatusMessage({
+              text: `Cloud publish failed: ${res.error || 'Unable to publish statement to cloud.'}`,
+              isError: true,
+            });
+            setTimeout(() => setStatusMessage(null), 5000);
+            return;
+          }
         }
       } catch (err: any) {
         setIsSendingEmail(false);
@@ -834,6 +842,9 @@ export default function TenantStatement({
         pdfBase64: base64,
         landlordName: investorProfile?.entityName || 'Landlord',
         remainingLeaseTerm: calculateRemainingLeaseTerm(activePeriodMonth, selectedLease.leaseEndDate),
+        propertyId: rental.id,
+        leaseId: selectedLease.id,
+        accessToken: sessionAccessToken,
         bankingDetails: investorProfile?.accountNumber ? {
           bankName: investorProfile.bankName || 'First National Bank (FNB)',
           accountHolder: investorProfile.accountHolder || investorProfile.entityName,
@@ -2582,6 +2593,7 @@ export default function TenantStatement({
       {/* Dedicated Cloud Publishing Modal for Unauthenticated Landlords */}
       <CloudPublishModal
         isOpen={showCloudPublishModal}
+        intent={cloudPublishIntent}
         onClose={() => setShowCloudPublishModal(false)}
         onCopyWhatsApp={async () => {
           setShowCloudPublishModal(false);

@@ -28,6 +28,21 @@ export function isDemoRentalProperty(propertyId?: string | null): boolean {
   if (!propertyId || typeof propertyId !== 'string') return false;
   return DEMO_RENTAL_IDS.has(propertyId) || propertyId.startsWith('demo-rental-');
 }
+
+export const DEMO_LEASE_IDS = new Set([
+  'lease-1',
+  'lease-2',
+  'lease-3',
+  'lease-4a',
+  'lease-4b',
+  'lease-4c',
+  'lease-4c-prev',
+]);
+
+export function isDemoLeaseId(leaseId?: string | null): boolean {
+  if (!leaseId || typeof leaseId !== 'string') return false;
+  return DEMO_LEASE_IDS.has(leaseId) || leaseId.startsWith('demo-lease-');
+}
 export const DEMO_FLIP_IDS = new Set(['flip-1', 'flip-2', 'flip-3', 'flip-btr-tembisa']);
 export const DEMO_DEV_IDS = new Set(['dev-1', 'dev-2']);
 

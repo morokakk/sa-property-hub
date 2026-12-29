@@ -1,5 +1,6 @@
 'use server';
 
+import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import { generateStatementEmailHtml } from '@/lib/email/statementEmailTemplate';
 import { formatMonthLabel } from '@/lib/calculations/arrears';
@@ -7,6 +8,7 @@ import { StatementBankingDetails } from '@/types';
 import { checkPersistentRateLimit } from '@/lib/security/persistentRateLimit';
 import { extractFeedbackClientIp } from '@/lib/feedback/sanitizeFeedbackRoute';
 import { sanitizeTrustedStatementUrl } from '@/lib/url/resolveTrustedAppOrigin';
+import { isDemoLeaseId, isDemoRentalProperty } from '@/lib/db/mergePortfolioState';
 
 export interface SendStatementEmailPayload {
   to: string;
@@ -20,12 +22,27 @@ export interface SendStatementEmailPayload {
   landlordName?: string;
   remainingLeaseTerm?: string;
   bankingDetails?: StatementBankingDetails;
+  propertyId?: string;
+  leaseId?: string;
+  accessToken?: string;
 }
 
 export interface SendStatementEmailResult {
   success: boolean;
   messageId?: string;
   error?: string;
+  errorCode?: 'AUTH_REQUIRED';
+}
+
+function extractStatementPathToken(trustedUrl: string): string | null {
+  try {
+    const pathname = new URL(trustedUrl).pathname.replace(/\/+$/, '');
+    const match = pathname.match(/^\/statement\/([^/]+)$/i);
+    if (!match?.[1]) return null;
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
 }
 
 const RATE_LIMIT_WINDOW_SECONDS = 60 * 60; // 1 hour
@@ -175,6 +192,39 @@ export async function sendStatementEmail(
         };
       }
       trustedStatementUrl = sanitized;
+    }
+
+    const pathToken = trustedStatementUrl ? extractStatementPathToken(trustedStatementUrl) : null;
+    const isStockDemoStatement =
+      Boolean(pathToken && isDemoLeaseId(pathToken)) &&
+      (!payload.propertyId || isDemoRentalProperty(payload.propertyId)) &&
+      (!payload.leaseId || isDemoLeaseId(payload.leaseId));
+
+    if (!isStockDemoStatement) {
+      const token = typeof payload.accessToken === 'string' ? payload.accessToken.trim() : '';
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+      if (!token || !supabaseUrl || !anonKey) {
+        return {
+          success: false,
+          errorCode: 'AUTH_REQUIRED',
+          error: 'Sign in is required to email statements for non-demo properties.',
+        };
+      }
+
+      const supabase = createClient(supabaseUrl, anonKey, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data: userData, error: userError } = await supabase.auth.getUser(token);
+      if (userError || !userData?.user) {
+        return {
+          success: false,
+          errorCode: 'AUTH_REQUIRED',
+          error: 'Sign in is required to email statements for non-demo properties.',
+        };
+      }
     }
 
     const subject = `Your Monthly Rental & Utility Statement - ${displayPeriod}`.replace(/[\r\n]+/g, ' ').trim();

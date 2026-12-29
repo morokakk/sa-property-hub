@@ -382,7 +382,8 @@ function SettingsContent() {
           actionParam === 'signin' ||
           actionParam === 'cloud' ||
           actionParam === 'publish_link' ||
-          actionParam === 'unlock_auctions'
+          actionParam === 'unlock_auctions' ||
+          actionParam === 'import_portfolio'
         ) {
           setIsAuthExpanded(true);
         }
@@ -423,13 +424,19 @@ function SettingsContent() {
     };
   }, [actionParam]);
 
-  // Auto-redirect signed-in users returning from the SA Auctions sign-in gate
+  // Auto-redirect signed-in users returning from gated actions
   // (works identically for Email/Password sign-in and Google OAuth callbacks).
   useEffect(() => {
-    if (authLoading || !currentUser || actionParam !== 'unlock_auctions') return;
+    if (authLoading || !currentUser) return;
+    const shouldAutoRedirect =
+      actionParam === 'unlock_auctions' ||
+      actionParam === 'import_portfolio' ||
+      (actionParam === 'signin' && Boolean(returnToParam));
+    if (!shouldAutoRedirect) return;
     if (hasRedirectedAfterAuthRef.current) return;
     hasRedirectedAfterAuthRef.current = true;
-    const safeTarget = sanitizeInternalReturnTo(returnToParam, '/auctions');
+    const fallback = actionParam === 'unlock_auctions' ? '/auctions' : '/dashboard';
+    const safeTarget = sanitizeInternalReturnTo(returnToParam, fallback);
     router.replace(safeTarget);
   }, [authLoading, currentUser, actionParam, returnToParam, router]);
 
@@ -640,8 +647,15 @@ function SettingsContent() {
       const siteOrigin =
         process.env.NEXT_PUBLIC_SITE_URL ||
         (typeof window !== 'undefined' ? window.location.origin : '');
-      const searchSuffix =
+      let searchSuffix =
         typeof window !== 'undefined' && window.location.search ? window.location.search : '';
+      if (!searchSuffix && (actionParam || returnToParam)) {
+        const params = new URLSearchParams();
+        if (actionParam) params.set('action', actionParam);
+        if (returnToParam) params.set('returnTo', returnToParam);
+        const encoded = params.toString();
+        if (encoded) searchSuffix = `?${encoded}`;
+      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -1040,6 +1054,26 @@ function SettingsContent() {
               </h3>
               <p className="text-amber-900">
                 Sign in or continue with Google below to view live weekly South African Sheriff Sales in Execution and Public Auctions. You will be redirected straight back to SA Auctions after signing in.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Portfolio Import Guidance Banner */}
+        {actionParam === 'import_portfolio' && !currentUser && (
+          <div
+            data-testid="import-portfolio-guidance-banner"
+            className="bg-amber-50 border border-amber-200 rounded-xl p-4 sm:p-5 text-xs text-slate-900 flex items-start sm:items-center gap-3 animate-in fade-in"
+          >
+            <div className="p-2 bg-amber-100 text-amber-800 rounded-lg shrink-0">
+              <Upload className="w-5 h-5" />
+            </div>
+            <div className="space-y-0.5 min-w-0">
+              <h3 className="font-bold text-sm text-slate-900">
+                Sign In to Import &amp; Back Up Your Portfolio
+              </h3>
+              <p className="text-amber-900">
+                Sign in or continue with Google below to unlock bulk spreadsheet imports and JSON restores backed up safely in the cloud. You will be redirected straight back after signing in.
               </p>
             </div>
           </div>

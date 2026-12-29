@@ -9,6 +9,7 @@ export interface CloudPublishModalProps {
   onClose: () => void;
   onCopyWhatsApp: () => void;
   mode?: 'rental' | 'development';
+  intent?: 'publish_link' | 'email_statement';
   offlineFallbackLabel?: string;
 }
 
@@ -17,6 +18,7 @@ export default function CloudPublishModal({
   onClose,
   onCopyWhatsApp,
   mode = 'rental',
+  intent = 'publish_link',
   offlineFallbackLabel,
 }: CloudPublishModalProps) {
   useEffect(() => {
@@ -62,6 +64,8 @@ export default function CloudPublishModal({
               <p className="text-xs text-slate-400 mt-0.5">
                 {mode === 'development'
                   ? 'Public project deal rooms require private cloud hosting'
+                  : intent === 'email_statement'
+                  ? 'Verified tenant email delivery requires a free cloud account'
                   : 'Public tenant statements require private cloud hosting'}
               </p>
             </div>
@@ -102,6 +106,33 @@ export default function CloudPublishModal({
                   <span>
                     Don’t want to sign in right now? You can copy the WhatsApp deal summary or
                     export the 5-sheet Excel Team Pack without creating an account.
+                  </span>
+                </div>
+              </div>
+            </>
+          ) : intent === 'email_statement' ? (
+            <>
+              <p>
+                Emailing official PDF statements for your own properties requires a free account so
+                your portfolio is backed up safely and every tenant portal link stays live and
+                verified.
+              </p>
+
+              <p>
+                Because this rental property was created locally in your browser (Local Storage mode), an
+                authenticated account is needed before we send emails on your behalf.
+              </p>
+
+              {/* Offline Fallback Callout */}
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2.5 text-xs text-emerald-900">
+                <Info className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold block text-emerald-950">
+                    100% Offline WhatsApp Statements Available
+                  </span>
+                  <span>
+                    Prefer not to sign in right now? You can copy the formatted statement for WhatsApp
+                    or print to PDF without creating an account.
                   </span>
                 </div>
               </div>

@@ -19,6 +19,11 @@ const DelayMatrixModal = dynamic(() => import('@/components/flips/DelayMatrixMod
 const ProjectTasksModal = dynamic(() => import('@/components/common/ProjectTasksModal'), { ssr: false });
 import ImportDropdown from '@/components/common/ImportDropdown';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
+import LocalBackupNudgeBanner, {
+  tryShowLocalBackupNudge,
+} from '@/components/common/LocalBackupNudgeBanner';
+import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
+import { DEMO_FLIP_IDS } from '@/lib/db/mergePortfolioState';
 import { Plus, Store } from 'lucide-react';
 import { usePortfolioStore, countMissingFlipReminders } from '@/lib/store/usePortfolioStore';
 import type { BOQItem, FlipProject } from '@/types';
@@ -42,9 +47,11 @@ export default function FlipsManagerPage() {
     (state) => state.investorProfile?.defaultBondCancellationFeeZAR ?? DEFAULT_BOND_CANCELLATION_FEE_ZAR
   );
 
+  const isAuthenticated = useCloudSyncStore((state) => state.isAuthenticated);
   const [convertedRentalId, setConvertedRentalId] = React.useState<string | null>(null);
   const [editingBoqItem, setEditingBoqItem] = React.useState<BOQItem | null>(null);
   const [syncNotice, setSyncNotice] = React.useState<string | null>(null);
+  const [showLocalBackupNudge, setShowLocalBackupNudge] = React.useState(false);
   const [pendingDeleteFlip, setPendingDeleteFlip] = React.useState<FlipProject | null>(null);
 
   const showSyncNotice = React.useCallback((message: string) => {
@@ -105,6 +112,11 @@ export default function FlipsManagerPage() {
         }
       />
       <main className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
+        <LocalBackupNudgeBanner
+          isVisible={showLocalBackupNudge && !isAuthenticated}
+          returnTo="/flips"
+          onDismiss={() => setShowLocalBackupNudge(false)}
+        />
         {syncNotice && (
           <div
             role="status"
@@ -248,7 +260,29 @@ export default function FlipsManagerPage() {
           />
         )}
       </main>
-      <FlipProjectModal isOpen={modals.isOpen('addFlip') || modals.isOpen('editFlip')} editingFlip={modals.isOpen('editFlip') ? active : null} onClose={modals.closeModal} onSave={(p, isNew) => { if (isNew) { const id = p.id || `flip-${Date.now()}`; usePortfolioStore.getState().addFlip({ ...p, id } as any); selection.setSelectedFlipId(id); } else if (active) { usePortfolioStore.getState().updateFlip(active.id, p); } const boqCount = isNew ? (p.boq?.length ?? 0) : (p.boq?.length ?? active?.boq?.length ?? 0); trackPrivacySafeEvent('flip_project_saved', { mode: isNew ? 'create' : 'edit', hasBoqItems: boqCount > 0 }); modals.closeModal(); }} />
+      <FlipProjectModal
+        isOpen={modals.isOpen('addFlip') || modals.isOpen('editFlip')}
+        editingFlip={modals.isOpen('editFlip') ? active : null}
+        onClose={modals.closeModal}
+        onSave={(p, isNew) => {
+          if (isNew) {
+            const id = p.id || `flip-${Date.now()}`;
+            usePortfolioStore.getState().addFlip({ ...p, id } as any);
+            selection.setSelectedFlipId(id);
+            if (!DEMO_FLIP_IDS.has(id) && tryShowLocalBackupNudge(isAuthenticated)) {
+              setShowLocalBackupNudge(true);
+            }
+          } else if (active) {
+            usePortfolioStore.getState().updateFlip(active.id, p);
+          }
+          const boqCount = isNew ? (p.boq?.length ?? 0) : (p.boq?.length ?? active?.boq?.length ?? 0);
+          trackPrivacySafeEvent('flip_project_saved', {
+            mode: isNew ? 'create' : 'edit',
+            hasBoqItems: boqCount > 0,
+          });
+          modals.closeModal();
+        }}
+      />
       <AddBOQItemModal
         isOpen={modals.isOpen('addBOQ') && Boolean(active)}
         flipId={active ? active.id : selection.selectedFlipId}
