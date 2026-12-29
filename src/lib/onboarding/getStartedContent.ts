@@ -680,6 +680,21 @@ export const GET_STARTED_STAGES: readonly JourneyStage[] = [
             href: '/rentals#rentals-itr12',
             ctaLabel: 'Export ITR12 schedule',
           },
+          {
+            id: 'dashboard-accountant-workbench',
+            title: 'Share Read-Only Books with Your Accountant',
+            summary:
+              'Grant your external accountant or tax practitioner read-only access to your financial books, prior tax-year schedules, and a built-in query thread without sharing your login.',
+            howTo: [
+              'Open Settings → Underwriting, Buy Box & SARS Tax (while signed in) and scroll to Accountant Access to invite your accountant by email, choose Ongoing or time-bound access, and toggle Allow Accounting Exports.',
+              'Your accountant accepts via their secure invite link and opens Client Books to review Rentals, Flips, Developments, Funding, and Commission Invoices by SA Tax Year and Tax Entity, with pipeline drafts, API keys, bank account numbers, and tenant contacts automatically redacted.',
+              'Whenever your accountant flags a missing slip or VAT question, reply directly from the Accountant Queries drawer in the top bar, push follow-ups to /tasks in one click, and inspect the Export Audit Log.',
+            ],
+            proTip:
+              'You can toggle Allow Accounting Exports off at any time for view-only review mode, or revoke access in one click after provisional tax or ITR12/ITR14 filing season.',
+            href: '/settings#settings-accountant',
+            ctaLabel: 'Manage Accountant Access',
+          },
         ],
       },
       {

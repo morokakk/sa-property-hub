@@ -1,6 +1,6 @@
 # Moremela Property Investment Hub
 
-**Platform Version:** `v2.9.2` *(11-Slice Store, SA Auctions Directory, Property Manager Delegation & 4-Strategy Engine)*  
+**Platform Version:** `v2.10.0` *(11-Slice Store, SA Auctions Directory, Property Manager Delegation, Dedicated Accountant Workbench & 4-Strategy Engine)*  
 **Primary Jurisdiction:** Republic of South Africa *(SPLUMA 16 of 2013, Sectional Titles Act 95 of 1986 & STSMA 8 of 2011, Housing Consumers Protection Measures Act 95 of 1998, SARS VAT Act 89 of 1991, Income Tax Act 58 of 1962 Sec 13sex)*  
 **System Baseline:** Next.js 16 (App Router), React 19, TypeScript 7.1, Tailwind CSS v4, Zustand v5
 
@@ -9,7 +9,7 @@
 [![React](https://img.shields.io/badge/React-19.3-blue.svg)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4.3-38bdf8.svg)](https://tailwindcss.com/)
 [![Zustand](https://img.shields.io/badge/Zustand-v5.1-orange.svg)](https://github.com/pmndrs/zustand)
-[![Tests](https://img.shields.io/badge/Vitest-2056%20Passed%20(193%20Files)-brightgreen.svg)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Vitest-2114%20Passed%20(200%20Files)-brightgreen.svg)](https://vitest.dev/)
 [![E2E](https://img.shields.io/badge/Playwright-Multi--Device-purple.svg)](https://playwright.dev/)
 [![Compliance](https://img.shields.io/badge/SARS%20%2F%20LPC%20%2F%20RHA-2026%20Compliant-emerald.svg)](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/calculations/sarsTax.ts)
 
@@ -166,6 +166,13 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 * **Cards | Ledger Directory:** Displays weekly South African Sheriff Sales in Execution and High-Street auctions synced from the GPW Legal B Google Sheet (`public.auction_listings`, RLS restricted to `authenticated`), with province/sheriff/channel/type/reserve/price filters, `Cards | Ledger` segmented toggle (`AuctionListingCard.tsx` / `AuctionListingLedger.tsx`), inline expandable conditions, deduplicated Pipeline bookmarking, and clean `EMPTY_ANALYZER_DRAFT` handoff into `/analyzer` with a zero-price Rule 68 commission guard.
 * **Weekly Google Sheets Sync CLI:** [`scripts/syncAuctionsFromSheet.mjs`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/scripts/syncAuctionsFromSheet.mjs) (shared parsing rules in [`auctionListingMapper.ts`](file:///c:/Users/morok/OneDrive/L%20and%20M%20trading/src/lib/auctions/auctionListingMapper.ts)) supports CSV/JSON input, `--dry-run`, `Verified`/`Published` upsert on `dedupe_key`, `Cancelled`/`Expired`/`New` status transitions on existing rows, and SAST past-date auto-expiry.
 
+### 2.12 Client Books / Dedicated Accountant Workbench (`/accountant` & `/invite/accountant/[token]`)
+* **Live Routes:** [src/app/accountant/page.tsx](src/app/accountant/page.tsx) & [src/app/invite/accountant/[token]/page.tsx](src/app/invite/accountant/[token]/page.tsx)
+* **3-Hat Single-Login Isolation:** A single login can simultaneously own a personal portfolio (`usePortfolioStore`), act as a Property Manager (`/rentals` -> `useManagedRentalsStore`), and act as an External Accountant (`/accountant` -> [src/lib/store/useAccountantWorkbenchStore.ts](src/lib/store/useAccountantWorkbenchStore.ts)). Client books are strictly in-memory (zero `localStorage` persistence), reset together on sign-out / account switch, and the `Client Books` Sidebar link stays hidden for Local-Only users and accounts with zero incoming engagements.
+* **Read-Only 7-Tab Financial Workbench:** Table-first workspace covering `Overview & Tax Profile`, `Rentals & GL`, `Flips & BOQs`, `Developments`, `Funding & Debt`, `Commissions`, and `Queries`, with a Client Switcher, SA Tax Year selector (`FY2027`, `FY2026`, `FY2025`), and normalized Tax Entity Filter (`Company (27%)`, `Individual`, `Trust`, `Pre-Tax`, plus `"Portfolio / Unlinked Facilities"`).
+* **POPIA-Minimized Snapshots & Server-Audited Exports:** Allow-list `SECURITY DEFINER` RPC projection strips unbought `/analyzer` pipeline drafts, BYOK API keys, private notes, `drive_vault` URLs, tenant contacts/vetting, and bank account numbers. Exports respect the owner's `Allow Accounting Exports` toggle, log every download server-side via `accountant_log_export_event`, scope `ITR12` and `GL Journal` CSV exports accurately to prior closed SA tax years, omit `Pipeline Deals` from the Master Portfolio workbook, and never offer Full JSON Backups (`.json`) or tenant statements.
+* **Owner-Accountant Query Loop:** Accountants flag context-anchored financial queries (`RaiseAccountantQueryModal`, optional rate-limited email ping) transitioning `needs_owner` -> `owner_replied` -> `cleared`. Owners reply from the conditional `TopHeader` `<OwnerAccountantQueriesDrawer />` (with `Open Queries`, `Cleared`, and `Export Audit Log` tabs), push follow-ups to `/tasks` in one click (`task-acct-query-*`), and receive optional 30-day reminders when time-bound engagements expire.
+
 ---
 
 ## 3. Tech Stack Architecture
@@ -176,12 +183,12 @@ The **Moremela Property Investment Hub** addresses the structural complexities u
 | **Runtime UI** | React | `19.3.1` |
 | **Language** | TypeScript | `7.1.x` (Strict typing, modular `typescript/sync` AST API) |
 | **Styling** | Tailwind CSS | `4.3.x` (Tailwind PostCSS engine, custom ZAR design tokens) |
-| **Client State** | Zustand | `5.x` (11 domain slices + isolated managed store, `persist` middleware) |
+| **Client State** | Zustand | `5.x` (11 domain slices + isolated managed & accountant stores, `persist` middleware) |
 | **Schema Validation** | Zod | `4.6.x` (Utility ingestion, JSON schema assertions) |
 | **Document Processing** | PDF-Lib / PDF.js | `pdf-lib ^1.17.1`, `pdfjs-dist ^6.3.289`, `html2pdf.js ^0.14.0` |
 | **Database & Cloud** | Supabase | `@supabase/supabase-js ^2.117.2` (RLS, Google OAuth, persistent rate limits, cloud sync) |
 | **Product Telemetry** | PostHog | `posthog-js ^1.438.24` (5 POPIA-safe POC metric groups & input masking) |
-| **Unit & Integration** | Vitest | `5.1.2` (193 test files, 2,056 passing tests) |
+| **Unit & Integration** | Vitest | `5.1.2` (200 test files, 2,114 passing tests) |
 | **End-to-End (E2E)** | Playwright | `^1.63.0` (Mobile, Tablet, Desktop responsive regression suite) |
 | **Mutation Testing** | Stryker | `@stryker-mutator/core ^10.0.0` |
 
@@ -239,7 +246,7 @@ npm run build
 ```text
 ├── src/
 │   ├── app/                      # Tier 1: Thin Next.js App Router Page Controllers
-│   │   ├── actions/              # Next.js Server Actions (submitTenantMaintenanceTicket, sendStatementEmail, submitDevelopmentComment, sendFeedbackEmail, propertyMandates, managedPropertyWrites, commissionInvoices)
+│   │   ├── actions/              # Next.js Server Actions (submitTenantMaintenanceTicket, sendStatementEmail, submitDevelopmentComment, sendFeedbackEmail, propertyMandates, managedPropertyWrites, commissionInvoices, accountantEngagements)
 │   │   ├── api/maps/             # Server-side Google Places API (New) proxy routes (autocomplete, place-details, amenities, status)
 │   │   ├── layout.tsx            # Root Layout, OpenGraph & JSON-LD Entity Schema
 │   │   ├── robots.ts             # Crawler Indexing & POPIA Privacy Rules (/robots.txt)
@@ -250,6 +257,7 @@ npm run build
 │   │   ├── about/page.tsx        # Stealth Founder Story & Cultural Vision (GTM Private Draft)
 │   │   ├── analyzer/page.tsx     # Opportunity Deal Sourcing, Rule 68 & Batch Deal Scout
 │   │   ├── auctions/page.tsx     # Signed-In SA Auctions Directory (Cards | Ledger)
+│   │   ├── accountant/page.tsx   # Read-Only 7-Tab Dedicated Accountant Workbench (Client Books)
 │   │   ├── developments/page.tsx # Ground-Up Clusters, Infill & Subdivision Command Center
 │   │   ├── flips/page.tsx        # Buy-and-Flip Renovation Command Center
 │   │   ├── rentals/page.tsx      # Multi-Let Rental Portfolio, Groups & Delegation
@@ -261,11 +269,13 @@ npm run build
 │   │   ├── privacy/page.tsx      # POPIA Privacy Policy & Data Governance
 │   │   ├── deal-room/[token]/    # POPIA-Masked External Development Deal Room
 │   │   ├── invite/[token]/       # POPIA-Minimized Property Manager Invite Portal
+│   │   ├── invite/accountant/[token]/ # POPIA-Minimized External Accountant Invite Portal
 │   │   └── statement/[lease_id]/ # Public Tokenized Tenant Statement Viewer
 │   ├── components/               # Tier 3: Modular Component Trees & Modals
 │   │   ├── dashboard/            # KPI strips, allocation graphs, tax widgets
 │   │   ├── analyzer/             # Underwriting cards, BatchDealScoutModal, scorecards, input forms
 │   │   ├── auctions/             # AuctionListingCard, AuctionListingLedger
+│   │   ├── accountant/           # AccountantWorkbenchClient, ExportsMenu, InviteClient, AccessCard, QueriesDrawer, RaiseQueryModal & 7 tabs
 │   │   ├── developments/         # KpiBanner, Inventory tab, Cost stack tab, Approvals tab, Finance tab
 │   │   ├── flips/                # BOQ tables, phase checklists, delay matrix, exit modal
 │   │   ├── mandates/             # CommissionInvoiceModal, BulkCommissionInvoiceModal, CommissionInvoicePrintModal, ManagerCommissionLedgerDrawer, OwnerMandateActivityDrawer, NotifyOwnerModal
@@ -281,9 +291,12 @@ npm run build
 │   │   └── rentals/              # useRentalPortfolio, useRentalModalState, useDirectPdfUpload
 │   ├── lib/
 │   │   ├── proposalCopy.ts           # Inline proposal override sanitization, counts & defaults
+│   │   ├── accountant/               # projectAccountantClientSnapshot.ts (defense-in-depth POPIA sanitizer)
 │   │   ├── auctions/                 # auctionDirectory.ts & auctionListingMapper.ts (GPW Legal B feed & clean draft handoff)
 │   │   ├── calculations/             # Tier 4: Pure 100% Deterministic ZAR Engines
 │   │   │   ├── agencyCommission.ts   # Commission, 15% SA VAT & trust vs owner-direct split
+│   │   │   ├── accountantWorkbench.ts # Accountant workbench snapshot filtering, SA tax-year & KPI helpers
+│   │   │   ├── taxEntityNormalization.ts # Tax entity bucketing & unlinked facility partitioning
 │   │   │   ├── batchDealTriage.ts    # 6-channel Buy-Box triage engine for Batch Deal Scout
 │   │   │   ├── entityLinks.ts        # Shared cross-module funding/deal link predicates
 │   │   │   ├── fundingBalances.ts    # Canonical drawn/undrawn balances & debt eligibility
@@ -315,6 +328,7 @@ npm run build
 │   │   │   ├── utils/            # taskSync.ts (Acyclic leaf synchronization utility)
 │   │   │   ├── initialData.ts    # Refreshed Dec 2026-2027 portfolio seed fixtures (checked by initialDataIntegrity.test.ts)
 │   │   │   ├── useManagedRentalsStore.ts # Isolated, non-persisted cloud-only manager store
+│   │   │   ├── useAccountantWorkbenchStore.ts # Isolated, non-persisted cloud-only accountant store
 │   │   │   └── usePortfolioStore.ts # Central store facade
 │   │   ├── export/               # CSV, Excel, GL Journal, SARS ITR12, portfolioJsonBackup.ts & RFC 5545 .ics exporters
 │   │   ├── import/               # Excel/CSV & batchDealImport.ts (14-column Batch Deal Scout template)
@@ -323,6 +337,7 @@ npm run build
 │   │   └── utils/                # urlSanitizer.ts, saDate.ts (SAST UTC+2 date parsing)
 │   └── types/                    # Canonical TypeScript interfaces & domain models
 │       ├── index.ts              # Core system types
+│       ├── accountant.ts         # Accountant engagement, query, activity & snapshot types
 │       └── supabase.ts           # Generated Supabase database schema types
 ├── e2e/                          # Playwright end-to-end integration specifications
 ├── scripts/                      # syncAuctionsFromSheet.mjs & auditZeroMathAndEmojis.mjs

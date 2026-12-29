@@ -14,7 +14,12 @@ const APP_DIR = path.resolve(__dirname, '../../../app');
 
 function pageSourceFor(route: string): string {
   const rel = route === '/' ? 'page.tsx' : path.join(route.replace(/^\//, ''), 'page.tsx');
-  return fs.readFileSync(path.join(APP_DIR, rel), 'utf8');
+  const pageSource = fs.readFileSync(path.join(APP_DIR, rel), 'utf8');
+  if (route === '/settings') {
+    const accountantCardPath = path.resolve(APP_DIR, '../components/accountant/OwnerAccountantAccessCard.tsx');
+    return `${pageSource}\n${fs.readFileSync(accountantCardPath, 'utf8')}`;
+  }
+  return pageSource;
 }
 
 const allFeatures = GET_STARTED_STAGES.flatMap((s) => s.modules.flatMap((m) => m.features));
@@ -216,6 +221,28 @@ describe('Get Started content integrity', () => {
 
     expect(GO_LIVE_STEP.proTip).not.toContain('Supabase');
     expect(GO_LIVE_STEP.proTip).toContain('real-time background cloud sync');
+  });
+
+  it('documents Share Read-Only Books with Your Accountant in Step 5 Dashboard without vendor jargon or em dashes', () => {
+    const dashboardMod = GET_STARTED_STAGES[5].modules.find((m) => m.id === 'dashboard');
+    expect(dashboardMod).toBeDefined();
+    const acctCard = dashboardMod!.features.find((f) => f.id === 'dashboard-accountant-workbench');
+    expect(acctCard).toBeDefined();
+    expect(acctCard!.title).toBe('Share Read-Only Books with Your Accountant');
+    expect(acctCard!.href).toBe('/settings#settings-accountant');
+
+    const text = [
+      acctCard!.title,
+      acctCard!.summary,
+      ...acctCard!.howTo,
+      acctCard!.proTip,
+    ].join(' ');
+    expect(text).toContain('Accountant Access');
+    expect(text).toContain('Client Books');
+    expect(text).toContain('Accountant Queries');
+    expect(text).toContain('Export Audit Log');
+    expect(text).not.toMatch(/\b(Supabase|Zustand|Resend)\b/i);
+    expect(text).not.toContain('—');
   });
 });
 

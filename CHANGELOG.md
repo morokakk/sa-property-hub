@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.10.0 — Dedicated Accountant Workbench (Client Books)] - 2026-12-29
+
+### Added
+- **Dedicated Accountant Workbench (`/accountant` — Client Books)**: Table-first, strictly read-only 7-tab financial workspace (`Overview & Tax Profile`, `Rentals & GL`, `Flips & BOQs`, `Developments`, `Funding & Debt`, `Commissions`, `Queries`), Client Switcher, SA Tax Year selector (`FY2027`, `FY2026`, `FY2025`), and normalized Tax Entity Filter (`Company (27%)`, `Individual`, `Trust`, `Pre-Tax`, plus `"Portfolio / Unlinked Facilities"`). Conditional `Client Books` Sidebar link renders only when authenticated with incoming accountant engagements.
+- **1:1 Engagement Invites, Allow-List RPC & POPIA Minimization**: Owner **Accountant Access** card in `/settings` Tab 2 (`src/components/accountant/OwnerAccountantAccessCard.tsx` with `Allow Accounting Exports` toggle and optional `Ongoing` / `90 Days` / `1 Year` expiry), dedicated `/invite/accountant/[token]` onboarding portal (`robots: { index: false, follow: false }`), standalone non-persisted `src/lib/store/useAccountantWorkbenchStore.ts` (reset across all 4 sign-out / cross-user switch hooks), and user-JWT `SECURITY DEFINER` RPC boundary (`supabase/migrations/20270102_accountant_workbench.sql` + `supabase/migrations/20270103_fix_accountant_rpc_jsonb_arg_limit.sql`) with zero direct `SELECT` RLS on core financial tables. `get_accountant_client_portfolio` and runtime sanitizer `projectAccountantClientSnapshot.ts` strip unbought `/analyzer` pipeline deals, BYOK API keys, private notes, `drive_vault` URLs, tenant contacts/vetting, and bank account numbers.
+- **Prior-FY Tax & GL Journal Parity + Server-Audited Exports**: Strict SA tax-year (`1 Mar - 28/29 Feb`) scoping and overlapping `Sold` property inclusion/pro-rating in `exportITR12TaxReport` (`src/lib/export/excelExport.ts`), clamped `referenceToday` bond amortisation rollback in `buildAccountantJournalRows` (`src/lib/export/csvExport.ts`), `includePipeline: false` option on `exportPortfolioToExcel` / `buildPortfolioWorkbook`, and server-verified `accountant_log_export_event` audit logging before every client download (never offering `.json` backups or tenant statements).
+- **Query Feedback Loop, Expiry Deadlines & `/privacy` POPIA Update**: Context-anchored `RaiseAccountantQueryModal.tsx` (with persistent rate-limited Resend email ping), conditional `TopHeader` dynamically loaded `<OwnerAccountantQueriesDrawer />` (`Open Queries`, `Cleared`, `Export Audit Log`), deduplicated 1-click **Add to `/tasks`** (`task-acct-query-*`, intentionally excluded from `AUTO_SYNCED_TASK_PREFIXES`), optional 30-day expiry reminders (`task-accountant-expiry-*` in `src/lib/store/utils/taskSync.ts` + `UpcomingDeadlines.tsx`), multi-segment PostHog `/invite/accountant/<token>` URL scrubbing (`src/lib/analytics/posthogClient.ts`), read-only invoice print polish (`CommissionInvoicePrintModal.tsx` `isAccountantReadOnly` + 2-decimal prime rate in `OverviewTaxProfileTab.tsx`), and External Accountant Authorized Operator POPIA disclosures in `src/app/privacy/page.tsx`.
+
+### Fixed
+- **PostgreSQL 100-Argument Limit Hotfix (`20270103_fix_accountant_rpc_jsonb_arg_limit.sql`)**: Split large `jsonb_build_object(...)` calls inside `public.get_accountant_client_portfolio` into `||`-concatenated chunks well under PostgreSQL's `FUNC_MAX_ARGS` (100-arg) cap, resolving `54023` errors on live `/accountant` loads.
+- **Settings Nested-`<form>` Hydration Fix**: Replaced the nested `<form>` inside `OwnerAccountantAccessCard.tsx` (mounted inside `/settings`'s main `<form>`) with a valid container to eliminate React hydration errors.
+
+### Verified
+- `node scripts/auditZeroMathAndEmojis.mjs`: `0` math violations, `0` emoji violations.
+- `npx tsc --noEmit`: Exited with code `0`.
+- `npx vitest run --maxWorkers=4` + `modalBackdropDismiss.test.ts`: `200/200` test files passed (`2,114/2,114` tests passed).
+
 ## [v2.9.3 — Financial Consolidation, Security Hardening & Analyzer Parity] - 2026-12-27
 
 ### Security & Cloud Sync Hardening (Clean-Sweep Batches 1–2)
