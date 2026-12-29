@@ -20,6 +20,12 @@ import {
 import { listCommissionInvoices } from '@/app/actions/commissionInvoices';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { syncMandateExpiryTasks } from '@/lib/store/utils/taskSync';
+import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
+import { isStockDemoState } from '@/lib/db/migrateToCloud';
+
+// Monotonic guard preventing stale async responses from resurrecting data after
+// sign-out or direct cross-user switches (mirrors useAccountantWorkbenchStore).
+let managedResetEpoch = 0;
 
 function countUnreadOwnerItems(
   activity: MandateNotificationItem[],
@@ -93,12 +99,14 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
   ...INITIAL_MANAGED_STATE,
 
   fetchManagedPortfolio: async (accessToken: string) => {
+    const epoch = managedResetEpoch;
     set({ isLoading: true, error: null });
     try {
       const [propsRes, mandatesRes] = await Promise.all([
         fetchManagedProperties(accessToken),
         listIncomingMandates(accessToken),
       ]);
+      if (epoch !== managedResetEpoch) return;
 
       const nextError = !propsRes.success
         ? propsRes.error || 'Failed to load managed properties.'
@@ -117,6 +125,7 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
             : state.lastFetchedAt,
       }));
     } catch (err: any) {
+      if (epoch !== managedResetEpoch) return;
       set({
         isLoading: false,
         error: err?.message || 'Failed to load managed portfolio.',
@@ -125,9 +134,11 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
   },
 
   fetchOwnerMandates: async (accessToken: string, propertyId?: string) => {
+    const epoch = managedResetEpoch;
     set({ isLoading: true, error: null });
     try {
       const res = await listOwnerMandates(accessToken, propertyId);
+      if (epoch !== managedResetEpoch) return;
       if (!res.success) {
         set({
           isLoading: false,
@@ -141,19 +152,23 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
         error: null,
         lastFetchedAt: new Date().toISOString(),
       });
-      // Sync 30-day Expiring Mandate alerts into owner tasks only when tasks actually change
-      if (!propertyId) {
+      // Sync 30-day Expiring Mandate alerts into owner tasks only for authenticated
+      // non-demo sessions so we never poison isStockDemoState or resurrect tasks post-sign-out.
+      if (!propertyId && epoch === managedResetEpoch && useCloudSyncStore.getState().isAuthenticated) {
         const portfolioState = usePortfolioStore.getState();
-        const nextTasks = syncMandateExpiryTasks(
-          portfolioState.tasks,
-          res.mandates,
-          portfolioState.rentals
-        );
-        if (nextTasks !== portfolioState.tasks) {
-          usePortfolioStore.setState({ tasks: nextTasks });
+        if (!isStockDemoState(portfolioState)) {
+          const nextTasks = syncMandateExpiryTasks(
+            portfolioState.tasks,
+            res.mandates,
+            portfolioState.rentals
+          );
+          if (nextTasks !== portfolioState.tasks) {
+            usePortfolioStore.setState({ tasks: nextTasks });
+          }
         }
       }
     } catch (err: any) {
+      if (epoch !== managedResetEpoch) return;
       set({
         isLoading: false,
         error: err?.message || 'Failed to load owner mandates.',
@@ -162,12 +177,14 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
   },
 
   fetchOwnerActivity: async (accessToken: string) => {
+    const epoch = managedResetEpoch;
     set({ isLoadingActivity: true });
     try {
       const [activityRes, invoicesRes] = await Promise.all([
         listOwnerMandateActivity(accessToken),
         listCommissionInvoices({ role: 'owner', accessToken }),
       ]);
+      if (epoch !== managedResetEpoch) return;
 
       const nextError = !activityRes.success
         ? activityRes.error || 'Failed to load manager activity.'
@@ -189,6 +206,7 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
         };
       });
     } catch (err: any) {
+      if (epoch !== managedResetEpoch) return;
       set({
         isLoadingActivity: false,
         error: err?.message || 'Failed to load manager activity.',
@@ -197,9 +215,11 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
   },
 
   fetchManagerCommissionInvoices: async (accessToken: string) => {
+    const epoch = managedResetEpoch;
     set({ isLoadingInvoices: true });
     try {
       const res = await listCommissionInvoices({ role: 'manager', accessToken });
+      if (epoch !== managedResetEpoch) return;
       if (!res.success) {
         set({
           isLoadingInvoices: false,
@@ -212,6 +232,7 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
         isLoadingInvoices: false,
       });
     } catch (err: any) {
+      if (epoch !== managedResetEpoch) return;
       set({
         isLoadingInvoices: false,
         error: err?.message || 'Failed to load commission invoices.',
@@ -262,8 +283,12 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
     const cleanIds = ids.map((id) => id.trim()).filter(Boolean);
     if (cleanIds.length === 0) return { success: true };
 
+    const epoch = managedResetEpoch;
     try {
       const res = await markMandateNotificationsRead(cleanIds, accessToken);
+      if (epoch !== managedResetEpoch) {
+        return { success: false, error: 'Session changed.' };
+      }
       if (!res.success) {
         return { success: false, error: res.error || 'Failed to acknowledge alert.' };
       }
@@ -281,6 +306,9 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
       });
       return { success: true };
     } catch (err: any) {
+      if (epoch !== managedResetEpoch) {
+        return { success: false, error: 'Session changed.' };
+      }
       return { success: false, error: err?.message || 'Failed to acknowledge alert.' };
     }
   },
@@ -350,6 +378,7 @@ export const useManagedRentalsStore = create<ManagedRentalsStoreState>((set) => 
   },
 
   resetManagedPortfolio: () => {
+    managedResetEpoch += 1;
     set({ ...INITIAL_MANAGED_STATE });
   },
 }));
