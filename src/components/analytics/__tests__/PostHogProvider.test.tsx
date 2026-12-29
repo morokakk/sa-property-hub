@@ -374,4 +374,34 @@ describe('PostHogProvider Client-Side Telemetry & POPIA Privacy Masking', () => 
     );
     expect(scrubbed?.properties.$title).toBe('Mandate Invitation Portal (Redacted)');
   });
+
+  it('scrubs multi-segment capability tokens on /invite/accountant/<token> without leaking token', () => {
+    const rawEvent = {
+      uuid: 'evt-acct-invite-1',
+      event: '$pageview',
+      properties: {
+        $current_url: 'https://moremelaproperties.co.za/invite/accountant/secret9876543210abcdef?ref=mail',
+        $pathname: '/invite/accountant/secret9876543210abcdef',
+        $prev_pageview_pathname: '/invite/accountant/prevtoken12345',
+        $referrer: 'https://moremelaproperties.co.za/invite/accountant/secret9876543210abcdef',
+        $title: 'Accountant Engagement for Moremela Holdings',
+      },
+    } as unknown as CaptureResult;
+
+    const scrubbed = posthogBeforeSend(rawEvent);
+
+    expect(scrubbed).not.toBeNull();
+    expect(scrubbed?.properties.$current_url).toBe(
+      'https://moremelaproperties.co.za/invite/accountant/[redacted_token]?ref=mail'
+    );
+    expect(scrubbed?.properties.$pathname).toBe('/invite/accountant/[redacted_token]');
+    expect(scrubbed?.properties.$prev_pageview_pathname).toBe(
+      '/invite/accountant/[redacted_token]'
+    );
+    expect(scrubbed?.properties.$referrer).toBe(
+      'https://moremelaproperties.co.za/invite/accountant/[redacted_token]'
+    );
+    expect(scrubbed?.properties.$title).toBe('Accountant Invitation Portal (Redacted)');
+    expect(JSON.stringify(scrubbed)).not.toContain('secret9876543210abcdef');
+  });
 });

@@ -595,6 +595,13 @@ export const SA_GL_ACCOUNT_MAP = {
 
 export interface AccountantJournalOptions {
   ownerCommissionInvoices?: ReadonlyArray<CommissionInvoiceItem>;
+  /**
+   * Optional "today" reference date used to roll `outstandingBondBalanceZAR` back
+   * when exporting a prior closed SA tax year (e.g., `asOf = 2026-02-28`, `referenceToday = new Date()`).
+   * Clamped so same-month or future `asOf` dates never roll backward negatively.
+   * When omitted, preserves legacy behavior anchoring `outstandingBondBalanceZAR` at `asOf`.
+   */
+  referenceToday?: Date;
 }
 
 type GlKey = keyof typeof SA_GL_ACCOUNT_MAP;
@@ -681,7 +688,8 @@ function getTaxYearToDateMonths(asOf: Date): string[] {
 function buildPropertyJournalLines(
   p: RentalProperty,
   months: string[],
-  ownerCommissionInvoices?: ReadonlyArray<CommissionInvoiceItem>
+  ownerCommissionInvoices?: ReadonlyArray<CommissionInvoiceItem>,
+  referenceToday?: Date
 ): JournalLine[] {
   const lines: JournalLine[] = [];
   const asOfIdx = months.length - 1;
@@ -756,6 +764,15 @@ function buildPropertyJournalLines(
   const openingBalances: number[] = new Array(months.length).fill(0);
   if (canSplitBond) {
     let bal = B0;
+    if (referenceToday && months.length > 0) {
+      const [asOfY, asOfM] = months[asOfIdx].split('-').map(Number);
+      const refY = referenceToday.getFullYear();
+      const refM = referenceToday.getMonth() + 1;
+      const rollbackMonths = Math.max(0, (refY - asOfY) * 12 + (refM - asOfM));
+      for (let step = 0; step < rollbackMonths; step++) {
+        bal = (bal + P + extraP) / (1 + monthlyRate);
+      }
+    }
     for (let idx = asOfIdx; idx >= 0; idx--) {
       openingBalances[idx] = bal;
       bal = (bal + P + extraP) / (1 + monthlyRate);
@@ -946,7 +963,12 @@ export function buildAccountantJournalRows(
     const title = p.title || p.address || p.id;
     const slug = slugifyRef(title);
     const groups = new Map<string, JournalLine[]>();
-    buildPropertyJournalLines(p, months, options?.ownerCommissionInvoices).forEach((line) => {
+    buildPropertyJournalLines(
+      p,
+      months,
+      options?.ownerCommissionInvoices,
+      options?.referenceToday
+    ).forEach((line) => {
       const gk = `${line.basis}|${line.date}`;
       const list = groups.get(gk) || [];
       list.push(line);

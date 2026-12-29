@@ -680,5 +680,41 @@ describe('Accountant GL Journal export', () => {
       expect(commRows.every((r) => r.taxType === 'No VAT')).toBe(true);
       expect(commRows.every((r) => r.amount === 1500)).toBe(true);
     });
+
+    it('rolls bond amortisation back from referenceToday for closed prior SA tax year and clamps when referenceToday <= asOf', () => {
+      const prop = makeRental({
+        id: 'r-rollback',
+        title: 'Closed FY2026 Unit',
+        outstandingBondBalanceZAR: 800_000,
+        bondInterestRatePercent: 11.5,
+        monthlyBondPaymentZAR: 9_000,
+      });
+
+      const asOfClosedFy2026 = new Date(2026, 1, 28); // Feb 2026 (FY2026)
+      const refTodayDec2026 = new Date(2026, 11, 29); // Dec 2026 (+10 months later)
+
+      const rolledRows = buildAccountantJournalRows([prop], asOfClosedFy2026, {
+        referenceToday: refTodayDec2026,
+      });
+      const unrolledRows = buildAccountantJournalRows([prop], asOfClosedFy2026);
+
+      const febRolledInt = rolledRows.find(
+        (r) => r.account === 'Bond Interest Expense' && r.date === '2026-02-28'
+      )!;
+      const febUnrolledInt = unrolledRows.find(
+        (r) => r.account === 'Bond Interest Expense' && r.date === '2026-02-28'
+      )!;
+      // Rolling back from Dec 2026 to Feb 2026 yields a higher historical bond balance & higher interest
+      expect(febRolledInt.amount).toBeGreaterThan(febUnrolledInt.amount);
+
+      // Clamp: passing an earlier referenceToday must NOT roll negatively (must match unrolled)
+      const clampedRows = buildAccountantJournalRows([prop], asOfClosedFy2026, {
+        referenceToday: new Date(2025, 11, 1),
+      });
+      const febClampedInt = clampedRows.find(
+        (r) => r.account === 'Bond Interest Expense' && r.date === '2026-02-28'
+      )!;
+      expect(febClampedInt.amount).toBe(febUnrolledInt.amount);
+    });
   });
 });

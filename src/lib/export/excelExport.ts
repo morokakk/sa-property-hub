@@ -36,6 +36,7 @@ import {
   resolveManagedOwnerLabel,
   summarizeManagerCommissionLedger,
 } from '@/lib/calculations/agencyCommission';
+import { parseSaDateToISO } from '@/lib/utils/saDate';
 
 export interface ExportPortfolioData {
   rentals: RentalProperty[];
@@ -46,6 +47,7 @@ export interface ExportPortfolioData {
   suppliers?: LocalSupplier[];
   summary: PortfolioSummary;
   investorProfile?: InvestorProfile;
+  includePipeline?: boolean;
 }
 
 type ExcelCellObject = {
@@ -92,6 +94,7 @@ export function buildAssumptionsAndGuideSheet(
     suppliers = [],
     summary,
     investorProfile,
+    includePipeline = true,
   } = data;
 
   const investorName =
@@ -178,11 +181,15 @@ export function buildAssumptionsAndGuideSheet(
     ['Active Rental Properties', countCell(activeRentals), rentalsNote],
     ['Active Buy & Flip Projects', countCell(activeFlips), flipsNote],
     ['Active Developments', countCell(activeDevs), devsNote],
-    [
-      'Pipeline Deals',
-      countCell(pipelineDeals),
-      `${opportunities.length} total deals on Pipeline Deals tab`,
-    ],
+    ...(includePipeline
+      ? [
+          [
+            'Pipeline Deals',
+            countCell(pipelineDeals),
+            `${opportunities.length} total deals on Pipeline Deals tab`,
+          ] as SheetCellValue[],
+        ]
+      : []),
     ['Active Private Funding Facilities', countCell(activeFunding), fundingNote],
     ['Suppliers & Contractors', countCell(suppliersCount), 'Entries on Suppliers tab'],
     [],
@@ -288,11 +295,15 @@ export function buildAssumptionsAndGuideSheet(
       'Active Portfolio',
       'Trusted building merchants, contractors, CoC/NHBRC accreditation, and trade discount terms',
     ],
-    [
-      'Pipeline Deals',
-      'Growth & Capital',
-      'Screened acquisition opportunities, Day-1 cash required, yields, flip profits, and pass/promote status',
-    ],
+    ...(includePipeline
+      ? [
+          [
+            'Pipeline Deals',
+            'Growth & Capital',
+            'Screened acquisition opportunities, Day-1 cash required, yields, flip profits, and pass/promote status',
+          ] as SheetCellValue[],
+        ]
+      : []),
     [
       'Private Funding',
       'Growth & Capital',
@@ -355,6 +366,7 @@ export function buildPortfolioWorkbook(
     suppliers = [],
     summary,
     investorProfile,
+    includePipeline = true,
   } = data;
   const wb = XLSX.utils.book_new();
 
@@ -947,47 +959,49 @@ export function buildPortfolioWorkbook(
     ];
   });
 
-  const wsOpp = XLSX.utils.aoa_to_sheet([oppHeaders, ...oppData]);
-  wsOpp['!cols'] = [
-    { wch: 28 }, // Deal Title
-    { wch: 30 }, // Address
-    { wch: 16 }, // City
-    { wch: 16 }, // Province
-    { wch: 20 }, // Source Channel
-    { wch: 24 }, // Property Type
-    { wch: 14 }, // Strategy
-    { wch: 10 }, // Units
-    { wch: 16 }, // Floor Area
-    { wch: 18 }, // Status
-    { wch: 26 }, // Pass Reason
-    { wch: 22 }, // Open Market Value
-    { wch: 24 }, // Purchase Price
-    { wch: 20 }, // Built-In Equity
-    { wch: 18 }, // Built-In Equity %
-    { wch: 18 }, // Rehab Capex
-    { wch: 22 }, // Communal Services
-    { wch: 24 }, // VAT-Inclusive Developer Sale
-    { wch: 16 }, // Loan Term
-    { wch: 24 }, // Extra Monthly Payment
-    { wch: 16 }, // Refinance LTV
-    { wch: 22 }, // Tenant Placement Fee
-    { wch: 24 }, // Annual SPV Admin Fee
-    { wch: 18 }, // Transfer Duty
-    { wch: 20 }, // Conveyancing Fee
-    { wch: 18 }, // Auctioneer Fee
-    { wch: 22 }, // Municipal Arrears
-    { wch: 24 }, // Day-1 Capital Required
-    { wch: 16 }, // Gross Yield
-    { wch: 22 }, // Net Monthly Cashflow
-    { wch: 22 }, // Projected Flip Profit
-    { wch: 18 }, // Projected Flip ROI
-    { wch: 22 }, // Projected Dev TDC
-    { wch: 22 }, // Projected Dev GDV
-    { wch: 20 }, // Projected Dev POC
-    { wch: 34 }, // Zoning Summary
-    { wch: 22 }, // PIE Act Occupancy Status
-  ];
-  XLSX.utils.book_append_sheet(wb, wsOpp, 'Pipeline Deals');
+  if (includePipeline) {
+    const wsOpp = XLSX.utils.aoa_to_sheet([oppHeaders, ...oppData]);
+    wsOpp['!cols'] = [
+      { wch: 28 }, // Deal Title
+      { wch: 30 }, // Address
+      { wch: 16 }, // City
+      { wch: 16 }, // Province
+      { wch: 20 }, // Source Channel
+      { wch: 24 }, // Property Type
+      { wch: 14 }, // Strategy
+      { wch: 10 }, // Units
+      { wch: 16 }, // Floor Area
+      { wch: 18 }, // Status
+      { wch: 26 }, // Pass Reason
+      { wch: 22 }, // Open Market Value
+      { wch: 24 }, // Purchase Price
+      { wch: 20 }, // Built-In Equity
+      { wch: 18 }, // Built-In Equity %
+      { wch: 18 }, // Rehab Capex
+      { wch: 22 }, // Communal Services
+      { wch: 24 }, // VAT-Inclusive Developer Sale
+      { wch: 16 }, // Loan Term
+      { wch: 24 }, // Extra Monthly Payment
+      { wch: 16 }, // Refinance LTV
+      { wch: 22 }, // Tenant Placement Fee
+      { wch: 24 }, // Annual SPV Admin Fee
+      { wch: 18 }, // Transfer Duty
+      { wch: 20 }, // Conveyancing Fee
+      { wch: 18 }, // Auctioneer Fee
+      { wch: 22 }, // Municipal Arrears
+      { wch: 24 }, // Day-1 Capital Required
+      { wch: 16 }, // Gross Yield
+      { wch: 22 }, // Net Monthly Cashflow
+      { wch: 22 }, // Projected Flip Profit
+      { wch: 18 }, // Projected Flip ROI
+      { wch: 22 }, // Projected Dev TDC
+      { wch: 22 }, // Projected Dev GDV
+      { wch: 20 }, // Projected Dev POC
+      { wch: 34 }, // Zoning Summary
+      { wch: 22 }, // PIE Act Occupancy Status
+    ];
+    XLSX.utils.book_append_sheet(wb, wsOpp, 'Pipeline Deals');
+  }
 
   // -------------------------------------------------------------
   // Sheet 7: Private Funding
@@ -1240,51 +1254,115 @@ export async function exportITR12TaxReport(
   let totalDeductionsAll = 0;
   let totalNetTaxable = 0;
 
-  const activeRentals = (rentals || []).filter((r) => r.status !== 'Sold');
-  const dataRows = activeRentals.map((r) => {
+  const fyEndYear = Number(fyKey.slice(2));
+  const fyStartYear = fyEndYear - 1;
+  const fyStartIso = `${fyStartYear}-03-01`;
+  const isFyLeapYear = (fyEndYear % 4 === 0 && fyEndYear % 100 !== 0) || fyEndYear % 400 === 0;
+  const fyEndIso = `${fyEndYear}-02-${isFyLeapYear ? '29' : '28'}`;
+  const fyMonthKeys: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const calMonth = (2 + i) % 12; // 2 = March (0-indexed)
+    const calYear = 2 + i >= 12 ? fyEndYear : fyStartYear;
+    fyMonthKeys.push(`${calYear}-${String(calMonth + 1).padStart(2, '0')}`);
+  }
+
+  // Include rentals whose ownership window overlaps [fyStartIso, fyEndIso].
+  // Guardrail #1: missing/empty/unparseable purchaseDate is treated as owned prior to fyStart
+  // so legacy records are never silently dropped.
+  const overlappingRentals = (rentals || [])
+    .map((r) => {
+      const purchaseIso = parseSaDateToISO(r.purchaseDate);
+      const soldIso = r.status === 'Sold' ? parseSaDateToISO(r.soldDate) : null;
+
+      if (purchaseIso && purchaseIso > fyEndIso) {
+        return null;
+      }
+      if (r.status === 'Sold') {
+        if (!soldIso || soldIso < fyStartIso) {
+          return null;
+        }
+      }
+
+      const purchaseMonth = purchaseIso ? purchaseIso.slice(0, 7) : null;
+      const soldMonth = r.status === 'Sold' && soldIso ? soldIso.slice(0, 7) : null;
+      const ownedMonths = fyMonthKeys.filter((mk) => {
+        if (purchaseMonth && mk < purchaseMonth) return false;
+        if (soldMonth && mk > soldMonth) return false;
+        return true;
+      }).length;
+
+      if (ownedMonths <= 0) return null;
+      return { rental: r, monthsOwnedInFy: Math.min(12, Math.max(1, ownedMonths)) };
+    })
+    .filter((entry): entry is { rental: RentalProperty; monthsOwnedInFy: number } => entry !== null);
+
+  const dataRows = overlappingRentals.map(({ rental: r, monthsOwnedInFy }) => {
     const isFreehold = r.propertyType === 'Freehold House';
     const cashflow = calculateRentalCashflow(r);
+    const prorationRatio = monthsOwnedInFy / 12;
 
-    // Transactions actuals vs annual baseline fallback
-    const tx = r.transactions || [];
-    const getTxAmount = (cat: string) => tx.filter((t) => t.category === cat).reduce((s, t) => s + (t.amountZAR || 0), 0);
+    // Transactions strictly scoped to [fyStartIso, fyEndIso] vs pro-rated budget fallback
+    const txInFy = (r.transactions || []).filter((t) => {
+      const txIso = parseSaDateToISO(t.date);
+      if (!txIso) return false;
+      return txIso >= fyStartIso && txIso <= fyEndIso;
+    });
+    const getTxAmount = (cat: string) =>
+      txInFy.filter((t) => t.category === cat).reduce((s, t) => s + (t.amountZAR || 0), 0);
 
-    const grossRent = getTxAmount('gross_rent') || (cashflow.grossRentZAR * 12);
-    const ancillaryIncome = (r.ancillaryIncomes || []).reduce((s, a) => s + (a.monthlyRentZAR || 0), 0) * 12;
-    const rates = getTxAmount('rates_taxes') || ((r.monthlyRatesTaxesZAR || 0) * 12);
-    const levies = isFreehold ? 0 : (getTxAmount('levies') || ((r.monthlyLeviesZAR || 0) * 12));
+    const grossRent = getTxAmount('gross_rent') || (cashflow.grossRentZAR * monthsOwnedInFy);
+    const ancillaryIncome =
+      (r.ancillaryIncomes || []).reduce((s, a) => s + (a.monthlyRentZAR || 0), 0) * monthsOwnedInFy;
+    const rates = getTxAmount('rates_taxes') || ((r.monthlyRatesTaxesZAR || 0) * monthsOwnedInFy);
+    const levies = isFreehold ? 0 : (getTxAmount('levies') || ((r.monthlyLeviesZAR || 0) * monthsOwnedInFy));
 
     // Section 11(a): interest only
     const bondInterest = getTxAmount('bond_interest') || (
       (r.outstandingBondBalanceZAR && r.bondInterestRatePercent)
-        ? Math.round(r.outstandingBondBalanceZAR * (r.bondInterestRatePercent / 100))
+        ? Math.round(r.outstandingBondBalanceZAR * (r.bondInterestRatePercent / 100) * prorationRatio)
         : 0
     );
 
     const propOwnerInvoices = ownerInvoicesByProp.get(r.id) || [];
     let agentFee: number;
     if (propOwnerInvoices.length > 0) {
-      const manualAgentInFy = tx.filter(
-        (t) =>
-          t.category === 'agent_commission' &&
-          getSaTaxYearKeyForBillingMonth((t.date || '').slice(0, 7)) === fyKey
+      const manualAgentInFy = txInFy.filter((t) => t.category === 'agent_commission');
+      const manualMonths = new Set(
+        manualAgentInFy.map((t) => (parseSaDateToISO(t.date) || '').slice(0, 7)).filter(Boolean)
       );
-      const manualMonths = new Set(manualAgentInFy.map((t) => (t.date || '').slice(0, 7)));
       const manualTotal = manualAgentInFy.reduce((s, t) => s + (t.amountZAR || 0), 0);
       const invoiceTotal = propOwnerInvoices
         .filter((inv) => !manualMonths.has((inv.metadata?.billingMonth || '').trim()))
         .reduce((s, inv) => s + (Number(inv.metadata?.totalCommissionInclVatZAR) || 0), 0);
       agentFee = roundZar2(manualTotal + invoiceTotal);
     } else {
-      agentFee = getTxAmount('agent_commission') || (cashflow.agencyCommissionZAR * 12);
+      agentFee = getTxAmount('agent_commission') || (cashflow.agencyCommissionZAR * monthsOwnedInFy);
     }
 
-    const insurance = isFreehold ? (getTxAmount('insurance') || (r.annualBuildingInsuranceZAR || 0)) : 0;
-    const repairs = getTxAmount('repairs_maintenance') || ((r.monthlyMaintenanceReserveZAR || 0) * 12);
-    const communalServices = (r.monthlyCommunalServicesZAR || 0) * 12;
-    const prepaidVending = (r.monthlyPrepaidVendingFeeZAR || 0) * 12;
-    const badDebts = (r.arrearsWriteOffs || []).reduce((sum, w) => sum + (w.amountZAR || 0), 0);
-    const sec13 = r.section13sexAnnualShieldZAR || 0;
+    const insurance = isFreehold
+      ? (getTxAmount('insurance') || Math.round((r.annualBuildingInsuranceZAR || 0) * prorationRatio))
+      : 0;
+    const repairs = getTxAmount('repairs_maintenance') || ((r.monthlyMaintenanceReserveZAR || 0) * monthsOwnedInFy);
+    const communalServices = (r.monthlyCommunalServicesZAR || 0) * monthsOwnedInFy;
+    const prepaidVending = (r.monthlyPrepaidVendingFeeZAR || 0) * monthsOwnedInFy;
+
+    // Bad debts strictly scoped to fyKey (allocation periodMonth when present, else write-off date)
+    const badDebts = roundZar2(
+      (r.arrearsWriteOffs || []).reduce((sum, w) => {
+        if (Array.isArray(w.allocations) && w.allocations.length > 0) {
+          const allocSum = w.allocations
+            .filter((a) => getSaTaxYearKeyForBillingMonth((a.periodMonth || '').trim()) === fyKey)
+            .reduce((s, a) => s + (Number(a.amountZAR) || 0), 0);
+          return sum + allocSum;
+        }
+        const wIso = parseSaDateToISO(w.date);
+        if (wIso && wIso >= fyStartIso && wIso <= fyEndIso) {
+          return sum + (Number(w.amountZAR) || 0);
+        }
+        return sum;
+      }, 0)
+    );
+    const sec13 = Math.round((r.section13sexAnnualShieldZAR || 0) * prorationRatio);
 
     const deductions =
       rates +

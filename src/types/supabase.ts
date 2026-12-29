@@ -14,6 +14,119 @@ export type Database = {
   }
   public: {
     Tables: {
+      accountant_engagements: {
+        Row: {
+          accountant_email: string
+          accountant_user_id: string | null
+          allow_exports: boolean
+          created_at: string
+          expires_at: string | null
+          firm_label: string | null
+          id: string
+          invite_token: string | null
+          owner_user_id: string
+          revoked_at: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          accountant_email: string
+          accountant_user_id?: string | null
+          allow_exports?: boolean
+          created_at?: string
+          expires_at?: string | null
+          firm_label?: string | null
+          id?: string
+          invite_token?: string | null
+          owner_user_id: string
+          revoked_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          accountant_email?: string
+          accountant_user_id?: string | null
+          allow_exports?: boolean
+          created_at?: string
+          expires_at?: string | null
+          firm_label?: string | null
+          id?: string
+          invite_token?: string | null
+          owner_user_id?: string
+          revoked_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      accountant_queries_and_activity: {
+        Row: {
+          actor_user_id: string
+          body: string | null
+          cleared_at: string | null
+          created_at: string
+          engagement_id: string
+          entity_id: string | null
+          entity_label: string | null
+          entity_type: string | null
+          id: string
+          kind: string
+          owner_replied_at: string | null
+          owner_reply: string | null
+          owner_user_id: string
+          payload: Json
+          status: string
+          tax_year: string | null
+          title: string
+        }
+        Insert: {
+          actor_user_id: string
+          body?: string | null
+          cleared_at?: string | null
+          created_at?: string
+          engagement_id: string
+          entity_id?: string | null
+          entity_label?: string | null
+          entity_type?: string | null
+          id?: string
+          kind: string
+          owner_replied_at?: string | null
+          owner_reply?: string | null
+          owner_user_id: string
+          payload?: Json
+          status?: string
+          tax_year?: string | null
+          title: string
+        }
+        Update: {
+          actor_user_id?: string
+          body?: string | null
+          cleared_at?: string | null
+          created_at?: string
+          engagement_id?: string
+          entity_id?: string | null
+          entity_label?: string | null
+          entity_type?: string | null
+          id?: string
+          kind?: string
+          owner_replied_at?: string | null
+          owner_reply?: string | null
+          owner_user_id?: string
+          payload?: Json
+          status?: string
+          tax_year?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accountant_queries_and_activity_engagement_id_fkey"
+            columns: ["engagement_id"]
+            isOneToOne: false
+            referencedRelation: "accountant_engagements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       auction_listings: {
         Row: {
           attorney_contact: string | null
@@ -1656,6 +1769,31 @@ export type Database = {
       }
     }
     Functions: {
+      accountant_clear_query: {
+        Args: { p_query_id: string }
+        Returns: Json
+      }
+      accountant_create_query: {
+        Args: {
+          p_body: string
+          p_engagement_id: string
+          p_entity_id: string | null
+          p_entity_label: string | null
+          p_entity_type: string
+          p_tax_year: string | null
+          p_title: string
+        }
+        Returns: Json
+      }
+      accountant_log_export_event: {
+        Args: {
+          p_engagement_id: string
+          p_entity_filter?: string | null
+          p_export_type: string
+          p_tax_year?: string | null
+        }
+        Returns: Json
+      }
       consume_rate_limit: {
         Args: {
           p_bucket_key: string
@@ -1667,6 +1805,39 @@ export type Database = {
           remaining: number
           retry_after_seconds: number
         }[]
+      }
+      get_accountant_client_portfolio: {
+        Args: { p_engagement_id: string }
+        Returns: Json
+      }
+      get_public_accountant_invite_preview: {
+        Args: { p_token: string }
+        Returns: Json
+      }
+      list_incoming_accountant_engagements: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      owner_log_accountant_engagement_audit: {
+        Args: {
+          p_body?: string | null
+          p_engagement_id: string
+          p_payload?: Json
+          p_title: string
+        }
+        Returns: Json
+      }
+      owner_reply_accountant_query: {
+        Args: { p_query_id: string; p_reply: string }
+        Returns: Json
+      }
+      respond_to_accountant_engagement: {
+        Args: {
+          p_decision: string
+          p_engagement_id: string
+          p_invite_token?: string | null
+        }
+        Returns: Json
       }
       get_managed_properties: {
         Args: Record<PropertyKey, never>

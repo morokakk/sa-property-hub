@@ -6,6 +6,7 @@ import TopHeader from '@/components/navigation/TopHeader';
 import PublishLinkGuidanceBanner from '@/components/rentals/PublishLinkGuidanceBanner';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
+import { useAccountantWorkbenchStore } from '@/lib/store/useAccountantWorkbenchStore';
 import { downscaleImage } from '@/lib/utils/imageDownscale';
 import {
   Settings,
@@ -657,6 +658,7 @@ function SettingsContent() {
   const handleSignOut = async () => {
     markSignedOut();
     useManagedRentalsStore.getState().resetManagedPortfolio();
+    useAccountantWorkbenchStore.getState().resetAccountantWorkbench();
     await supabase.auth.signOut();
     resetAnalyticsSession();
     syncAnalyticsStorageMode('local_only');

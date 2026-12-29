@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { calculateFlipMao, calculateRentalMao } from '../maoSolver';
 import { calculateDealMetrics } from '../propertyMetrics';
 
@@ -70,8 +70,8 @@ describe('MAO Solver Engine', () => {
       expect(resNegative.nonPurchaseCosts).toBe(250_000);
     });
 
-    it('satisfies property: monotonicity with respect to exit price', () => {
-      fc.assert(
+    it('satisfies property: monotonicity with respect to exit price', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 100_000, max: 10_000_000 }),
           fc.integer({ min: 1, max: 5_000_000 }),
@@ -98,8 +98,8 @@ describe('MAO Solver Engine', () => {
       );
     });
 
-    it('satisfies property: zero or negative exit price or negative capex returns 0 max bid', () => {
-      fc.assert(
+    it('satisfies property: zero or negative exit price or negative capex returns 0 max bid', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ max: 0 }),
           fc.integer({ min: -80, max: 100 }),
@@ -119,7 +119,7 @@ describe('MAO Solver Engine', () => {
       );
 
       // Property: negative rehabCost strictly returns 0
-      fc.assert(
+      await fc.assert(
         fc.property(
           fc.integer({ min: 100_000, max: 10_000_000 }),
           fc.integer({ min: 5, max: 50 }),
@@ -139,7 +139,7 @@ describe('MAO Solver Engine', () => {
       );
 
       // Property: negative holdingCost strictly returns 0
-      fc.assert(
+      await fc.assert(
         fc.property(
           fc.integer({ min: 100_000, max: 10_000_000 }),
           fc.integer({ min: 5, max: 50 }),
@@ -159,8 +159,8 @@ describe('MAO Solver Engine', () => {
       );
     });
 
-    it('satisfies property: total outlay invariant and profit equation', () => {
-      fc.assert(
+    it('satisfies property: total outlay invariant and profit equation', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 500_000, max: 15_000_000 }),
           fc.integer({ min: 5, max: 50 }),
@@ -292,8 +292,8 @@ describe('MAO Solver Engine', () => {
       expect(result.maxAllowablePrice).toBe(0);
     });
 
-    it('satisfies property: monotonicity with respect to monthly rent', () => {
-      fc.assert(
+    it('satisfies property: monotonicity with respect to monthly rent', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 5_000, max: 100_000 }),
           fc.integer({ min: 1, max: 50_000 }),
@@ -326,8 +326,8 @@ describe('MAO Solver Engine', () => {
       );
     });
 
-    it('satisfies property: zero or negative target yield returns 0 max price', () => {
-      fc.assert(
+    it('satisfies property: zero or negative target yield returns 0 max price', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 1_000, max: 100_000 }),
           fc.integer({ max: 0 }),
@@ -348,8 +348,8 @@ describe('MAO Solver Engine', () => {
       );
     });
 
-    it('satisfies property: NOI and operating expenses invariant', () => {
-      fc.assert(
+    it('satisfies property: NOI and operating expenses invariant', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 1_000, max: 100_000 }),
           fc.integer({ min: 0, max: 30 }),
@@ -378,8 +378,8 @@ describe('MAO Solver Engine', () => {
       );
     });
 
-    it('satisfies property: agency VAT always reduces or maintains max allowable price', () => {
-      fc.assert(
+    it('satisfies property: agency VAT always reduces or maintains max allowable price', async () => {
+      await fc.assert(
         fc.property(
           fc.integer({ min: 5_000, max: 100_000 }),
           fc.integer({ min: 1, max: 20 }),

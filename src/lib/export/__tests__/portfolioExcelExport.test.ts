@@ -703,4 +703,36 @@ describe('Portfolio Multi-Tab Excel Workbook Export', () => {
       URL.revokeObjectURL = originalRevokeObjectURL;
     }
   });
+
+  it('omits Pipeline Deals sheet and cover-sheet references when includePipeline is false', () => {
+    const summary = computePortfolioSummary({
+      rentals: INITIAL_RENTALS,
+      flips: INITIAL_FLIPS,
+      developments: INITIAL_DEVELOPMENTS,
+      opportunities: INITIAL_OPPORTUNITIES,
+      funding: INITIAL_FUNDING,
+      liquidCapitalReserve: 650_000,
+      investorProfile: INITIAL_INVESTOR_PROFILE,
+    });
+
+    const wb = buildPortfolioWorkbook(XLSX, {
+      rentals: INITIAL_RENTALS,
+      flips: INITIAL_FLIPS,
+      developments: INITIAL_DEVELOPMENTS,
+      opportunities: INITIAL_OPPORTUNITIES,
+      funding: INITIAL_FUNDING,
+      suppliers: [],
+      summary,
+      investorProfile: INITIAL_INVESTOR_PROFILE,
+      includePipeline: false,
+    });
+
+    expect(wb.SheetNames).not.toContain('Pipeline Deals');
+    const guideRows = XLSX.utils.sheet_to_json<(string | number)[]>(
+      wb.Sheets['Assumptions & Guide'],
+      { header: 1 }
+    );
+    const guideText = guideRows.flat().map((c) => String(c ?? '')).join(' | ');
+    expect(guideText).not.toContain('Pipeline Deals');
+  });
 });

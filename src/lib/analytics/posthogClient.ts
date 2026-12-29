@@ -14,7 +14,7 @@ import posthog, { type CaptureResult } from 'posthog-js';
 
 const STATEMENT_ROUTE_REGEX = /(\/statement\/)([^/?#]+)/gi;
 const DEAL_ROOM_ROUTE_REGEX = /(\/deal-room\/)([^/?#]+)/gi;
-const INVITE_ROUTE_REGEX = /(\/invite\/)([^/?#]+)/gi;
+const INVITE_ROUTE_REGEX = /(\/invite\/(?:accountant\/)?)([^/?#]+)/gi;
 
 const SENSITIVE_PROPERTY_KEYS = new Set([
   'name',
@@ -100,6 +100,16 @@ function isDealRoomPathname(pathname: unknown, currentUrl: unknown): boolean {
   return false;
 }
 
+function isAccountantInvitePathname(pathname: unknown, currentUrl: unknown): boolean {
+  if (typeof pathname === 'string' && /^\/invite\/accountant(\/|$)/i.test(pathname.trim())) {
+    return true;
+  }
+  if (typeof currentUrl === 'string' && /\/invite\/accountant\/[^/?#]+/i.test(currentUrl)) {
+    return true;
+  }
+  return false;
+}
+
 function isInvitePathname(pathname: unknown, currentUrl: unknown): boolean {
   if (typeof pathname === 'string' && /^\/invite(\/|$)/i.test(pathname.trim())) {
     return true;
@@ -117,7 +127,8 @@ export function posthogBeforeSend(event: CaptureResult | null): CaptureResult | 
 
   const isStatementRoute = isStatementPathname(props.$pathname, props.$current_url);
   const isDealRoomRoute = isDealRoomPathname(props.$pathname, props.$current_url);
-  const isInviteRoute = isInvitePathname(props.$pathname, props.$current_url);
+  const isAccountantInviteRoute = isAccountantInvitePathname(props.$pathname, props.$current_url);
+  const isInviteRoute = !isAccountantInviteRoute && isInvitePathname(props.$pathname, props.$current_url);
 
   // 1. Capability Token Redaction across URL/pathname/referrer properties
   if (typeof props.$current_url === 'string') {
@@ -138,6 +149,8 @@ export function posthogBeforeSend(event: CaptureResult | null): CaptureResult | 
     props.$title = 'Tenant Statement Portal (Redacted)';
   } else if (isDealRoomRoute) {
     props.$title = 'Development Deal Room Portal (Redacted)';
+  } else if (isAccountantInviteRoute) {
+    props.$title = 'Accountant Invitation Portal (Redacted)';
   } else if (isInviteRoute) {
     props.$title = 'Mandate Invitation Portal (Redacted)';
   }

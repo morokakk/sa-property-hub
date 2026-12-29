@@ -8,6 +8,7 @@ import { resetKnownHydratedManagerIds } from '@/lib/db/cloudSyncState';
 import { migrateToCloud, type CloudCollectionTable } from '@/lib/db/migrateToCloud';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
+import { useAccountantWorkbenchStore } from '@/lib/store/useAccountantWorkbenchStore';
 import { PORTFOLIO_STORAGE_KEY } from '@/lib/store/persistence/portfolioMigrations';
 import type { RootStoreState } from '@/lib/store/types';
 import {
@@ -366,6 +367,7 @@ export function markSignedOut() {
   clearPendingExplicitDeletes();
   resetKnownHydratedManagerIds();
   useManagedRentalsStore.getState().resetManagedPortfolio();
+  useAccountantWorkbenchStore.getState().resetAccountantWorkbench();
   setSync({ isAuthenticated: false, status: 'local_only', error: null, lastSyncedAt: null });
 }
 
@@ -583,6 +585,7 @@ export function useAutoCloudSync() {
           clearPendingExplicitDeletes();
           resetKnownHydratedManagerIds();
           useManagedRentalsStore.getState().resetManagedPortfolio();
+  useAccountantWorkbenchStore.getState().resetAccountantWorkbench();
           resetPortfolioToDemoSilently();
         }
         activeSessionUserId = session.user.id;
@@ -618,14 +621,17 @@ export function useAutoCloudSync() {
 
         if (isHydratingFromCloud.current && !isCrossUserSwitch) return;
         await hydrateNow({ forceFresh: isCrossUserSwitch });
-        // Non-blocking mandate & commission invoice hydration on session startup so Dashboard deadlines, exports & /rentals switcher stay fresh
+        // Non-blocking mandate, commission invoice & accountant metadata hydration on session startup
         if (session.access_token) {
           const managedStore = useManagedRentalsStore.getState();
+          const accountantStore = useAccountantWorkbenchStore.getState();
           void Promise.all([
             managedStore.fetchOwnerMandates(session.access_token),
             managedStore.fetchManagedPortfolio(session.access_token),
             managedStore.fetchOwnerActivity(session.access_token),
             managedStore.fetchManagerCommissionInvoices(session.access_token),
+            accountantStore.fetchIncomingEngagements(session.access_token),
+            accountantStore.fetchOwnerAccountantSummary(session.access_token),
           ]).catch(() => {
             // Non-blocking
           });

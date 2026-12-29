@@ -519,4 +519,86 @@ describe('SARS Rental Income & Expenses Tax Excel Export', () => {
 
     expect(rows[headerIdx + 1][grossIdx]).toBe(240_000); // (9,500 + 10,500) * 12
   });
+
+  it('strictly scopes transactions and bad debts to selected prior SA tax year, includes mid-FY Sold rentals pro-rated, excludes post-FY purchases, and preserves missing purchaseDate', async () => {
+    const base = structuredClone(INITIAL_RENTALS[0]);
+
+    const soldMidFy = {
+      ...structuredClone(base),
+      id: 'prop-sold-mid',
+      title: 'Sold Mid FY2026',
+      status: 'Sold' as const,
+      purchaseDate: '2024-01-10',
+      soldDate: '2025-08-15', // Mar..Aug 2025 = 6 months in FY2026
+      leases: [],
+      managementType: 'Self-Managed' as const,
+      monthlyGrossRentZAR: 10_000,
+      monthlyRatesTaxesZAR: 1_000,
+      monthlyLeviesZAR: 500,
+      monthlyMaintenanceReserveZAR: 0,
+      monthlyCommunalServicesZAR: 0,
+      monthlyPrepaidVendingFeeZAR: 0,
+      outstandingBondBalanceZAR: 0,
+      section13sexAnnualShieldZAR: 0,
+      ancillaryIncomes: [],
+      transactions: [
+        { id: 't-in', propertyId: 'prop-sold-mid', date: '2025-05-01', category: 'rates_taxes' as const, amountZAR: 4_000 },
+        { id: 't-out', propertyId: 'prop-sold-mid', date: '2026-04-01', category: 'rates_taxes' as const, amountZAR: 9_999 }, // FY2027 -> must be excluded
+      ],
+      arrearsWriteOffs: [
+        { id: 'w-in', date: '2025-07-01', amountZAR: 1_500, reason: 'Uncollectable' as const, allocations: [{ periodMonth: '2025-06', amountZAR: 1_500 }], createdAt: '2025-07-01' },
+        { id: 'w-out', date: '2026-05-01', amountZAR: 8_888, reason: 'Uncollectable' as const, allocations: [{ periodMonth: '2026-05', amountZAR: 8_888 }], createdAt: '2026-05-01' },
+      ],
+    };
+
+    const postFyPurchase = {
+      ...structuredClone(base),
+      id: 'prop-future',
+      title: 'Bought in FY2027',
+      status: 'Occupied' as const,
+      purchaseDate: '2026-04-01', // strictly after FY2026 end (2026-02-28)
+      leases: [],
+    };
+
+    const legacyNoPurchaseDate = {
+      ...structuredClone(base),
+      id: 'prop-legacy',
+      title: 'Legacy No PurchaseDate',
+      status: 'Occupied' as const,
+      purchaseDate: '',
+      leases: [],
+      managementType: 'Self-Managed' as const,
+      monthlyGrossRentZAR: 5_000,
+      monthlyRatesTaxesZAR: 0,
+      monthlyLeviesZAR: 0,
+      monthlyMaintenanceReserveZAR: 0,
+      monthlyCommunalServicesZAR: 0,
+      monthlyPrepaidVendingFeeZAR: 0,
+      outstandingBondBalanceZAR: 0,
+      section13sexAnnualShieldZAR: 0,
+      ancillaryIncomes: [],
+      transactions: [],
+      arrearsWriteOffs: [],
+    };
+
+    await exportITR12TaxReport([soldMidFy, postFyPurchase, legacyNoPurchaseDate], 2026);
+    const [wb] = writeFileMock.mock.calls[0] as [XLSX.WorkBook, string];
+    const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets['ITR12 Tax 2026'], { header: 1 });
+    const headerIdx = rows.findIndex((r) => Array.isArray(r) && r.includes('Gross Rental Income'));
+    const headers = rows[headerIdx] as string[];
+    const flatTitles = rows.map((r) => String(r[0] ?? ''));
+
+    // Post-FY purchase excluded; sold mid-FY & legacy missing purchaseDate included
+    expect(flatTitles).toContain('Sold Mid FY2026');
+    expect(flatTitles).toContain('Legacy No PurchaseDate');
+    expect(flatTitles).not.toContain('Bought in FY2027');
+
+    const soldRow = rows.find((r) => r[0] === 'Sold Mid FY2026')!;
+    expect(soldRow[headers.indexOf('Gross Rental Income')]).toBe(60_000); // 10,000 * 6 months
+    expect(soldRow[headers.indexOf('Rates & Taxes')]).toBe(4_000); // strictly FY2026 tx (ignores FY2027 9,999)
+    expect(soldRow[headers.indexOf('Bad Debts Written Off')]).toBe(1_500); // strictly FY2026 allocation (ignores FY2027 8,888)
+
+    const legacyRow = rows.find((r) => r[0] === 'Legacy No PurchaseDate')!;
+    expect(legacyRow[headers.indexOf('Gross Rental Income')]).toBe(60_000); // full 12 * 5,000
+  });
 });

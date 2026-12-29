@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { calculateDealMetrics, generateLongTermProjection } from '../propertyMetrics';
 import { calculateRentalMao } from '../maoSolver';
 
@@ -132,8 +132,8 @@ describe('Managing Agent Fee + 15% VAT Alignment', () => {
     expect(projWithVat[0].costs - projWithoutVat[0].costs).toBe(1_440);
   });
 
-  it('satisfies property: VAT on management fee strictly decreases or maintains NOI by exact VAT amount', () => {
-    fc.assert(
+  it('satisfies property: VAT on management fee strictly decreases or maintains NOI by exact VAT amount', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 150_000 }),
         fc.double({ min: 0.0, max: 25.0, noNaN: true }),
@@ -191,8 +191,8 @@ describe('Managing Agent Fee + 15% VAT Alignment', () => {
     );
   });
 
-  it('satisfies property: long term projection cost difference matches annual VAT delta', () => {
-    fc.assert(
+  it('satisfies property: long term projection cost difference matches annual VAT delta', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 100_000 }),
         fc.integer({ min: 0, max: 20 }),

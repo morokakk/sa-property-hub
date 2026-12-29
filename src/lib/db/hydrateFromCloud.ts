@@ -23,6 +23,7 @@ import {
 } from './mergePortfolioState';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
+import { useAccountantWorkbenchStore } from '@/lib/store/useAccountantWorkbenchStore';
 import { migrateToCloud } from './migrateToCloud';
 import { migrateNegativeArrearsToRental } from '@/lib/calculations/arrears';
 import {
@@ -865,6 +866,7 @@ export async function hydrateFromCloud(options?: {
           );
           resetKnownHydratedManagerIds();
           useManagedRentalsStore.getState().resetManagedPortfolio();
+        useAccountantWorkbenchStore.getState().resetAccountantWorkbench();
           isApplyingCloudSnapshot.current = true;
           try {
             usePortfolioStore.getState().resetToDemoData();
@@ -932,6 +934,7 @@ export async function hydrateFromCloud(options?: {
         );
         resetKnownHydratedManagerIds();
         useManagedRentalsStore.getState().resetManagedPortfolio();
+        useAccountantWorkbenchStore.getState().resetAccountantWorkbench();
         mergedState = cloudSnapshot;
         hasNewLocalItems = false;
       } else {
