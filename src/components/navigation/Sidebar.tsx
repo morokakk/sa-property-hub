@@ -32,9 +32,12 @@ import {
   Gavel,
   PanelLeftClose,
   PanelLeftOpen,
+  Briefcase,
 } from 'lucide-react';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
+import { useAccountantWorkbenchStore } from '@/lib/store/useAccountantWorkbenchStore';
+import { resolveEffectiveAccountantStatus } from '@/lib/accountant/projectAccountantClientSnapshot';
 import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
 import { isStockDemoState } from '@/lib/db/migrateToCloud';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
@@ -87,6 +90,15 @@ function SidebarContent({
 }) {
 
   const isAuthenticated = useCloudSyncStore((s) => s.isAuthenticated);
+  const incomingAccountantEngagements = useAccountantWorkbenchStore((s) => s.incomingEngagements);
+  const showClientBooksNav = isAuthenticated && incomingAccountantEngagements.length > 0;
+  const pendingAccountantInvitesCount = useMemo(
+    () =>
+      incomingAccountantEngagements.filter(
+        (eng) => resolveEffectiveAccountantStatus(eng.status, eng.expiresAt) === 'pending'
+      ).length,
+    [incomingAccountantEngagements]
+  );
   const opportunities = usePortfolioStore((state) => state.opportunities);
   const flips = usePortfolioStore((state) => state.flips);
   const rentals = usePortfolioStore((state) => state.rentals);
@@ -358,6 +370,20 @@ function SidebarContent({
       icon: Building2,
       badge: isMounted && activeRentalsCount > 0 ? `${activeRentalsCount}` : null,
     },
+    ...(showClientBooksNav
+      ? [
+          {
+            name: 'Client Books',
+            href: '/accountant',
+            icon: Briefcase,
+            badge:
+              isMounted && pendingAccountantInvitesCount > 0
+                ? `${pendingAccountantInvitesCount}`
+                : null,
+            badgeColor: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
+          },
+        ]
+      : []),
     {
       name: 'Tasks & Reminders',
       href: '/tasks',
@@ -511,6 +537,11 @@ function SidebarContent({
             const tooltipLabel = formatSidebarTooltipLabel(item.name, item.badge);
             const showCollapsedTasksBadge =
               isCollapsed && item.href === '/tasks' && isMounted && pendingTasksCount > 0;
+            const showCollapsedAccountantBadge =
+              isCollapsed &&
+              item.href === '/accountant' &&
+              isMounted &&
+              pendingAccountantInvitesCount > 0;
             return (
               <Link
                 key={item.href}
@@ -552,6 +583,14 @@ function SidebarContent({
                         className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[9px] font-bold leading-none flex items-center justify-center tabular-nums"
                       >
                         {formatCompactRailCount(pendingTasksCount)}
+                      </span>
+                    )}
+                    {showCollapsedAccountantBadge && (
+                      <span
+                        data-testid="sidebar-accountant-rail-badge"
+                        className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[9px] font-bold leading-none flex items-center justify-center tabular-nums"
+                      >
+                        {formatCompactRailCount(pendingAccountantInvitesCount)}
                       </span>
                     )}
                   </>

@@ -65,6 +65,7 @@ import {
 } from '@/lib/ai/modelConfig';
 import { formatZAR, formatPercent } from '@/lib/formatters';
 import NodeBenchmarkEditor from '@/components/settings/NodeBenchmarkEditor';
+import OwnerAccountantAccessCard from '@/components/accountant/OwnerAccountantAccessCard';
 import { CustomNodeBenchmarkOverride, InvestorProfile, AiSettings } from '@/types';
 import {
   pushNow,
@@ -318,6 +319,9 @@ function SettingsContent() {
     } else if (hash.includes('settings-finance')) {
       targetTab = 'underwriting';
       targetElementId = 'settings-finance';
+    } else if (hash.includes('settings-accountant')) {
+      targetTab = 'underwriting';
+      targetElementId = 'settings-accountant';
     } else if (hash.includes('settings-buybox')) {
       targetTab = 'underwriting';
       targetElementId = 'settings-buybox';
@@ -2309,6 +2313,8 @@ function SettingsContent() {
                   </p>
                 </div>
               </div>
+
+              {currentUser && <OwnerAccountantAccessCard />}
 
               {/* Section 5: Strategy-Aware Buy Box Hurdles & SARS Criteria */}
               <div id="settings-buybox" className="scroll-mt-20 bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">

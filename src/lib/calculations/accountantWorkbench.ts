@@ -1,0 +1,655 @@
+import type {
+  BOQItem,
+  DevelopmentProject,
+  FlipProject,
+  FundingSource,
+  InvestorProfile,
+  TenantPaymentRecord,
+  PortfolioSummary,
+  RentalProperty,
+  Transaction,
+} from '@/types';
+import type { CommissionInvoiceItem } from '@/types/mandates';
+import type { AccountantClientProfile, AccountantClientSnapshot } from '@/types/accountant';
+import {
+  formatSastDateISO,
+  getSaTaxYearInfo,
+  getSaTaxYearKeyForBillingMonth,
+} from '@/lib/utils/saDate';
+import {
+  calculateRentalCashflow,
+} from '@/lib/calculations/propertyMetrics';
+import { calculatePropertyArrears } from '@/lib/calculations/arrears';
+import {
+  calculateRentalSec11aTax,
+  calculateRentalTaxProvision,
+} from '@/lib/calculations/rentals';
+import {
+  calculateArchivedFlipFinancials,
+  calculateFlipFinancials,
+  getEffectiveBoqItemCostZAR,
+} from '@/lib/calculations/flips';
+import {
+  calculateDevelopmentFinancials,
+  type DevelopmentFinancialSummary,
+} from '@/lib/calculations/developments';
+import {
+  computeFundingFacilityBalances,
+  type FundingFacilityBalances,
+} from '@/lib/calculations/fundingBalances';
+import {
+  matchesTaxEntityFilter,
+  normalizeTaxEntityBucket,
+  partitionFundingByTaxEntity,
+  type CanonicalTaxEntityBucket,
+  type TaxEntityFilterValue,
+} from '@/lib/calculations/taxEntityNormalization';
+import { computePortfolioSummary } from '@/lib/store/selectors/portfolioSummarySelector';
+
+export interface SaTaxYearOption {
+  key: string;
+  endYear: number;
+  label: string;
+  asOfDate: Date;
+  isCurrent: boolean;
+}
+
+export type AccountantExpiryPreset = 'ongoing' | '90d' | '1y';
+
+export function buildSaTaxYearOptions(now: Date = new Date()): SaTaxYearOption[] {
+  const currentInfo = getSaTaxYearInfo(now);
+  const currentEndYear = currentInfo.endYear;
+  const endYears = [currentEndYear, currentEndYear - 1, currentEndYear - 2];
+
+  return endYears.map((endYear, index) => {
+    const startYear = endYear - 1;
+    const isLeap = (endYear % 4 === 0 && endYear % 100 !== 0) || endYear % 400 === 0;
+    const febDay = isLeap ? 29 : 28;
+    const isCurrent = index === 0;
+    const asOfDate = isCurrent ? new Date(now.getTime()) : new Date(endYear, 1, febDay);
+
+    return {
+      key: `FY${endYear}`,
+      endYear,
+      label: `FY${endYear} (Mar ${startYear} – Feb ${endYear})`,
+      asOfDate,
+      isCurrent,
+    };
+  });
+}
+
+export function computeAccountantExpiryDate(
+  preset: AccountantExpiryPreset,
+  now: Date = new Date()
+): string | null {
+  if (preset === 'ongoing') return null;
+  const days = preset === '90d' ? 90 : 365;
+  const target = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+  return formatSastDateISO(target);
+}
+
+export function adaptClientProfileToInvestorProfile(
+  profile: AccountantClientProfile
+): InvestorProfile {
+  return {
+    entityName: profile.entityName || 'Portfolio Owner',
+    tradingAs: profile.tradingAs ?? undefined,
+    registrationOrId: profile.registrationOrId || '',
+    contactNumber: '',
+    email: '',
+    bioSummary: '',
+    defaultPrimeRatePercent: profile.defaultPrimeRatePercent,
+    baselineHurdleYieldPercent: 10,
+    defaultAgentCommissionPercent: profile.defaultAgentCommissionPercent,
+    defaultBondCancellationFeeZAR: profile.defaultBondCancellationFeeZAR,
+    defaultTaxEntityType: profile.defaultTaxEntityType,
+    marginalTaxRatePercent: profile.marginalTaxRatePercent,
+    vatExemptAgent: profile.vatExemptAgent,
+    defaultVatRegisteredDeveloper: profile.defaultVatRegisteredDeveloper,
+  };
+}
+
+export interface AccountantBoqRow {
+  item: BOQItem;
+  baselineZAR: number;
+  actualZAR: number;
+  varianceZAR: number;
+}
+
+export interface AccountantRentalRow {
+  rental: RentalProperty;
+  entityBucket: CanonicalTaxEntityBucket;
+  grossRentZAR: number;
+  netMonthlyCashflowZAR: number;
+  effectiveArrearsZAR: number;
+  outstandingBondBalanceZAR: number;
+  monthlyBondPaymentZAR: number;
+  annualBondInterestZAR: number;
+  sec13SexAnnualShieldZAR: number;
+  annualTaxProvisionZAR: number;
+  utilityStatementsCount: number;
+  utilityTotalZAR: number;
+  sortedTransactions: Transaction[];
+  sortedPaymentRecords: TenantPaymentRecord[];
+}
+
+export interface AccountantRentalTotals {
+  count: number;
+  activeCount: number;
+  soldCount: number;
+  totalMonthlyRentZAR: number;
+  totalArrearsZAR: number;
+  totalBondBalanceZAR: number;
+  totalMonthlyBondZAR: number;
+  totalAnnualInterestZAR: number;
+  totalSec13SexZAR: number;
+  totalUtilityChargesZAR: number;
+}
+
+export interface AccountantFlipRow {
+  flip: FlipProject;
+  entityBucket: CanonicalTaxEntityBucket;
+  isCompleted: boolean;
+  purchasePriceZAR: number;
+  acquisitionCostsZAR: number;
+  sec118ArrearsZAR: number;
+  holdingCostZAR: number;
+  boqBaselineZAR: number;
+  boqActualZAR: number;
+  boqVarianceZAR: number;
+  exitValueZAR: number;
+  netProfitZAR: number;
+  roiPercent: number;
+  boqRows: AccountantBoqRow[];
+}
+
+export interface AccountantFlipTotals {
+  count: number;
+  totalPurchaseZAR: number;
+  totalAcquisitionZAR: number;
+  totalSec118ZAR: number;
+  totalHoldingZAR: number;
+  totalBoqBaselineZAR: number;
+  totalBoqActualZAR: number;
+  totalExitValueZAR: number;
+  totalNetProfitZAR: number;
+}
+
+export interface AccountantDevelopmentUnitTotals {
+  unitCount: number;
+  totalSqm: number;
+  totalCostBasisZAR: number;
+  totalListPriceZAR: number;
+  totalDepositsHeldZAR: number;
+}
+
+export interface AccountantDevelopmentBoqTotals {
+  count: number;
+  totalBaselineZAR: number;
+  totalActualZAR: number;
+  totalVarianceZAR: number;
+}
+
+export interface AccountantDevelopmentRow {
+  development: DevelopmentProject;
+  entityBucket: CanonicalTaxEntityBucket;
+  summary: DevelopmentFinancialSummary;
+  unitTotals: AccountantDevelopmentUnitTotals;
+  boqRows: AccountantBoqRow[];
+  boqTotals: AccountantDevelopmentBoqTotals;
+}
+
+export interface AccountantDevelopmentTotals {
+  count: number;
+  totalTdcZAR: number;
+  totalGdvZAR: number;
+  totalSeniorDrawnZAR: number;
+  totalSeniorOutstandingZAR: number;
+  totalNetProfitBeforeTaxZAR: number;
+}
+
+export interface AccountantFundingRow {
+  facility: FundingSource;
+  balances: FundingFacilityBalances;
+  linkedLabel: string;
+  limitZAR: number;
+  interestPaidZAR: number;
+}
+
+export interface AccountantFundingTotals {
+  count: number;
+  totalLimitZAR: number;
+  totalDrawnZAR: number;
+  totalUndrawnZAR: number;
+  totalOutstandingZAR: number;
+  totalInterestPaidZAR: number;
+}
+
+export interface AccountantCommissionTotals {
+  count: number;
+  exclVatZAR: number;
+  vatZAR: number;
+  inclVatZAR: number;
+}
+
+export interface AccountantWorkbenchViewModel {
+  adaptedProfile: InvestorProfile;
+  summary: PortfolioSummary;
+  filteredRentals: RentalProperty[];
+  filteredFlips: FlipProject[];
+  filteredDevelopments: DevelopmentProject[];
+  matchedFunding: FundingSource[];
+  unlinkedPortfolioFacilities: FundingSource[];
+  allVisibleFunding: FundingSource[];
+  rentalRows: AccountantRentalRow[];
+  rentalTotals: AccountantRentalTotals;
+  flipRows: AccountantFlipRow[];
+  flipTotals: AccountantFlipTotals;
+  developmentRows: AccountantDevelopmentRow[];
+  developmentTotals: AccountantDevelopmentTotals;
+  matchedFundingRows: AccountantFundingRow[];
+  matchedFundingTotals: AccountantFundingTotals;
+  unlinkedFundingRows: AccountantFundingRow[];
+  unlinkedFundingTotals: AccountantFundingTotals;
+  ownerInvoicesAll: CommissionInvoiceItem[];
+  ownerInvoicesForFy: CommissionInvoiceItem[];
+  managerInvoicesAll: CommissionInvoiceItem[];
+  managerInvoicesForFy: CommissionInvoiceItem[];
+  ownerTotalsAll: AccountantCommissionTotals;
+  ownerTotalsForFy: AccountantCommissionTotals;
+  managerTotalsAll: AccountantCommissionTotals;
+  managerTotalsForFy: AccountantCommissionTotals;
+  annualRentalTaxReserveTotalZAR: number;
+}
+
+function buildBoqRows(items: BOQItem[] | undefined): AccountantBoqRow[] {
+  return (items || []).map((item) => {
+    const qty = Number(item.quantity) || 0;
+    const unitCost = Number(item.baselineUnitCostZAR) || 0;
+    const baselineZAR =
+      item.baselineTotalZAR !== undefined &&
+      item.baselineTotalZAR !== null &&
+      Number.isFinite(Number(item.baselineTotalZAR))
+        ? Number(item.baselineTotalZAR)
+        : Math.round(qty * unitCost);
+    const actualZAR = getEffectiveBoqItemCostZAR(item);
+    return {
+      item,
+      baselineZAR,
+      actualZAR,
+      varianceZAR: actualZAR - baselineZAR,
+    };
+  });
+}
+
+function summarizeFundingRows(rows: AccountantFundingRow[]): AccountantFundingTotals {
+  return rows.reduce<AccountantFundingTotals>(
+    (acc, row) => ({
+      count: acc.count + 1,
+      totalLimitZAR: acc.totalLimitZAR + row.limitZAR,
+      totalDrawnZAR: acc.totalDrawnZAR + row.balances.drawnZAR,
+      totalUndrawnZAR: acc.totalUndrawnZAR + row.balances.undrawnZAR,
+      totalOutstandingZAR: acc.totalOutstandingZAR + row.balances.outstandingBalanceZAR,
+      totalInterestPaidZAR: acc.totalInterestPaidZAR + row.interestPaidZAR,
+    }),
+    {
+      count: 0,
+      totalLimitZAR: 0,
+      totalDrawnZAR: 0,
+      totalUndrawnZAR: 0,
+      totalOutstandingZAR: 0,
+      totalInterestPaidZAR: 0,
+    }
+  );
+}
+
+function mapFundingRow(facility: FundingSource): AccountantFundingRow {
+  const balances = computeFundingFacilityBalances(facility);
+  return {
+    facility,
+    balances,
+    linkedLabel: facility.linkedDealName || facility.linkedDealId || 'General Liquidity Pool',
+    limitZAR: Number(facility.capitalAmountZAR) || 0,
+    interestPaidZAR: Number(facility.totalInterestPaidZAR) || 0,
+  };
+}
+
+function summarizeCommissions(
+  invoices: ReadonlyArray<CommissionInvoiceItem>
+): AccountantCommissionTotals {
+  return invoices.reduce<AccountantCommissionTotals>(
+    (acc, inv) => {
+      const m = inv.metadata;
+      return {
+        count: acc.count + 1,
+        exclVatZAR: Math.round((acc.exclVatZAR + (Number(m?.commissionExclVatZAR) || 0)) * 100) / 100,
+        vatZAR: Math.round((acc.vatZAR + (Number(m?.vatAmountZAR) || 0)) * 100) / 100,
+        inclVatZAR: Math.round((acc.inclVatZAR + (Number(m?.totalCommissionInclVatZAR) || 0)) * 100) / 100,
+      };
+    },
+    { count: 0, exclVatZAR: 0, vatZAR: 0, inclVatZAR: 0 }
+  );
+}
+
+function sortByDateDesc<T extends { date?: string; paymentDate?: string }>(items: ReadonlyArray<T>): T[] {
+  return [...items].sort((a, b) => {
+    const da = a.date || a.paymentDate || '';
+    const db = b.date || b.paymentDate || '';
+    return db.localeCompare(da);
+  });
+}
+
+export function buildAccountantWorkbenchViewModel(
+  snapshot: AccountantClientSnapshot,
+  taxEntityFilter: TaxEntityFilterValue,
+  selectedTaxYearKey: string
+): AccountantWorkbenchViewModel {
+  const defaultTaxEntity = snapshot.investorProfile.defaultTaxEntityType;
+  const marginalRate = snapshot.investorProfile.marginalTaxRatePercent;
+  const adaptedProfile = adaptClientProfileToInvestorProfile(snapshot.investorProfile);
+
+  const filteredRentals = (snapshot.rentals || []).filter((r) =>
+    matchesTaxEntityFilter(r.taxEntityTypeOverride, defaultTaxEntity, taxEntityFilter)
+  );
+  const filteredFlips = (snapshot.flips || []).filter((f) =>
+    matchesTaxEntityFilter(f.taxEntityType, defaultTaxEntity, taxEntityFilter)
+  );
+  const filteredDevelopments = (snapshot.developments || []).filter((d) =>
+    matchesTaxEntityFilter(d.taxEntityType, defaultTaxEntity, taxEntityFilter)
+  );
+
+  const { matched: matchedFunding, unlinkedPortfolioFacilities } = partitionFundingByTaxEntity(
+    snapshot.funding || [],
+    {
+      rentals: snapshot.rentals,
+      flips: snapshot.flips,
+      developments: snapshot.developments,
+      defaultTaxEntityType: defaultTaxEntity,
+    },
+    taxEntityFilter
+  );
+
+  // Guardrail #3: pass only entity-matched funding into computePortfolioSummary
+  // so entity-specific debt KPIs remain accurate while unlinked lines are shown separately.
+  const summary = computePortfolioSummary({
+    rentals: filteredRentals,
+    flips: filteredFlips,
+    developments: filteredDevelopments,
+    funding: matchedFunding,
+    liquidCapitalReserve: snapshot.liquidCapitalReserve,
+    investorProfile: adaptedProfile,
+    opportunities: [],
+  });
+
+  // 1. Rentals & GL view-model
+  const rentalRows: AccountantRentalRow[] = filteredRentals.map((rental) => {
+    const cashflow = calculateRentalCashflow(rental);
+    const arrears = calculatePropertyArrears(rental);
+    const taxProvision = calculateRentalTaxProvision(
+      rental,
+      cashflow.netMonthlyCashflowZAR,
+      defaultTaxEntity,
+      marginalRate
+    );
+    const sec11a = calculateRentalSec11aTax({
+      rental,
+      totalGrossZAR: cashflow.totalGrossIncomeZAR,
+      leviesZAR: cashflow.effectiveLeviesZAR,
+      insuranceMonthlyZAR: cashflow.monthlyInsuranceZAR,
+      agentFeeZAR: cashflow.agencyCommissionZAR,
+      defaultTaxEntityType: defaultTaxEntity,
+      marginalTaxRatePercent: marginalRate,
+    });
+    const utilityStatements = rental.utilityStatements || [];
+    const utilityTotalZAR = utilityStatements.reduce(
+      (acc, stmt) => acc + (Number(stmt.totalDueZAR) || 0),
+      0
+    );
+
+    return {
+      rental,
+      entityBucket: normalizeTaxEntityBucket(rental.taxEntityTypeOverride, defaultTaxEntity),
+      grossRentZAR: cashflow.totalGrossIncomeZAR,
+      netMonthlyCashflowZAR: cashflow.netMonthlyCashflowZAR,
+      effectiveArrearsZAR: arrears.effectiveArrearsZAR,
+      outstandingBondBalanceZAR: Number(rental.outstandingBondBalanceZAR) || 0,
+      monthlyBondPaymentZAR: Number(rental.monthlyBondPaymentZAR) || 0,
+      annualBondInterestZAR: sec11a.annualBondInterestZAR,
+      sec13SexAnnualShieldZAR: Number(rental.section13sexAnnualShieldZAR) || 0,
+      annualTaxProvisionZAR: taxProvision.annualTaxZAR,
+      utilityStatementsCount: utilityStatements.length,
+      utilityTotalZAR,
+      sortedTransactions: sortByDateDesc(rental.transactions || []),
+      sortedPaymentRecords: sortByDateDesc(rental.paymentRecords || []),
+    };
+  });
+
+  const rentalTotals = rentalRows.reduce<AccountantRentalTotals>(
+    (acc, row) => ({
+      count: acc.count + 1,
+      activeCount: acc.activeCount + (row.rental.status !== 'Sold' ? 1 : 0),
+      soldCount: acc.soldCount + (row.rental.status === 'Sold' ? 1 : 0),
+      totalMonthlyRentZAR: acc.totalMonthlyRentZAR + row.grossRentZAR,
+      totalArrearsZAR: acc.totalArrearsZAR + row.effectiveArrearsZAR,
+      totalBondBalanceZAR: acc.totalBondBalanceZAR + row.outstandingBondBalanceZAR,
+      totalMonthlyBondZAR: acc.totalMonthlyBondZAR + row.monthlyBondPaymentZAR,
+      totalAnnualInterestZAR: acc.totalAnnualInterestZAR + row.annualBondInterestZAR,
+      totalSec13SexZAR: acc.totalSec13SexZAR + row.sec13SexAnnualShieldZAR,
+      totalUtilityChargesZAR: acc.totalUtilityChargesZAR + row.utilityTotalZAR,
+    }),
+    {
+      count: 0,
+      activeCount: 0,
+      soldCount: 0,
+      totalMonthlyRentZAR: 0,
+      totalArrearsZAR: 0,
+      totalBondBalanceZAR: 0,
+      totalMonthlyBondZAR: 0,
+      totalAnnualInterestZAR: 0,
+      totalSec13SexZAR: 0,
+      totalUtilityChargesZAR: 0,
+    }
+  );
+
+  // 2. Flips & BOQs view-model
+  const defaultBondCancelFee = snapshot.investorProfile.defaultBondCancellationFeeZAR;
+  const flipRows: AccountantFlipRow[] = filteredFlips.map((flip) => {
+    const linkedFunding = (snapshot.funding || []).filter((f) =>
+      (flip.linkedFundingIds || []).includes(f.id)
+    );
+    const isCompleted = flip.status === 'Completed';
+    const boqRows = buildBoqRows(flip.boq);
+    const boqBaselineZAR = boqRows.reduce((s, r) => s + r.baselineZAR, 0);
+    const boqActualZAR = boqRows.reduce((s, r) => s + r.actualZAR, 0);
+    const boqVarianceZAR = boqActualZAR - boqBaselineZAR;
+
+    if (isCompleted) {
+      const archived = calculateArchivedFlipFinancials(flip, defaultBondCancelFee, linkedFunding);
+      const holdingMonths = flip.estimatedDurationMonths ?? 0;
+      const holdingCostZAR = holdingMonths * (flip.monthlyHoldingCostZAR ?? 0);
+      return {
+        flip,
+        entityBucket: normalizeTaxEntityBucket(flip.taxEntityType, defaultTaxEntity),
+        isCompleted: true,
+        purchasePriceZAR: Number(flip.purchasePriceZAR) || 0,
+        acquisitionCostsZAR: Number(flip.acquisitionCostsZAR) || 0,
+        sec118ArrearsZAR: Number(flip.municipalClearance?.sec118ArrearsZAR) || 0,
+        holdingCostZAR,
+        boqBaselineZAR,
+        boqActualZAR,
+        boqVarianceZAR,
+        exitValueZAR: archived.realizedSalePriceZAR,
+        netProfitZAR: archived.realizedNetProfitZAR,
+        roiPercent: archived.realizedRoiPercent,
+        boqRows,
+      };
+    }
+
+    const active = calculateFlipFinancials(flip, defaultBondCancelFee, linkedFunding);
+    return {
+      flip,
+      entityBucket: normalizeTaxEntityBucket(flip.taxEntityType, defaultTaxEntity),
+      isCompleted: false,
+      purchasePriceZAR: Number(flip.purchasePriceZAR) || 0,
+      acquisitionCostsZAR: Number(flip.acquisitionCostsZAR) || 0,
+      sec118ArrearsZAR: active.sec118ArrearsZAR,
+      holdingCostZAR: active.totalHoldingCostZAR,
+      boqBaselineZAR: active.totalBOQBaselineZAR,
+      boqActualZAR: active.totalBOQActualZAR,
+      boqVarianceZAR: active.totalBOQVarianceZAR,
+      exitValueZAR: Number(flip.targetExitPriceZAR) || 0,
+      netProfitZAR: active.projectedNetProfitZAR,
+      roiPercent: active.projectedRoiPercent,
+      boqRows,
+    };
+  });
+
+  const flipTotals = flipRows.reduce<AccountantFlipTotals>(
+    (acc, row) => ({
+      count: acc.count + 1,
+      totalPurchaseZAR: acc.totalPurchaseZAR + row.purchasePriceZAR,
+      totalAcquisitionZAR: acc.totalAcquisitionZAR + row.acquisitionCostsZAR,
+      totalSec118ZAR: acc.totalSec118ZAR + row.sec118ArrearsZAR,
+      totalHoldingZAR: acc.totalHoldingZAR + row.holdingCostZAR,
+      totalBoqBaselineZAR: acc.totalBoqBaselineZAR + row.boqBaselineZAR,
+      totalBoqActualZAR: acc.totalBoqActualZAR + row.boqActualZAR,
+      totalExitValueZAR: acc.totalExitValueZAR + row.exitValueZAR,
+      totalNetProfitZAR: acc.totalNetProfitZAR + row.netProfitZAR,
+    }),
+    {
+      count: 0,
+      totalPurchaseZAR: 0,
+      totalAcquisitionZAR: 0,
+      totalSec118ZAR: 0,
+      totalHoldingZAR: 0,
+      totalBoqBaselineZAR: 0,
+      totalBoqActualZAR: 0,
+      totalExitValueZAR: 0,
+      totalNetProfitZAR: 0,
+    }
+  );
+
+  // 3. Developments view-model
+  const developmentRows: AccountantDevelopmentRow[] = filteredDevelopments.map((development) => {
+    const devSummary = calculateDevelopmentFinancials(
+      development,
+      undefined,
+      snapshot.investorProfile.entityName
+    );
+    const units = development.units || [];
+    const unitTotals = units.reduce<AccountantDevelopmentUnitTotals>(
+      (acc, u) => ({
+        unitCount: acc.unitCount + 1,
+        totalSqm: acc.totalSqm + (Number(u.floorAreaSqm) || 0),
+        totalCostBasisZAR: acc.totalCostBasisZAR + (Number(u.allocatedCostBasisZAR) || 0),
+        totalListPriceZAR: acc.totalListPriceZAR + (Number(u.listPriceVatInclZAR) || 0),
+        totalDepositsHeldZAR: acc.totalDepositsHeldZAR + (Number(u.depositHeldZAR) || 0),
+      }),
+      {
+        unitCount: 0,
+        totalSqm: 0,
+        totalCostBasisZAR: 0,
+        totalListPriceZAR: 0,
+        totalDepositsHeldZAR: 0,
+      }
+    );
+    const boqRows = buildBoqRows(development.boqItems);
+    const boqTotals = boqRows.reduce<AccountantDevelopmentBoqTotals>(
+      (acc, row) => ({
+        count: acc.count + 1,
+        totalBaselineZAR: acc.totalBaselineZAR + row.baselineZAR,
+        totalActualZAR: acc.totalActualZAR + row.actualZAR,
+        totalVarianceZAR: acc.totalVarianceZAR + row.varianceZAR,
+      }),
+      { count: 0, totalBaselineZAR: 0, totalActualZAR: 0, totalVarianceZAR: 0 }
+    );
+
+    return {
+      development,
+      entityBucket: normalizeTaxEntityBucket(development.taxEntityType, defaultTaxEntity),
+      summary: devSummary,
+      unitTotals,
+      boqRows,
+      boqTotals,
+    };
+  });
+
+  const developmentTotals = developmentRows.reduce<AccountantDevelopmentTotals>(
+    (acc, row) => ({
+      count: acc.count + 1,
+      totalTdcZAR: acc.totalTdcZAR + row.summary.tdcZAR,
+      totalGdvZAR: acc.totalGdvZAR + row.summary.gdvInclVatZAR,
+      totalSeniorDrawnZAR: acc.totalSeniorDrawnZAR + (Number(row.development.developmentFacilityDrawnZAR) || 0),
+      totalSeniorOutstandingZAR: acc.totalSeniorOutstandingZAR + row.summary.outstandingDevFacilityZAR,
+      totalNetProfitBeforeTaxZAR: acc.totalNetProfitBeforeTaxZAR + row.summary.netProfitBeforeTaxZAR,
+    }),
+    {
+      count: 0,
+      totalTdcZAR: 0,
+      totalGdvZAR: 0,
+      totalSeniorDrawnZAR: 0,
+      totalSeniorOutstandingZAR: 0,
+      totalNetProfitBeforeTaxZAR: 0,
+    }
+  );
+
+  // 4. Funding & Debt view-model
+  const matchedFundingRows = matchedFunding.map(mapFundingRow);
+  const unlinkedFundingRows = unlinkedPortfolioFacilities.map(mapFundingRow);
+  const matchedFundingTotals = summarizeFundingRows(matchedFundingRows);
+  const unlinkedFundingTotals = summarizeFundingRows(unlinkedFundingRows);
+  const allVisibleFunding = [...matchedFunding, ...unlinkedPortfolioFacilities];
+
+  // 5. Commissions view-model
+  const ownerInvoicesAll = snapshot.ownerCommissionInvoices || [];
+  const ownerInvoicesForFy = ownerInvoicesAll.filter(
+    (inv) => getSaTaxYearKeyForBillingMonth(inv.metadata?.billingMonth || '') === selectedTaxYearKey
+  );
+  const managerInvoicesAll = snapshot.managerCommissionInvoices || [];
+  const managerInvoicesForFy = managerInvoicesAll.filter(
+    (inv) => getSaTaxYearKeyForBillingMonth(inv.metadata?.billingMonth || '') === selectedTaxYearKey
+  );
+
+  const annualRentalTaxReserveTotalZAR = summary.annualRentalTaxReserve;
+
+  return {
+    adaptedProfile,
+    summary,
+    filteredRentals,
+    filteredFlips,
+    filteredDevelopments,
+    matchedFunding,
+    unlinkedPortfolioFacilities,
+    allVisibleFunding,
+    rentalRows,
+    rentalTotals,
+    flipRows,
+    flipTotals,
+    developmentRows,
+    developmentTotals,
+    matchedFundingRows,
+    matchedFundingTotals,
+    unlinkedFundingRows,
+    unlinkedFundingTotals,
+    ownerInvoicesAll,
+    ownerInvoicesForFy,
+    managerInvoicesAll,
+    managerInvoicesForFy,
+    ownerTotalsAll: summarizeCommissions(ownerInvoicesAll),
+    ownerTotalsForFy: summarizeCommissions(ownerInvoicesForFy),
+    managerTotalsAll: summarizeCommissions(managerInvoicesAll),
+    managerTotalsForFy: summarizeCommissions(managerInvoicesForFy),
+    annualRentalTaxReserveTotalZAR,
+  };
+}
+
+export function downloadCsvWithBom(csvContent: string, filename: string): void {
+  if (typeof document === 'undefined') return;
+  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
