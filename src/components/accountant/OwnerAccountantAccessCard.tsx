@@ -129,6 +129,7 @@ export default function OwnerAccountantAccessCard() {
   };
 
   const handleInviteSubmit = async () => {
+    if (submitting) return;
     setNotice(null);
     const trimmedEmail = accountantEmail.trim();
     if (!trimmedEmail) {
@@ -190,6 +191,7 @@ export default function OwnerAccountantAccessCard() {
   };
 
   const handleToggleExports = async (eng: AccountantEngagement) => {
+    if (busyId !== null) return;
     const effectiveStatus = resolveEffectiveAccountantStatus(eng.status, eng.expiresAt);
     if (effectiveStatus !== 'active' && effectiveStatus !== 'pending') return;
 
@@ -222,6 +224,7 @@ export default function OwnerAccountantAccessCard() {
   };
 
   const handleResendInvite = async (eng: AccountantEngagement) => {
+    if (busyId !== null) return;
     const effectiveStatus = resolveEffectiveAccountantStatus(eng.status, eng.expiresAt);
     if (effectiveStatus !== 'pending') return;
 
@@ -256,6 +259,7 @@ export default function OwnerAccountantAccessCard() {
   };
 
   const handleConfirmRevoke = async () => {
+    if (busyId !== null) return;
     const eng = pendingRevoke;
     setPendingRevoke(null);
     if (!eng) return;

@@ -98,6 +98,7 @@ export default function RaiseAccountantQueryModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setErrorMsg(null);
 
     const cleanTitle = queryTitle.trim();

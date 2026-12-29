@@ -44,6 +44,7 @@ import {
   computeFundingFacilityBalances,
   type FundingFacilityBalances,
 } from '@/lib/calculations/fundingBalances';
+import { isFundingLinkedToFlip } from '@/lib/calculations/entityLinks';
 import {
   matchesTaxEntityFilter,
   normalizeTaxEntityBucket,
@@ -432,18 +433,21 @@ export function buildAccountantWorkbenchViewModel(
   });
 
   const rentalTotals = rentalRows.reduce<AccountantRentalTotals>(
-    (acc, row) => ({
-      count: acc.count + 1,
-      activeCount: acc.activeCount + (row.rental.status !== 'Sold' ? 1 : 0),
-      soldCount: acc.soldCount + (row.rental.status === 'Sold' ? 1 : 0),
-      totalMonthlyRentZAR: acc.totalMonthlyRentZAR + row.grossRentZAR,
-      totalArrearsZAR: acc.totalArrearsZAR + row.effectiveArrearsZAR,
-      totalBondBalanceZAR: acc.totalBondBalanceZAR + row.outstandingBondBalanceZAR,
-      totalMonthlyBondZAR: acc.totalMonthlyBondZAR + row.monthlyBondPaymentZAR,
-      totalAnnualInterestZAR: acc.totalAnnualInterestZAR + row.annualBondInterestZAR,
-      totalSec13SexZAR: acc.totalSec13SexZAR + row.sec13SexAnnualShieldZAR,
-      totalUtilityChargesZAR: acc.totalUtilityChargesZAR + row.utilityTotalZAR,
-    }),
+    (acc, row) => {
+      const isSold = row.rental.status === 'Sold';
+      return {
+        count: acc.count + 1,
+        activeCount: acc.activeCount + (isSold ? 0 : 1),
+        soldCount: acc.soldCount + (isSold ? 1 : 0),
+        totalMonthlyRentZAR: acc.totalMonthlyRentZAR + (isSold ? 0 : row.grossRentZAR),
+        totalArrearsZAR: acc.totalArrearsZAR + (isSold ? 0 : row.effectiveArrearsZAR),
+        totalBondBalanceZAR: acc.totalBondBalanceZAR + (isSold ? 0 : row.outstandingBondBalanceZAR),
+        totalMonthlyBondZAR: acc.totalMonthlyBondZAR + (isSold ? 0 : row.monthlyBondPaymentZAR),
+        totalAnnualInterestZAR: acc.totalAnnualInterestZAR + (isSold ? 0 : row.annualBondInterestZAR),
+        totalSec13SexZAR: acc.totalSec13SexZAR + (isSold ? 0 : row.sec13SexAnnualShieldZAR),
+        totalUtilityChargesZAR: acc.totalUtilityChargesZAR + (isSold ? 0 : row.utilityTotalZAR),
+      };
+    },
     {
       count: 0,
       activeCount: 0,
@@ -461,9 +465,7 @@ export function buildAccountantWorkbenchViewModel(
   // 2. Flips & BOQs view-model
   const defaultBondCancelFee = snapshot.investorProfile.defaultBondCancellationFeeZAR;
   const flipRows: AccountantFlipRow[] = filteredFlips.map((flip) => {
-    const linkedFunding = (snapshot.funding || []).filter((f) =>
-      (flip.linkedFundingIds || []).includes(f.id)
-    );
+    const linkedFunding = (snapshot.funding || []).filter((f) => isFundingLinkedToFlip(f, flip));
     const isCompleted = flip.status === 'Completed';
     const boqRows = buildBoqRows(flip.boq);
     const boqBaselineZAR = boqRows.reduce((s, r) => s + r.baselineZAR, 0);
@@ -472,7 +474,7 @@ export function buildAccountantWorkbenchViewModel(
 
     if (isCompleted) {
       const archived = calculateArchivedFlipFinancials(flip, defaultBondCancelFee, linkedFunding);
-      const holdingMonths = flip.estimatedDurationMonths ?? 0;
+      const holdingMonths = flip.estimatedDurationMonths ?? 6;
       const holdingCostZAR = holdingMonths * (flip.monthlyHoldingCostZAR ?? 0);
       return {
         flip,
@@ -608,7 +610,14 @@ export function buildAccountantWorkbenchViewModel(
   const allVisibleFunding = [...matchedFunding, ...unlinkedPortfolioFacilities];
 
   // 5. Commissions view-model
-  const ownerInvoicesAll = snapshot.ownerCommissionInvoices || [];
+  const rawOwnerInvoices = snapshot.ownerCommissionInvoices || [];
+  const filteredRentalIds =
+    taxEntityFilter === 'All Entities'
+      ? null
+      : new Set(filteredRentals.map((r) => r.id));
+  const ownerInvoicesAll = filteredRentalIds
+    ? rawOwnerInvoices.filter((inv) => filteredRentalIds.has(inv.propertyId))
+    : rawOwnerInvoices;
   const ownerInvoicesForFy = ownerInvoicesAll.filter(
     (inv) => getSaTaxYearKeyForBillingMonth(inv.metadata?.billingMonth || '') === selectedTaxYearKey
   );

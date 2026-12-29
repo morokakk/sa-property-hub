@@ -396,40 +396,68 @@ function upsertManagedTask(
     sourceChanged: (existing: TaskItem) => boolean;
   }
 ): TaskItem[] {
-  const nextTasks = [...tasks];
-  const existingIdx = nextTasks.findIndex((t) =>
+  const existingIdx = tasks.findIndex((t) =>
     opts.matchPredicate ? t.id === opts.taskId || opts.matchPredicate(t) : t.id === opts.taskId
   );
 
   if (!opts.active) {
-    if (existingIdx >= 0 && nextTasks[existingIdx].status === 'Pending') {
-      nextTasks.splice(existingIdx, 1);
+    if (existingIdx < 0 || tasks[existingIdx].status !== 'Pending') {
+      return tasks;
     }
+    const nextTasks = [...tasks];
+    nextTasks.splice(existingIdx, 1);
     return nextTasks;
   }
 
   if (existingIdx >= 0) {
-    const existing = nextTasks[existingIdx];
+    const existing = tasks[existingIdx];
     const changed = opts.sourceChanged(existing);
+    const nextDueDate = changed ? opts.dueDate : existing.dueDate;
+    const nextStatus = changed ? 'Pending' : existing.status;
+    const nextRecurrence = changed ? opts.recurrence : existing.recurrence ?? opts.recurrence;
+    const nextRecurrenceEndDate = changed
+      ? opts.recurrenceEndDate
+      : existing.recurrenceEndDate ?? opts.recurrenceEndDate;
+    const nextRecurrenceGroupId = changed
+      ? opts.recurrenceGroupId
+      : existing.recurrenceGroupId ?? opts.recurrenceGroupId;
+
+    const isUnchanged =
+      existing.id === opts.taskId &&
+      existing.title === opts.title &&
+      existing.description === opts.description &&
+      existing.dueDate === nextDueDate &&
+      existing.priority === opts.priority &&
+      existing.status === nextStatus &&
+      existing.linkedEntity?.type === opts.linkedEntity?.type &&
+      existing.linkedEntity?.id === opts.linkedEntity?.id &&
+      existing.linkedEntity?.name === opts.linkedEntity?.name &&
+      existing.recurrence === nextRecurrence &&
+      existing.recurrenceEndDate === nextRecurrenceEndDate &&
+      existing.recurrenceGroupId === nextRecurrenceGroupId;
+
+    if (isUnchanged) {
+      return tasks;
+    }
+
+    const nextTasks = [...tasks];
     nextTasks[existingIdx] = {
       ...existing,
       id: opts.taskId,
       title: opts.title,
       description: opts.description,
-      dueDate: changed ? opts.dueDate : existing.dueDate,
+      dueDate: nextDueDate,
       priority: opts.priority,
-      status: changed ? 'Pending' : existing.status,
+      status: nextStatus,
       linkedEntity: opts.linkedEntity,
-      recurrence: changed ? opts.recurrence : existing.recurrence ?? opts.recurrence,
-      recurrenceEndDate: changed
-        ? opts.recurrenceEndDate
-        : existing.recurrenceEndDate ?? opts.recurrenceEndDate,
-      recurrenceGroupId: changed
-        ? opts.recurrenceGroupId
-        : existing.recurrenceGroupId ?? opts.recurrenceGroupId,
+      recurrence: nextRecurrence,
+      recurrenceEndDate: nextRecurrenceEndDate,
+      recurrenceGroupId: nextRecurrenceGroupId,
     };
     return nextTasks;
   }
+
+  const nextTasks = [...tasks];
 
   const created: TaskItem = {
     id: opts.taskId,

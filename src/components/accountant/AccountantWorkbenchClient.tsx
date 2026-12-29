@@ -111,6 +111,7 @@ export default function AccountantWorkbenchClient() {
 
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
+  const [busySubExport, setBusySubExport] = useState(false);
   const [pendingDecline, setPendingDecline] = useState<IncomingAccountantEngagement | null>(null);
   const [inspectedInvoice, setInspectedInvoice] = useState<CommissionInvoiceItem | null>(null);
   const [isRaiseQueryOpen, setIsRaiseQueryOpen] = useState(false);
@@ -159,8 +160,19 @@ export default function AccountantWorkbenchClient() {
       }
     }
     void sync();
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if (event === 'SIGNED_OUT') {
+        setAccessToken(null);
+        return;
+      }
+      if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+        setAccessToken(session?.access_token ?? null);
+      }
+    });
     return () => {
       mounted = false;
+      authListener?.subscription?.unsubscribe();
     };
   }, [isAuthenticated, incomingEngagements.length, fetchIncomingEngagements]);
 
@@ -259,25 +271,36 @@ export default function AccountantWorkbenchClient() {
       label: string,
       execute: () => Promise<void> | void
     ) => {
+      if (busySubExport) return;
       if (!activeSnapshot || !accessToken) {
         showNotice('Session expired. Please sign in again.', true);
         return;
       }
-      const auditRes = await logAccountantExportEvent({
-        engagementId: activeSnapshot.engagement.id,
-        exportType,
-        taxYear: selectedTaxYear.key,
-        entityFilter: taxEntityFilter,
-        accessToken,
-      });
-      if (!auditRes.success) {
-        showNotice(auditRes.error || 'Exports are not permitted for this engagement.', true);
-        return;
+      setBusySubExport(true);
+      try {
+        const auditRes = await logAccountantExportEvent({
+          engagementId: activeSnapshot.engagement.id,
+          exportType,
+          taxYear: selectedTaxYear.key,
+          entityFilter: taxEntityFilter,
+          accessToken,
+        });
+        if (!auditRes.success) {
+          showNotice(auditRes.error || 'Exports are not permitted for this engagement.', true);
+          return;
+        }
+        await execute();
+        showNotice(`${label} downloaded.`);
+      } catch (err: unknown) {
+        showNotice(
+          err instanceof Error ? err.message : `Failed to export ${label}.`,
+          true
+        );
+      } finally {
+        setBusySubExport(false);
       }
-      await execute();
-      showNotice(`${label} downloaded.`);
     },
-    [activeSnapshot, accessToken, selectedTaxYear.key, taxEntityFilter, showNotice]
+    [busySubExport, activeSnapshot, accessToken, selectedTaxYear.key, taxEntityFilter, showNotice]
   );
 
   // Access Guard for unauthenticated or 0 non-expired engagements
@@ -583,6 +606,7 @@ export default function AccountantWorkbenchClient() {
                 rows={viewModel.flipRows}
                 totals={viewModel.flipTotals}
                 allowExports={activeSnapshot.engagement.allowExports}
+                isExporting={busySubExport}
                 onExportAudit={handleAuditedSubExport}
               />
             )}
@@ -593,6 +617,7 @@ export default function AccountantWorkbenchClient() {
                 totals={viewModel.developmentTotals}
                 sponsorEntityName={activeSnapshot.investorProfile.entityName}
                 allowExports={activeSnapshot.engagement.allowExports}
+                isExporting={busySubExport}
                 onExportAudit={handleAuditedSubExport}
               />
             )}

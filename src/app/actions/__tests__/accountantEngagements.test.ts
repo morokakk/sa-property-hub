@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { projectAccountantClientSnapshot } from '@/lib/accountant/projectAccountantClientSnapshot';
+import { resetInMemoryRateLimits } from '@/lib/security/persistentRateLimit';
 import {
   createAccountantEngagement,
   createAccountantQuery,
@@ -177,36 +178,56 @@ describe('Accountant Engagements Server Actions & Runtime Redaction', () => {
     expect(res.engagement?.accountantUserId).toBe('acct-1');
   });
 
-  it('strips server-only ownerEmail before returning from createAccountantQuery', async () => {
+  it('resolves ownerEmail strictly via service-role RPC and never returns it from createAccountantQuery', async () => {
     process.env.RESEND_API_KEY = 're_mock_key';
-    const mockSb = buildMockSupabase({
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-test-key';
+
+    const userSb = buildMockSupabase({
       user: { id: 'acct-1', email: 'cpa@firm.co.za' },
-      rpcHandler: async () => ({
-        data: {
-          query: {
-            id: 'q-1',
-            engagement_id: 'eng-1',
-            owner_user_id: 'owner-1',
-            actor_user_id: 'acct-1',
-            kind: 'query',
-            entity_type: 'rental',
-            entity_id: 'rental-1',
-            entity_label: 'Sandhurst Suite',
-            tax_year: 'FY2026',
-            title: 'Verify municipal rates invoice',
-            body: 'March statement missing',
-            status: 'needs_owner',
-            payload: { accountantEmail: 'cpa@firm.co.za' },
-            created_at: '2026-12-29T10:00:00Z',
+      rpcHandler: async (fn) => {
+        expect(fn).toBe('accountant_create_query');
+        return {
+          data: {
+            query: {
+              id: 'q-1',
+              engagement_id: 'eng-1',
+              owner_user_id: 'owner-1',
+              actor_user_id: 'acct-1',
+              kind: 'query',
+              entity_type: 'rental',
+              entity_id: 'rental-1',
+              entity_label: 'Sandhurst Suite',
+              tax_year: 'FY2026',
+              title: 'Verify municipal rates invoice',
+              body: 'March statement missing',
+              status: 'needs_owner',
+              payload: { accountantEmail: 'cpa@firm.co.za' },
+              created_at: '2026-12-29T10:00:00Z',
+            },
+            ownerEntityName: 'Moremela Holdings',
+            accountantEmail: 'cpa@firm.co.za',
           },
-          ownerEmail: 'secret-owner@example.co.za',
-          ownerEntityName: 'Moremela Holdings',
-          accountantEmail: 'cpa@firm.co.za',
-        },
-        error: null,
-      }),
+          error: null,
+        };
+      },
     });
-    vi.mocked(createClient).mockReturnValue(mockSb as never);
+
+    const adminRpc = vi.fn(async (fn: string, args?: Record<string, unknown>) => {
+      if (fn === 'consume_rate_limit') {
+        return { data: [{ allowed: true, remaining: 4, retry_after_seconds: 0 }], error: null };
+      }
+      expect(fn).toBe('_resolve_accountant_query_email_target');
+      expect(args).toEqual({ p_query_id: 'q-1' });
+      return {
+        data: { ownerEmail: 'secret-owner@example.co.za', ownerName: 'Moremela Holdings' },
+        error: null,
+      };
+    });
+    const adminSb = { rpc: adminRpc };
+
+    vi.mocked(createClient).mockImplementation((_url, key) =>
+      (key === 'service-role-test-key' ? adminSb : userSb) as never
+    );
 
     const res = await createAccountantQuery({
       engagementId: 'eng-1',
@@ -221,8 +242,128 @@ describe('Accountant Engagements Server Actions & Runtime Redaction', () => {
 
     expect(res.success).toBe(true);
     expect(res.emailSent).toBe(true);
+    expect(adminRpc).toHaveBeenCalledWith('_resolve_accountant_query_email_target', { p_query_id: 'q-1' });
     expect(resendSendMock).toHaveBeenCalledTimes(1);
+    expect(resendSendMock.mock.calls[0][0].to).toEqual(['secret-owner@example.co.za']);
     expect(JSON.stringify(res)).not.toContain('secret-owner@example.co.za');
+  });
+
+  it('logs query in-app cleanly when SUPABASE_SERVICE_ROLE_KEY is absent', async () => {
+    process.env.RESEND_API_KEY = 're_mock_key';
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    const userSb = buildMockSupabase({
+      user: { id: 'acct-1', email: 'cpa@firm.co.za' },
+      rpcHandler: async () => ({
+        data: {
+          query: {
+            id: 'q-no-sr',
+            engagement_id: 'eng-1',
+            owner_user_id: 'owner-1',
+            actor_user_id: 'acct-1',
+            kind: 'query',
+            entity_type: 'rental',
+            title: 'Check invoice',
+            body: 'Missing slip',
+            status: 'needs_owner',
+            payload: {},
+            created_at: '2026-12-29T10:00:00Z',
+          },
+          ownerEntityName: 'Moremela Holdings',
+          accountantEmail: 'cpa@firm.co.za',
+        },
+        error: null,
+      }),
+    });
+    vi.mocked(createClient).mockReturnValue(userSb as never);
+
+    const res = await createAccountantQuery({
+      engagementId: 'eng-1',
+      entityType: 'rental',
+      title: 'Check invoice',
+      body: 'Missing slip',
+      accessToken: 'jwt-acct',
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.emailSent).toBe(false);
+    expect(res.emailError).toMatch(/unavailable/i);
+    expect(resendSendMock).not.toHaveBeenCalled();
+  });
+
+  it('enforces per-owner 10/hour invite email cap across distinct engagements while still returning inviteUrl', async () => {
+    process.env.RESEND_API_KEY = 're_mock_key';
+    process.env.ENABLE_ACCOUNTANT_RATE_LIMIT_IN_TEST = 'true';
+    resetInMemoryRateLimits();
+
+    let counter = 0;
+    const mockSb = buildMockSupabase({
+      user: { id: 'owner-spam-1', email: 'owner@example.co.za' },
+      fromHandler: () => ({
+        update: () => ({
+          eq: () => ({
+            in: () => ({
+              not: () => ({
+                lt: async () => ({ data: null, error: null }),
+              }),
+            }),
+          }),
+        }),
+        insert: () => ({
+          select: () => ({
+            single: async () => {
+              counter += 1;
+              return {
+                data: {
+                  id: `eng-owner-cap-${counter}`,
+                  owner_user_id: 'owner-spam-1',
+                  accountant_user_id: null,
+                  accountant_email: `cpa${counter}@firm.co.za`,
+                  firm_label: `Firm ${counter}`,
+                  status: 'pending',
+                  allow_exports: true,
+                  expires_at: null,
+                  revoked_at: null,
+                  created_at: '2026-12-29T00:00:00Z',
+                  updated_at: '2026-12-29T00:00:00Z',
+                },
+                error: null,
+              };
+            },
+          }),
+        }),
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: { entity_name: 'Moremela Holdings' }, error: null }),
+          }),
+        }),
+      }),
+    });
+    vi.mocked(createClient).mockReturnValue(mockSb as never);
+
+    try {
+      for (let i = 1; i <= 10; i++) {
+        const okRes = await createAccountantEngagement('jwt-owner', {
+          accountantEmail: `cpa${i}@firm.co.za`,
+          allowExports: true,
+        });
+        expect(okRes.success).toBe(true);
+        expect(okRes.emailSent).toBe(true);
+      }
+
+      const cappedRes = await createAccountantEngagement('jwt-owner', {
+        accountantEmail: 'cpa11@firm.co.za',
+        allowExports: true,
+      });
+      expect(cappedRes.success).toBe(true);
+      expect(cappedRes.inviteUrl).toContain('/invite/accountant/');
+      expect(cappedRes.emailSent).toBe(false);
+      expect(cappedRes.emailError).toMatch(/10 invite emails per hour/i);
+      expect(resendSendMock).toHaveBeenCalledTimes(10);
+    } finally {
+      delete process.env.ENABLE_ACCOUNTANT_RATE_LIMIT_IN_TEST;
+      resetInMemoryRateLimits();
+    }
   });
 
   it('blocks disallowed export types and propagates server-side allow_exports = false denial', async () => {
@@ -287,6 +428,11 @@ describe('Accountant Engagements Server Actions & Runtime Redaction', () => {
               vettingScorecard: { compositeScore: 84 },
               guarantorContact: '083-999-8888',
               deedOfSuretyshipRef: 'DOS-123',
+              inspectionRecord: {
+                ingoingPhotoVaultUrl: 'https://vault.example/ingoing',
+                exitPhotoVaultUrl: 'https://vault.example/exit',
+                notes: 'PRIVATE INSPECTION NOTE',
+              },
               monthlyRentZAR: 15_000,
               depositHeldZAR: 15_000,
               annualEscalationPercent: 6,
@@ -295,6 +441,26 @@ describe('Accountant Engagements Server Actions & Runtime Redaction', () => {
               status: 'Occupied',
             },
           ],
+          ancillaryIncomes: [{ id: 'anc-1', monthlyRentZAR: 1000, notes: 'PRIVATE ANCILLARY NOTE' }],
+          paymentRecords: [
+            {
+              id: 'pay-1',
+              paymentDate: '2026-03-05',
+              amountReceivedZAR: 15000,
+              notes: 'PRIVATE PAYMENT NOTE',
+              loggedByEmail: 'mgr-pay@example.co.za',
+            },
+          ],
+          arrearsWriteOffs: [{ id: 'wo-1', amountZAR: 500, notes: 'PRIVATE WRITEOFF NOTE' }],
+          maintenanceHistory: [
+            {
+              id: 'm-1',
+              description: 'Plumber',
+              costZAR: 900,
+              loggedByEmail: 'mgr-maint@example.co.za',
+            },
+          ],
+          refinanceHistory: [{ id: 'ref-1', notes: 'PRIVATE REFINANCE NOTE' }],
           archivedLeases: [
             {
               id: 'al-1',
@@ -434,6 +600,16 @@ describe('Accountant Engagements Server Actions & Runtime Redaction', () => {
       'john@private.co.za',
       'Personal loan note',
       'INV-OPEN',
+      'inspectionRecord',
+      'vault.example/ingoing',
+      'vault.example/exit',
+      'PRIVATE INSPECTION NOTE',
+      'PRIVATE ANCILLARY NOTE',
+      'PRIVATE PAYMENT NOTE',
+      'mgr-pay@example.co.za',
+      'PRIVATE WRITEOFF NOTE',
+      'mgr-maint@example.co.za',
+      'PRIVATE REFINANCE NOTE',
     ];
     for (const secret of forbiddenSubstrings) {
       expect(serialized).not.toContain(secret);

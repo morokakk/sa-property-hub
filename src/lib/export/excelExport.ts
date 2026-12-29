@@ -1310,7 +1310,8 @@ export async function exportITR12TaxReport(
     const getTxAmount = (cat: string) =>
       txInFy.filter((t) => t.category === cat).reduce((s, t) => s + (t.amountZAR || 0), 0);
 
-    const grossRent = getTxAmount('gross_rent') || (cashflow.grossRentZAR * monthsOwnedInFy);
+    const grossRent =
+      getTxAmount('gross_rent') || (r.status === 'Vacant' ? 0 : cashflow.grossRentZAR * monthsOwnedInFy);
     const ancillaryIncome =
       (r.ancillaryIncomes || []).reduce((s, a) => s + (a.monthlyRentZAR || 0), 0) * monthsOwnedInFy;
     const rates = getTxAmount('rates_taxes') || ((r.monthlyRatesTaxesZAR || 0) * monthsOwnedInFy);

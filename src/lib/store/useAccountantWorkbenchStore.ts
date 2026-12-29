@@ -15,6 +15,13 @@ import {
 } from '@/app/actions/accountantEngagements';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { syncAccountantExpiryTasks } from '@/lib/store/utils/taskSync';
+import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
+import { isStockDemoState } from '@/lib/db/migrateToCloud';
+
+// Monotonic guards preventing stale async responses from resurrecting data after
+// sign-out / cross-user switches (P0-3) or rapid client-entity switching (P1-2).
+let storeResetEpoch = 0;
+let clientLoadSeq = 0;
 
 function countUnreadOwnerQueries(items: AccountantActivityItem[]): number {
   let count = 0;
@@ -67,13 +74,15 @@ const INITIAL_ACCOUNTANT_STATE = {
  *  - Multi-hat users keep Owner, Manager, and Accountant state cleanly separated
  *  - Sign-out and cross-user switches wipe all client data immediately
  */
-export const useAccountantWorkbenchStore = create<AccountantWorkbenchStoreState>((set) => ({
+export const useAccountantWorkbenchStore = create<AccountantWorkbenchStoreState>((set, get) => ({
   ...INITIAL_ACCOUNTANT_STATE,
 
   fetchIncomingEngagements: async (accessToken: string) => {
+    const epoch = storeResetEpoch;
     set({ isLoading: true, error: null });
     try {
       const res = await listIncomingAccountantEngagements(accessToken);
+      if (epoch !== storeResetEpoch) return;
       if (!res.success) {
         set({
           isLoading: false,
@@ -88,6 +97,7 @@ export const useAccountantWorkbenchStore = create<AccountantWorkbenchStoreState>
         lastFetchedAt: new Date().toISOString(),
       });
     } catch (err: any) {
+      if (epoch !== storeResetEpoch) return;
       set({
         isLoading: false,
         error: err?.message || 'Failed to load incoming accountant engagements.',
@@ -96,12 +106,14 @@ export const useAccountantWorkbenchStore = create<AccountantWorkbenchStoreState>
   },
 
   fetchOwnerAccountantSummary: async (accessToken: string) => {
+    const epoch = storeResetEpoch;
     set({ isLoading: true, error: null });
     try {
       const [engRes, actRes] = await Promise.all([
         listOwnerAccountantEngagements(accessToken),
         listAccountantActivity({ role: 'owner', accessToken }),
       ]);
+      if (epoch !== storeResetEpoch) return;
 
       const nextError = !engRes.success
         ? engRes.error || 'Failed to load accountant engagements.'
@@ -122,15 +134,19 @@ export const useAccountantWorkbenchStore = create<AccountantWorkbenchStoreState>
         };
       });
 
-      // Sync optional 30-day expiring accountant engagement alerts only when tasks change
-      if (engRes.success) {
+      // Sync optional 30-day expiring accountant engagement alerts only for authenticated
+      // non-demo sessions so we never poison isStockDemoState or trigger spurious cloud pushes.
+      if (engRes.success && useCloudSyncStore.getState().isAuthenticated) {
         const portfolioState = usePortfolioStore.getState();
-        const nextTasks = syncAccountantExpiryTasks(portfolioState.tasks, engRes.engagements);
-        if (nextTasks !== portfolioState.tasks) {
-          usePortfolioStore.setState({ tasks: nextTasks });
+        if (!isStockDemoState(portfolioState)) {
+          const nextTasks = syncAccountantExpiryTasks(portfolioState.tasks, engRes.engagements);
+          if (nextTasks !== portfolioState.tasks) {
+            usePortfolioStore.setState({ tasks: nextTasks });
+          }
         }
       }
     } catch (err: any) {
+      if (epoch !== storeResetEpoch) return;
       set({
         isLoading: false,
         error: err?.message || 'Failed to load accountant summary.',
@@ -139,12 +155,15 @@ export const useAccountantWorkbenchStore = create<AccountantWorkbenchStoreState>
   },
 
   loadClientPortfolio: async (accessToken: string, engagementId: string) => {
+    const epoch = storeResetEpoch;
+    const seq = ++clientLoadSeq;
     set({ isLoadingClient: true, activeEngagementId: engagementId, error: null });
     try {
       const [snapRes, actRes] = await Promise.all([
         fetchAccountantClientPortfolio(accessToken, engagementId),
         listAccountantActivity({ role: 'accountant', engagementId, accessToken }),
       ]);
+      if (epoch !== storeResetEpoch || seq !== clientLoadSeq) return;
 
       if (!snapRes.success || !snapRes.snapshot) {
         set({
@@ -168,6 +187,7 @@ export const useAccountantWorkbenchStore = create<AccountantWorkbenchStoreState>
         lastFetchedAt: new Date().toISOString(),
       });
     } catch (err: any) {
+      if (epoch !== storeResetEpoch || seq !== clientLoadSeq) return;
       set({
         isLoadingClient: false,
         clientSnapshot: null,
@@ -177,8 +197,10 @@ export const useAccountantWorkbenchStore = create<AccountantWorkbenchStoreState>
   },
 
   refreshClientQueries: async (accessToken: string, engagementId: string) => {
+    const epoch = storeResetEpoch;
     try {
       const res = await listAccountantActivity({ role: 'accountant', engagementId, accessToken });
+      if (epoch !== storeResetEpoch || get().activeEngagementId !== engagementId) return;
       if (!res.success) return;
       set({
         clientQueries: res.items.filter((item) => item.kind === 'query'),
@@ -189,6 +211,8 @@ export const useAccountantWorkbenchStore = create<AccountantWorkbenchStoreState>
   },
 
   resetAccountantWorkbench: () => {
+    storeResetEpoch += 1;
+    clientLoadSeq += 1;
     set({ ...INITIAL_ACCOUNTANT_STATE });
   },
 }));

@@ -74,8 +74,8 @@ export function partitionFundingByTaxEntity(
   funding: ReadonlyArray<FundingSource>,
   context: {
     rentals?: ReadonlyArray<Pick<RentalProperty, 'id' | 'taxEntityTypeOverride'>>;
-    flips?: ReadonlyArray<Pick<FlipProject, 'id' | 'taxEntityType'>>;
-    developments?: ReadonlyArray<Pick<DevelopmentProject, 'id' | 'taxEntityType'>>;
+    flips?: ReadonlyArray<Pick<FlipProject, 'id' | 'taxEntityType' | 'linkedFundingIds'>>;
+    developments?: ReadonlyArray<Pick<DevelopmentProject, 'id' | 'taxEntityType' | 'linkedFundingSourceId'>>;
     defaultTaxEntityType?: InvestorProfile['defaultTaxEntityType'] | string | null;
   },
   filter: TaxEntityFilterValue
@@ -86,6 +86,18 @@ export function partitionFundingByTaxEntity(
   }
 
   const entityByDealId = new Map<string, CanonicalTaxEntityBucket>();
+  const entityBucketsByFundingId = new Map<string, Set<CanonicalTaxEntityBucket>>();
+  const addReverseFundingEntity = (fundingId: string | undefined | null, bucket: CanonicalTaxEntityBucket) => {
+    const cleanId = typeof fundingId === 'string' ? fundingId.trim() : '';
+    if (!cleanId) return;
+    let set = entityBucketsByFundingId.get(cleanId);
+    if (!set) {
+      set = new Set<CanonicalTaxEntityBucket>();
+      entityBucketsByFundingId.set(cleanId, set);
+    }
+    set.add(bucket);
+  };
+
   for (const r of context.rentals || []) {
     if (!r?.id) continue;
     entityByDealId.set(
@@ -95,17 +107,19 @@ export function partitionFundingByTaxEntity(
   }
   for (const f of context.flips || []) {
     if (!f?.id) continue;
-    entityByDealId.set(
-      f.id,
-      normalizeTaxEntityBucket(f.taxEntityType, context.defaultTaxEntityType)
-    );
+    const bucket = normalizeTaxEntityBucket(f.taxEntityType, context.defaultTaxEntityType);
+    entityByDealId.set(f.id, bucket);
+    for (const fid of f.linkedFundingIds || []) {
+      addReverseFundingEntity(fid, bucket);
+    }
   }
   for (const d of context.developments || []) {
     if (!d?.id) continue;
-    entityByDealId.set(
-      d.id,
-      normalizeTaxEntityBucket(d.taxEntityType, context.defaultTaxEntityType)
-    );
+    const bucket = normalizeTaxEntityBucket(d.taxEntityType, context.defaultTaxEntityType);
+    entityByDealId.set(d.id, bucket);
+    if (d.linkedFundingSourceId) {
+      addReverseFundingEntity(d.linkedFundingSourceId, bucket);
+    }
   }
 
   const matched: FundingSource[] = [];
@@ -113,13 +127,20 @@ export function partitionFundingByTaxEntity(
 
   for (const fs of list) {
     const dealId = (fs.linkedDealId || '').trim();
-    if (!dealId || !entityByDealId.has(dealId)) {
-      unlinkedPortfolioFacilities.push(fs);
+    if (dealId && entityByDealId.has(dealId)) {
+      if (entityByDealId.get(dealId) === filter) {
+        matched.push(fs);
+      }
       continue;
     }
-    if (entityByDealId.get(dealId) === filter) {
-      matched.push(fs);
+    const reverseBuckets = entityBucketsByFundingId.get(fs.id);
+    if (reverseBuckets) {
+      if (reverseBuckets.has(filter)) {
+        matched.push(fs);
+      }
+      continue;
     }
+    unlinkedPortfolioFacilities.push(fs);
   }
 
   return { matched, unlinkedPortfolioFacilities };

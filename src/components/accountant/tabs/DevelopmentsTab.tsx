@@ -13,6 +13,7 @@ interface DevelopmentsTabProps {
   totals: AccountantDevelopmentTotals;
   sponsorEntityName: string;
   allowExports: boolean;
+  isExporting?: boolean;
   onExportAudit: (exportType: string, label: string, execute: () => Promise<void>) => Promise<void>;
 }
 
@@ -21,6 +22,7 @@ export default function DevelopmentsTab({
   totals,
   sponsorEntityName,
   allowExports,
+  isExporting = false,
   onExportAudit,
 }: DevelopmentsTabProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -144,6 +146,7 @@ export default function DevelopmentsTab({
                           {allowExports && (
                             <button
                               type="button"
+                              disabled={isExporting}
                               onClick={() =>
                                 void onExportAudit(
                                   'development_xlsx',
@@ -161,7 +164,7 @@ export default function DevelopmentsTab({
                                   }
                                 )
                               }
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-[11px] font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-[11px] font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                             >
                               <FileSpreadsheet className="w-3.5 h-3.5" />
                               Export 5-Sheet Excel (.xlsx)

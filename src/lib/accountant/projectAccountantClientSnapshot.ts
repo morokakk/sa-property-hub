@@ -163,7 +163,20 @@ function sanitizeLeaseForAccountant(raw: Record<string, any>): Lease {
     ...(asOptionalString(raw.roomType) ? { roomType: raw.roomType } : {}),
     ...(asOptionalString(raw.vacationDate) ? { vacationDate: raw.vacationDate } : {}),
     ...(asOptionalString(raw.utilityType) ? { utilityType: raw.utilityType } : {}),
+    // Explicitly omitted: inspectionRecord (ingoingPhotoVaultUrl / exitPhotoVaultUrl / notes),
+    // vettingScorecard, guarantorContact, deedOfSuretyshipRef, statementToken, tenantPhone, tenantEmail
   };
+}
+
+function stripKeysFromArray<T>(val: unknown, keys: readonly string[]): T[] {
+  return asArray<unknown>(val).map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item as T;
+    const copy: Record<string, any> = { ...(item as Record<string, any>) };
+    for (const key of keys) {
+      delete copy[key];
+    }
+    return copy as T;
+  });
 }
 
 function sanitizeArchivedLeaseForAccountant(raw: Record<string, any>): ArchivedLease {
@@ -241,14 +254,14 @@ function sanitizeRentalForAccountant(raw: Record<string, any>): RentalProperty {
     monthlyCommunalServicesZAR: asOptionalNumber(raw.monthlyCommunalServicesZAR ?? raw.monthly_communal_services_zar),
     monthlyPrepaidVendingFeeZAR: asOptionalNumber(raw.monthlyPrepaidVendingFeeZAR ?? raw.monthly_prepaid_vending_fee_zar),
     annualBuildingInsuranceZAR: asOptionalNumber(raw.annualBuildingInsuranceZAR ?? raw.annual_building_insurance_zar),
-    ancillaryIncomes: asArray(raw.ancillaryIncomes ?? raw.ancillary_incomes),
-    paymentRecords: asArray(raw.paymentRecords ?? raw.payment_records),
+    ancillaryIncomes: stripKeysFromArray(raw.ancillaryIncomes ?? raw.ancillary_incomes, ['notes']),
+    paymentRecords: stripKeysFromArray(raw.paymentRecords ?? raw.payment_records, ['notes', 'loggedByEmail']),
     arrearsOpeningBalanceZAR: asOptionalNumber(raw.arrearsOpeningBalanceZAR ?? raw.arrears_opening_balance_zar),
-    arrearsWriteOffs: asArray(raw.arrearsWriteOffs ?? raw.arrears_write_offs),
+    arrearsWriteOffs: stripKeysFromArray(raw.arrearsWriteOffs ?? raw.arrears_write_offs, ['notes']),
     unpaidUtilityArrearsZAR: asOptionalNumber(raw.unpaidUtilityArrearsZAR ?? raw.unpaid_utility_arrears_zar),
     transactions: asArray(raw.transactions),
-    maintenanceHistory: asArray(raw.maintenanceHistory ?? raw.maintenance_history),
-    refinanceHistory: asArray(raw.refinanceHistory ?? raw.refinance_history),
+    maintenanceHistory: stripKeysFromArray(raw.maintenanceHistory ?? raw.maintenance_history, ['loggedByEmail']),
+    refinanceHistory: stripKeysFromArray(raw.refinanceHistory ?? raw.refinance_history, ['notes']),
     convertedFromFlipId: asOptionalString(raw.convertedFromFlipId ?? raw.converted_from_flip_id),
     convertedFromDevelopmentId: asOptionalString(raw.convertedFromDevelopmentId),
     isBrrrrProperty: typeof (raw.isBrrrrProperty ?? raw.is_brrrr_property) === 'boolean'

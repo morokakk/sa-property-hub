@@ -1769,6 +1769,10 @@ export type Database = {
       }
     }
     Functions: {
+      _resolve_accountant_query_email_target: {
+        Args: { p_query_id: string }
+        Returns: Json
+      }
       accountant_clear_query: {
         Args: { p_query_id: string }
         Returns: Json

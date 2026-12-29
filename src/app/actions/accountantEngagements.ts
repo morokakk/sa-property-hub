@@ -51,6 +51,7 @@ const VALID_ENTITY_TYPES = new Set<AccountantEntityType>([
 ]);
 
 const INVITE_EMAIL_MAX_PER_HOUR = 3;
+const INVITE_OWNER_EMAIL_MAX_PER_HOUR = 10;
 const INVITE_EMAIL_WINDOW_SECONDS = 60 * 60;
 const QUERY_EMAIL_MAX_PER_15M = 5;
 const QUERY_EMAIL_WINDOW_SECONDS = 15 * 60;
@@ -89,6 +90,25 @@ function asObject(val: unknown): Record<string, any> | null {
 function buildAccountantInviteUrl(inviteToken: string, appOrigin?: string): string {
   const base = resolveTrustedAppOrigin(appOrigin);
   return `${base}/invite/accountant/${encodeURIComponent(inviteToken)}`;
+}
+
+async function checkOwnerInviteRateLimit(ownerUserId: string): Promise<PersistentRateLimitResult> {
+  if (
+    process.env.NODE_ENV === 'test' &&
+    process.env.ENABLE_ACCOUNTANT_RATE_LIMIT_IN_TEST !== 'true'
+  ) {
+    return {
+      allowed: true,
+      remaining: INVITE_OWNER_EMAIL_MAX_PER_HOUR,
+      retryAfterSeconds: 0,
+      backend: 'memory',
+    };
+  }
+  return checkPersistentRateLimit({
+    bucketKey: `acct_invite_owner:${ownerUserId}`,
+    maxRequests: INVITE_OWNER_EMAIL_MAX_PER_HOUR,
+    windowSeconds: INVITE_EMAIL_WINDOW_SECONDS,
+  });
 }
 
 async function checkInviteRateLimit(engagementId: string): Promise<PersistentRateLimitResult> {
@@ -152,6 +172,7 @@ async function logOwnerAudit(
 }
 
 async function dispatchAccountantInviteEmail(params: {
+  ownerUserId: string;
   engagementId: string;
   toEmail: string;
   ownerEntityName: string;
@@ -160,6 +181,14 @@ async function dispatchAccountantInviteEmail(params: {
   expiresAt?: string | null;
   inviteUrl: string;
 }): Promise<{ emailSent: boolean; emailError?: string }> {
+  const ownerRateLimit = await checkOwnerInviteRateLimit(params.ownerUserId);
+  if (!ownerRateLimit.allowed) {
+    return {
+      emailSent: false,
+      emailError: 'Rate limit reached: maximum 10 invite emails per hour across your account.',
+    };
+  }
+
   const rateLimit = await checkInviteRateLimit(params.engagementId);
   if (!rateLimit.allowed) {
     return {
@@ -207,10 +236,45 @@ async function dispatchAccountantInviteEmail(params: {
   }
 }
 
+async function resolveAccountantQueryEmailTarget(
+  queryId: string
+): Promise<{ ownerEmail: string; ownerName: string } | null> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!supabaseUrl || !serviceKey || !queryId) return null;
+
+  try {
+    const adminClient = createClient(supabaseUrl, serviceKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    });
+    const { data, error } = await adminClient.rpc('_resolve_accountant_query_email_target', {
+      p_query_id: queryId,
+    });
+    if (error) return null;
+    const obj = asObject(data);
+    if (!obj) return null;
+    const ownerEmail = typeof obj.ownerEmail === 'string' ? obj.ownerEmail.trim() : '';
+    if (!ownerEmail) return null;
+    const ownerName =
+      typeof obj.ownerName === 'string' && obj.ownerName.trim().length > 0
+        ? obj.ownerName.trim()
+        : 'Property Owner';
+    return { ownerEmail, ownerName };
+  } catch {
+    return null;
+  }
+}
+
 function friendlyAccountantError(message: string | undefined, code: string | undefined, fallback: string): string {
   const msg = (message || '').trim();
   if (code === '23505' || /unique|already exists/i.test(msg)) {
     return 'An active or pending invitation already exists for this accountant email.';
+  }
+  if (code === 'P0001' || /rate limit exceeded/i.test(msg)) {
+    return msg || 'Rate limit exceeded. Please wait before trying again.';
   }
   if (code === '42501' || /unauthorized/i.test(msg)) {
     return msg || 'You do not have permission to perform this accountant action.';
@@ -326,6 +390,7 @@ export async function createAccountantEngagement(
 
   const inviteUrl = buildAccountantInviteUrl(inviteToken, input.appOrigin);
   const emailResult = await dispatchAccountantInviteEmail({
+    ownerUserId: user.id,
     engagementId: engagement.id,
     toEmail: normalizedEmail,
     ownerEntityName,
@@ -492,6 +557,7 @@ export async function resendAccountantInviteEmail(
 
   const inviteUrl = buildAccountantInviteUrl(engagement.inviteToken, appOrigin);
   const emailResult = await dispatchAccountantInviteEmail({
+    ownerUserId: auth.user.id,
     engagementId: engagement.id,
     toEmail: engagement.accountantEmail,
     ownerEntityName,
@@ -684,10 +750,11 @@ export async function createAccountantQuery(
   const queryRow = asObject(result.query);
   const query = queryRow ? mapAccountantActivityRow(queryRow) : undefined;
 
-  // Owner email is strictly server-side for the optional Resend alert and NEVER returned to client.
+  // Owner email is NEVER returned by `accountant_create_query` or returned to the client.
+  // Resolve it strictly server-side via service-role RPC inside the optional Resend branch.
   const shouldEmail = input.notifyOwnerByEmail !== false;
-  const ownerEmail = typeof result.ownerEmail === 'string' ? result.ownerEmail.trim() : '';
   const apiKey = process.env.RESEND_API_KEY?.trim();
+  const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
 
   let emailSent = false;
   let emailError: string | undefined;
@@ -696,36 +763,41 @@ export async function createAccountantQuery(
     return { success: true, query, emailSent: false };
   }
 
-  if (!ownerEmail) {
-    emailError = 'Owner email is unavailable; query logged in-app.';
-  } else if (!apiKey) {
+  if (!apiKey) {
     emailError = 'Email service is not configured; query logged in-app.';
+  } else if (!query?.id || !hasServiceRole) {
+    emailError = 'Email notification target lookup is unavailable on this server; query logged in-app.';
   } else {
-    try {
-      const resend = new Resend(apiKey);
-      const html = generateAccountantQueryEmailHtml({
-        ownerEntityName: String(result.ownerEntityName || 'Property Owner'),
-        accountantEmail: String(result.accountantEmail || auth.user.email || ''),
-        firmLabel: typeof query?.payload?.firmLabel === 'string' ? query.payload.firmLabel : null,
-        entityLabel: query?.entityLabel,
-        taxYear: query?.taxYear,
-        title,
-        body,
-        settingsUrl: `${resolveTrustedAppOrigin(input.appOrigin)}/settings`,
-      });
-      const { error: sendError } = await resend.emails.send({
-        from: process.env.RESEND_FROM_EMAIL?.trim() || 'onboarding@resend.dev',
-        to: [ownerEmail],
-        subject: `Accountant Query — ${title}`,
-        html,
-      });
-      if (sendError) {
-        emailError = sendError.message || 'Failed to send query alert email.';
-      } else {
-        emailSent = true;
+    const target = await resolveAccountantQueryEmailTarget(query.id);
+    if (!target?.ownerEmail) {
+      emailError = 'Owner email is unavailable; query logged in-app.';
+    } else {
+      try {
+        const resend = new Resend(apiKey);
+        const html = generateAccountantQueryEmailHtml({
+          ownerEntityName: target.ownerName || String(result.ownerEntityName || 'Property Owner'),
+          accountantEmail: String(result.accountantEmail || auth.user.email || ''),
+          firmLabel: typeof query?.payload?.firmLabel === 'string' ? query.payload.firmLabel : null,
+          entityLabel: query?.entityLabel,
+          taxYear: query?.taxYear,
+          title,
+          body,
+          settingsUrl: `${resolveTrustedAppOrigin(input.appOrigin)}/settings`,
+        });
+        const { error: sendError } = await resend.emails.send({
+          from: process.env.RESEND_FROM_EMAIL?.trim() || 'onboarding@resend.dev',
+          to: [target.ownerEmail],
+          subject: `Accountant Query — ${title}`,
+          html,
+        });
+        if (sendError) {
+          emailError = sendError.message || 'Failed to send query alert email.';
+        } else {
+          emailSent = true;
+        }
+      } catch (err: unknown) {
+        emailError = err instanceof Error ? err.message : 'Unexpected email dispatch error.';
       }
-    } catch (err: unknown) {
-      emailError = err instanceof Error ? err.message : 'Unexpected email dispatch error.';
     }
   }
 

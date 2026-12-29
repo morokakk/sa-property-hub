@@ -208,7 +208,7 @@ export default function AccountantExportsMenu({
                     flips: viewModel.filteredFlips,
                     developments: viewModel.filteredDevelopments,
                     opportunities: [],
-                    funding: viewModel.allVisibleFunding,
+                    funding: viewModel.matchedFunding,
                     suppliers: [],
                     summary: viewModel.summary,
                     investorProfile: viewModel.adaptedProfile,

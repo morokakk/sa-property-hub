@@ -55,6 +55,7 @@ export default function RentalsGlTab({ rows, totals }: RentalsGlTabProps) {
           <tbody className="divide-y divide-slate-100">
             {rows.map((row) => {
               const r = row.rental;
+              const isSold = r.status === 'Sold';
               const isExpanded = expandedId === r.id;
               return (
                 <React.Fragment key={r.id}>
@@ -80,7 +81,7 @@ export default function RentalsGlTab({ rows, totals }: RentalsGlTabProps) {
                     <td className="py-2.5 px-3">
                       <span
                         className={`inline-flex px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
-                          r.status === 'Sold'
+                          isSold
                             ? 'bg-slate-100 text-slate-600 border-slate-300'
                             : r.status === 'Occupied'
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
@@ -94,26 +95,26 @@ export default function RentalsGlTab({ rows, totals }: RentalsGlTabProps) {
                       {row.entityBucket}
                     </td>
                     <td className="py-2.5 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                      {formatZAR(row.grossRentZAR)}
+                      {isSold ? <span className="text-slate-400 font-normal">—</span> : formatZAR(row.grossRentZAR)}
                     </td>
                     <td
                       className={`py-2.5 px-3 text-right tabular-nums whitespace-nowrap font-semibold ${
-                        row.effectiveArrearsZAR > 0 ? 'text-rose-700' : 'text-slate-600'
+                        !isSold && row.effectiveArrearsZAR > 0 ? 'text-rose-700' : 'text-slate-600'
                       }`}
                     >
-                      {formatZAR(row.effectiveArrearsZAR)}
+                      {isSold ? <span className="text-slate-400 font-normal">—</span> : formatZAR(row.effectiveArrearsZAR)}
                     </td>
                     <td className="py-2.5 px-3 text-right text-slate-800 tabular-nums whitespace-nowrap">
-                      {formatZAR(row.outstandingBondBalanceZAR)}
+                      {isSold ? <span className="text-slate-400">—</span> : formatZAR(row.outstandingBondBalanceZAR)}
                     </td>
                     <td className="py-2.5 px-3 text-right text-slate-700 tabular-nums whitespace-nowrap">
-                      {formatZAR(row.monthlyBondPaymentZAR)}
+                      {isSold ? <span className="text-slate-400">—</span> : formatZAR(row.monthlyBondPaymentZAR)}
                     </td>
                     <td className="py-2.5 px-3 text-right text-emerald-700 tabular-nums whitespace-nowrap">
-                      {formatZAR(row.annualBondInterestZAR)}
+                      {isSold ? <span className="text-slate-400">—</span> : formatZAR(row.annualBondInterestZAR)}
                     </td>
                     <td className="py-2.5 px-3 text-right text-slate-700 tabular-nums whitespace-nowrap">
-                      {formatZAR(row.sec13SexAnnualShieldZAR)}
+                      {isSold ? <span className="text-slate-400">—</span> : formatZAR(row.sec13SexAnnualShieldZAR)}
                     </td>
                     <td className="py-2.5 px-3 text-right text-slate-700 tabular-nums whitespace-nowrap">
                       <div>{formatZAR(row.utilityTotalZAR)}</div>
@@ -221,7 +222,7 @@ export default function RentalsGlTab({ rows, totals }: RentalsGlTabProps) {
           <tfoot className="bg-slate-100/90 border-t-2 border-slate-300 font-bold text-slate-900 tabular-nums">
             <tr>
               <td colSpan={4} className="py-2.5 px-3 text-[11px] uppercase tracking-wider">
-                Totals ({totals.count})
+                Active Totals ({totals.activeCount})
               </td>
               <td className="py-2.5 px-3 text-right whitespace-nowrap">
                 {formatZAR(totals.totalMonthlyRentZAR)}

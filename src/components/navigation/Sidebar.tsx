@@ -92,7 +92,15 @@ function SidebarContent({
 
   const isAuthenticated = useCloudSyncStore((s) => s.isAuthenticated);
   const incomingAccountantEngagements = useAccountantWorkbenchStore((s) => s.incomingEngagements);
-  const showClientBooksNav = isAuthenticated && incomingAccountantEngagements.length > 0;
+  const showClientBooksNav = useMemo(
+    () =>
+      isAuthenticated &&
+      incomingAccountantEngagements.some((eng) => {
+        const effective = resolveEffectiveAccountantStatus(eng.status, eng.expiresAt);
+        return effective === 'active' || effective === 'pending';
+      }),
+    [isAuthenticated, incomingAccountantEngagements]
+  );
   const pendingAccountantInvitesCount = useMemo(
     () =>
       incomingAccountantEngagements.filter(

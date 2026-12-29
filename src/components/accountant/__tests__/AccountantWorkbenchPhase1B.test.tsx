@@ -9,6 +9,8 @@ import AccountantExportsMenu from '@/components/accountant/AccountantExportsMenu
 import OwnerAccountantAccessCard from '@/components/accountant/OwnerAccountantAccessCard';
 import FundingDebtTab from '@/components/accountant/tabs/FundingDebtTab';
 import OverviewTaxProfileTab from '@/components/accountant/tabs/OverviewTaxProfileTab';
+import RentalsGlTab from '@/components/accountant/tabs/RentalsGlTab';
+import { partitionFundingByTaxEntity } from '@/lib/calculations/taxEntityNormalization';
 import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
 import { useAccountantWorkbenchStore } from '@/lib/store/useAccountantWorkbenchStore';
 import {
@@ -537,6 +539,221 @@ describe('Phase 1B — Dedicated Accountant Workbench', () => {
       expect(workbenchSource).not.toContain('usePortfolioStore');
       expect(workbenchSource).toContain('dynamic(');
       expect(workbenchSource).toContain('ssr: false');
+    });
+
+    it('excludes Sold rentals from Active Totals and renders muted dashes in RentalsGlTab (P0-4)', () => {
+      const snap = buildSnapshot({
+        rentals: [
+          ...buildSnapshot().rentals,
+          {
+            id: 'rent-sold',
+            title: 'Sold Prior Flat',
+            address: '99 Gone St',
+            city: 'Cape Town',
+            propertyType: 'Sectional Title Apartment',
+            marketValueZAR: 1500000,
+            purchasePriceZAR: 1200000,
+            purchaseDate: '2020-01-01',
+            soldDate: '2025-10-01',
+            outstandingBondBalanceZAR: 900000,
+            bondInterestRatePercent: 11,
+            monthlyBondPaymentZAR: 9500,
+            taxEntityTypeOverride: 'Company (27%)',
+            leases: [],
+            monthlyGrossRentZAR: 14000,
+            monthlyLeviesZAR: 1500,
+            monthlyRatesTaxesZAR: 800,
+            monthlyAgentFeeZAR: 0,
+            monthlyMaintenanceReserveZAR: 300,
+            section13sexAnnualShieldZAR: 50000,
+            utilityStatements: [
+              { id: 'us-sold', statementDate: '2025-09-01', totalDueZAR: 4200, provider: 'CoCT' },
+            ],
+            maintenanceHistory: [],
+            status: 'Sold',
+            transactions: [],
+          } as never,
+        ],
+      });
+
+      const vm = buildAccountantWorkbenchViewModel(snap, 'All Entities', 'FY2027');
+      expect(vm.rentalTotals.count).toBe(3);
+      expect(vm.rentalTotals.activeCount).toBe(2);
+      expect(vm.rentalTotals.soldCount).toBe(1);
+      // Sold utility statement (4,200) & rent (14,000) & bond (900,000) must NOT be in Active Totals
+      expect(vm.rentalTotals.totalMonthlyRentZAR).toBe(27500);
+      expect(vm.rentalTotals.totalBondBalanceZAR).toBe(1500000);
+      expect(vm.rentalTotals.totalSec13SexZAR).toBe(0);
+      expect(vm.rentalTotals.totalUtilityChargesZAR).toBe(0);
+
+      const html = renderToStaticMarkup(
+        <RentalsGlTab rows={vm.rentalRows} totals={vm.rentalTotals} />
+      );
+      expect(html).toContain('Active Totals (2)');
+      expect(html).toContain('Sold Prior Flat');
+      expect(html).toContain('4');
+      expect(html).toContain('—');
+    });
+
+    it('matches flip funding via linkedDealId, uses ?? 6 holding months for completed flips, and filters owner invoices by tax entity (P0-5, P0-6, P1-4)', () => {
+      const snap = buildSnapshot({
+        flips: [
+          {
+            id: 'flip-1',
+            title: 'Parkhurst Completed Flip',
+            address: '5 4th Ave',
+            city: 'Johannesburg',
+            status: 'Completed',
+            taxEntityType: 'Company (27%)',
+            purchaseDate: '2025-03-01',
+            purchasePriceZAR: 1000000,
+            acquisitionCostsZAR: 50000,
+            baselineRenovationBudgetZAR: 200000,
+            monthlyHoldingCostZAR: 10000,
+            // estimatedDurationMonths intentionally omitted -> must default to 6 (R 60,000)
+            targetExitPriceZAR: 1600000,
+            actualSalePriceZAR: 1600000,
+            targetCompletionDate: '2025-09-01',
+            currentPhase: 'Sold',
+            linkedFundingIds: [],
+            boq: [],
+          } as never,
+          {
+            id: 'flip-2',
+            title: 'Melville Reverse Linked Flip',
+            address: '8 Main Rd',
+            city: 'Johannesburg',
+            status: 'Active',
+            taxEntityType: 'Individual (45%)',
+            purchaseDate: '2026-03-01',
+            purchasePriceZAR: 800000,
+            acquisitionCostsZAR: 40000,
+            baselineRenovationBudgetZAR: 100000,
+            estimatedDurationMonths: 6,
+            targetExitPriceZAR: 1300000,
+            targetCompletionDate: '2026-09-01',
+            currentPhase: 'Renovation',
+            linkedFundingIds: ['fund-reverse-flip'],
+            boq: [],
+          } as never,
+        ],
+        developments: [
+          {
+            id: 'dev-1',
+            title: 'Trust Dev',
+            taxEntityType: 'Trust',
+            linkedFundingSourceId: 'fund-reverse-dev',
+            units: [],
+            boqItems: [],
+          } as never,
+        ],
+        funding: [
+          {
+            id: 'fund-linked-deal',
+            lenderName: 'Primary Deal-Side Lender',
+            fundingType: 'Private Lender',
+            capitalAmountZAR: 500000,
+            drawnAmountZAR: 500000,
+            totalRepaidZAR: 0,
+            totalInterestPaidZAR: 30000,
+            linkedDealId: 'flip-1',
+            returnTermsType: 'Fixed Interest',
+            returnRatePercent: 12,
+            status: 'Active',
+          } as never,
+          {
+            id: 'fund-reverse-flip',
+            lenderName: 'Reverse Flip Lender',
+            fundingType: 'Private Lender',
+            capitalAmountZAR: 300000,
+            drawnAmountZAR: 300000,
+            totalRepaidZAR: 0,
+            linkedDealId: '',
+            returnTermsType: 'Fixed Interest',
+            returnRatePercent: 10,
+            status: 'Active',
+          } as never,
+          {
+            id: 'fund-reverse-dev',
+            lenderName: 'Reverse Dev Lender',
+            fundingType: 'Private Lender',
+            capitalAmountZAR: 900000,
+            drawnAmountZAR: 400000,
+            totalRepaidZAR: 0,
+            linkedDealId: '',
+            returnTermsType: 'Fixed Interest',
+            returnRatePercent: 11,
+            status: 'Active',
+          } as never,
+        ],
+        ownerCommissionInvoices: [
+          {
+            id: 'inv-co',
+            propertyId: 'rent-co',
+            status: 'resolved',
+            metadata: { billingMonth: '2026-04', commissionExclVatZAR: 1000, vatAmountZAR: 150, totalCommissionInclVatZAR: 1150 },
+          } as never,
+          {
+            id: 'inv-ind',
+            propertyId: 'rent-ind',
+            status: 'resolved',
+            metadata: { billingMonth: '2026-04', commissionExclVatZAR: 500, vatAmountZAR: 75, totalCommissionInclVatZAR: 575 },
+          } as never,
+        ],
+      });
+
+      const coVm = buildAccountantWorkbenchViewModel(snap, 'Company (27%)', 'FY2027');
+      const flip1Row = coVm.flipRows.find((r) => r.flip.id === 'flip-1')!;
+      expect(flip1Row.holdingCostZAR).toBe(60000); // 6 months * 10,000
+      expect(coVm.ownerInvoicesAll.map((i) => i.id)).toEqual(['inv-co']);
+
+      const indPartition = partitionFundingByTaxEntity(
+        snap.funding,
+        {
+          rentals: snap.rentals,
+          flips: snap.flips,
+          developments: snap.developments,
+          defaultTaxEntityType: snap.investorProfile.defaultTaxEntityType,
+        },
+        'Individual'
+      );
+      expect(indPartition.matched.map((f) => f.id)).toEqual(['fund-reverse-flip']);
+      expect(indPartition.unlinkedPortfolioFacilities).toEqual([]);
+
+      const trustPartition = partitionFundingByTaxEntity(
+        snap.funding,
+        {
+          rentals: snap.rentals,
+          flips: snap.flips,
+          developments: snap.developments,
+          defaultTaxEntityType: snap.investorProfile.defaultTaxEntityType,
+        },
+        'Trust'
+      );
+      expect(trustPartition.matched.map((f) => f.id)).toEqual(['fund-reverse-dev']);
+      expect(trustPartition.unlinkedPortfolioFacilities).toEqual([]);
+
+      // Entity-filtered total liabilities must include both rent-ind bond (500,000) and reverse-linked flip debt (300,000)
+      const indVm = buildAccountantWorkbenchViewModel(snap, 'Individual', 'FY2027');
+      expect(indVm.matchedFunding.map((f) => f.id)).toEqual(['fund-reverse-flip']);
+      expect(indVm.summary.totalFundingLiabilities).toBe(800000);
+    });
+
+    it('hides Client Books nav link when only revoked or expired engagements exist (P1-7)', () => {
+      mockSyncState.isAuthenticated = true;
+      mockAccountantState.incomingEngagements = [
+        buildEngagement({ id: 'eng-revoked', status: 'revoked' }),
+        buildEngagement({ id: 'eng-expired', status: 'active', expiresAt: '2020-01-01' }),
+      ];
+
+      const inactiveHtml = renderToStaticMarkup(<Sidebar />);
+      expect(inactiveHtml).not.toContain('Client Books');
+
+      mockAccountantState.incomingEngagements = [
+        buildEngagement({ id: 'eng-pending', status: 'pending', expiresAt: null }),
+      ];
+      const pendingHtml = renderToStaticMarkup(<Sidebar />);
+      expect(pendingHtml).toContain('Client Books');
     });
   });
 });

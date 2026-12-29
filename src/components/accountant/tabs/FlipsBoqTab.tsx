@@ -10,6 +10,7 @@ interface FlipsBoqTabProps {
   rows: AccountantFlipRow[];
   totals: AccountantFlipTotals;
   allowExports: boolean;
+  isExporting?: boolean;
   onExportAudit: (exportType: string, label: string, execute: () => void) => Promise<void>;
 }
 
@@ -17,6 +18,7 @@ export default function FlipsBoqTab({
   rows,
   totals,
   allowExports,
+  isExporting = false,
   onExportAudit,
 }: FlipsBoqTabProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -146,12 +148,13 @@ export default function FlipsBoqTab({
                           {allowExports && (
                             <button
                               type="button"
+                              disabled={isExporting}
                               onClick={() =>
                                 void onExportAudit('flip_boq_csv', `${f.title} BOQ (.csv)`, () => {
                                   exportFlipBOQCSV(f);
                                 })
                               }
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-[11px] font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-[11px] font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                             >
                               <Download className="w-3.5 h-3.5" />
                               Export BOQ (.csv)

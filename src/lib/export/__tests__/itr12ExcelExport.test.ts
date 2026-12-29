@@ -601,4 +601,59 @@ describe('SARS Rental Income & Expenses Tax Excel Export', () => {
     const legacyRow = rows.find((r) => r[0] === 'Legacy No PurchaseDate')!;
     expect(legacyRow[headers.indexOf('Gross Rental Income')]).toBe(60_000); // full 12 * 5,000
   });
+
+  it('zeros phantom budget rent on Vacant properties while preserving actual gross_rent transactions recorded earlier in the FY (P1-4)', async () => {
+    const vacantNoTx = {
+      ...structuredClone(INITIAL_RENTALS[0]),
+      id: 'vac-no-tx',
+      title: 'Vacant No Tx',
+      status: 'Vacant' as const,
+      purchaseDate: '2024-01-01',
+      leases: [],
+      monthlyGrossRentZAR: 15_000,
+      transactions: [],
+      ancillaryIncomes: [],
+      arrearsWriteOffs: [],
+    };
+    const vacantWithTx = {
+      ...structuredClone(INITIAL_RENTALS[0]),
+      id: 'vac-with-tx',
+      title: 'Vacant With Early FY Tx',
+      status: 'Vacant' as const,
+      purchaseDate: '2024-01-01',
+      leases: [],
+      monthlyGrossRentZAR: 15_000,
+      transactions: [
+        {
+          id: 'tx-early-fy',
+          propertyId: 'vac-with-tx',
+          date: '2025-04-05',
+          category: 'gross_rent' as const,
+          amountZAR: 14_500,
+        },
+        {
+          id: 'tx-second-fy',
+          propertyId: 'vac-with-tx',
+          date: '2025-05-05',
+          category: 'gross_rent' as const,
+          amountZAR: 14_500,
+        },
+      ],
+      ancillaryIncomes: [],
+      arrearsWriteOffs: [],
+    };
+
+    await exportITR12TaxReport([vacantNoTx, vacantWithTx], 2026);
+    const [wb] = writeFileMock.mock.calls[0] as [XLSX.WorkBook, string];
+    const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets['ITR12 Tax 2026'], { header: 1 });
+    const headerIdx = rows.findIndex((r) => Array.isArray(r) && r.includes('Gross Rental Income'));
+    const headers = rows[headerIdx] as string[];
+    const grossCol = headers.indexOf('Gross Rental Income');
+
+    const noTxRow = rows.find((r) => r[0] === 'Vacant No Tx')!;
+    expect(noTxRow[grossCol]).toBe(0);
+
+    const withTxRow = rows.find((r) => r[0] === 'Vacant With Early FY Tx')!;
+    expect(withTxRow[grossCol]).toBe(29_000);
+  });
 });
