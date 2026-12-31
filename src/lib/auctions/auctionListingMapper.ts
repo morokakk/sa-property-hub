@@ -269,7 +269,7 @@ export function normalizeSheetRowToDbInsert(
     reserve_price_zar: parseZarAmount(rawRow.reserve_price_zar),
     reserve_status: reserveStatusRaw,
     registration_fee_zar: parseZarAmount(rawRow.registration_fee_zar),
-    guarantee_days: parseIntegerField(rawRow.guarantee_days, 21),
+    guarantee_days: parseIntegerField(rawRow.guarantee_days, 0),
     known_arrears_zar: parseZarAmount(rawRow.known_arrears_zar),
     est_omv_zar: parseOptionalZarAmount(rawRow.est_omv_zar),
     est_monthly_rent_zar: parseOptionalZarAmount(rawRow.est_monthly_rent_zar),
@@ -365,7 +365,7 @@ export function mapDbRowToAuctionListing(row: AuctionListingDbRow): AuctionListi
       ? (row.reserve_status as AuctionReserveStatus)
       : 'Undisclosed',
     registrationFeeZAR: toNum(row.registration_fee_zar, 0),
-    guaranteeDays: toNum(row.guarantee_days, 21),
+    guaranteeDays: toNum(row.guarantee_days, 0),
     knownArrearsZAR: toNum(row.known_arrears_zar, 0),
     estOmvZAR: toNullableNum(row.est_omv_zar),
     estMonthlyRentZAR: toNullableNum(row.est_monthly_rent_zar),

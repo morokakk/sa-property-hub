@@ -16,6 +16,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { AuctionListing } from '@/types';
+import { formatAuctionGuaranteePeriod } from '@/lib/auctions/auctionDirectory';
 import { formatDate, formatZAR } from '@/lib/formatters';
 
 export interface AuctionListingCardProps {
@@ -53,7 +54,7 @@ export default function AuctionListingCard({
     ? 'Est. Rule 68 Comm.'
     : 'Est. Buyer Comm.';
   const extentLabel = `${listing.extentSqm.toLocaleString('en-ZA')} m²`;
-  const guaranteeLabel = `${listing.guaranteeDays} days`;
+  const guaranteeLabel = formatAuctionGuaranteePeriod(listing.guaranteeDays);
 
   return (
     <article

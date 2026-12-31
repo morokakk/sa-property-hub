@@ -324,6 +324,17 @@ export function buildAuctionConciseTitle(listing: AuctionListing): string {
 }
 
 /**
+ * Formats a gazette guarantee period for display and Analyzer notes.
+ * Any missing, zero, negative, or non-finite value renders as "Per conditions".
+ */
+export function formatAuctionGuaranteePeriod(days?: number | null): string {
+  if (typeof days === 'number' && Number.isFinite(days) && days > 0) {
+    return `${Math.round(days)} days`;
+  }
+  return 'Per conditions';
+}
+
+/**
  * Formats structured Gazette & legal notice metadata for Analyzer/Pipeline notes.
  */
 export function buildAuctionStructuredNotes(listing: AuctionListing): string {
@@ -345,7 +356,7 @@ export function buildAuctionStructuredNotes(listing: AuctionListing): string {
   if (listing.auctionVenue) {
     lines.push(`Venue: ${listing.auctionVenue}`);
   }
-  lines.push(`Guarantee Period: ${listing.guaranteeDays} days`);
+  lines.push(`Guarantee Period: ${formatAuctionGuaranteePeriod(listing.guaranteeDays)}`);
   if (listing.improvementsSummary) {
     lines.push(`Improvements: ${listing.improvementsSummary}`);
   }

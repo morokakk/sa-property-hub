@@ -5,6 +5,7 @@ import {
   buildScreeningOpportunityFromAuctionListing,
   computeListingCommissionPreviewZAR,
   filterAndSortAuctionListings,
+  formatAuctionGuaranteePeriod,
   isAuctionListingInPipeline,
   isAuctionWithinDays,
   summarizeAuctionDirectory,
@@ -401,6 +402,28 @@ describe('auctionDirectory helpers', () => {
     expect(opp.useUnknownArrearsBuffer).toBe(false);
     expect(opp.municipalArrearsZAR).toBe(0);
   });
+
+  it('formats guarantee periods cleanly and never outputs "0 days" in Analyzer notes', () => {
+    expect(formatAuctionGuaranteePeriod(21)).toBe('21 days');
+    expect(formatAuctionGuaranteePeriod(0)).toBe('Per conditions');
+    expect(formatAuctionGuaranteePeriod(-5)).toBe('Per conditions');
+    expect(formatAuctionGuaranteePeriod(null)).toBe('Per conditions');
+    expect(formatAuctionGuaranteePeriod(undefined)).toBe('Per conditions');
+
+    const zeroGuaranteeDraft = buildAnalyzerDraftFromAuctionListing({
+      ...BASE_LISTINGS[0],
+      guaranteeDays: 0,
+    });
+    expect(zeroGuaranteeDraft.notes).toContain('Guarantee Period: Per conditions');
+    expect(zeroGuaranteeDraft.notes).not.toContain('0 days');
+
+    const nullGuaranteeDraft = buildAnalyzerDraftFromAuctionListing({
+      ...BASE_LISTINGS[0],
+      guaranteeDays: null as unknown as number,
+    });
+    expect(nullGuaranteeDraft.notes).toContain('Guarantee Period: Per conditions');
+    expect(nullGuaranteeDraft.notes).not.toContain('0 days');
+  });
 });
 
 describe('auctionListingMapper helpers', () => {
@@ -571,5 +594,31 @@ describe('auctionListingMapper helpers', () => {
       { key: 'K3', status: 'Expired' },
       { key: 'K4', status: 'New' },
     ]);
+  });
+
+  it('normalizes blank, zero, or negative guarantee_days to 0 sentinel instead of 21', () => {
+    const baseRaw = {
+      dedupe_key: '7472/2020|T86412/2013',
+      gazette_number: '55972',
+      gazette_pub_date: '2026-12-31',
+      auction_channel: 'Sheriff Auction',
+      auction_date: '2027-01-21',
+      province: 'Gauteng',
+      city_suburb: 'Esther Park Ext 1, Kempton Park',
+      physical_address: '2C Camwood Street, Esther Park Ext 1',
+      property_type: 'Freehold House',
+      extent_sqm: '524',
+      sheriff_or_auctioneer: 'Sheriff Kempton Park & Tembisa',
+      reserve_price_zar: 'R500,000',
+      reserve_status: 'Reserve Set',
+      registration_fee_zar: 'R0',
+      known_arrears_zar: 'R0',
+      sync_status: 'Verified',
+    };
+
+    expect(normalizeSheetRowToDbInsert({ ...baseRaw, guarantee_days: '' })?.guarantee_days).toBe(0);
+    expect(normalizeSheetRowToDbInsert({ ...baseRaw, guarantee_days: '0' })?.guarantee_days).toBe(0);
+    expect(normalizeSheetRowToDbInsert({ ...baseRaw, guarantee_days: '-5' })?.guarantee_days).toBe(0);
+    expect(normalizeSheetRowToDbInsert({ ...baseRaw, guarantee_days: '21' })?.guarantee_days).toBe(21);
   });
 });

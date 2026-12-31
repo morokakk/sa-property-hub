@@ -12,6 +12,7 @@ import {
   Phone,
 } from 'lucide-react';
 import { AuctionListing } from '@/types';
+import { formatAuctionGuaranteePeriod } from '@/lib/auctions/auctionDirectory';
 import { formatDate, formatZAR } from '@/lib/formatters';
 
 export interface EnrichedAuctionEntry {
@@ -96,7 +97,7 @@ export default function AuctionListingLedger({
               commissionPreviewZAR > 0
                 ? `${commPrefix}: ${formatZAR(commissionPreviewZAR)}`
                 : 'On bid price';
-            const guaranteeLabel = `${listing.guaranteeDays} days`;
+            const guaranteeLabel = formatAuctionGuaranteePeriod(listing.guaranteeDays);
             const gazetteLabel = listing.gazettePubDate
               ? `No. ${listing.gazetteNumber} (${formatDate(listing.gazettePubDate)})`
               : `No. ${listing.gazetteNumber}`;
