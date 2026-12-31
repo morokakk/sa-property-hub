@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.10.1 — Accountant Workbench Hardening, Store Isolation & Soft POC Auth Gates] - 2026-12-29
+
+### Added
+- **Soft POC Sign-In Gates & Local Backup Nudge (`f132943`)**: Added reusable `ImportAuthGateModal.tsx` and `LocalBackupNudgeBanner.tsx` across `/rentals`, `/flips`, `/developments`, `/settings`, `TopHeader.tsx`, `Sidebar.tsx`, `ImportDropdown.tsx`, and `TenantStatement.tsx` / `sendStatementEmail.ts` to softly gate non-demo statement emails and bulk spreadsheet/JSON imports behind cloud sign-in while prompting Local-Only users to back up or sync.
+
+### Security & POPIA Hardening
+- **Accountant RPC `ownerEmail` Isolation, SQL Rate Limit & POPIA Stripping (`cb8fb7f`, `20270104_accountant_p0_p1_hardening.sql`)**: Removed `ownerEmail` from `public.accountant_create_query`, added `pg_advisory_xact_lock` + SQL-level 5-queries/15m rate limit per `actor_user_id`, introduced a strict `service_role`-only `public._resolve_accountant_query_email_target(uuid)` helper for server-side Resend notifications, and added a per-owner `acct_invite_owner:*` (`10`/hour) invite email cap in `src/app/actions/accountantEngagements.ts` (preserving manual `inviteUrl` generation). Stripped `inspectionRecord` from active `leases` and null-safely stripped `notes` / `loggedByEmail` from `ancillary_incomes`, `payment_records`, `arrears_write_offs`, `maintenance_history`, and `refinance_history` in both `public.get_accountant_client_portfolio(uuid)` (preserving `||` arg chunking) and `projectAccountantClientSnapshot.ts`. Applied live and verified with `get_advisors` (`security`) = 0 new warnings.
+
+### Fixed
+- **Async Reset-Epoch Isolation & Stock-Demo Task Guards (`cb8fb7f`, `2b82499`)**: Added monotonic reset epochs (`storeResetEpoch` / `clientLoadSeq` in `useAccountantWorkbenchStore.ts` and `managedResetEpoch` in `useManagedRentalsStore.ts`) across all async actions to prevent in-flight responses from resurrecting prior-user state or mutating `usePortfolioStore.tasks` after `SIGNED_OUT` / cross-user switches or rapid client switching. Made `upsertManagedTask` (`taskSync.ts`) referentially stable when unchanged and gated `syncAccountantExpiryTasks` / `syncMandateExpiryTasks` on `isAuthenticated && !isStockDemoState(portfolioState)`.
+- **SA Financial Math, Tax Entity Filtering & Export Parity (`cb8fb7f`)**: Excluded `Sold` rentals from `RentalsGlTab` `Active Totals` (rendering muted `—` for live run-rate/arrears cells while preserving historical GL expansion); switched `flipRows` funding linkage to `isFundingLinkedToFlip` and completed-flip holding months to `?? 6`; added reverse `flip.linkedFundingIds` & `dev.linkedFundingSourceId` matching in `partitionFundingByTaxEntity` (`taxEntityNormalization.ts`); filtered `ownerInvoicesAll` by active tax entity; passed `viewModel.matchedFunding` into `exportPortfolioToExcel` (`AccountantExportsMenu.tsx`); and guarded `exportITR12TaxReport` (`excelExport.ts`) budget rent fallback with `r.status === 'Vacant' ? 0 : ...` while keeping actual `gross_rent` transactions intact.
+- **Accountant UI Runtime Hardening (`cb8fb7f`)**: Subscribed `AccountantWorkbenchClient.tsx` to `supabase.auth.onAuthStateChange` for live token refresh past 60 minutes, added `busySubExport` locks + `try/catch/finally` error handling on flip/development sub-exports, added double-submit guards in `OwnerAccountantAccessCard.tsx` and `RaiseAccountantQueryModal.tsx`, and gated the `Client Books` Sidebar link on having at least one `active` or `pending` engagement (`resolveEffectiveAccountantStatus`).
+
+### Verified
+- `node scripts/auditZeroMathAndEmojis.mjs`: `0` math violations, `0` emoji violations.
+- `npx tsc --noEmit`: Exited with code `0`.
+- `npx vitest run --maxWorkers=4` + `modalBackdropDismiss.test.ts`: `202/202` test files passed (`2,145/2,145` tests passed).
+
 ## [v2.10.0 — Dedicated Accountant Workbench (Client Books)] - 2026-12-29
 
 ### Added
