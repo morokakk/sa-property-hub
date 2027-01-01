@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, Suspense, useMemo } from 'react';
+import React, { useState, useEffect, Suspense, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import TopHeader from '@/components/navigation/TopHeader';
@@ -30,9 +30,12 @@ import {
   buildDefaultExecutiveSummaryText,
   buildDefaultStrategyIntroText,
   countProposalOverrides,
+  diffCommittedProposalCopyOverrides,
   formatSynthesizedMitigantsToStrings,
   formatSynthesizedStrengthsToStrings,
+  normalizeProposalDealSource,
   toProposalStrategyKey,
+  type ProposalCopyTelemetryField,
 } from '@/lib/proposalCopy';
 import {
   Plus,
@@ -250,6 +253,7 @@ function ProposalGeneratorContent() {
   const [showTenantNames, setShowTenantNames] = useState<boolean>(false);
   const [isEditCopyMode, setIsEditCopyMode] = useState<boolean>(false);
   const [hasEditedCopyInSession, setHasEditedCopyInSession] = useState<boolean>(false);
+  const editCopyEntrySnapshotRef = useRef<ProposalCopyOverrides | undefined>(undefined);
   const [focusedDraft, setFocusedDraft] = useState<{ fieldKey: string; value: string } | null>(null);
   const [undoResetState, setUndoResetState] = useState<{
     dealId: string;
@@ -687,6 +691,7 @@ function ProposalGeneratorContent() {
   useEffect(() => {
     setFocusedDraft(null);
     setHasEditedCopyInSession(false);
+    editCopyEntrySnapshotRef.current = undefined;
   }, [selectedDealId]);
 
   useEffect(() => {
@@ -1423,11 +1428,46 @@ function ProposalGeneratorContent() {
 
   const handleToggleEditCopyMode = () => {
     if (!isEditCopyMode) {
+      editCopyEntrySnapshotRef.current = activeOverrides
+        ? (JSON.parse(JSON.stringify(activeOverrides)) as ProposalCopyOverrides)
+        : undefined;
       setIsEditCopyMode(true);
       setHasEditedCopyInSession(false);
       return;
     }
     const shouldConfirmSave = hasEditedCopyInSession;
+    if (shouldConfirmSave && deal) {
+      const signals = diffCommittedProposalCopyOverrides(
+        editCopyEntrySnapshotRef.current,
+        activeOverrides,
+        activeStrategyKey,
+        {
+          executive_summary: defaultExecutiveSummaryText.trim().length,
+          deal_thesis_quote: defaultDealThesisQuote.trim().length,
+          sponsor_mandate: defaultSponsorMandateText.trim().length,
+          strategy_intro: defaultStrategyIntroText.trim().length,
+          custom_strengths: defaultStrengthStrings
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .join(' ').length,
+          custom_mitigants: defaultMitigantStrings
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .join(' ').length,
+          custom_conditions_note: 0,
+        }
+      );
+      const dealSource = normalizeProposalDealSource(deal.source);
+      for (const signal of signals) {
+        trackPrivacySafeEvent('proposal_copy_overridden', {
+          field: signal.field,
+          strategy: activeStrategyKey,
+          dealSource,
+          lengthDelta: signal.lengthDelta,
+        });
+      }
+    }
+    editCopyEntrySnapshotRef.current = undefined;
     setFocusedDraft(null);
     setIsEditCopyMode(false);
     setHasEditedCopyInSession(false);
@@ -1502,13 +1542,52 @@ function ProposalGeneratorContent() {
     return formatSynthesizedMitigantsToStrings(strengthsAndMitigants.riskMitigants);
   }, [strengthsAndMitigants]);
 
+  const handleExplicitResetProposalCopyField = (
+    field:
+      | 'executiveSummary'
+      | 'dealThesisQuote'
+      | 'sponsorMandate'
+      | 'strategyIntro'
+      | 'customStrengths'
+      | 'customMitigants'
+      | 'customConditionsNote',
+    telemetryField: ProposalCopyTelemetryField,
+    options?: {
+      strategyKey?: ReturnType<typeof toProposalStrategyKey>;
+      clearFocusedDraft?: boolean;
+    }
+  ) => {
+    if (!deal) return;
+    resetProposalCopyField(deal.id, field, options?.strategyKey);
+    if (options?.clearFocusedDraft) {
+      setFocusedDraft(null);
+    }
+    trackPrivacySafeEvent('proposal_copy_reset', {
+      scope: 'field',
+      field: telemetryField,
+      strategy: activeStrategyKey,
+      dealSource: normalizeProposalDealSource(deal.source),
+    });
+  };
+
   const handleResetAllProposalCopy = () => {
     if (!deal || !activeOverrides) return;
+    const resetCount = countProposalOverrides(activeOverrides);
     const snapshot = JSON.parse(JSON.stringify(activeOverrides)) as ProposalCopyOverrides;
     setUndoResetState({ dealId: deal.id, snapshot });
     resetProposalCopyOverrides(deal.id);
+    editCopyEntrySnapshotRef.current = undefined;
     setFocusedDraft(null);
     setHasEditedCopyInSession(false);
+    if (resetCount > 0) {
+      trackPrivacySafeEvent('proposal_copy_reset', {
+        scope: 'all',
+        field: 'all',
+        resetCount,
+        strategy: activeStrategyKey,
+        dealSource: normalizeProposalDealSource(deal.source),
+      });
+    }
   };
 
   const handleUndoResetAllProposalCopy = () => {
@@ -2406,10 +2485,11 @@ function ProposalGeneratorContent() {
                     defaultExecutiveSummaryText
                   )
                 }
-                onReset={() => {
-                  resetProposalCopyField(deal.id, 'executiveSummary');
-                  setFocusedDraft(null);
-                }}
+                onReset={() =>
+                  handleExplicitResetProposalCopyField('executiveSummary', 'executive_summary', {
+                    clearFocusedDraft: true,
+                  })
+                }
                 renderDefaultPreview={() => (
                   <p className="text-xs text-slate-600 leading-relaxed">
                     {deal.source === 'Sheriff Auction' ? (
@@ -2517,10 +2597,11 @@ function ProposalGeneratorContent() {
                         defaultDealThesisQuote
                       )
                     }
-                    onReset={() => {
-                      resetProposalCopyField(deal.id, 'dealThesisQuote');
-                      setFocusedDraft(null);
-                    }}
+                    onReset={() =>
+                      handleExplicitResetProposalCopyField('dealThesisQuote', 'deal_thesis_quote', {
+                        clearFocusedDraft: true,
+                      })
+                    }
                     renderDefaultPreview={() => (
                       <div className="p-3 rounded-lg bg-slate-50 border-l-4 border-emerald-600 text-xs text-slate-700 font-medium italic">
                         &ldquo;{defaultDealThesisQuote}&rdquo;
@@ -2574,10 +2655,11 @@ function ProposalGeneratorContent() {
                         defaultSponsorMandateText
                       )
                     }
-                    onReset={() => {
-                      resetProposalCopyField(deal.id, 'sponsorMandate');
-                      setFocusedDraft(null);
-                    }}
+                    onReset={() =>
+                      handleExplicitResetProposalCopyField('sponsorMandate', 'sponsor_mandate', {
+                        clearFocusedDraft: true,
+                      })
+                    }
                     renderDefaultPreview={() => (
                       <p className="text-slate-600">{investorProfile.bioSummary}</p>
                     )}
@@ -2630,7 +2712,9 @@ function ProposalGeneratorContent() {
                             setHasEditedCopyInSession(true);
                           }
                         }}
-                        onReset={() => resetProposalCopyField(deal.id, 'customStrengths')}
+                        onReset={() =>
+                          handleExplicitResetProposalCopyField('customStrengths', 'custom_strengths')
+                        }
                         renderDefaultList={() => (
                           <ul className="space-y-2">
                             {strengthsAndMitigants.strengths.map((item) => (
@@ -2681,7 +2765,9 @@ function ProposalGeneratorContent() {
                             setHasEditedCopyInSession(true);
                           }
                         }}
-                        onReset={() => resetProposalCopyField(deal.id, 'customMitigants')}
+                        onReset={() =>
+                          handleExplicitResetProposalCopyField('customMitigants', 'custom_mitigants')
+                        }
                         renderDefaultList={() => (
                           <ul className="space-y-2">
                             {strengthsAndMitigants.riskMitigants.map((item) => (
@@ -3492,10 +3578,12 @@ function ProposalGeneratorContent() {
                       defaultStrategyIntroText
                     )
                   }
-                  onReset={() => {
-                    resetProposalCopyField(deal.id, 'strategyIntro', activeStrategyKey);
-                    setFocusedDraft(null);
-                  }}
+                  onReset={() =>
+                    handleExplicitResetProposalCopyField('strategyIntro', 'strategy_intro', {
+                      strategyKey: activeStrategyKey,
+                      clearFocusedDraft: true,
+                    })
+                  }
                   renderDefaultPreview={() => (
                     <p className="text-xs text-slate-600 leading-relaxed">
                       {isDevelopment && activeDevelopment && devFin ? (
@@ -3750,10 +3838,12 @@ function ProposalGeneratorContent() {
                       defaultStrategyIntroText
                     )
                   }
-                  onReset={() => {
-                    resetProposalCopyField(deal.id, 'strategyIntro', activeStrategyKey);
-                    setFocusedDraft(null);
-                  }}
+                  onReset={() =>
+                    handleExplicitResetProposalCopyField('strategyIntro', 'strategy_intro', {
+                      strategyKey: activeStrategyKey,
+                      clearFocusedDraft: true,
+                    })
+                  }
                   renderDefaultPreview={() => (
                     <p className="text-xs text-slate-600 leading-relaxed">
                       The BRRRR (Buy, Rehab, Rent, Refinance, Repeat) strategy forces substantial capital appreciation through cosmetic and structural modernization. Upon tenant stabilization, a Tier-1 South African commercial bank issues a new long-term mortgage bond against the higher After-Repair Value (ARV). The cash proceeds from the bank bond are utilized to repay private investor capital in full, allowing the sponsor to retain the asset indefinitely with minimal to zero net equity trapped.
@@ -3932,10 +4022,12 @@ function ProposalGeneratorContent() {
                       defaultStrategyIntroText
                     )
                   }
-                  onReset={() => {
-                    resetProposalCopyField(deal.id, 'strategyIntro', activeStrategyKey);
-                    setFocusedDraft(null);
-                  }}
+                  onReset={() =>
+                    handleExplicitResetProposalCopyField('strategyIntro', 'strategy_intro', {
+                      strategyKey: activeStrategyKey,
+                      clearFocusedDraft: true,
+                    })
+                  }
                   renderDefaultPreview={() => (
                     <p className="text-xs text-slate-600 leading-relaxed">
                       Projected asset valuation, net equity accumulation, and mortgage debt amortization schedule over a {projectionData.length}-year holding horizon. Compounding rental income covers operating expenses and amortizes the outstanding mortgage bond principal to zero.
@@ -4167,7 +4259,12 @@ function ProposalGeneratorContent() {
                         }
                       }
                     }}
-                    onReset={() => resetProposalCopyField(deal.id, 'customConditionsNote')}
+                    onReset={() =>
+                      handleExplicitResetProposalCopyField(
+                        'customConditionsNote',
+                        'custom_conditions_note'
+                      )
+                    }
                     renderDefaultPreview={() => null}
                     renderCustomPreview={(text) => (
                       <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">

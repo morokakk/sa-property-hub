@@ -364,3 +364,142 @@ export function formatSynthesizedMitigantsToStrings(
 ): string[] {
   return items.map((i) => `${i.riskTitle}: ${i.mitigationDetail}`);
 }
+
+export type ProposalCopyTelemetryField =
+  | 'executive_summary'
+  | 'deal_thesis_quote'
+  | 'sponsor_mandate'
+  | 'strategy_intro'
+  | 'custom_strengths'
+  | 'custom_mitigants'
+  | 'custom_conditions_note';
+
+export type ProposalCopyLengthDelta = 'shorter' | 'similar' | 'longer';
+
+export type ProposalCopyDealSource =
+  | 'auction'
+  | 'igrow'
+  | 'direct_owner'
+  | 'private_agent'
+  | 'distressed_repo'
+  | 'other';
+
+export interface ProposalCopyOverrideSignal {
+  field: ProposalCopyTelemetryField;
+  lengthDelta: ProposalCopyLengthDelta;
+}
+
+export type ProposalCopyDefaultLengths = Partial<
+  Record<ProposalCopyTelemetryField, number>
+>;
+
+export function normalizeProposalDealSource(
+  source?: string | null
+): ProposalCopyDealSource {
+  switch (source) {
+    case 'Sheriff Auction':
+    case 'High-Street Auction':
+      return 'auction';
+    case 'iGrow Rentals':
+      return 'igrow';
+    case 'Direct Owner':
+      return 'direct_owner';
+    case 'Private Agent':
+      return 'private_agent';
+    case 'Distressed Sale / Repo':
+      return 'distressed_repo';
+    default:
+      return 'other';
+  }
+}
+
+function normalizeCopySlotString(value?: string): string {
+  return (value ?? '').trim();
+}
+
+function normalizeCopySlotBullets(items?: string[]): string {
+  return (items ?? [])
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+function computeCopyLengthDelta(
+  nextLen: number,
+  defaultLen: number
+): ProposalCopyLengthDelta {
+  if (defaultLen <= 0) return 'longer';
+  // Integer comparison avoids IEEE 754 drift (e.g., 100 * 1.15 === 114.99999999999999)
+  if (nextLen * 100 < defaultLen * 85) return 'shorter';
+  if (nextLen * 100 > defaultLen * 115) return 'longer';
+  return 'similar';
+}
+
+/**
+ * Computes zero-text override signals for committed narrative copy changes.
+ * Intentionally excludes financial structurer settings (facilityTermMonths,
+ * fundingPosition, drawdownMode) and strategyIntro keys outside activeStrategyKey.
+ */
+export function diffCommittedProposalCopyOverrides(
+  prev: ProposalCopyOverrides | undefined,
+  next: ProposalCopyOverrides | undefined,
+  activeStrategyKey: ProposalStrategyKey,
+  defaultLengths: ProposalCopyDefaultLengths
+): ProposalCopyOverrideSignal[] {
+  const slots: Array<{
+    field: ProposalCopyTelemetryField;
+    prevText: string;
+    nextText: string;
+  }> = [
+    {
+      field: 'executive_summary',
+      prevText: normalizeCopySlotString(prev?.executiveSummary),
+      nextText: normalizeCopySlotString(next?.executiveSummary),
+    },
+    {
+      field: 'deal_thesis_quote',
+      prevText: normalizeCopySlotString(prev?.dealThesisQuote),
+      nextText: normalizeCopySlotString(next?.dealThesisQuote),
+    },
+    {
+      field: 'sponsor_mandate',
+      prevText: normalizeCopySlotString(prev?.sponsorMandate),
+      nextText: normalizeCopySlotString(next?.sponsorMandate),
+    },
+    {
+      field: 'strategy_intro',
+      prevText: normalizeCopySlotString(prev?.strategyIntro?.[activeStrategyKey]),
+      nextText: normalizeCopySlotString(next?.strategyIntro?.[activeStrategyKey]),
+    },
+    {
+      field: 'custom_strengths',
+      prevText: normalizeCopySlotBullets(prev?.customStrengths),
+      nextText: normalizeCopySlotBullets(next?.customStrengths),
+    },
+    {
+      field: 'custom_mitigants',
+      prevText: normalizeCopySlotBullets(prev?.customMitigants),
+      nextText: normalizeCopySlotBullets(next?.customMitigants),
+    },
+    {
+      field: 'custom_conditions_note',
+      prevText: normalizeCopySlotString(prev?.customConditionsNote),
+      nextText: normalizeCopySlotString(next?.customConditionsNote),
+    },
+  ];
+
+  const signals: ProposalCopyOverrideSignal[] = [];
+  for (const slot of slots) {
+    if (slot.nextText.length === 0 || slot.nextText === slot.prevText) {
+      continue;
+    }
+    signals.push({
+      field: slot.field,
+      lengthDelta: computeCopyLengthDelta(
+        slot.nextText.length,
+        defaultLengths[slot.field] ?? 0
+      ),
+    });
+  }
+  return signals;
+}

@@ -2,10 +2,13 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import {
   countProposalOverrides,
+  diffCommittedProposalCopyOverrides,
+  normalizeProposalDealSource,
   parseColonBullet,
   pruneProposalCopyOverrides,
   sanitizeProposalOverridesMap,
 } from '@/lib/proposalCopy';
+import { sanitizeTelemetryProperties } from '@/lib/analytics/posthogClient';
 import { formatProposalPitchForWhatsApp } from '@/lib/whatsappFormatter';
 import { serializePortfolioBackupJSON } from '@/lib/export/portfolioJsonBackup';
 import type { ProposalCopyOverrides } from '@/types';
@@ -368,5 +371,149 @@ describe('Proposal Copy Overrides (Store + Helpers + WhatsApp)', () => {
     );
     expect(legacyRestored).toBe(true);
     expect(usePortfolioStore.getState().proposalOverridesByDealId).toEqual({});
+  });
+});
+
+describe('Proposal Copy Override Telemetry Helpers', () => {
+  it('normalizes all DealSource variants and unknown sources to the 6-value enum', () => {
+    expect(normalizeProposalDealSource('Sheriff Auction')).toBe('auction');
+    expect(normalizeProposalDealSource('High-Street Auction')).toBe('auction');
+    expect(normalizeProposalDealSource('iGrow Rentals')).toBe('igrow');
+    expect(normalizeProposalDealSource('Direct Owner')).toBe('direct_owner');
+    expect(normalizeProposalDealSource('Private Agent')).toBe('private_agent');
+    expect(normalizeProposalDealSource('Distressed Sale / Repo')).toBe('distressed_repo');
+    expect(normalizeProposalDealSource(undefined)).toBe('other');
+    expect(normalizeProposalDealSource(null)).toBe('other');
+    expect(normalizeProposalDealSource('Developer Mandate')).toBe('other');
+  });
+
+  it('diffs all 7 narrative slots, computes lengthDelta accurately, and ignores structurer fields', () => {
+    const prev: ProposalCopyOverrides = {
+      executiveSummary: 'Unchanged executive summary text.',
+      strategyIntro: {
+        flip: 'Old flip intro',
+        rental: 'Existing rental intro',
+      },
+      facilityTermMonths: 12,
+      fundingPosition: 'first_charge',
+      drawdownMode: 'lump_sum',
+    };
+
+    const next: ProposalCopyOverrides = {
+      executiveSummary: 'Unchanged executive summary text.',
+      dealThesisQuote: 'x'.repeat(100), // default 100 -> similar
+      sponsorMandate: 'x'.repeat(50), // default 100 -> shorter (< 85)
+      strategyIntro: {
+        flip: 'Updated flip intro text that is much longer than the default copy.', // default 40 -> longer
+        rental: 'Modified rental intro that must be ignored when flip is active',
+      },
+      customStrengths: ['  Strong yield  ', '', 'Low vacancy'], // "Strong yield Low vacancy" = 24 chars, default 24 -> similar
+      customMitigants: ['Short risk'], // 10 chars, default 50 -> shorter
+      customConditionsNote: 'Subject to bond approval.', // default 0 -> longer
+      facilityTermMonths: 24,
+      fundingPosition: 'second_charge',
+      drawdownMode: 'phased_scurve',
+    };
+
+    const signals = diffCommittedProposalCopyOverrides(prev, next, 'flip', {
+      executive_summary: 33,
+      deal_thesis_quote: 100,
+      sponsor_mandate: 100,
+      strategy_intro: 40,
+      custom_strengths: 24,
+      custom_mitigants: 50,
+      custom_conditions_note: 0,
+    });
+
+    expect(signals).toEqual([
+      { field: 'deal_thesis_quote', lengthDelta: 'similar' },
+      { field: 'sponsor_mandate', lengthDelta: 'shorter' },
+      { field: 'strategy_intro', lengthDelta: 'longer' },
+      { field: 'custom_strengths', lengthDelta: 'similar' },
+      { field: 'custom_mitigants', lengthDelta: 'shorter' },
+      { field: 'custom_conditions_note', lengthDelta: 'longer' },
+    ]);
+  });
+
+  it('skips cleared or whitespace-only slots and treats non-active strategyIntro changes as no-ops', () => {
+    const prev: ProposalCopyOverrides = {
+      executiveSummary: 'Previous custom summary',
+      customStrengths: ['Old strength'],
+      customConditionsNote: 'Old condition',
+    };
+
+    const next: ProposalCopyOverrides = {
+      executiveSummary: '   ',
+      customStrengths: ['   ', ''],
+      customConditionsNote: undefined,
+      strategyIntro: {
+        brrrr: 'Only modified non-active strategy',
+      },
+      facilityTermMonths: 18,
+      fundingPosition: 'first_charge',
+      drawdownMode: 'phased_scurve',
+    };
+
+    expect(
+      diffCommittedProposalCopyOverrides(prev, next, 'rental', {
+        executive_summary: 20,
+        custom_strengths: 20,
+        custom_conditions_note: 0,
+        strategy_intro: 20,
+      })
+    ).toEqual([]);
+  });
+
+  it('passes boundary lengthDelta thresholds (0.85x and 1.15x) cleanly', () => {
+    const signals = diffCommittedProposalCopyOverrides(
+      undefined,
+      {
+        executiveSummary: 'x'.repeat(84),
+        dealThesisQuote: 'x'.repeat(85),
+        sponsorMandate: 'x'.repeat(115),
+        customConditionsNote: 'x'.repeat(116),
+      },
+      'flip',
+      {
+        executive_summary: 100,
+        deal_thesis_quote: 100,
+        sponsor_mandate: 100,
+        custom_conditions_note: 100,
+      }
+    );
+
+    expect(signals).toEqual([
+      { field: 'executive_summary', lengthDelta: 'shorter' },
+      { field: 'deal_thesis_quote', lengthDelta: 'similar' },
+      { field: 'sponsor_mandate', lengthDelta: 'similar' },
+      { field: 'custom_conditions_note', lengthDelta: 'longer' },
+    ]);
+  });
+
+  it('passes proposal_copy_overridden and proposal_copy_reset payloads intact through sanitizeTelemetryProperties', () => {
+    const overriddenPayload = {
+      field: 'executive_summary',
+      strategy: 'flip',
+      dealSource: 'auction',
+      lengthDelta: 'longer',
+    };
+    expect(sanitizeTelemetryProperties(overriddenPayload)).toEqual(overriddenPayload);
+
+    const fieldResetPayload = {
+      scope: 'field',
+      field: 'strategy_intro',
+      strategy: 'brrrr',
+      dealSource: 'distressed_repo',
+    };
+    expect(sanitizeTelemetryProperties(fieldResetPayload)).toEqual(fieldResetPayload);
+
+    const allResetPayload = {
+      scope: 'all',
+      field: 'all',
+      resetCount: 4,
+      strategy: 'development',
+      dealSource: 'other',
+    };
+    expect(sanitizeTelemetryProperties(allResetPayload)).toEqual(allResetPayload);
   });
 });
