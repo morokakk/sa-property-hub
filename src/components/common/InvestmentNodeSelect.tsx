@@ -198,7 +198,7 @@ export interface InvestmentNodeBannerProps {
     monthlyRatesZAR?: number;
     purchasePricePerSqm?: number;
   };
-  onApplyNodeBenchmarks?: (benchmarks: NodeMarketBenchmarks) => void;
+  onApplyNodeBenchmarks?: (benchmarks: EffectiveNodeBenchmarks) => void;
   customOverrides?: Record<string, CustomNodeBenchmarkOverride>;
   defaultExpanded?: boolean;
 }

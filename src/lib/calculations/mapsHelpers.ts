@@ -1,5 +1,13 @@
-import { ALL_INVESTMENT_NODES } from '@/lib/constants/investmentNodes';
+import {
+  ALL_INVESTMENT_NODES,
+  AMBIGUOUS_SUBURB_BY_PROVINCE,
+  STRICT_GENERIC_SKIP_TOKENS,
+  STRICT_SUBURB_TOKEN_TO_NODE_ID,
+  normalizeLocationToken,
+} from '@/lib/constants/investmentNodes';
 import { AmenityDistance, Province } from '@/types';
+
+export { normalizeLocationToken };
 
 export interface GoogleAddressComponent {
   longText?: string;
@@ -30,62 +38,7 @@ const SA_PROVINCE_MAP: Record<string, Province> = {
   nc: 'Northern Cape',
 };
 
-/**
- * Broad metropolitan / generic tokens that must NOT independently match a node
- * (otherwise an out-of-corridor outer suburb under e.g. "City of Johannesburg"
- * would falsely match the inner-city CBD node).
- */
-const GENERIC_SKIP_TOKENS = new Set([
-  'johannesburg',
-  'city of johannesburg',
-  'city of johannesburg metropolitan municipality',
-  'jhb',
-  'joburg',
-  'cape town',
-  'city of cape town',
-  'city of cape town metropolitan municipality',
-  'cpt',
-  'durban',
-  'ethekwini',
-  'ethekwini metropolitan municipality',
-  'pretoria',
-  'tshwane',
-  'city of tshwane',
-  'city of tshwane metropolitan municipality',
-  'ekurhuleni',
-  'city of ekurhuleni',
-  'city of ekurhuleni metropolitan municipality',
-  'south africa',
-  'za',
-  'gauteng',
-  'western cape',
-  'kwazulu natal',
-  'eastern cape',
-  'free state',
-  'limpopo',
-  'mpumalanga',
-  'north west',
-  'northern cape',
-  'central',
-  'pe',
-  'north coast',
-  'garden route',
-]);
-
-/**
- * Normalizes a location label or address component token for deterministic matching:
- * lowercase, strips diacritics, replaces punctuation with spaces, collapses whitespace.
- */
-export function normalizeLocationToken(raw: string): string {
-  if (!raw) return '';
-  return raw
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[&\-_()/,.—–'"`]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+const GENERIC_SKIP_TOKENS = STRICT_GENERIC_SKIP_TOKENS;
 
 /**
  * Extracts a canonical South African Province from Google Places addressComponents.
@@ -113,124 +66,9 @@ export function extractSouthAfricanProvince(
   return undefined;
 }
 
-const AMBIGUOUS_BY_PROVINCE: Record<string, Partial<Record<Province, string>>> = {
-  morningside: {
-    'KwaZulu-Natal': 'morningside_berea',
-    Gauteng: 'sandton_bryanston',
-  },
-  rosebank: {
-    Gauteng: 'rosebank_parkhurst',
-    'Western Cape': 'southern_suburbs',
-  },
-};
+const AMBIGUOUS_BY_PROVINCE = AMBIGUOUS_SUBURB_BY_PROVINCE;
 
-const EXPLICIT_TOKEN_TO_NODE_ID: Record<string, string> = {
-  // 1. Gauteng — Greater Johannesburg & East/West Rand
-  'johannesburg cbd': 'jhb_cbd_maboneng',
-  'jhb cbd': 'jhb_cbd_maboneng',
-  'johannesburg central': 'jhb_cbd_maboneng',
-  maboneng: 'jhb_cbd_maboneng',
-  'marshalltown': 'jhb_cbd_maboneng',
-  braamfontein: 'braamfontein',
-  rosebank: 'rosebank_parkhurst',
-  parkhurst: 'rosebank_parkhurst',
-  sandton: 'sandton_bryanston',
-  bryanston: 'sandton_bryanston',
-  fourways: 'fourways_lonehill',
-  lonehill: 'fourways_lonehill',
-  randburg: 'randburg_ferndale_blairgowrie',
-  ferndale: 'randburg_ferndale_blairgowrie',
-  blairgowrie: 'randburg_ferndale_blairgowrie',
-  midrand: 'midrand_waterfall_noordwyk',
-  waterfall: 'midrand_waterfall_noordwyk',
-  'waterfall city': 'midrand_waterfall_noordwyk',
-  noordwyk: 'midrand_waterfall_noordwyk',
-  roodepoort: 'roodepoort_florida_weltevreden',
-  florida: 'roodepoort_florida_weltevreden',
-  'weltevreden park': 'roodepoort_florida_weltevreden',
-  weltevredenpark: 'roodepoort_florida_weltevreden',
-  bedfordview: 'bedfordview_edenvale',
-  edenvale: 'bedfordview_edenvale',
-  'kempton park': 'kempton_boksburg',
-  boksburg: 'kempton_boksburg',
-
-  // 2. Gauteng — City of Tshwane / Pretoria
-  'pretoria central': 'pretoria_central_sunnyside',
-  'pretoria cbd': 'pretoria_central_sunnyside',
-  sunnyside: 'pretoria_central_sunnyside',
-  hatfield: 'hatfield_brooklyn',
-  brooklyn: 'hatfield_brooklyn',
-  'pretoria east': 'pretoria_east',
-  menlyn: 'pretoria_east',
-  garsfontein: 'pretoria_east',
-  'faerie glen': 'pretoria_east',
-  centurion: 'centurion',
-  'die hoewes': 'centurion',
-  clubview: 'centurion',
-  akasia: 'akasia_pretoria_north',
-  'pretoria north': 'akasia_pretoria_north',
-
-  // 3. Western Cape — Cape Metro & Winelands
-  'cape town cbd': 'cpt_cbd_foreshore',
-  'cape town city centre': 'cpt_cbd_foreshore',
-  'cape town city center': 'cpt_cbd_foreshore',
-  foreshore: 'cpt_cbd_foreshore',
-  'atlantic seaboard': 'atlantic_seaboard',
-  'sea point': 'atlantic_seaboard',
-  'green point': 'atlantic_seaboard',
-  'city bowl': 'city_bowl',
-  gardens: 'city_bowl',
-  tamboerskloof: 'city_bowl',
-  woodstock: 'city_bowl',
-  'southern suburbs': 'southern_suburbs',
-  claremont: 'southern_suburbs',
-  rondebosch: 'southern_suburbs',
-  kenilworth: 'southern_suburbs',
-  blouberg: 'blouberg_table_view',
-  bloubergstrand: 'blouberg_table_view',
-  'table view': 'blouberg_table_view',
-  'northern suburbs': 'northern_suburbs',
-  bellville: 'northern_suburbs',
-  durbanville: 'northern_suburbs',
-  parow: 'northern_suburbs',
-  milnerton: 'milnerton_century_city',
-  'century city': 'milnerton_century_city',
-  stellenbosch: 'stellenbosch',
-  'somerset west': 'somerset_west_strand',
-  strand: 'somerset_west_strand',
-  paarl: 'paarl_wellington',
-  wellington: 'paarl_wellington',
-
-  // 4. KwaZulu-Natal — eThekwini Metro & North Coast
-  'durban central': 'durban_central_south_beach',
-  'durban cbd': 'durban_central_south_beach',
-  'south beach': 'durban_central_south_beach',
-  morningside: 'morningside_berea',
-  berea: 'morningside_berea',
-  umhlanga: 'umhlanga_gateway',
-  'umhlanga rocks': 'umhlanga_gateway',
-  'umhlanga ridge': 'umhlanga_gateway',
-  gateway: 'umhlanga_gateway',
-  ballito: 'ballito_salt_rock',
-  'salt rock': 'ballito_salt_rock',
-  pinetown: 'pinetown_westville',
-  westville: 'pinetown_westville',
-
-  // 5. Coastal & Emerging Growth Corridors
-  gqeberha: 'gqeberha_summerstrand_central',
-  'port elizabeth': 'gqeberha_summerstrand_central',
-  summerstrand: 'gqeberha_summerstrand_central',
-  'east london': 'east_london_beacon_bay_vincent',
-  'beacon bay': 'east_london_beacon_bay_vincent',
-  vincent: 'east_london_beacon_bay_vincent',
-  bloemfontein: 'bloemfontein_universitas_willows',
-  universitas: 'bloemfontein_universitas_willows',
-  willows: 'bloemfontein_universitas_willows',
-  george: 'george_mossel_bay',
-  'mossel bay': 'george_mossel_bay',
-  polokwane: 'polokwane_bendor_central',
-  bendor: 'polokwane_bendor_central',
-};
+const EXPLICIT_TOKEN_TO_NODE_ID = STRICT_SUBURB_TOKEN_TO_NODE_ID;
 
 const CANONICAL_NODE_IDS = new Set(ALL_INVESTMENT_NODES.map((n) => n.id));
 

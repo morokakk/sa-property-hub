@@ -456,6 +456,7 @@ export type Database = {
           floor_area_sqm: number | null
           funding_required_zar: number | null
           id: string
+          investment_node_id: string | null
           linked_funding_ids: string[]
           monthly_bond_payment_zar: number | null
           monthly_holding_cost_zar: number | null
@@ -514,6 +515,7 @@ export type Database = {
           floor_area_sqm?: number | null
           funding_required_zar?: number | null
           id?: string
+          investment_node_id?: string | null
           linked_funding_ids?: string[]
           monthly_bond_payment_zar?: number | null
           monthly_holding_cost_zar?: number | null
@@ -572,6 +574,7 @@ export type Database = {
           floor_area_sqm?: number | null
           funding_required_zar?: number | null
           id?: string
+          investment_node_id?: string | null
           linked_funding_ids?: string[]
           monthly_bond_payment_zar?: number | null
           monthly_holding_cost_zar?: number | null
@@ -740,6 +743,7 @@ export type Database = {
           gross_yield: number | null
           holding_period_months: number | null
           id: string
+          investment_node_id: string | null
           initial_capital_required_zar: number | null
           interest_rate_margin: number | null
           interest_rate_percent: number | null
@@ -832,6 +836,7 @@ export type Database = {
           gross_yield?: number | null
           holding_period_months?: number | null
           id?: string
+          investment_node_id?: string | null
           initial_capital_required_zar?: number | null
           interest_rate_margin?: number | null
           interest_rate_percent?: number | null
@@ -924,6 +929,7 @@ export type Database = {
           gross_yield?: number | null
           holding_period_months?: number | null
           id?: string
+          investment_node_id?: string | null
           initial_capital_required_zar?: number | null
           interest_rate_margin?: number | null
           interest_rate_percent?: number | null
@@ -1152,6 +1158,7 @@ export type Database = {
           floor_area_sqm: number | null
           funding_required_zar: number | null
           id: string
+          investment_node_id: string | null
           is_brrrr_property: boolean | null
           leases: Json
           loan_term_years: number | null
@@ -1230,6 +1237,7 @@ export type Database = {
           floor_area_sqm?: number | null
           funding_required_zar?: number | null
           id?: string
+          investment_node_id?: string | null
           is_brrrr_property?: boolean | null
           leases?: Json
           loan_term_years?: number | null
@@ -1308,6 +1316,7 @@ export type Database = {
           floor_area_sqm?: number | null
           funding_required_zar?: number | null
           id?: string
+          investment_node_id?: string | null
           is_brrrr_property?: boolean | null
           leases?: Json
           loan_term_years?: number | null

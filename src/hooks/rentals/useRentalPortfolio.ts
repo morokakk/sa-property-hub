@@ -230,6 +230,7 @@ export function useRentalPortfolio(): UseRentalPortfolioReturn {
           address: payload.address || `${payload.city || 'Johannesburg'} Property`,
           city: payload.city || 'Johannesburg',
           province: payload.province,
+          investmentNodeId: payload.investmentNodeId,
           portfolioGroup: payload.portfolioGroup?.replace(/\s+/g, ' ').trim() || undefined,
           propertyType: payload.propertyType || 'Sectional Title Apartment',
           source: payload.source,

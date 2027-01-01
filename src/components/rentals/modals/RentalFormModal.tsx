@@ -46,7 +46,18 @@ import AddressAutocompleteInput, {
   SelectedPlaceResult,
 } from '@/components/common/AddressAutocompleteInput';
 import { resolvePlaceSelectionForForm } from '@/lib/calculations/mapsHelpers';
-import { getNodeComplianceProfile } from '@/lib/constants/investmentNodes';
+import { getNodeComplianceProfile, resolveStrictInvestmentNodeId } from '@/lib/constants/investmentNodes';
+
+export function parseOptionalPositiveSqm(raw: string | number | undefined | null): number | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 ? raw : undefined;
+  }
+  const trimmed = raw.trim().replace(',', '.');
+  if (!trimmed) return undefined;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
 
 const DEPARTURE_REASONS: TenantDepartureReason[] = [
   'Relocating / work transfer',
@@ -138,6 +149,8 @@ export interface RentalFormModalProps {
   setProvince?: (v: Province) => void;
   propertyType?: PropertyTitleType;
   setPropertyType?: (v: PropertyTitleType) => void;
+  floorAreaSqm?: number;
+  setFloorAreaSqm?: (v: number | undefined) => void;
   agmDate?: string;
   setAgmDate?: (v: string) => void;
   marketValue?: number;
@@ -290,6 +303,16 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
   const [localPortfolioGroup, setLocalPortfolioGroup] = useState('');
   const [localCity, setLocalCity] = useState('Johannesburg CBD & Maboneng');
   const [localProvince, setLocalProvince] = useState<Province>('Gauteng');
+  const [localInvestmentNodeId, setLocalInvestmentNodeId] = useState<string | undefined>(() =>
+    editingProperty
+      ? editingProperty.investmentNodeId ?? resolveStrictInvestmentNodeId(editingProperty.city, editingProperty.province)
+      : resolveStrictInvestmentNodeId('Johannesburg CBD & Maboneng', 'Gauteng')
+  );
+  const [localFloorAreaSqm, setLocalFloorAreaSqm] = useState<string>(() =>
+    editingProperty?.floorAreaSqm != null && editingProperty.floorAreaSqm > 0
+      ? String(editingProperty.floorAreaSqm)
+      : ''
+  );
   const [localPropertyType, setLocalPropertyType] = useState<PropertyTitleType>(
     editingProperty?.propertyType || 'Sectional Title Apartment'
   );
@@ -363,6 +386,15 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
         setLocalPortfolioGroup(editingProperty.portfolioGroup || '');
         setLocalCity(editingProperty.city ?? 'Johannesburg CBD & Maboneng');
         setLocalProvince(editingProperty.province || 'Gauteng');
+        setLocalInvestmentNodeId(
+          editingProperty.investmentNodeId ??
+            resolveStrictInvestmentNodeId(editingProperty.city, editingProperty.province)
+        );
+        setLocalFloorAreaSqm(
+          editingProperty.floorAreaSqm != null && editingProperty.floorAreaSqm > 0
+            ? String(editingProperty.floorAreaSqm)
+            : ''
+        );
         setLocalPropertyType(editingProperty.propertyType);
         setLocalAgmDate(editingProperty.agmDate || '');
         setLocalMarketValue(editingProperty.marketValueZAR);
@@ -444,6 +476,8 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
         setLocalPortfolioGroup('');
         setLocalCity('Johannesburg CBD & Maboneng');
         setLocalProvince('Gauteng');
+        setLocalInvestmentNodeId(resolveStrictInvestmentNodeId('Johannesburg CBD & Maboneng', 'Gauteng'));
+        setLocalFloorAreaSqm('');
         setLocalPropertyType('Sectional Title Apartment');
         setLocalAgmDate('');
         setLocalMarketValue(1800000);
@@ -508,6 +542,13 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
   const setCity = propSetCity || setLocalCity;
   const province = propProvince !== undefined ? propProvince : localProvince;
   const setProvince = propSetProvince || setLocalProvince;
+  const prevProvinceRef = React.useRef<Province>(province);
+  useEffect(() => {
+    if (prevProvinceRef.current !== province) {
+      prevProvinceRef.current = province;
+      setLocalInvestmentNodeId(resolveStrictInvestmentNodeId(city, province));
+    }
+  }, [city, province]);
   const propertyType = propPropertyType !== undefined ? propPropertyType : localPropertyType;
   const setPropertyType = propSetPropertyType || setLocalPropertyType;
   const agmDate = propAgmDate !== undefined ? propAgmDate : localAgmDate;
@@ -791,6 +832,8 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
       address: address || (city ? `${city} Property` : `${province} Property`),
       city,
       province,
+      investmentNodeId: localInvestmentNodeId,
+      floorAreaSqm: parseOptionalPositiveSqm(localFloorAreaSqm),
       portfolioGroup: normalizePortfolioGroupName(localPortfolioGroup),
       status: reconciledStatus,
       cocChecklist: editingProperty?.cocChecklist || getNodeComplianceProfile(city, province).defaultCertificates,
@@ -944,6 +987,8 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                     onChange={(newCity, newProvince) => {
                       setCity(newCity);
                       setProvince(newProvince);
+                      prevProvinceRef.current = newProvince;
+                      setLocalInvestmentNodeId(resolveStrictInvestmentNodeId(newCity, newProvince));
                     }}
                     showProfileBanner={false}
                     selectClassName="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-medium text-slate-800"
@@ -963,6 +1008,8 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                     setAddress(resolved.address);
                     setCity(resolved.city);
                     setProvince(resolved.province);
+                    prevProvinceRef.current = resolved.province;
+                    setLocalInvestmentNodeId(resolved.investmentNodeId);
                     setAddressMatchFeedback(resolved.feedback);
                   }}
                   onManualEdit={() => setAddressMatchFeedback(null)}
@@ -971,32 +1018,55 @@ export const RentalFormModal: React.FC<RentalFormModalProps> = ({
                 />
               </div>
 
-              <div>
-                <label
-                  htmlFor="rental-portfolio-group-input"
-                  className="block font-semibold text-slate-700 mb-1"
-                >
-                  Portfolio Group <span className="font-normal text-slate-400">(Optional)</span>
-                </label>
-                <input
-                  id="rental-portfolio-group-input"
-                  data-testid="rental-portfolio-group-input"
-                  type="text"
-                  name="portfolioGroup"
-                  list="rental-portfolio-group-suggestions"
-                  autoComplete="off"
-                  placeholder="e.g. Sandton Cluster or Tembisa Units"
-                  value={localPortfolioGroup}
-                  onChange={(e) => setLocalPortfolioGroup(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
-                />
-                {existingPortfolioGroups.length > 0 && (
-                  <datalist id="rental-portfolio-group-suggestions">
-                    {existingPortfolioGroups.map((grp) => (
-                      <option key={grp} value={grp} />
-                    ))}
-                  </datalist>
-                )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="rental-portfolio-group-input"
+                    className="block font-semibold text-slate-700 mb-1"
+                  >
+                    Portfolio Group <span className="font-normal text-slate-400">(Optional)</span>
+                  </label>
+                  <input
+                    id="rental-portfolio-group-input"
+                    data-testid="rental-portfolio-group-input"
+                    type="text"
+                    name="portfolioGroup"
+                    list="rental-portfolio-group-suggestions"
+                    autoComplete="off"
+                    placeholder="e.g. Sandton Cluster or Tembisa Units"
+                    value={localPortfolioGroup}
+                    onChange={(e) => setLocalPortfolioGroup(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                  />
+                  {existingPortfolioGroups.length > 0 && (
+                    <datalist id="rental-portfolio-group-suggestions">
+                      {existingPortfolioGroups.map((grp) => (
+                        <option key={grp} value={grp} />
+                      ))}
+                    </datalist>
+                  )}
+                </div>
+                <div>
+                  <label
+                    htmlFor="rental-floor-area-input"
+                    className="block font-semibold text-slate-700 mb-1"
+                  >
+                    Floor Area (m²) <span className="font-normal text-slate-400">(Optional)</span>
+                  </label>
+                  <input
+                    id="rental-floor-area-input"
+                    data-testid="rental-floor-area-input"
+                    type="number"
+                    name="floorAreaSqm"
+                    min="1"
+                    step="any"
+                    autoComplete="off"
+                    placeholder="e.g. 85"
+                    value={localFloorAreaSqm}
+                    onChange={(e) => setLocalFloorAreaSqm(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                  />
+                </div>
               </div>
 
               {/* Selected Investment Node Profile & Regional Compliance Strip */}

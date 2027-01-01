@@ -28,7 +28,7 @@ const LEGAL_ENTITY = 'Moremela Properties (Pty) Ltd';
 const CIPC_REG_NUMBER = '2026/838397/07';
 const PLATFORM_DOMAIN = 'https://www.moremelaproperties.co.za';
 const CONTACT_EMAIL = 'morokakk@outlook.com';
-const LAST_UPDATED = '29 December 2026';
+const LAST_UPDATED = '1 January 2027';
 
 const TOC_SECTIONS = [
   { id: 'section-1', number: '1', title: 'What Information Do We Collect?' },
@@ -509,6 +509,17 @@ export default function PrivacyNoticePage() {
                 errors, and feature adoption using input-masked PostHog product telemetry without profiling individual
                 tenants or exposing private portfolio values.
               </li>
+              <li>
+                <strong>Irreversibly De-Identified Regional Market Benchmarking (Cloud-Synced Accounts Only):</strong>{' '}
+                For cloud-synced accounts only (strictly excluding Local-Only browser users), {LEGAL_ENTITY} may
+                aggregate non-identifying property, BOQ trade cost, vacancy, and benchmark-override metrics to maintain
+                accurate South African corridor norms. Zero tenant, applicant, guarantor, contractor, street-address,
+                banking, or account PII is ever included. Strict k-anonymity suppression requires at least{' '}
+                <strong>15 distinct cloud accounts (N &gt;= 15) per investment node</strong> before any corridor
+                aggregate is published. Outputs are irreversibly de-identified under{' '}
+                <strong>POPIA Section 6(1)(b)</strong> and compatible with statistical purposes under{' '}
+                <strong>Section 15(3)(e)</strong>.
+              </li>
             </ul>
           </section>
 
@@ -708,6 +719,12 @@ export default function PrivacyNoticePage() {
                 <strong>HTML Email Escaping &amp; PDF Magic-Byte Verification:</strong> Outbound statement emails
                 sanitize all dynamic strings against HTML/XSS injection and verify that attached buffers start with the{' '}
                 <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">%PDF-</code> header.
+              </li>
+              <li>
+                <strong>De-Identified Benchmark Calibration &amp; Account Suppression:</strong> Internal statistical
+                benchmark calibration queries execute read-only over stripped corridor and numeric attributes with a
+                minimum 15-account suppression threshold per investment node and never expose individual account records
+                to any other user.
               </li>
             </ul>
           </section>

@@ -23,6 +23,7 @@ import {
   SA_SECTION_13SEX_MIN_UNITS,
 } from '@/lib/calculations/sarsTax';
 import { omitDealOverride } from '@/lib/proposalCopy';
+import { resolveStrictInvestmentNodeId } from '@/lib/constants/investmentNodes';
 
 function mintStatementToken(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -228,6 +229,7 @@ export const createFlipSlice: StateCreator<
                 ...f,
                 status: 'Completed',
                 currentPhase: 'Sold / Awaiting Transfer',
+                exitStrategy: 'Sold' as const,
                 actualSalePriceZAR: actualSalePrice,
                 netCashProceedsZAR: netCashProceeds,
                 soldDate,
@@ -414,6 +416,7 @@ export const createFlipSlice: StateCreator<
         address: flip.address,
         city: flip.city,
         province: flip.province,
+        investmentNodeId: flip.investmentNodeId ?? resolveStrictInvestmentNodeId(flip.city, flip.province),
         source: flip.source,
         numberOfUnits: unitsGraduating,
         floorAreaSqm: flip.floorAreaSqm,
@@ -501,6 +504,10 @@ export const createFlipSlice: StateCreator<
 
       targetRental = {
         ...existingRental,
+        investmentNodeId:
+          existingRental.investmentNodeId ??
+          flip.investmentNodeId ??
+          resolveStrictInvestmentNodeId(flip.city, flip.province),
         numberOfUnits: newTotalGraduated,
         leases: mergedLeases,
         utilityType: existingRental.utilityType || 'prepaid_submeter',

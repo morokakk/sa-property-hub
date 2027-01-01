@@ -20,7 +20,7 @@ const LEGAL_ENTITY = 'Moremela Properties (Pty) Ltd';
 const CIPC_REG_NUMBER = '2026/838397/07';
 const PLATFORM_DOMAIN = 'https://www.moremelaproperties.co.za';
 const CONTACT_EMAIL = 'morokakk@outlook.com';
-const LAST_UPDATED = 'December 28, 2026';
+const LAST_UPDATED = 'January 1, 2027';
 const VERSION_LABEL = 'POC Pilot v1.0 (Living Agreement)';
 const COPYRIGHT_YEAR = 2026;
 
@@ -515,7 +515,14 @@ export default function TermsAndConditionsPage() {
               You retain full ownership of all portfolio records, property inputs, uploaded metadata, notes, and
               exported reports that you create on the platform. You grant {LEGAL_ENTITY} only the limited, worldwide,
               royalty-free licence necessary to host, store, synchronise, back up, and render those records and outputs
-              strictly at your direction.
+              strictly at your direction. In addition, solely for cloud-synced accounts (strictly excluding Local-Only
+              browser data and all tenant or personal identifiers), you grant {LEGAL_ENTITY} a narrow licence to
+              compile irreversibly de-identified, aggregated regional market benchmarks from property and cost metrics,
+              subject to a minimum threshold of at least 15 distinct accounts per investment node as detailed in our{' '}
+              <Link href="/privacy" className="text-emerald-700 hover:underline font-semibold">
+                Privacy &amp; POPIA Policy
+              </Link>
+              .
             </p>
           </section>
 

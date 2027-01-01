@@ -11,7 +11,7 @@ import { INITIAL_OPPORTUNITIES } from '../initialData';
 import { syncAgmReminderTask, syncFlipTasks } from '../utils/taskSync';
 import { calculateMonthlyBondRepayment } from '@/lib/calculations/propertyMetrics';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
-import { getNodeComplianceProfile } from '@/lib/constants/investmentNodes';
+import { getNodeComplianceProfile, resolveStrictInvestmentNodeId } from '@/lib/constants/investmentNodes';
 import { cloneDealOverride, omitDealOverride } from '@/lib/proposalCopy';
 
 export const createOpportunitySlice: StateCreator<
@@ -189,6 +189,7 @@ export const createOpportunitySlice: StateCreator<
       address: opp.address,
       city: opp.city,
       province: opp.province,
+      investmentNodeId: opp.investmentNodeId ?? resolveStrictInvestmentNodeId(opp.city, opp.province),
       cocChecklist: getNodeComplianceProfile(opp.city, opp.province).defaultCertificates,
       propertyType: opp.propertyType || 'Freehold House',
       agmDate: opp.agmDate,
@@ -374,6 +375,7 @@ export const createOpportunitySlice: StateCreator<
       address: opp.address,
       city: opp.city,
       province: opp.province,
+      investmentNodeId: opp.investmentNodeId ?? resolveStrictInvestmentNodeId(opp.city, opp.province),
       source: opp.source,
       numberOfUnits: unitCount,
       floorAreaSqm: opp.floorAreaSqm,

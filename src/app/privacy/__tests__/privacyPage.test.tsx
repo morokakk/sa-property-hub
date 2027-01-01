@@ -14,7 +14,7 @@ describe('Official POPIA Privacy Policy (/privacy) & Legal Footers', () => {
     expect(html).toContain('2026/838397/07');
     expect(html).toContain('https://www.moremelaproperties.co.za');
     expect(html).toContain('morokakk@outlook.com');
-    expect(html).toContain('December 2026');
+    expect(html).toContain('1 January 2027');
 
     // Hero Header & Action Bar
     expect(html).toContain('Privacy Notice &amp; Legal Disclaimers');
@@ -67,6 +67,12 @@ describe('Official POPIA Privacy Policy (/privacy) & Legal Footers', () => {
     expect(html).toContain('maskAllInputs: true');
 
     expect(html).toContain('2. How Do We Process Your Information?');
+    expect(html).toContain('Irreversibly De-Identified Regional Market Benchmarking');
+    expect(html).toContain('Local-Only browser users');
+    expect(html).toContain('Zero tenant');
+    expect(html).toContain('15 distinct cloud accounts');
+    expect(html).toContain('POPIA Section 6(1)(b)');
+    expect(html).toContain('Section 15(3)(e)');
     expect(html).toContain('3. When and With Whom Do We Share Your Personal Information?');
     expect(html).toContain('Vercel');
     expect(html).toContain('Supabase (eu-central-1)');
@@ -83,6 +89,8 @@ describe('Official POPIA Privacy Policy (/privacy) & Legal Footers', () => {
     expect(html).toContain('6. How Do We Keep Your Information Safe?');
     expect(html).toContain('noindex, nofollow');
     expect(html).toContain('%PDF-');
+    expect(html).toContain('De-Identified Benchmark Calibration &amp; Account Suppression:');
+    expect(html).toContain('minimum 15-account suppression threshold');
     expect(html).toContain('7. Do We Collect Information From Minors?');
     expect(html).toContain('8. What Are Your Privacy Rights &amp; Account Termination');
     expect(html).toContain('9. Controls for Do-Not-Track Features');

@@ -37,6 +37,7 @@ import { isFundingLinkedToDevelopment } from '@/lib/calculations/entityLinks';
 import { isActiveSeniorDevFacility } from '@/lib/calculations/fundingBalances';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import { cloneDealOverride, omitDealOverride } from '@/lib/proposalCopy';
+import { resolveStrictInvestmentNodeId } from '@/lib/constants/investmentNodes';
 
 function mintStatementToken(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -396,6 +397,7 @@ export const createDevelopmentSlice: StateCreator<
       address: dev.address,
       city: dev.city,
       province: dev.province,
+      investmentNodeId: dev.investmentNodeId ?? resolveStrictInvestmentNodeId(dev.city, dev.province),
       propertyType:
         dev.developmentType === 'Sectional Title Apartments'
           ? 'Sectional Title Apartment'
@@ -573,7 +575,7 @@ export const createDevelopmentSlice: StateCreator<
       address: opp.address,
       city: opp.city,
       province: opp.province,
-      investmentNodeId: (opp as any).investmentNodeId,
+      investmentNodeId: opp.investmentNodeId ?? resolveStrictInvestmentNodeId(opp.city, opp.province),
       developmentType: opp.developmentType ?? 'Subdivision & Cluster',
       isVatRegisteredDeveloper: opp.isVatRegisteredDeveloper ?? true,
       taxEntityType: 'Company (27%)',

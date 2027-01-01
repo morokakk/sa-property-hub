@@ -64,7 +64,14 @@ import LongTermProjectionChart from '@/components/analytics/LongTermProjectionCh
 import { OccupancyRiskCard } from '@/components/analyzer/OccupancyRiskCard';
 import { getOccupantRiskDefaults, isEvictionActive } from '@/lib/calculations/occupantRisk';
 import InvestmentNodeSelect, { InvestmentNodeBanner } from '@/components/common/InvestmentNodeSelect';
-import { ALL_INVESTMENT_NODES, findInvestmentNode, getNodeComplianceProfile, INVESTMENT_REGION_GROUPS, NodeMarketBenchmarks } from '@/lib/constants/investmentNodes';
+import {
+  ALL_INVESTMENT_NODES,
+  EffectiveNodeBenchmarks,
+  findInvestmentNode,
+  getNodeComplianceProfile,
+  INVESTMENT_REGION_GROUPS,
+  resolveStrictInvestmentNodeId,
+} from '@/lib/constants/investmentNodes';
 import { formatCoordinateKey } from '@/lib/calculations/mapsHelpers';
 import AddressAutocompleteInput, {
   AddressMatchFeedback,
@@ -223,6 +230,10 @@ export default function OpportunityAnalyzerPage() {
   const [address, setAddress] = useState(analyzerDraft?.address ?? '');
   const [city, setCity] = useState(analyzerDraft?.city ?? 'Johannesburg');
   const [province, setProvince] = useState<Province>(analyzerDraft?.province ?? 'Gauteng');
+  const [investmentNodeId, setInvestmentNodeId] = useState<string | undefined>(
+    analyzerDraft?.investmentNodeId ??
+      resolveStrictInvestmentNodeId(analyzerDraft?.city, analyzerDraft?.province)
+  );
   const [source, setSource] = useState<DealSource>(analyzerDraft?.source ?? 'Private Agent');
   const [feeResetToast, setFeeResetToast] = useState<string | null>(null);
   const [propertyType, setPropertyType] = useState<PropertyTitleType>(analyzerDraft?.propertyType ?? 'Sectional Title Apartment');
@@ -377,11 +388,13 @@ export default function OpportunityAnalyzerPage() {
         if (matchedNode) {
           setCity(matchedNode.name);
           setProvince(matchedNode.province);
+          setInvestmentNodeId(matchedNode.id);
           setAddressMatchFeedback({ status: 'matched', nodeName: matchedNode.name });
           updateAnalyzerDraft({
             address: nextAddress,
             city: matchedNode.name,
             province: matchedNode.province,
+            investmentNodeId: matchedNode.id,
           });
           return;
         }
@@ -390,11 +403,13 @@ export default function OpportunityAnalyzerPage() {
       const nextProvince = result.province ?? province;
       setCity('');
       setProvince(nextProvince);
+      setInvestmentNodeId(undefined);
       setAddressMatchFeedback({ status: 'outside' });
       updateAnalyzerDraft({
         address: nextAddress,
         city: '',
         province: nextProvince,
+        investmentNodeId: undefined,
       });
     },
     [address, province, scoredCoordKey, updateAnalyzerDraft]
@@ -614,6 +629,10 @@ export default function OpportunityAnalyzerPage() {
         setAddress(analyzerDraft.address ?? '');
         setCity(analyzerDraft.city ?? 'Johannesburg');
         setProvince((analyzerDraft.province as Province) ?? 'Gauteng');
+        setInvestmentNodeId(
+          analyzerDraft.investmentNodeId ??
+            resolveStrictInvestmentNodeId(analyzerDraft.city, analyzerDraft.province as Province)
+        );
         setPropertyType(analyzerDraft.propertyType ?? 'Sectional Title Apartment');
         setAgmDate(analyzerDraft.agmDate ?? '');
         setNotes(analyzerDraft.notes ?? '');
@@ -1762,7 +1781,7 @@ export default function OpportunityAnalyzerPage() {
     [dealMetricsParams, profileWithWarChest, strategy, city, strategyMatrix, stressRepairEnabled]
   );
 
-  const handleApplyNodeBenchmarks = useCallback((benchmarks: NodeMarketBenchmarks) => {
+  const handleApplyNodeBenchmarks = useCallback((benchmarks: EffectiveNodeBenchmarks) => {
     const valBasis = openMarketValue > 0 ? openMarketValue : purchasePrice;
     const estRates = valBasis > 0
       ? Math.max(100, Math.round((valBasis * (benchmarks.typicalMonthlyRatesPercentOfVal / 100)) / 50) * 50)
@@ -1775,10 +1794,15 @@ export default function OpportunityAnalyzerPage() {
       annualCapitalGrowthPercent: benchmarks.typicalCapitalGrowthPercent,
       monthlyRates: estRates,
     });
+    trackPrivacySafeEvent('node_defaults_applied', {
+      nodeId: benchmarks.nodeId,
+      isOverridden: benchmarks.isOverridden,
+      strategy,
+    });
     setFeeResetToast(
       `Applied ${city} benchmarks: ${benchmarks.typicalVacancyPercent}% Vacancy, ${benchmarks.typicalCapitalGrowthPercent}% Capital Growth, and R${estRates.toLocaleString('en-ZA')}/mo Rates.`
     );
-  }, [openMarketValue, purchasePrice, monthlyRates, city, updateAnalyzerDraft]);
+  }, [openMarketValue, purchasePrice, monthlyRates, city, strategy, updateAnalyzerDraft]);
 
   const handleApplyRepairLever = (lever: DealRepairLever) => {
     setLastRepairSnapshot({
@@ -2109,6 +2133,10 @@ export default function OpportunityAnalyzerPage() {
     setAddress(draft?.address ?? '');
     setCity(draft?.city ?? 'Johannesburg');
     setProvince((draft?.province as Province) ?? 'Gauteng');
+    setInvestmentNodeId(
+      draft?.investmentNodeId ??
+        resolveStrictInvestmentNodeId(draft?.city, draft?.province as Province)
+    );
     clearTransientMapsState();
     setSource(draft?.source ?? 'Private Agent');
     setPropertyType(nextPropType);
@@ -2233,6 +2261,12 @@ export default function OpportunityAnalyzerPage() {
     if (draftPatch.address !== undefined) setAddress(draftPatch.address);
     if (draftPatch.city !== undefined) setCity(draftPatch.city);
     if (draftPatch.province !== undefined) setProvince(draftPatch.province);
+    if (draftPatch.investmentNodeId !== undefined || draftPatch.city !== undefined || draftPatch.province !== undefined) {
+      setInvestmentNodeId(
+        draftPatch.investmentNodeId ??
+          resolveStrictInvestmentNodeId(draftPatch.city ?? city, draftPatch.province ?? province)
+      );
+    }
     clearTransientMapsState();
     if (draftPatch.source !== undefined) setSource(draftPatch.source);
     if (draftPatch.propertyType !== undefined) setPropertyType(draftPatch.propertyType);
@@ -2317,6 +2351,9 @@ export default function OpportunityAnalyzerPage() {
     setAddress(deal.address || '');
     setCity(deal.city);
     setProvince(deal.province as any);
+    setInvestmentNodeId(
+      deal.investmentNodeId ?? resolveStrictInvestmentNodeId(deal.city, deal.province)
+    );
     clearTransientMapsState();
     setSource(deal.source);
     setPropertyType(deal.propertyType || 'Sectional Title Apartment');
@@ -2477,6 +2514,7 @@ export default function OpportunityAnalyzerPage() {
         address: address || (city ? `${city} Asset` : `${province} Asset`),
         city,
         province,
+        investmentNodeId: investmentNodeId ?? resolveStrictInvestmentNodeId(city, province),
         source,
         propertyType,
         strategy,
@@ -2599,6 +2637,7 @@ export default function OpportunityAnalyzerPage() {
       address: address || (city ? `${city} Asset` : `${province} Asset`),
       city,
       province,
+      investmentNodeId: investmentNodeId ?? resolveStrictInvestmentNodeId(city, province),
       source,
       propertyType,
       strategy,
@@ -2716,6 +2755,10 @@ export default function OpportunityAnalyzerPage() {
     setAddress('');
     setCity(analyzerDraft?.city ?? 'Johannesburg');
     setProvince(analyzerDraft?.province ?? 'Gauteng');
+    setInvestmentNodeId(
+      analyzerDraft?.investmentNodeId ??
+        resolveStrictInvestmentNodeId(analyzerDraft?.city, analyzerDraft?.province)
+    );
     clearTransientMapsState();
     setPropertyType(analyzerDraft?.propertyType ?? 'Sectional Title Apartment');
     setAgmDate(analyzerDraft?.agmDate ?? '');
@@ -6121,8 +6164,15 @@ export default function OpportunityAnalyzerPage() {
                   value={city}
                   province={province}
                   onChange={(newCity, newProvince) => {
+                    const nextNodeId = resolveStrictInvestmentNodeId(newCity, newProvince);
                     setCity(newCity);
                     setProvince(newProvince);
+                    setInvestmentNodeId(nextNodeId);
+                    updateAnalyzerDraft({
+                      city: newCity,
+                      province: newProvince,
+                      investmentNodeId: nextNodeId,
+                    });
                   }}
                   showProfileBanner={false}
                 />

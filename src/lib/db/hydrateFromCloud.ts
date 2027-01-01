@@ -164,6 +164,12 @@ export function unmapProfile(row?: Database['public']['Tables']['profiles']['Row
   };
 }
 
+function normalizeNodeId(val?: string | null): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 export function unmapRentals(rows: Database['public']['Tables']['properties']['Row'][] = []): RentalProperty[] {
   return rows.map((r) => {
     const rawCoc = r.coc_checklist ? (parseJson(r.coc_checklist, undefined) as any) : undefined;
@@ -174,6 +180,7 @@ export function unmapRentals(rows: Database['public']['Tables']['properties']['R
     address: r.address,
     city: r.city,
     province: (r.province as any) || undefined,
+    investmentNodeId: normalizeNodeId(r.investment_node_id),
     portfolioGroup: r.portfolio_group?.replace(/\s+/g, ' ').trim() || undefined,
     propertyType: (r.property_type as any) || 'Sectional Title Apartment',
     source: (r.source as any) || undefined,
@@ -317,6 +324,7 @@ export function unmapFlips(
     address: f.address,
     city: f.city,
     province: (f.province as any) || undefined,
+    investmentNodeId: normalizeNodeId(f.investment_node_id),
     propertyType: (f.property_type as any) || undefined,
     agmDate: f.agm_date || undefined,
     purchaseDate: f.purchase_date || new Date().toISOString().split('T')[0],
@@ -400,7 +408,7 @@ export function unmapDevelopments(
     address: d.address,
     city: d.city,
     province: (d.province as any) || undefined,
-    investmentNodeId: d.investment_node_id || undefined,
+    investmentNodeId: normalizeNodeId(d.investment_node_id),
     developmentType: (d.development_type as any) || 'Subdivision & Cluster',
     isVatRegisteredDeveloper: Boolean(d.is_vat_registered_developer),
     taxEntityType: (d.tax_entity_type as any) || undefined,
@@ -548,6 +556,7 @@ export function unmapOpportunities(
       address: opp.address,
       city: opp.city,
       province: (opp.province as any) || 'Gauteng',
+      investmentNodeId: normalizeNodeId(opp.investment_node_id),
       propertyType: (opp.property_type as any) || undefined,
       agmDate: opp.agm_date || undefined,
       source: (opp.source as any) || 'Direct Owner',

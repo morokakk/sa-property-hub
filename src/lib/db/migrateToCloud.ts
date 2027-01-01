@@ -512,6 +512,12 @@ function ensureCloudLeaseTokens<T extends { statementToken?: string }>(
   });
 }
 
+function normalizeNodeId(val?: string | null): string | null {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export function mapRentals(rentals: RentalProperty[] = [], userId: string): PropertyInsert[] {
   return rentals.map((r, index) => ({
     id: r.id || `rental-${index + 1}-${Date.now()}`,
@@ -520,6 +526,7 @@ export function mapRentals(rentals: RentalProperty[] = [], userId: string): Prop
     address: r.address || '',
     city: r.city || 'Johannesburg',
     province: r.province || null,
+    investment_node_id: normalizeNodeId(r.investmentNodeId),
     portfolio_group: r.portfolioGroup?.replace(/\s+/g, ' ').trim() || null,
     property_type: r.propertyType || null,
     source: r.source || null,
@@ -615,6 +622,7 @@ export function mapFlips(flips: FlipProject[] = [], userId: string): FlipInsert[
     address: f.address || '',
     city: f.city || 'Johannesburg',
     province: f.province || null,
+    investment_node_id: normalizeNodeId(f.investmentNodeId),
     property_type: f.propertyType || null,
     source: f.source || null,
     number_of_units: toNullableInteger(f.numberOfUnits) ?? 1,
@@ -689,7 +697,7 @@ export function mapDevelopments(developments: DevelopmentProject[] = [], userId:
     address: d.address || '',
     city: d.city || 'Johannesburg',
     province: d.province || null,
-    investment_node_id: d.investmentNodeId || null,
+    investment_node_id: normalizeNodeId(d.investmentNodeId),
     development_type: d.developmentType || 'Subdivision & Cluster',
     is_vat_registered_developer: Boolean(d.isVatRegisteredDeveloper),
     tax_entity_type: d.taxEntityType || null,
@@ -816,6 +824,7 @@ export function mapOpportunities(opportunities: OpportunityDeal[] = [], userId: 
     address: opp.address || '',
     city: opp.city || 'Johannesburg',
     province: opp.province || 'Gauteng',
+    investment_node_id: normalizeNodeId(opp.investmentNodeId),
     property_type: opp.propertyType || null,
     agm_date: toDateOnly(opp.agmDate),
     source: opp.source || 'Direct Owner',

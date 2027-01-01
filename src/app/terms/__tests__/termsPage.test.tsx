@@ -26,7 +26,7 @@ describe('Official Terms & Conditions & Acceptable Use Policy (/terms)', () => {
     expect(html).toContain('2026/838397/07');
     expect(html).toContain('https://www.moremelaproperties.co.za');
     expect(html).toContain('morokakk@outlook.com');
-    expect(html).toContain('December 28, 2026');
+    expect(html).toContain('January 1, 2027');
     expect(html).toContain('POC Pilot v1.0');
 
     // Action bar links & print button (no eyebrow pill)
@@ -96,6 +96,9 @@ describe('Official Terms & Conditions & Acceptable Use Policy (/terms)', () => {
     expect(html).toContain('Anthropic or Google Gemini');
 
     expect(html).toContain('9. Intellectual Property &amp; User Data Ownership');
+    expect(html).toContain('irreversibly de-identified, aggregated regional market benchmarks');
+    expect(html).toContain('excluding Local-Only browser data');
+    expect(html).toContain('at least 15 distinct accounts per investment node');
     expect(html).toContain('10. Availability, Enforcement, Suspension &amp; Account Termination');
     expect(html).toContain('11. Disclaimer of Warranties &amp; Limitation of Liability');
     expect(html).toContain('Consumer Protection Act (Act 68 of 2008)');

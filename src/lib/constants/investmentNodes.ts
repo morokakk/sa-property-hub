@@ -829,6 +829,279 @@ export const INVESTMENT_REGION_GROUPS: InvestmentRegionGroup[] = [
 export const ALL_INVESTMENT_NODES: InvestmentNode[] = INVESTMENT_REGION_GROUPS.flatMap((g) => g.nodes);
 
 /**
+ * Normalizes a location label or address component token for deterministic matching:
+ * lowercase, strips diacritics, replaces punctuation with spaces, collapses whitespace.
+ */
+export function normalizeLocationToken(raw: string): string {
+  if (!raw) return '';
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[&\-_()/,.—–'"`]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Broad metropolitan / generic tokens that must NOT independently match a node
+ * (otherwise an out-of-corridor outer suburb under e.g. "City of Johannesburg"
+ * would falsely match the inner-city CBD node).
+ */
+export const STRICT_GENERIC_SKIP_TOKENS = new Set([
+  'johannesburg',
+  'city of johannesburg',
+  'city of johannesburg metropolitan municipality',
+  'jhb',
+  'joburg',
+  'cape town',
+  'city of cape town',
+  'city of cape town metropolitan municipality',
+  'cpt',
+  'durban',
+  'ethekwini',
+  'ethekwini metropolitan municipality',
+  'pretoria',
+  'tshwane',
+  'city of tshwane',
+  'city of tshwane metropolitan municipality',
+  'ekurhuleni',
+  'city of ekurhuleni',
+  'city of ekurhuleni metropolitan municipality',
+  'south africa',
+  'za',
+  'gauteng',
+  'western cape',
+  'kwazulu natal',
+  'eastern cape',
+  'free state',
+  'limpopo',
+  'mpumalanga',
+  'north west',
+  'northern cape',
+  'central',
+  'pe',
+  'north coast',
+  'garden route',
+]);
+
+export const AMBIGUOUS_SUBURB_BY_PROVINCE: Record<string, Partial<Record<Province, string>>> = {
+  morningside: {
+    'KwaZulu-Natal': 'morningside_berea',
+    Gauteng: 'sandton_bryanston',
+  },
+  rosebank: {
+    Gauteng: 'rosebank_parkhurst',
+    'Western Cape': 'southern_suburbs',
+  },
+};
+
+export const STRICT_SUBURB_TOKEN_TO_NODE_ID: Record<string, string> = {
+  // 1. Gauteng — Greater Johannesburg & East/West Rand
+  'johannesburg cbd': 'jhb_cbd_maboneng',
+  'jhb cbd': 'jhb_cbd_maboneng',
+  'johannesburg central': 'jhb_cbd_maboneng',
+  maboneng: 'jhb_cbd_maboneng',
+  marshalltown: 'jhb_cbd_maboneng',
+  braamfontein: 'braamfontein',
+  rosebank: 'rosebank_parkhurst',
+  parkhurst: 'rosebank_parkhurst',
+  sandton: 'sandton_bryanston',
+  bryanston: 'sandton_bryanston',
+  fourways: 'fourways_lonehill',
+  lonehill: 'fourways_lonehill',
+  randburg: 'randburg_ferndale_blairgowrie',
+  ferndale: 'randburg_ferndale_blairgowrie',
+  blairgowrie: 'randburg_ferndale_blairgowrie',
+  midrand: 'midrand_waterfall_noordwyk',
+  waterfall: 'midrand_waterfall_noordwyk',
+  'waterfall city': 'midrand_waterfall_noordwyk',
+  noordwyk: 'midrand_waterfall_noordwyk',
+  roodepoort: 'roodepoort_florida_weltevreden',
+  florida: 'roodepoort_florida_weltevreden',
+  'weltevreden park': 'roodepoort_florida_weltevreden',
+  weltevredenpark: 'roodepoort_florida_weltevreden',
+  bedfordview: 'bedfordview_edenvale',
+  edenvale: 'bedfordview_edenvale',
+  'kempton park': 'kempton_boksburg',
+  boksburg: 'kempton_boksburg',
+
+  // 2. Gauteng — City of Tshwane / Pretoria
+  'pretoria central': 'pretoria_central_sunnyside',
+  'pretoria cbd': 'pretoria_central_sunnyside',
+  sunnyside: 'pretoria_central_sunnyside',
+  hatfield: 'hatfield_brooklyn',
+  brooklyn: 'hatfield_brooklyn',
+  'pretoria east': 'pretoria_east',
+  menlyn: 'pretoria_east',
+  garsfontein: 'pretoria_east',
+  'faerie glen': 'pretoria_east',
+  centurion: 'centurion',
+  'die hoewes': 'centurion',
+  clubview: 'centurion',
+  akasia: 'akasia_pretoria_north',
+  'pretoria north': 'akasia_pretoria_north',
+
+  // 3. Western Cape — Cape Metro & Winelands
+  'cape town cbd': 'cpt_cbd_foreshore',
+  'cape town city centre': 'cpt_cbd_foreshore',
+  'cape town city center': 'cpt_cbd_foreshore',
+  foreshore: 'cpt_cbd_foreshore',
+  'atlantic seaboard': 'atlantic_seaboard',
+  'sea point': 'atlantic_seaboard',
+  'green point': 'atlantic_seaboard',
+  'city bowl': 'city_bowl',
+  gardens: 'city_bowl',
+  tamboerskloof: 'city_bowl',
+  woodstock: 'city_bowl',
+  'southern suburbs': 'southern_suburbs',
+  claremont: 'southern_suburbs',
+  rondebosch: 'southern_suburbs',
+  kenilworth: 'southern_suburbs',
+  blouberg: 'blouberg_table_view',
+  bloubergstrand: 'blouberg_table_view',
+  'table view': 'blouberg_table_view',
+  'northern suburbs': 'northern_suburbs',
+  bellville: 'northern_suburbs',
+  durbanville: 'northern_suburbs',
+  parow: 'northern_suburbs',
+  milnerton: 'milnerton_century_city',
+  'century city': 'milnerton_century_city',
+  stellenbosch: 'stellenbosch',
+  'somerset west': 'somerset_west_strand',
+  strand: 'somerset_west_strand',
+  paarl: 'paarl_wellington',
+  wellington: 'paarl_wellington',
+
+  // 4. KwaZulu-Natal — eThekwini Metro & North Coast
+  'durban central': 'durban_central_south_beach',
+  'durban cbd': 'durban_central_south_beach',
+  'south beach': 'durban_central_south_beach',
+  morningside: 'morningside_berea',
+  berea: 'morningside_berea',
+  umhlanga: 'umhlanga_gateway',
+  'umhlanga rocks': 'umhlanga_gateway',
+  'umhlanga ridge': 'umhlanga_gateway',
+  gateway: 'umhlanga_gateway',
+  ballito: 'ballito_salt_rock',
+  'salt rock': 'ballito_salt_rock',
+  pinetown: 'pinetown_westville',
+  westville: 'pinetown_westville',
+
+  // 5. Coastal & Emerging Growth Corridors
+  gqeberha: 'gqeberha_summerstrand_central',
+  'port elizabeth': 'gqeberha_summerstrand_central',
+  summerstrand: 'gqeberha_summerstrand_central',
+  'east london': 'east_london_beacon_bay_vincent',
+  'beacon bay': 'east_london_beacon_bay_vincent',
+  vincent: 'east_london_beacon_bay_vincent',
+  bloemfontein: 'bloemfontein_universitas_willows',
+  universitas: 'bloemfontein_universitas_willows',
+  willows: 'bloemfontein_universitas_willows',
+  george: 'george_mossel_bay',
+  'mossel bay': 'george_mossel_bay',
+  polokwane: 'polokwane_bendor_central',
+  bendor: 'polokwane_bendor_central',
+};
+
+const CANONICAL_NODE_IDS = new Set(ALL_INVESTMENT_NODES.map((n) => n.id));
+
+const STRICT_NODE_TOKEN_LOOKUP: Map<string, string> = (() => {
+  const map = new Map<string, string>();
+  for (const node of ALL_INVESTMENT_NODES) {
+    const normalizedName = normalizeLocationToken(node.name);
+    if (normalizedName) map.set(normalizedName, node.id);
+    const normalizedId = normalizeLocationToken(node.id);
+    if (normalizedId) map.set(normalizedId, node.id);
+  }
+  for (const [rawToken, nodeId] of Object.entries(STRICT_SUBURB_TOKEN_TO_NODE_ID)) {
+    if (!CANONICAL_NODE_IDS.has(nodeId)) continue;
+    const normalized = normalizeLocationToken(rawToken);
+    if (normalized && !STRICT_GENERIC_SKIP_TOKENS.has(normalized)) {
+      map.set(normalized, nodeId);
+    }
+  }
+  return map;
+})();
+
+const STRICT_SORTED_PHRASE_ENTRIES: Array<[string, string]> = Array.from(
+  STRICT_NODE_TOKEN_LOOKUP.entries()
+).sort((a, b) => b[0].length - a[0].length);
+
+function resolveStrictNormalizedToken(
+  normalized: string,
+  province?: Province
+): string | undefined {
+  if (!normalized || STRICT_GENERIC_SKIP_TOKENS.has(normalized)) return undefined;
+
+  const ambiguous = AMBIGUOUS_SUBURB_BY_PROVINCE[normalized];
+  if (ambiguous) {
+    return province ? ambiguous[province] : undefined;
+  }
+
+  return STRICT_NODE_TOKEN_LOOKUP.get(normalized);
+}
+
+/**
+ * Strictly resolves a location string to a canonical InvestmentNode id for persistence/benchmarking.
+ * Never guesses CBD fallbacks for bare metros ("Johannesburg", "Cape Town", "Durban", "Pretoria"),
+ * provinces, out-of-corridor towns, or ambiguous suburbs without a disambiguating province.
+ */
+export function resolveStrictInvestmentNodeId(
+  input?: string | null,
+  province?: Province
+): string | undefined {
+  if (!input) return undefined;
+  const trimmed = input.trim();
+  if (!trimmed) return undefined;
+
+  // 1. Direct canonical node id or exact node name match
+  const lower = trimmed.toLowerCase();
+  const exactNode = ALL_INVESTMENT_NODES.find(
+    (n) => n.id.toLowerCase() === lower || n.name.toLowerCase() === lower
+  );
+  if (exactNode) return exactNode.id;
+
+  // 2. Direct normalized token match (strict: rejects broad metros & provinces)
+  const normalized = normalizeLocationToken(trimmed);
+  if (!normalized || STRICT_GENERIC_SKIP_TOKENS.has(normalized)) return undefined;
+
+  const direct = resolveStrictNormalizedToken(normalized, province);
+  if (direct) return direct;
+
+  // 3. Composite / comma-separated address or label fallback (longest-first phrase matching)
+  const segments = trimmed
+    .split(',')
+    .map((s) => normalizeLocationToken(s))
+    .filter((s) => s.length > 0 && !/^\d+$/.test(s) && !STRICT_GENERIC_SKIP_TOKENS.has(s));
+
+  for (const segment of segments) {
+    const exactSeg = resolveStrictNormalizedToken(segment, province);
+    if (exactSeg) return exactSeg;
+  }
+
+  for (let i = 0; i < segments.length; i += 1) {
+    const segment = segments[i];
+    if (i === 0 && segments.length > 1 && /^\d/.test(segment)) {
+      continue;
+    }
+    const padded = ` ${segment} `;
+    for (const [phrase, nodeId] of STRICT_SORTED_PHRASE_ENTRIES) {
+      if (phrase.length < 4) continue;
+      if (padded.includes(` ${phrase} `)) {
+        const ambiguous = AMBIGUOUS_SUBURB_BY_PROVINCE[phrase];
+        if (ambiguous) {
+          return province ? ambiguous[province] : undefined;
+        }
+        return nodeId;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+/**
  * Finds an InvestmentNode matching an exact name or legacy city string
  */
 export function findInvestmentNode(nameOrCity?: string): InvestmentNode | undefined {

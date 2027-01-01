@@ -209,6 +209,7 @@ export interface OpportunityDeal {
   address: string;
   city: string;
   province: Province;
+  investmentNodeId?: string;
   propertyType?: PropertyTitleType;
   agmDate?: string; // Body Corporate AGM Date (Sectional Title / Cluster)
   source: DealSource;
@@ -426,6 +427,7 @@ export interface FlipProject {
   address: string;
   city: string;
   province?: Province;
+  investmentNodeId?: string;
   propertyType?: PropertyTitleType;
   agmDate?: string;
   purchaseDate: string;
@@ -772,6 +774,7 @@ export interface RentalProperty {
   address: string;
   city: string;
   province?: Province;
+  investmentNodeId?: string;
   portfolioGroup?: string;
   propertyType: PropertyTitleType;
   source?: DealSource;
@@ -1199,6 +1202,7 @@ export interface AnalyzerDraft {
   address?: string;
   city?: string;
   province?: Province;
+  investmentNodeId?: string;
   propertyType?: PropertyTitleType;
   agmDate?: string;
   openMarketValue: number;

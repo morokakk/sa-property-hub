@@ -64,7 +64,9 @@ import {
   normalizeAiModel,
 } from '@/lib/ai/modelConfig';
 import { formatZAR, formatPercent } from '@/lib/formatters';
-import NodeBenchmarkEditor from '@/components/settings/NodeBenchmarkEditor';
+import NodeBenchmarkEditor, {
+  diffCommittedNodeBenchmarkOverrides,
+} from '@/components/settings/NodeBenchmarkEditor';
 import OwnerAccountantAccessCard from '@/components/accountant/OwnerAccountantAccessCard';
 import { CustomNodeBenchmarkOverride, InvestorProfile, AiSettings } from '@/types';
 import {
@@ -889,6 +891,11 @@ function SettingsContent() {
       setAccountHolder(resolvedAccountHolder);
     }
 
+    const overrideSignals = diffCommittedNodeBenchmarkOverrides(
+      investorProfile.customNodeBenchmarks,
+      customNodeBenchmarks
+    );
+
     updateInvestorProfile({
       entityName: trimmedEntity,
       tradingAs,
@@ -927,6 +934,14 @@ function SettingsContent() {
       customNodeBenchmarks,
       settingsSavedAt: nowIso,
     });
+
+    for (const signal of overrideSignals) {
+      trackPrivacySafeEvent('node_benchmark_overridden', {
+        nodeId: signal.nodeId,
+        field: signal.field,
+        direction: signal.direction,
+      });
+    }
 
     updateAiSettings({
       provider: aiProvider,

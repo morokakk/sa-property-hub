@@ -45,6 +45,148 @@ const SA_PROVINCES: (SouthAfricanProvince | 'All')[] = [
 
 const VALID_NODE_IDS = new Set(ALL_INVESTMENT_NODES.map((n) => n.id));
 
+export type NodeBenchmarkTelemetryField =
+  | 'gross_yield'
+  | 'vacancy'
+  | 'capital_growth'
+  | 'sqm_band'
+  | 'municipal_rates';
+
+export interface NodeBenchmarkOverrideSignal {
+  nodeId: string;
+  field: NodeBenchmarkTelemetryField;
+  direction: 'higher' | 'lower' | 'changed';
+}
+
+function getOverrideAnnualRatesCents(
+  ov: CustomNodeBenchmarkOverride | undefined,
+  baselineCents: number
+): number {
+  if (!ov) return baselineCents;
+  if (typeof ov.centsInRandAnnual === 'number' && Number.isFinite(ov.centsInRandAnnual)) {
+    return ov.centsInRandAnnual;
+  }
+  if (
+    typeof ov.typicalMonthlyRatesPercentOfVal === 'number' &&
+    Number.isFinite(ov.typicalMonthlyRatesPercentOfVal)
+  ) {
+    return Number((ov.typicalMonthlyRatesPercentOfVal * 12).toFixed(4));
+  }
+  return baselineCents;
+}
+
+function resolveRangeDirection(
+  nextRange: [number, number],
+  baselineRange: [number, number]
+): 'higher' | 'lower' | 'changed' {
+  const nextMid = (nextRange[0] + nextRange[1]) / 2;
+  const baseMid = (baselineRange[0] + baselineRange[1]) / 2;
+  if (Math.abs(nextMid - baseMid) <= 1e-6) return 'changed';
+  return nextMid > baseMid ? 'higher' : 'lower';
+}
+
+function resolveScalarDirection(
+  nextVal: number,
+  baselineVal: number
+): 'higher' | 'lower' | 'changed' {
+  if (Math.abs(nextVal - baselineVal) <= 1e-6) return 'changed';
+  return nextVal > baselineVal ? 'higher' : 'lower';
+}
+
+/**
+ * Pure diff helper emitting zero-ZAR directional telemetry signals only for committed
+ * benchmark fields that changed relative to prevOverrides and differ from built-in baselines.
+ */
+export function diffCommittedNodeBenchmarkOverrides(
+  prevOverrides: Record<string, CustomNodeBenchmarkOverride> | undefined,
+  nextOverrides: Record<string, CustomNodeBenchmarkOverride> | undefined
+): NodeBenchmarkOverrideSignal[] {
+  const signals: NodeBenchmarkOverrideSignal[] = [];
+  if (!nextOverrides) return signals;
+
+  const prev = prevOverrides || {};
+  const approxEq = (a: number, b: number) => Math.abs(a - b) <= 1e-4;
+
+  for (const node of ALL_INVESTMENT_NODES) {
+    const nextOv = nextOverrides[node.id];
+    if (!nextOv) continue;
+    const prevOv = prev[node.id];
+    const base = node.benchmarks;
+
+    // 1. Gross Yield range (%)
+    const nextYield = nextOv.grossYieldRangePercent ?? base.grossYieldRangePercent;
+    const prevYield = prevOv?.grossYieldRangePercent ?? base.grossYieldRangePercent;
+    const yieldDiffersFromBaseline =
+      !approxEq(nextYield[0], base.grossYieldRangePercent[0]) ||
+      !approxEq(nextYield[1], base.grossYieldRangePercent[1]);
+    const yieldChangedFromPrev =
+      !approxEq(nextYield[0], prevYield[0]) || !approxEq(nextYield[1], prevYield[1]);
+    if (yieldDiffersFromBaseline && yieldChangedFromPrev) {
+      signals.push({
+        nodeId: node.id,
+        field: 'gross_yield',
+        direction: resolveRangeDirection(nextYield, base.grossYieldRangePercent),
+      });
+    }
+
+    // 2. Vacancy (%)
+    const nextVac = nextOv.typicalVacancyPercent ?? base.typicalVacancyPercent;
+    const prevVac = prevOv?.typicalVacancyPercent ?? base.typicalVacancyPercent;
+    if (!approxEq(nextVac, base.typicalVacancyPercent) && !approxEq(nextVac, prevVac)) {
+      signals.push({
+        nodeId: node.id,
+        field: 'vacancy',
+        direction: resolveScalarDirection(nextVac, base.typicalVacancyPercent),
+      });
+    }
+
+    // 3. Capital Growth (% p.a.)
+    const nextGrowth = nextOv.typicalCapitalGrowthPercent ?? base.typicalCapitalGrowthPercent;
+    const prevGrowth = prevOv?.typicalCapitalGrowthPercent ?? base.typicalCapitalGrowthPercent;
+    if (
+      !approxEq(nextGrowth, base.typicalCapitalGrowthPercent) &&
+      !approxEq(nextGrowth, prevGrowth)
+    ) {
+      signals.push({
+        nodeId: node.id,
+        field: 'capital_growth',
+        direction: resolveScalarDirection(nextGrowth, base.typicalCapitalGrowthPercent),
+      });
+    }
+
+    // 4. Price per m² band (range midpoint direction only — zero currency values)
+    const nextSqm = nextOv.pricePerSqmRangeZAR ?? base.pricePerSqmRangeZAR;
+    const prevSqm = prevOv?.pricePerSqmRangeZAR ?? base.pricePerSqmRangeZAR;
+    const sqmDiffersFromBaseline =
+      !approxEq(nextSqm[0], base.pricePerSqmRangeZAR[0]) ||
+      !approxEq(nextSqm[1], base.pricePerSqmRangeZAR[1]);
+    const sqmChangedFromPrev =
+      !approxEq(nextSqm[0], prevSqm[0]) || !approxEq(nextSqm[1], prevSqm[1]);
+    if (sqmDiffersFromBaseline && sqmChangedFromPrev) {
+      signals.push({
+        nodeId: node.id,
+        field: 'sqm_band',
+        direction: resolveRangeDirection(nextSqm, base.pricePerSqmRangeZAR),
+      });
+    }
+
+    // 5. Municipal Rates (cents in R annual / derived monthly %)
+    const baselineCents =
+      base.centsInRandAnnual ?? Number((base.typicalMonthlyRatesPercentOfVal * 12).toFixed(4));
+    const nextCents = getOverrideAnnualRatesCents(nextOv, baselineCents);
+    const prevCents = getOverrideAnnualRatesCents(prevOv, baselineCents);
+    if (!approxEq(nextCents, baselineCents) && !approxEq(nextCents, prevCents)) {
+      signals.push({
+        nodeId: node.id,
+        field: 'municipal_rates',
+        direction: resolveScalarDirection(nextCents, baselineCents),
+      });
+    }
+  }
+
+  return signals;
+}
+
 export function buildNodeBenchmarksCsv(
   customNodeBenchmarks: Record<string, CustomNodeBenchmarkOverride>
 ): string {

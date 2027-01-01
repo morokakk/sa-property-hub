@@ -13,7 +13,7 @@ import {
 } from '@/types';
 import { generateInitialDevelopmentUnits } from '@/lib/calculations/developments';
 import { calculateZoningEnvelope, ZONING_PRESETS } from '@/lib/calculations/zoning';
-import { findInvestmentNode } from '@/lib/constants/investmentNodes';
+import { resolveStrictInvestmentNodeId } from '@/lib/constants/investmentNodes';
 import { resolvePlaceSelectionForForm } from '@/lib/calculations/mapsHelpers';
 import InvestmentNodeSelect from '@/components/common/InvestmentNodeSelect';
 import AddressAutocompleteInput, {
@@ -156,6 +156,13 @@ export function DevelopmentProjectModal({
   const [city, setCity] = useState('Johannesburg');
   const [province, setProvince] = useState<Province>('Gauteng');
   const [investmentNodeId, setInvestmentNodeId] = useState<string | undefined>(undefined);
+  const prevProvinceRef = useRef<Province>(province);
+  useEffect(() => {
+    if (prevProvinceRef.current !== province) {
+      prevProvinceRef.current = province;
+      setInvestmentNodeId(resolveStrictInvestmentNodeId(city, province));
+    }
+  }, [city, province]);
   const [addressMatchFeedback, setAddressMatchFeedback] = useState<AddressMatchFeedback>(null);
   const [developmentType, setDevelopmentType] = useState<DevelopmentType>('Sectional Title Apartments');
   const [currentPhase, setCurrentPhase] = useState<DevelopmentPhase>('Feasibility');
@@ -265,7 +272,11 @@ export function DevelopmentProjectModal({
       setAddress(editingDevelopment.address || '');
       setCity(editingDevelopment.city ?? 'Johannesburg');
       setProvince(editingDevelopment.province || 'Gauteng');
-      setInvestmentNodeId(editingDevelopment.investmentNodeId);
+      prevProvinceRef.current = editingDevelopment.province || 'Gauteng';
+      setInvestmentNodeId(
+        editingDevelopment.investmentNodeId ??
+          resolveStrictInvestmentNodeId(editingDevelopment.city, editingDevelopment.province)
+      );
       setDevelopmentType(editingDevelopment.developmentType || 'Sectional Title Apartments');
       setCurrentPhase(editingDevelopment.currentPhase || 'Feasibility');
       setIsVatRegisteredDeveloper(editingDevelopment.isVatRegisteredDeveloper ?? true);
@@ -323,6 +334,7 @@ export function DevelopmentProjectModal({
       setAddress('');
       setCity('Johannesburg');
       setProvince('Gauteng');
+      prevProvinceRef.current = 'Gauteng';
       setInvestmentNodeId(undefined);
       setDevelopmentType('Sectional Title Apartments');
       setCurrentPhase('Feasibility');
@@ -387,7 +399,7 @@ export function DevelopmentProjectModal({
       address,
       city,
       province,
-      investmentNodeId: investmentNodeId || findInvestmentNode(city)?.id,
+      investmentNodeId: investmentNodeId ?? resolveStrictInvestmentNodeId(city, province),
       developmentType,
       currentPhase,
       isVatRegisteredDeveloper,
@@ -558,6 +570,7 @@ export function DevelopmentProjectModal({
                     setAddress(resolved.address);
                     setCity(resolved.city);
                     setProvince(resolved.province);
+                    prevProvinceRef.current = resolved.province;
                     setInvestmentNodeId(resolved.investmentNodeId);
                     setAddressMatchFeedback(resolved.feedback);
                   }}
@@ -576,8 +589,8 @@ export function DevelopmentProjectModal({
                   onChange={(newCity, newProvince) => {
                     setCity(newCity);
                     setProvince(newProvince);
-                    const node = findInvestmentNode(newCity);
-                    setInvestmentNodeId(node ? node.id : undefined);
+                    prevProvinceRef.current = newProvince;
+                    setInvestmentNodeId(resolveStrictInvestmentNodeId(newCity, newProvince));
                   }}
                   showProfileBanner={false}
                   selectClassName="w-full rounded border border-slate-300 px-3 py-1.5 bg-white text-xs text-slate-800 font-medium"

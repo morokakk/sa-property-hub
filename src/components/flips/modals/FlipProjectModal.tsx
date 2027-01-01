@@ -24,7 +24,8 @@ import AddressAutocompleteInput, {
   SelectedPlaceResult,
 } from '@/components/common/AddressAutocompleteInput';
 import { resolvePlaceSelectionForForm } from '@/lib/calculations/mapsHelpers';
-import { getNodeComplianceProfile } from '@/lib/constants/investmentNodes';
+import { getNodeComplianceProfile, resolveStrictInvestmentNodeId } from '@/lib/constants/investmentNodes';
+import { parseOptionalPositiveSqm } from '@/components/rentals/modals/RentalFormModal';
 import AiApiKeyGuardrailBanner from '@/components/ai/AiApiKeyGuardrailBanner';
 import { ZONING_PRESETS, formatZoningTransitionLabel } from '@/lib/calculations/zoning';
 import { useBottomSheetDragToDismiss } from '@/hooks/useBottomSheetDragToDismiss';
@@ -180,6 +181,16 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
   const [localAddress, setLocalAddress] = useState('');
   const [localCity, setLocalCity] = useState('Cape Town CBD & Foreshore');
   const [localProvince, setLocalProvince] = useState<Province>('Western Cape');
+  const [localInvestmentNodeId, setLocalInvestmentNodeId] = useState<string | undefined>(() =>
+    editingFlip
+      ? editingFlip.investmentNodeId ?? resolveStrictInvestmentNodeId(editingFlip.city, editingFlip.province)
+      : resolveStrictInvestmentNodeId('Cape Town CBD & Foreshore', 'Western Cape')
+  );
+  const [localFloorAreaSqm, setLocalFloorAreaSqm] = useState<string>(() =>
+    editingFlip?.floorAreaSqm != null && editingFlip.floorAreaSqm > 0
+      ? String(editingFlip.floorAreaSqm)
+      : ''
+  );
   const [localPropertyType, setLocalPropertyType] = useState<PropertyTitleType>(editingFlip?.propertyType || 'Freehold House');
   const [localAgmDate, setLocalAgmDate] = useState(editingFlip?.agmDate || '');
   const [localPurchasePrice, setLocalPurchasePrice] = useState<number>(editingFlip?.purchasePriceZAR ?? 2500000);
@@ -223,6 +234,15 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
       setLocalAddress(editingFlip.address);
       setLocalCity(editingFlip.city ?? 'Cape Town CBD & Foreshore');
       setLocalProvince(editingFlip.province || 'Western Cape');
+      setLocalInvestmentNodeId(
+        editingFlip.investmentNodeId ??
+          resolveStrictInvestmentNodeId(editingFlip.city, editingFlip.province)
+      );
+      setLocalFloorAreaSqm(
+        editingFlip.floorAreaSqm != null && editingFlip.floorAreaSqm > 0
+          ? String(editingFlip.floorAreaSqm)
+          : ''
+      );
       setLocalPurchasePrice(editingFlip.purchasePriceZAR);
       setLocalAcquisitionCosts(editingFlip.acquisitionCostsZAR);
       setLocalRenovationBudget(editingFlip.baselineRenovationBudgetZAR);
@@ -264,6 +284,8 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
       setLocalAddress('');
       setLocalCity('Cape Town CBD & Foreshore');
       setLocalProvince('Western Cape');
+      setLocalInvestmentNodeId(resolveStrictInvestmentNodeId('Cape Town CBD & Foreshore', 'Western Cape'));
+      setLocalFloorAreaSqm('');
       setLocalPurchasePrice(2500000);
       setLocalAcquisitionCosts(185000);
       setLocalRenovationBudget(450000);
@@ -355,6 +377,13 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
   const setFlipCity = propSetFlipCity || setLocalCity;
   const flipProvince = propFlipProvince !== undefined ? propFlipProvince : localProvince;
   const setFlipProvince = propSetFlipProvince || setLocalProvince;
+  const prevFlipProvinceRef = React.useRef<Province>(flipProvince);
+  useEffect(() => {
+    if (prevFlipProvinceRef.current !== flipProvince) {
+      prevFlipProvinceRef.current = flipProvince;
+      setLocalInvestmentNodeId(resolveStrictInvestmentNodeId(flipCity, flipProvince));
+    }
+  }, [flipCity, flipProvince]);
   const flipPropertyType = propFlipPropertyType !== undefined ? propFlipPropertyType : localPropertyType;
   const setFlipPropertyType = propSetFlipPropertyType || setLocalPropertyType;
   const flipAgmDate = propFlipAgmDate !== undefined ? propFlipAgmDate : localAgmDate;
@@ -518,6 +547,7 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
       if (detectedCity) {
         setAddressMatchFeedback(null);
         setFlipCity(detectedCity);
+        setLocalInvestmentNodeId(resolveStrictInvestmentNodeId(detectedCity, flipProvince));
       }
       if (detectedPropType) setFlipPropertyType(detectedPropType);
       if (combinedRates > 0) setFlipRates(Math.round(combinedRates));
@@ -582,6 +612,8 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
       address: flipAddress || (flipCity ? `${flipCity} Project` : `${flipProvince} Project`),
       city: flipCity,
       province: flipProvince,
+      investmentNodeId: localInvestmentNodeId,
+      floorAreaSqm: parseOptionalPositiveSqm(localFloorAreaSqm),
       cocChecklist: editingFlip?.cocChecklist || getNodeComplianceProfile(flipCity, flipProvince).defaultCertificates,
       propertyType: flipPropertyType,
       projectStrategy: localProjectStrategy,
@@ -618,6 +650,8 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
           address: flipAddress || (flipCity ? `${flipCity} Project` : `${flipProvince} Project`),
           city: flipCity,
           province: flipProvince,
+          investmentNodeId: localInvestmentNodeId,
+          floorAreaSqm: parseOptionalPositiveSqm(localFloorAreaSqm),
           cocChecklist: getNodeComplianceProfile(flipCity, flipProvince).defaultCertificates,
           propertyType: flipPropertyType,
           projectStrategy: localProjectStrategy,
@@ -791,7 +825,7 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div className="sm:col-span-2">
               <label className="block font-semibold text-slate-700 mb-1">Project Name *</label>
               <input
@@ -818,6 +852,25 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
                 title="Number of residential units or rooms (scaffolds leases on rental graduation)"
               />
             </div>
+            <div>
+              <label htmlFor="flip-floor-area-input" className="block font-semibold text-slate-700 mb-1">
+                Floor Area (m²)
+              </label>
+              <input
+                id="flip-floor-area-input"
+                data-testid="flip-floor-area-input"
+                type="number"
+                name="floorAreaSqm"
+                min="1"
+                step="any"
+                autoComplete="off"
+                placeholder="e.g. 240"
+                value={localFloorAreaSqm}
+                onChange={(e) => setLocalFloorAreaSqm(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900"
+                title="Optional total floor area in square metres (m²)"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -833,6 +886,8 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
                   setFlipAddress(resolved.address);
                   setFlipCity(resolved.city);
                   setFlipProvince(resolved.province);
+                  prevFlipProvinceRef.current = resolved.province;
+                  setLocalInvestmentNodeId(resolved.investmentNodeId);
                   setAddressMatchFeedback(resolved.feedback);
                 }}
                 onManualEdit={() => setAddressMatchFeedback(null)}
@@ -849,6 +904,8 @@ export const FlipProjectModal: React.FC<FlipProjectModalProps> = ({
                 onChange={(newCity, newProvince) => {
                   setFlipCity(newCity);
                   setFlipProvince(newProvince);
+                  prevFlipProvinceRef.current = newProvince;
+                  setLocalInvestmentNodeId(resolveStrictInvestmentNodeId(newCity, newProvince));
                 }}
                 showProfileBanner={false}
                 selectClassName="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-medium text-slate-800"
