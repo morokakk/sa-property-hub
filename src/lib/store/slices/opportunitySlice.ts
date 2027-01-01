@@ -8,11 +8,29 @@ import {
 } from '@/types';
 import { RootStoreState, OpportunitySlice } from '../types';
 import { INITIAL_OPPORTUNITIES } from '../initialData';
-import { syncAgmReminderTask, syncFlipTasks } from '../utils/taskSync';
+import {
+  syncAgmReminderTask,
+  syncAuctionReminderTasks,
+  cleanupCompletedOpportunityAuctionTasks,
+  syncFlipTasks,
+} from '../utils/taskSync';
 import { calculateMonthlyBondRepayment } from '@/lib/calculations/propertyMetrics';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { getNodeComplianceProfile, resolveStrictInvestmentNodeId } from '@/lib/constants/investmentNodes';
 import { cloneDealOverride, omitDealOverride } from '@/lib/proposalCopy';
+
+const CLOSED_OR_PASSED_OPP_STATUSES = new Set<string>([
+  'Passed',
+  'Promoted to Flip',
+  'Promoted to Rental',
+  'Promoted to Development',
+  'Archived',
+  'Rejected',
+]);
+
+function isOpportunityClosedOrPassed(status?: string): boolean {
+  return Boolean(status && CLOSED_OR_PASSED_OPP_STATUSES.has(status));
+}
 
 export const createOpportunitySlice: StateCreator<
   RootStoreState,
@@ -23,18 +41,26 @@ export const createOpportunitySlice: StateCreator<
   opportunities: INITIAL_OPPORTUNITIES,
 
   addOpportunity: (opp) =>
-    set((state) => ({
-      opportunities: [opp, ...state.opportunities],
-      tasks: opp.agmDate
+    set((state) => {
+      let tasks = opp.agmDate
         ? syncAgmReminderTask(state.tasks, 'opportunity', opp.id, opp.title, opp.agmDate)
-        : state.tasks,
-    })),
+        : state.tasks;
+      if (opp.auctionDate) {
+        tasks = syncAuctionReminderTasks(tasks, opp.id, opp.title, opp.auctionDate, {
+          isClosedOrPassed: isOpportunityClosedOrPassed(opp.status),
+        });
+      }
+      return {
+        opportunities: [opp, ...state.opportunities],
+        tasks,
+      };
+    }),
 
   bulkAddOpportunities: (newOpps) => {
     let duplicateCount = 0;
     const currentOpps = get().opportunities;
     const currentTasks = get().tasks;
-    let updatedTasks = [...currentTasks];
+    let updatedTasks = currentTasks;
 
     newOpps.forEach((o) => {
       const isDup = currentOpps.some(
@@ -46,6 +72,11 @@ export const createOpportunitySlice: StateCreator<
 
       if (o.agmDate) {
         updatedTasks = syncAgmReminderTask(updatedTasks, 'opportunity', o.id, o.title, o.agmDate);
+      }
+      if (o.auctionDate) {
+        updatedTasks = syncAuctionReminderTasks(updatedTasks, o.id, o.title, o.auctionDate, {
+          isClosedOrPassed: isOpportunityClosedOrPassed(o.status),
+        });
       }
     });
 
@@ -65,9 +96,19 @@ export const createOpportunitySlice: StateCreator<
       );
       const target = updatedOpps.find((o) => o.id === id);
       const agmDate = updates.agmDate !== undefined ? updates.agmDate : target?.agmDate;
-      const tasks = target
+      let tasks = target
         ? syncAgmReminderTask(state.tasks, 'opportunity', id, target.title, agmDate, prevOpp?.agmDate)
         : state.tasks;
+      if (target) {
+        const nextAuctionDate =
+          updates.auctionDate !== undefined ? updates.auctionDate : target.auctionDate;
+        if (nextAuctionDate || prevOpp?.auctionDate) {
+          tasks = syncAuctionReminderTasks(tasks, id, target.title, nextAuctionDate, {
+            prevAuctionDate: prevOpp?.auctionDate,
+            isClosedOrPassed: isOpportunityClosedOrPassed(target.status),
+          });
+        }
+      }
       return {
         opportunities: updatedOpps,
         tasks,
@@ -99,22 +140,31 @@ export const createOpportunitySlice: StateCreator<
             }
           : opp
       ),
+      tasks: cleanupCompletedOpportunityAuctionTasks(state.tasks, id),
     })),
 
   reactivateOpportunity: (id) =>
-    set((state) => ({
-      opportunities: state.opportunities.map((opp) =>
-        opp.id === id
-          ? {
-              ...opp,
-              status: 'Screening' as const,
-              passReason: undefined,
-              passNotes: undefined,
-              passedAt: undefined,
-            }
-          : opp
-      ),
-    })),
+    set((state) => {
+      const target = state.opportunities.find((o) => o.id === id);
+      return {
+        opportunities: state.opportunities.map((opp) =>
+          opp.id === id
+            ? {
+                ...opp,
+                status: 'Screening' as const,
+                passReason: undefined,
+                passNotes: undefined,
+                passedAt: undefined,
+              }
+            : opp
+        ),
+        tasks: target?.auctionDate
+          ? syncAuctionReminderTasks(state.tasks, id, target.title, target.auctionDate, {
+              isClosedOrPassed: false,
+            })
+          : state.tasks,
+      };
+    }),
 
   advanceOpportunityStage: (id) =>
     set((state) => ({
@@ -272,7 +322,8 @@ export const createOpportunitySlice: StateCreator<
     };
 
     set((state) => {
-      const syncedTasks = syncFlipTasks(state.tasks, newFlip);
+      const cleanedTasks = cleanupCompletedOpportunityAuctionTasks(state.tasks, oppId);
+      const syncedTasks = syncFlipTasks(cleanedTasks, newFlip);
       const updatedTasks = [conveyancingTask, ...syncedTasks];
       return {
         flips: [newFlip, ...state.flips],
@@ -428,7 +479,7 @@ export const createOpportunitySlice: StateCreator<
     };
 
     set((state) => {
-      let updatedTasks = state.tasks;
+      let updatedTasks = cleanupCompletedOpportunityAuctionTasks(state.tasks, oppId);
       if (newRental.agmDate) {
         updatedTasks = syncAgmReminderTask(
           updatedTasks,

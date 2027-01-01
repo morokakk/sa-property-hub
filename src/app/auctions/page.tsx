@@ -197,7 +197,7 @@ export default function AuctionsPage() {
       defaultPrimeRate
     );
     addOpportunity(opportunity);
-    setToastMessage(`Saved "${opportunity.title}" to Pipeline (Screening).`);
+    setToastMessage(`Saved "${opportunity.title}" to Pipeline & added auction reminders to Tasks.`);
     setTimeout(() => setToastMessage(null), 3500);
   };
 

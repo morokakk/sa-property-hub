@@ -19,6 +19,7 @@ import {
 import {
   syncDevelopmentApprovalTasks,
   cleanupCompletedDevelopmentAutoTasks,
+  cleanupCompletedOpportunityAuctionTasks,
   cleanupSettledFundingAutoTasks,
   syncLeaseExpiryTasks,
 } from '../utils/taskSync';
@@ -666,7 +667,7 @@ export const createDevelopmentSlice: StateCreator<
             }
           : f
       ),
-      tasks: [onboardingTask, ...state.tasks],
+      tasks: [onboardingTask, ...cleanupCompletedOpportunityAuctionTasks(state.tasks, oppId)],
       proposalOverridesByDealId: cloneDealOverride(
         state.proposalOverridesByDealId,
         oppId,

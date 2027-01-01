@@ -15,6 +15,7 @@ import type { PropertyMandate } from '@/types/mandates';
 import type { AccountantEngagement } from '@/types/accountant';
 import { resolveEffectiveAccountantStatus } from '@/lib/accountant/projectAccountantClientSnapshot';
 import { parseDateParts } from '@/lib/calculations/arrears';
+import { formatSastDateISO } from '@/lib/utils/saDate';
 import { isEvictionActive } from '@/lib/calculations/occupantRisk';
 import { calculateInspectionDepositSummary } from '@/lib/calculations/inspections';
 
@@ -40,6 +41,8 @@ export function clampToToday(isoDate: string, today: string): string {
 
 const AUTO_SYNCED_TASK_PREFIXES = [
   'task-agm-',
+  'task-auction-prep-',
+  'task-auction-day-',
   'task-lease-expiry-',
   'task-rental-exit-insp-',
   'task-rental-deposit-',
@@ -1280,6 +1283,98 @@ export function syncAccountantExpiryTasks(
   }
 
   return mutated ? nextTasks : tasks;
+}
+
+/**
+ * Removes pending auto-synced auction reminder tasks for an opportunity
+ * (preserving Completed history and manual tasks).
+ * Returns the original `tasks` array reference when nothing is removed.
+ */
+export function cleanupCompletedOpportunityAuctionTasks(
+  tasks: TaskItem[],
+  oppId: string
+): TaskItem[] {
+  const prepId = `task-auction-prep-${oppId}`;
+  const dayId = `task-auction-day-${oppId}`;
+  const filtered = tasks.filter(
+    (t) => !(t.status === 'Pending' && (t.id === prepId || t.id === dayId))
+  );
+  return filtered.length === tasks.length ? tasks : filtered;
+}
+
+/**
+ * Deterministically syncs pre-auction prep (-3d, High) and auction-day (Urgent)
+ * reminders for an opportunity's `auctionDate` into `/tasks` (and calendar exports).
+ * Preserves snoozed dueDates, Completed status, and exact array reference when unchanged.
+ */
+export function syncAuctionReminderTasks(
+  tasks: TaskItem[],
+  oppId: string,
+  title: string,
+  auctionDate?: string,
+  options?: {
+    prevAuctionDate?: string;
+    isClosedOrPassed?: boolean;
+    todayIso?: string;
+  }
+): TaskItem[] {
+  const today = options?.todayIso ?? formatSastDateISO();
+  const parsed = auctionDate ? parseDateParts(auctionDate) : null;
+
+  if (!parsed || options?.isClosedOrPassed === true || parsed.isoDate < today) {
+    return cleanupCompletedOpportunityAuctionTasks(tasks, oppId);
+  }
+
+  const normalizedDate = parsed.isoDate;
+  const prevNormalized = options?.prevAuctionDate
+    ? parseDateParts(options.prevAuctionDate)?.isoDate ?? options.prevAuctionDate
+    : undefined;
+
+  const linkedEntity: TaskItem['linkedEntity'] = {
+    type: 'opportunity',
+    id: oppId,
+    name: title,
+  };
+
+  const hasSourceChanged = (existing: TaskItem): boolean => {
+    if (options?.prevAuctionDate !== undefined) {
+      return prevNormalized !== normalizedDate;
+    }
+    return existing.description
+      ? !existing.description.includes(`(${normalizedDate})`)
+      : true;
+  };
+
+  const tomorrowIso = shiftIsoDate(today, 1);
+  const prepActive = normalizedDate > tomorrowIso;
+  const prepDueDate = clampToToday(shiftIsoDate(normalizedDate, -3), today);
+
+  // Upsert Auction Day first, then Prep so Prep sits ahead of Auction Day when freshly created
+  let nextTasks = upsertManagedTask(tasks, {
+    taskId: `task-auction-day-${oppId}`,
+    active: true,
+    title: `Auction Day: ${title}`,
+    description: `Scheduled auction date (${normalizedDate}). Confirm registration number, MAO bid ceiling, and 10% deposit + Rule 68 commission readiness.`,
+    dueDate: normalizedDate,
+    priority: 'Urgent',
+    linkedEntity,
+    today,
+    sourceChanged: hasSourceChanged,
+  });
+
+  nextTasks = upsertManagedTask(nextTasks, {
+    taskId: `task-auction-prep-${oppId}`,
+    active: prepActive,
+    title: `Auction Prep & FICA Registration: ${title}`,
+    description: `Verify Conditions of Sale, FICA registration & refundable deposit, municipal/levy arrears, and final MAO ceiling before auction day (${normalizedDate}).`,
+    dueDate: prepDueDate,
+    priority: 'High',
+    linkedEntity,
+    today,
+    sourceChanged: hasSourceChanged,
+  });
+
+  return nextTasks;
 }
 
 

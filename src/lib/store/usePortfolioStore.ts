@@ -47,6 +47,8 @@ export {
 export {
   syncLeaseExpiryTasks,
   syncAgmReminderTask,
+  syncAuctionReminderTasks,
+  cleanupCompletedOpportunityAuctionTasks,
   syncDevelopmentApprovalTasks,
   syncFlipTasks,
   syncRentalTasks,
