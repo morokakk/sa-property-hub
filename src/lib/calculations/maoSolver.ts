@@ -554,3 +554,80 @@ export function calculateRentalMao(params: RentalMaoParams): RentalMaoResult {
     auctionCommissionAtMaoZAR: Math.round(auctionCommissionAtMaoZAR * 100) / 100,
   };
 }
+
+export const QUICK_GROSS_YIELD_PRESETS = [12, 15, 18, 20, 25] as const;
+
+export function getDefaultQuickGrossYieldPercent(isDistressedSource: boolean): number {
+  return isDistressedSource ? 20 : 12;
+}
+
+export interface GrossYieldAnchorParams {
+  monthlyGrossRentZAR: number;
+  targetGrossYieldPercent: number;
+  stressTestedMaoZAR?: number | null;
+}
+
+export interface GrossYieldAnchorResult {
+  annualGrossRentZAR: number;
+  grossAnchorBidZAR: number;
+  frictionGapZAR: number | null;
+  frictionGapAbsZAR: number | null;
+  isOverStressTestedMao: boolean;
+}
+
+/**
+ * Curbside Quick Gross Yield Anchor Bid
+ * grossAnchorBid = (monthlyGrossRent * 12) / (targetGrossYieldPercent / 100)
+ * Pure screening helper — excludes transfer duty, auction fees, Sec 118 arrears, and CapEx.
+ */
+export function calculateGrossYieldAnchorBid(
+  params: GrossYieldAnchorParams
+): GrossYieldAnchorResult {
+  const { monthlyGrossRentZAR, targetGrossYieldPercent, stressTestedMaoZAR } = params;
+
+  if (
+    !Number.isFinite(monthlyGrossRentZAR) ||
+    !Number.isFinite(targetGrossYieldPercent) ||
+    monthlyGrossRentZAR <= 0 ||
+    targetGrossYieldPercent <= 0
+  ) {
+    return {
+      annualGrossRentZAR: 0,
+      grossAnchorBidZAR: 0,
+      frictionGapZAR: null,
+      frictionGapAbsZAR: null,
+      isOverStressTestedMao: false,
+    };
+  }
+
+  const annualGrossRentZAR = Math.round(monthlyGrossRentZAR * 12);
+  const grossAnchorBidZAR = Math.round(annualGrossRentZAR / (targetGrossYieldPercent / 100));
+
+  if (!Number.isFinite(annualGrossRentZAR) || !Number.isFinite(grossAnchorBidZAR)) {
+    return {
+      annualGrossRentZAR: 0,
+      grossAnchorBidZAR: 0,
+      frictionGapZAR: null,
+      frictionGapAbsZAR: null,
+      isOverStressTestedMao: false,
+    };
+  }
+
+  const hasStressTestedMao =
+    typeof stressTestedMaoZAR === 'number' &&
+    Number.isFinite(stressTestedMaoZAR) &&
+    stressTestedMaoZAR > 0;
+  const frictionGapZAR = hasStressTestedMao
+    ? Math.round(grossAnchorBidZAR - stressTestedMaoZAR)
+    : null;
+  const frictionGapAbsZAR = frictionGapZAR !== null ? Math.abs(frictionGapZAR) : null;
+  const isOverStressTestedMao = frictionGapZAR !== null && frictionGapZAR > 0;
+
+  return {
+    annualGrossRentZAR,
+    grossAnchorBidZAR,
+    frictionGapZAR,
+    frictionGapAbsZAR,
+    isOverStressTestedMao,
+  };
+}

@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
-import { calculateFlipMao, calculateRentalMao } from '../maoSolver';
+import {
+  calculateFlipMao,
+  calculateRentalMao,
+  calculateGrossYieldAnchorBid,
+  getDefaultQuickGrossYieldPercent,
+  QUICK_GROSS_YIELD_PRESETS,
+} from '../maoSolver';
 import { calculateDealMetrics } from '../propertyMetrics';
 
 describe('MAO Solver Engine', () => {
@@ -718,6 +724,109 @@ describe('MAO Solver Engine', () => {
       });
 
       expect(dealMetrics.projectedFlipRoi).toBeCloseTo(desiredRoiPercent, 1);
+    });
+  });
+
+  describe('calculateGrossYieldAnchorBid', () => {
+    it('computes annual gross rent and gross anchor bid accurately for canonical example', () => {
+      const result = calculateGrossYieldAnchorBid({
+        monthlyGrossRentZAR: 16_000,
+        targetGrossYieldPercent: 20,
+      });
+
+      expect(result).toEqual({
+        annualGrossRentZAR: 192_000,
+        grossAnchorBidZAR: 960_000,
+        frictionGapZAR: null,
+        frictionGapAbsZAR: null,
+        isOverStressTestedMao: false,
+      });
+    });
+
+    it('safely returns zeros and nulls for zero, negative, NaN, and Infinity inputs', () => {
+      const invalidCases = [
+        { monthlyGrossRentZAR: 0, targetGrossYieldPercent: 20 },
+        { monthlyGrossRentZAR: -10_000, targetGrossYieldPercent: 20 },
+        { monthlyGrossRentZAR: Number.NaN, targetGrossYieldPercent: 20 },
+        { monthlyGrossRentZAR: Number.POSITIVE_INFINITY, targetGrossYieldPercent: 20 },
+        { monthlyGrossRentZAR: Number.NEGATIVE_INFINITY, targetGrossYieldPercent: 20 },
+        { monthlyGrossRentZAR: 16_000, targetGrossYieldPercent: 0 },
+        { monthlyGrossRentZAR: 16_000, targetGrossYieldPercent: -15 },
+        { monthlyGrossRentZAR: 16_000, targetGrossYieldPercent: Number.NaN },
+        { monthlyGrossRentZAR: 16_000, targetGrossYieldPercent: Number.POSITIVE_INFINITY },
+        { monthlyGrossRentZAR: 16_000, targetGrossYieldPercent: Number.NEGATIVE_INFINITY },
+      ];
+
+      for (const params of invalidCases) {
+        const result = calculateGrossYieldAnchorBid(params);
+        expect(result).toEqual({
+          annualGrossRentZAR: 0,
+          grossAnchorBidZAR: 0,
+          frictionGapZAR: null,
+          frictionGapAbsZAR: null,
+          isOverStressTestedMao: false,
+        });
+        expect(Number.isNaN(result.annualGrossRentZAR)).toBe(false);
+        expect(Number.isNaN(result.grossAnchorBidZAR)).toBe(false);
+      }
+    });
+
+    it('computes frictionGapZAR, frictionGapAbsZAR, and isOverStressTestedMao against stressTestedMaoZAR', () => {
+      const overBid = calculateGrossYieldAnchorBid({
+        monthlyGrossRentZAR: 16_000,
+        targetGrossYieldPercent: 20,
+        stressTestedMaoZAR: 800_000,
+      });
+      expect(overBid.frictionGapZAR).toBe(160_000);
+      expect(overBid.frictionGapAbsZAR).toBe(160_000);
+      expect(overBid.isOverStressTestedMao).toBe(true);
+
+      const underBid = calculateGrossYieldAnchorBid({
+        monthlyGrossRentZAR: 16_000,
+        targetGrossYieldPercent: 20,
+        stressTestedMaoZAR: 1_050_000,
+      });
+      expect(underBid.frictionGapZAR).toBe(-90_000);
+      expect(underBid.frictionGapAbsZAR).toBe(90_000);
+      expect(underBid.isOverStressTestedMao).toBe(false);
+
+      const equalBid = calculateGrossYieldAnchorBid({
+        monthlyGrossRentZAR: 16_000,
+        targetGrossYieldPercent: 20,
+        stressTestedMaoZAR: 960_000,
+      });
+      expect(equalBid.frictionGapZAR).toBe(0);
+      expect(equalBid.frictionGapAbsZAR).toBe(0);
+      expect(equalBid.isOverStressTestedMao).toBe(false);
+    });
+
+    it('returns null friction gap when stressTestedMaoZAR is invalid or non-positive', () => {
+      const invalidMaos: Array<number | null | undefined> = [
+        0,
+        -50_000,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+        null,
+        undefined,
+      ];
+
+      for (const stressTestedMaoZAR of invalidMaos) {
+        const result = calculateGrossYieldAnchorBid({
+          monthlyGrossRentZAR: 16_000,
+          targetGrossYieldPercent: 20,
+          stressTestedMaoZAR,
+        });
+        expect(result.grossAnchorBidZAR).toBe(960_000);
+        expect(result.frictionGapZAR).toBeNull();
+        expect(result.frictionGapAbsZAR).toBeNull();
+        expect(result.isOverStressTestedMao).toBe(false);
+      }
+    });
+
+    it('provides expected distressed vs retail defaults and presets', () => {
+      expect(getDefaultQuickGrossYieldPercent(true)).toBe(20);
+      expect(getDefaultQuickGrossYieldPercent(false)).toBe(12);
+      expect(QUICK_GROSS_YIELD_PRESETS).toEqual([12, 15, 18, 20, 25]);
     });
   });
 });

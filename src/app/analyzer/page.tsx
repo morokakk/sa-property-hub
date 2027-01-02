@@ -29,7 +29,13 @@ import {
   calculatePaydownImpact,
   buildDefaultSoftCostsFromAllowance,
 } from '@/lib/calculations/propertyMetrics';
-import { calculateFlipMao, calculateRentalMao } from '@/lib/calculations/maoSolver';
+import {
+  calculateFlipMao,
+  calculateRentalMao,
+  calculateGrossYieldAnchorBid,
+  QUICK_GROSS_YIELD_PRESETS,
+  getDefaultQuickGrossYieldPercent,
+} from '@/lib/calculations/maoSolver';
 import {
   resolveStrategySwitchValues,
   StrategySwitchValues,
@@ -280,7 +286,15 @@ export default function OpportunityAnalyzerPage() {
   const maoSheetDrag = useBottomSheetDragToDismiss({
     onClose: () => setShowMaoSolver(false),
   });
-  const [maoSolverMode, setMaoSolverMode] = useState<'Flip' | 'Rental'>(analyzerDraft?.strategy === 'Flip' ? 'Flip' : 'Rental');
+  const [maoSolverMode, setMaoSolverMode] = useState<'Flip' | 'Rental' | 'QuickAnchor'>(
+    analyzerDraft?.strategy === 'Flip' ? 'Flip' : 'Rental'
+  );
+  const [quickAnchorRentInput, setQuickAnchorRentInput] = useState<string>(
+    (analyzerDraft?.monthlyRent ?? 17_500) > 0 ? String(analyzerDraft?.monthlyRent ?? 17_500) : ''
+  );
+  const [quickAnchorYieldInput, setQuickAnchorYieldInput] = useState<string>(
+    String(getDefaultQuickGrossYieldPercent(false))
+  );
   const [maoTargetExitPrice, setMaoTargetExitPrice] = useState<number>(analyzerDraft?.targetExitPrice ?? 2_450_000);
   const [maoDesiredRoi, setMaoDesiredRoi] = useState<number>(15);
   const [maoTargetYield, setMaoTargetYield] = useState<number>(8.0);
@@ -1579,6 +1593,19 @@ export default function OpportunityAnalyzerPage() {
       ? computedRentalMao.maxAllowablePrice
       : 0;
 
+  const parsedQuickAnchorRent =
+    quickAnchorRentInput.trim() === '' ? 0 : Number(quickAnchorRentInput);
+  const parsedQuickAnchorYield =
+    quickAnchorYieldInput.trim() === '' ? 0 : Number(quickAnchorYieldInput);
+
+  const computedQuickGrossAnchor = useMemo(() => {
+    return calculateGrossYieldAnchorBid({
+      monthlyGrossRentZAR: parsedQuickAnchorRent,
+      targetGrossYieldPercent: parsedQuickAnchorYield,
+      stressTestedMaoZAR: activeMaoBid > 0 ? activeMaoBid : null,
+    });
+  }, [parsedQuickAnchorRent, parsedQuickAnchorYield, activeMaoBid]);
+
   const effectiveReservePriceZAR = isNoReserveAuction ? 0 : auctionReservePrice ?? 0;
 
   const targetBidHeadroom = useMemo(
@@ -1605,10 +1632,32 @@ export default function OpportunityAnalyzerPage() {
     [openMarketValue, effectiveReservePriceZAR, activeMaoBid, isNoReserveAuction]
   );
 
+  const handleToggleMaoSolver = () => {
+    if (!showMaoSolver) {
+      setQuickAnchorRentInput(monthlyRent > 0 ? String(monthlyRent) : '');
+      setQuickAnchorYieldInput(String(getDefaultQuickGrossYieldPercent(isDistressedSource)));
+      setShowMaoSolver(true);
+    } else {
+      setShowMaoSolver(false);
+    }
+  };
+
   const handleApplyMaoBid = (bidAmount: number) => {
     if (bidAmount <= 0) return;
     trackPrivacySafeEvent('mao_solver_applied', { strategy: maoSolverMode });
     handlePurchasePriceChange(bidAmount);
+    setShowMaoSolver(false);
+  };
+
+  const handleApplyQuickAnchorBid = () => {
+    const { grossAnchorBidZAR } = computedQuickGrossAnchor;
+    if (grossAnchorBidZAR <= 0) return;
+    trackPrivacySafeEvent('mao_solver_applied', { strategy: 'QuickAnchor' });
+    handlePurchasePriceChange(grossAnchorBidZAR);
+    if (Number.isFinite(parsedQuickAnchorRent) && parsedQuickAnchorRent > 0) {
+      setMonthlyRent(parsedQuickAnchorRent);
+      updateAnalyzerDraft({ monthlyRent: parsedQuickAnchorRent });
+    }
     setShowMaoSolver(false);
   };
 
@@ -5859,7 +5908,7 @@ export default function OpportunityAnalyzerPage() {
               <div className="relative shrink-0">
                 <button
                   type="button"
-                  onClick={() => setShowMaoSolver(!showMaoSolver)}
+                  onClick={handleToggleMaoSolver}
                   className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold px-3 py-1.5 rounded-lg shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   title="Solve Maximum Allowable Offer based on Target ROI% or Cap Rate"
                 >
@@ -5902,30 +5951,43 @@ export default function OpportunityAnalyzerPage() {
                       </div>
 
                       {/* Mode Toggle Tabs (Defaults to current strategy) */}
-                      <div className="flex rounded-lg bg-slate-100 p-1 mb-4 text-xs">
+                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 mb-4 text-[11px] sm:text-xs">
                         <button
                           type="button"
                           onClick={() => setMaoSolverMode('Flip')}
-                          className={`flex-1 py-1.5 px-3 font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                          className={`py-1.5 px-1.5 sm:px-2.5 font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
                             maoSolverMode === 'Flip'
                               ? 'bg-white text-slate-900 shadow-2xs font-bold'
                               : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
-                          <Hammer className="w-3.5 h-3.5" />
+                          <Hammer className="hidden sm:block w-3.5 h-3.5 shrink-0" />
                           <span>Flip Exit ROI</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setMaoSolverMode('Rental')}
-                          className={`flex-1 py-1.5 px-3 font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                          className={`py-1.5 px-1.5 sm:px-2.5 font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
                             maoSolverMode === 'Rental'
                               ? 'bg-white text-slate-900 shadow-2xs font-bold'
                               : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
-                          <Building2 className="w-3.5 h-3.5" />
+                          <Building2 className="hidden sm:block w-3.5 h-3.5 shrink-0" />
                           <span>Rental Net Yield</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="mao-tab-quick-anchor"
+                          onClick={() => setMaoSolverMode('QuickAnchor')}
+                          className={`py-1.5 px-1.5 sm:px-2.5 font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                            maoSolverMode === 'QuickAnchor'
+                              ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          <TrendingUp className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+                          <span>Quick Anchor</span>
                         </button>
                       </div>
 
@@ -5995,7 +6057,7 @@ export default function OpportunityAnalyzerPage() {
                             <span>Set as Target Bid ({formatZAR(computedFlipMao.maxAllowableBid)})</span>
                           </button>
                         </div>
-                      ) : (
+                      ) : maoSolverMode === 'Rental' ? (
                         <div className="space-y-4">
                           <p className="text-xs text-slate-500 leading-relaxed">
                             Solves the maximum purchase price based on your target net yield (Cap Rate) and stress-tested NOI (with {vacancyRate}% vacancy &amp; {managementFee}%{agencyVatApplicable ? ' + 15% VAT' : ''} agent fee).
@@ -6051,6 +6113,148 @@ export default function OpportunityAnalyzerPage() {
                           >
                             <Target className="w-4 h-4" />
                             <span>Set as Target Bid ({formatZAR(computedRentalMao.maxAllowablePrice)})</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          <p className="text-xs text-slate-500 leading-relaxed">
+                            Get a quick negotiation ceiling from monthly rent and target gross yield, then apply it to stress-test full SA costs.
+                          </p>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Monthly Gross Rent (ZAR)
+                              </label>
+                              <div className="relative">
+                                <span className="absolute left-2.5 top-2 text-xs text-slate-400 font-bold">R</span>
+                                <input
+                                  type="number"
+                                  name="maoQuickAnchorMonthlyRentZAR"
+                                  data-testid="quick-anchor-rent-input"
+                                  autoComplete="off"
+                                  min="0"
+                                  step="any"
+                                  placeholder="e.g. 16000"
+                                  value={quickAnchorRentInput}
+                                  onChange={(e) => setQuickAnchorRentInput(e.target.value)}
+                                  className="w-full text-xs font-semibold pl-7 pr-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 tabular-nums focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Target Gross Yield (%)
+                              </label>
+                              <input
+                                type="number"
+                                name="maoQuickAnchorTargetYieldPercent"
+                                data-testid="quick-anchor-yield-input"
+                                autoComplete="off"
+                                min="0"
+                                step="any"
+                                placeholder={isDistressedSource ? '20' : '12'}
+                                value={quickAnchorYieldInput}
+                                onChange={(e) => setQuickAnchorYieldInput(e.target.value)}
+                                className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 tabular-nums focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {QUICK_GROSS_YIELD_PRESETS.map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                data-testid={`quick-anchor-yield-chip-${preset}`}
+                                onClick={() => setQuickAnchorYieldInput(String(preset))}
+                                className={`tabular-nums whitespace-nowrap text-[11px] font-semibold px-2.5 py-1 rounded-md border transition-colors cursor-pointer ${
+                                  parsedQuickAnchorYield === preset
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                }`}
+                              >
+                                {preset}%
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3.5 space-y-2 text-xs text-emerald-950">
+                            <div className="flex justify-between items-center gap-2 text-xs text-slate-600">
+                              <span>Annual Gross Rent:</span>
+                              <span
+                                data-testid="quick-anchor-annual-rent"
+                                className="font-semibold text-slate-900 tabular-nums whitespace-nowrap"
+                              >
+                                {formatZAR(computedQuickGrossAnchor.annualGrossRentZAR)}
+                              </span>
+                            </div>
+
+                            <div className="border-t border-emerald-200 pt-2 flex justify-between items-center gap-2">
+                              <span className="font-bold text-emerald-950">Max Gross Anchor:</span>
+                              <span
+                                data-testid="quick-anchor-bid-output"
+                                className="text-base font-black text-emerald-800 tabular-nums whitespace-nowrap"
+                              >
+                                {formatZAR(computedQuickGrossAnchor.grossAnchorBidZAR)}
+                              </span>
+                            </div>
+
+                            {computedQuickGrossAnchor.frictionGapZAR !== null &&
+                              computedQuickGrossAnchor.grossAnchorBidZAR > 0 && (
+                                <div className="border-t border-emerald-200/80 pt-2 space-y-1.5">
+                                  <div className="flex justify-between items-center gap-2 text-xs text-slate-600">
+                                    <span>Stress-Tested MAO:</span>
+                                    <span className="font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                                      {formatZAR(activeMaoBid)}
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-end">
+                                    {computedQuickGrossAnchor.isOverStressTestedMao ? (
+                                      <span
+                                        data-testid="quick-anchor-gap-badge"
+                                        className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums whitespace-nowrap"
+                                      >
+                                        +{formatZAR(computedQuickGrossAnchor.frictionGapZAR)} above net MAO
+                                      </span>
+                                    ) : computedQuickGrossAnchor.frictionGapZAR === 0 ? (
+                                      <span
+                                        data-testid="quick-anchor-gap-badge"
+                                        className="bg-emerald-100/80 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums whitespace-nowrap"
+                                      >
+                                        At net MAO
+                                      </span>
+                                    ) : (
+                                      <span
+                                        data-testid="quick-anchor-gap-badge"
+                                        className="bg-emerald-100/80 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums whitespace-nowrap"
+                                      >
+                                        -{formatZAR(computedQuickGrossAnchor.frictionGapAbsZAR)} below net MAO
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                          </div>
+
+                          <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-start gap-2 text-[11px] text-amber-900 leading-relaxed">
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                            <span>
+                              Quick negotiation screen only: excludes transfer duty, auction fees, Sec 118 arrears, and renovation costs.
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            data-testid="quick-anchor-apply-btn"
+                            onClick={handleApplyQuickAnchorBid}
+                            disabled={computedQuickGrossAnchor.grossAnchorBidZAR <= 0}
+                            className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold py-2.5 rounded-xl transition-colors cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                          >
+                            <Target className="w-4 h-4 shrink-0" />
+                            <span className="tabular-nums whitespace-nowrap">
+                              Set as Target Bid ({formatZAR(computedQuickGrossAnchor.grossAnchorBidZAR)})
+                            </span>
                           </button>
                         </div>
                       )}
