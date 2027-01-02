@@ -6,6 +6,15 @@ import { supabase } from '@/lib/supabaseClient';
 import { hydrateFromCloud, isApplyingCloudSnapshot } from '@/lib/db/hydrateFromCloud';
 import { resetKnownHydratedManagerIds } from '@/lib/db/cloudSyncState';
 import { migrateToCloud, type CloudCollectionTable } from '@/lib/db/migrateToCloud';
+import {
+  DEMO_RENTAL_IDS,
+  DEMO_FLIP_IDS,
+  DEMO_DEV_IDS,
+  DEMO_BOQ_IDS,
+  DEMO_FUNDING_IDS,
+  DEMO_OPP_IDS,
+  isDemoTask,
+} from '@/lib/db/mergePortfolioState';
 import { usePortfolioStore } from '@/lib/store/usePortfolioStore';
 import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { useAccountantWorkbenchStore } from '@/lib/store/useAccountantWorkbenchStore';
@@ -383,6 +392,13 @@ export function startPortfolioMutationListener(): () => void {
     }
 
     // Track explicit single-collection 1 -> 0 deletes (never bulk multi-collection clears)
+    const addExplicitDelete = (table: CloudCollectionTable, id: string) => {
+      if (!pendingExplicitDeletes[table]) {
+        pendingExplicitDeletes[table] = new Set();
+      }
+      pendingExplicitDeletes[table]!.add(id);
+    };
+
     const emptiedCollections = COLLECTION_SLICE_TO_TABLE.filter(({ sliceKey }) => {
       const prevArr = prev[sliceKey];
       const nextArr = state[sliceKey];
@@ -392,34 +408,80 @@ export function startPortfolioMutationListener(): () => void {
       const { sliceKey, table } = emptiedCollections[0];
       const deletedId = (prev[sliceKey] as Array<{ id?: string }>)[0]?.id;
       if (deletedId) {
-        if (!pendingExplicitDeletes[table]) {
-          pendingExplicitDeletes[table] = new Set();
+        addExplicitDelete(table, deletedId);
+      }
+    }
+
+    // Track explicit removed demo IDs (including N -> 0 transitions) without ever tombstoning non-demo IDs
+    const demoDeleteRules: ReadonlyArray<{
+      sliceKey: 'rentals' | 'flips' | 'developments' | 'funding' | 'opportunities' | 'tasks';
+      table: CloudCollectionTable;
+      isDemo: (item: any) => boolean;
+    }> = [
+      { sliceKey: 'rentals', table: 'properties', isDemo: (r) => DEMO_RENTAL_IDS.has(r.id) },
+      { sliceKey: 'flips', table: 'flips', isDemo: (f) => DEMO_FLIP_IDS.has(f.id) },
+      { sliceKey: 'developments', table: 'developments', isDemo: (d) => DEMO_DEV_IDS.has(d.id) },
+      { sliceKey: 'funding', table: 'funding_sources', isDemo: (f) => DEMO_FUNDING_IDS.has(f.id) },
+      { sliceKey: 'opportunities', table: 'opportunities', isDemo: (o) => DEMO_OPP_IDS.has(o.id) },
+      { sliceKey: 'tasks', table: 'tasks', isDemo: (t) => isDemoTask(t) },
+    ];
+    for (const { sliceKey, table, isDemo } of demoDeleteRules) {
+      const prevArr = prev[sliceKey];
+      const nextArr = state[sliceKey];
+      if (prevArr === nextArr || !Array.isArray(prevArr) || !Array.isArray(nextArr)) continue;
+      const nextIds = new Set(
+        nextArr.map((item) => (item as { id?: string })?.id).filter((id): id is string => Boolean(id))
+      );
+      for (const item of prevArr) {
+        const id = (item as { id?: string })?.id;
+        if (id && !nextIds.has(id) && isDemo(item)) {
+          addExplicitDelete(table, id);
         }
-        pendingExplicitDeletes[table]!.add(deletedId);
       }
     }
 
     // Track explicit 1 -> 0 transition on flattened BOQ item IDs across flips (P1-07)
-    if (
-      state.flips !== prev.flips &&
-      (emptiedCollections.length === 0 ||
-        (emptiedCollections.length === 1 && emptiedCollections[0].sliceKey === 'flips'))
-    ) {
-      const prevBoqIds = (prev.flips || []).flatMap((f) =>
+    // and removed BOQ item IDs belonging to removed demo flips or DEMO_BOQ_IDS
+    if (state.flips !== prev.flips) {
+      const prevFlips = prev.flips || [];
+      const nextFlips = state.flips || [];
+      const prevBoqIds = prevFlips.flatMap((f) =>
         Array.isArray(f?.boq)
           ? f.boq.map((b) => b?.id).filter((id): id is string => Boolean(id))
           : []
       );
-      const nextBoqIds = (state.flips || []).flatMap((f) =>
+      const nextBoqIds = nextFlips.flatMap((f) =>
         Array.isArray(f?.boq)
           ? f.boq.map((b) => b?.id).filter((id): id is string => Boolean(id))
           : []
       );
-      if (prevBoqIds.length === 1 && nextBoqIds.length === 0) {
-        if (!pendingExplicitDeletes.boq_items) {
-          pendingExplicitDeletes.boq_items = new Set();
+      if (
+        prevBoqIds.length === 1 &&
+        nextBoqIds.length === 0 &&
+        (emptiedCollections.length === 0 ||
+          (emptiedCollections.length === 1 && emptiedCollections[0].sliceKey === 'flips'))
+      ) {
+        addExplicitDelete('boq_items', prevBoqIds[0]);
+      }
+
+      const nextFlipIds = new Set(
+        nextFlips.map((f) => f?.id).filter((id): id is string => Boolean(id))
+      );
+      const nextBoqIdSet = new Set(nextBoqIds);
+      for (const prevFlip of prevFlips) {
+        const isRemovedDemoFlip = Boolean(
+          prevFlip?.id && DEMO_FLIP_IDS.has(prevFlip.id) && !nextFlipIds.has(prevFlip.id)
+        );
+        if (!Array.isArray(prevFlip?.boq)) continue;
+        for (const boqItem of prevFlip.boq) {
+          if (
+            boqItem?.id &&
+            !nextBoqIdSet.has(boqItem.id) &&
+            (isRemovedDemoFlip || DEMO_BOQ_IDS.has(boqItem.id))
+          ) {
+            addExplicitDelete('boq_items', boqItem.id);
+          }
         }
-        pendingExplicitDeletes.boq_items.add(prevBoqIds[0]);
       }
     }
 

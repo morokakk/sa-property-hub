@@ -74,7 +74,7 @@ export default function ConfirmActionModal({
           </button>
         </div>
 
-        <p id={descId} className="text-xs text-slate-600 leading-relaxed">
+        <p id={descId} className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
           {message}
         </p>
 

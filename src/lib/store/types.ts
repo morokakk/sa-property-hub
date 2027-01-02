@@ -295,6 +295,7 @@ export interface SystemSliceActions {
   hydrateFromCloudState: (snapshot: PortfolioStateSnapshot) => void;
   resetToDemoData: () => void;
   clearAllData: () => void;
+  clearDemoItemsOnly: () => number;
   importPortfolioJSON: (jsonString: string) => boolean;
 }
 export type SystemSlice = SystemSliceActions;

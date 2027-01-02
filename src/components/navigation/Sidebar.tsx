@@ -39,7 +39,10 @@ import { useManagedRentalsStore } from '@/lib/store/useManagedRentalsStore';
 import { useAccountantWorkbenchStore } from '@/lib/store/useAccountantWorkbenchStore';
 import { resolveEffectiveAccountantStatus } from '@/lib/accountant/projectAccountantClientSnapshot';
 import { useCloudSyncStore } from '@/hooks/useAutoCloudSync';
-import { isStockDemoState } from '@/lib/db/migrateToCloud';
+import {
+  countRemainingDemoItems,
+  formatDemoItemsBreakdown,
+} from '@/lib/db/mergePortfolioState';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import { downloadPortfolioBackupJSON } from '@/lib/export/portfolioJsonBackup';
 import FeedbackModal from '@/components/common/FeedbackModal';
@@ -113,9 +116,6 @@ function SidebarContent({
   const rentals = usePortfolioStore((state) => state.rentals);
   const developments = usePortfolioStore((state) => state.developments);
   const funding = usePortfolioStore((state) => state.funding);
-  const suppliers = usePortfolioStore((state) => state.suppliers);
-  const investorProfile = usePortfolioStore((state) => state.investorProfile);
-  const proposalOverridesByDealId = usePortfolioStore((state) => state.proposalOverridesByDealId);
   const pendingOpportunitiesCount = opportunities.length;
   const activeFlipsCount = flips.filter((f) => f && (f.status === 'Active' || f.status === 'Delayed')).length;
   const activeRentalsCount = rentals.length;
@@ -124,41 +124,30 @@ function SidebarContent({
   const pendingTasksCount = tasks.filter((t) => t.status !== 'Completed').length;
   const resetToDemoData = usePortfolioStore((state) => state.resetToDemoData);
   const clearAllData = usePortfolioStore((state) => state.clearAllData);
+  const clearDemoItemsOnly = usePortfolioStore((state) => state.clearDemoItemsOnly);
   const importPortfolioJSON = usePortfolioStore((state) => state.importPortfolioJSON);
 
-  const isStockDemo = useMemo(() => {
-    if (!isAuthenticated) return false;
-    return isStockDemoState({
-      rentals,
-      flips,
-      developments,
-      opportunities,
-      funding,
-      tasks,
-      suppliers,
-      investorProfile,
-      proposalOverridesByDealId,
-    });
-  }, [
-    isAuthenticated,
-    rentals,
-    flips,
-    developments,
-    opportunities,
-    funding,
-    tasks,
-    suppliers,
-    investorProfile,
-    proposalOverridesByDealId,
-  ]);
+  const demoCounts = useMemo(
+    () =>
+      countRemainingDemoItems({
+        rentals,
+        flips,
+        developments,
+        opportunities,
+        funding,
+        tasks,
+      }),
+    [rentals, flips, developments, opportunities, funding, tasks]
+  );
   const showResetDemo = !isAuthenticated;
-  const showClearDemo = !isAuthenticated || isStockDemo;
+  const showClearDemo = !isAuthenticated;
+  const showRemoveDemoData = isAuthenticated && demoCounts.total > 0;
 
   // Mobile Drawer State
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   const [showJsonImportGate, setShowJsonImportGate] = useState(false);
-  const [pendingConfirmAction, setPendingConfirmAction] = useState<'reset' | 'clear' | null>(null);
+  const [pendingConfirmAction, setPendingConfirmAction] = useState<'reset' | 'clear' | 'remove-demo' | null>(null);
   const [isMounted, setIsMounted] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(Boolean(initialCollapsed));
   const [floatingTooltip, setFloatingTooltip] = useState<{
@@ -214,6 +203,10 @@ function SidebarContent({
     setPendingConfirmAction('clear');
   };
 
+  const handleRemoveDemoData = () => {
+    setPendingConfirmAction('remove-demo');
+  };
+
   const handleConfirmAction = () => {
     const action = pendingConfirmAction;
     setPendingConfirmAction(null);
@@ -224,11 +217,20 @@ function SidebarContent({
       setIsMobileDrawerOpen(false);
       showDrawerNotice('Portfolio reset to South African demo dataset.');
     } else if (action === 'clear') {
-      if (isAuthenticated && !isStockDemo) return;
+      if (isAuthenticated) return;
       clearAllData();
       // Close the drawer so the Clean Slate card (and its Quick Start link) is not hidden behind the overlay
       setIsMobileDrawerOpen(false);
       showDrawerNotice('Portfolio cleared.');
+    } else if (action === 'remove-demo') {
+      if (!isAuthenticated) return;
+      const removed = clearDemoItemsOnly();
+      setIsMobileDrawerOpen(false);
+      showDrawerNotice(
+        removed > 0
+          ? `Removed ${removed} demo ${removed === 1 ? 'item' : 'items'}. Your real portfolio data was kept intact.`
+          : 'No demo items remained to remove.'
+      );
     }
   };
 
@@ -999,6 +1001,18 @@ function SidebarContent({
                       <span>Clear All Portfolio Data</span>
                     </button>
                   )}
+
+                  {showRemoveDemoData && (
+                    <button
+                      type="button"
+                      data-testid="remove-demo-data-mobile-btn"
+                      onClick={handleRemoveDemoData}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-amber-300 hover:bg-amber-950/40 hover:text-amber-200 transition-colors cursor-pointer text-left"
+                    >
+                      <Trash2 className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>Remove Demo Data</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -1096,14 +1110,32 @@ function SidebarContent({
 
       <ConfirmActionModal
         isOpen={pendingConfirmAction !== null}
-        title={pendingConfirmAction === 'clear' ? 'Clear All Demo Data' : 'Reset Demo Portfolio'}
-        message={
-          pendingConfirmAction === 'clear'
-            ? 'Clear all demo data and start with an empty portfolio? You can always restore the demo dataset anytime using Reset Demo.'
-            : 'Reset portfolio state to South African realistic demo data? This will restore sample rentals, flips, funding and tasks.'
+        title={
+          pendingConfirmAction === 'remove-demo'
+            ? 'Remove Demo Data'
+            : pendingConfirmAction === 'clear'
+              ? 'Clear All Demo Data'
+              : 'Reset Demo Portfolio'
         }
-        confirmLabel={pendingConfirmAction === 'clear' ? 'Clear Portfolio' : 'Reset Demo'}
-        tone={pendingConfirmAction === 'clear' ? 'danger' : 'primary'}
+        message={
+          pendingConfirmAction === 'remove-demo'
+            ? `Remove ${demoCounts.total} demo ${demoCounts.total === 1 ? 'item' : 'items'} (${formatDemoItemsBreakdown(demoCounts)})?\n\nYour own added properties, deals, funding facilities, tasks, suppliers, and settings will stay untouched. Note: if you renamed or edited a starter demo item to use as a real property, it will also be removed.`
+            : pendingConfirmAction === 'clear'
+              ? 'Clear all demo data and start with an empty portfolio? You can always restore the demo dataset anytime using Reset Demo.'
+              : 'Reset portfolio state to South African realistic demo data? This will restore sample rentals, flips, funding and tasks.'
+        }
+        confirmLabel={
+          pendingConfirmAction === 'remove-demo'
+            ? 'Remove Demo Data'
+            : pendingConfirmAction === 'clear'
+              ? 'Clear Portfolio'
+              : 'Reset Demo'
+        }
+        tone={
+          pendingConfirmAction === 'clear' || pendingConfirmAction === 'remove-demo'
+            ? 'danger'
+            : 'primary'
+        }
         onConfirm={handleConfirmAction}
         onCancel={() => setPendingConfirmAction(null)}
       />

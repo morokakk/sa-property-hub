@@ -21,6 +21,7 @@ import {
   INITIAL_MUNICIPAL_DIRECTORY,
 } from '@/lib/store/initialData';
 import { migrateNegativeArrearsToRental } from '@/lib/calculations/arrears';
+import { isAutoSyncedTask } from '@/lib/store/utils/taskSync';
 
 export const DEMO_RENTAL_IDS = new Set(['rental-1', 'rental-2', 'rental-3', 'rental-4']);
 
@@ -45,6 +46,7 @@ export function isDemoLeaseId(leaseId?: string | null): boolean {
 }
 export const DEMO_FLIP_IDS = new Set(['flip-1', 'flip-2', 'flip-3', 'flip-btr-tembisa']);
 export const DEMO_DEV_IDS = new Set(['dev-1', 'dev-2']);
+export const DEMO_DEVELOPMENT_IDS = DEMO_DEV_IDS;
 
 export function isDemoDevelopment(devId?: string | null): boolean {
   if (!devId || typeof devId !== 'string') return false;
@@ -75,6 +77,114 @@ export const DEMO_SUPPLIER_IDS = new Set([
   'sup-1', 'sup-2', 'sup-3', 'sup-4', 'sup-5', 'sup-6',
   'sup-7', 'sup-8', 'sup-9', 'sup-10',
 ]);
+
+export interface DemoDetectablePortfolioState {
+  rentals?: ReadonlyArray<Pick<RentalProperty, 'id'>>;
+  flips?: ReadonlyArray<Pick<FlipProject, 'id'>>;
+  developments?: ReadonlyArray<Pick<DevelopmentProject, 'id'>>;
+  opportunities?: ReadonlyArray<Pick<OpportunityDeal, 'id'>>;
+  funding?: ReadonlyArray<Pick<FundingSource, 'id'>>;
+  tasks?: ReadonlyArray<Pick<TaskItem, 'id' | 'linkedEntity'>>;
+}
+
+export interface RemainingDemoItemCounts {
+  rentals: number;
+  flips: number;
+  developments: number;
+  opportunities: number;
+  funding: number;
+  tasks: number;
+  total: number;
+}
+
+export function isDemoEntityId(entityId?: string | null): boolean {
+  if (!entityId || typeof entityId !== 'string') return false;
+  return (
+    DEMO_RENTAL_IDS.has(entityId) ||
+    DEMO_FLIP_IDS.has(entityId) ||
+    DEMO_DEV_IDS.has(entityId) ||
+    DEMO_OPP_IDS.has(entityId) ||
+    DEMO_FUNDING_IDS.has(entityId)
+  );
+}
+
+export function isDemoDealId(dealId?: string | null): boolean {
+  if (!dealId || typeof dealId !== 'string') return false;
+  return (
+    DEMO_RENTAL_IDS.has(dealId) ||
+    DEMO_FLIP_IDS.has(dealId) ||
+    DEMO_DEV_IDS.has(dealId) ||
+    DEMO_OPP_IDS.has(dealId)
+  );
+}
+
+export function isDemoTask(task: Pick<TaskItem, 'id' | 'linkedEntity'>): boolean {
+  if (!task?.id || typeof task.id !== 'string') return false;
+  if (
+    task.id.startsWith('task-mandate-') ||
+    task.id.startsWith('task-accountant-expiry-')
+  ) {
+    return false;
+  }
+  if (DEMO_TASK_IDS.has(task.id)) return true;
+  if (isAutoSyncedTask(task) && isDemoEntityId(task.linkedEntity?.id)) {
+    return true;
+  }
+  return false;
+}
+
+export function countRemainingDemoItems(
+  state?: DemoDetectablePortfolioState | null
+): RemainingDemoItemCounts {
+  const rentals = (state?.rentals || []).filter((r) => DEMO_RENTAL_IDS.has(r.id)).length;
+  const flips = (state?.flips || []).filter((f) => DEMO_FLIP_IDS.has(f.id)).length;
+  const developments = (state?.developments || []).filter((d) => DEMO_DEV_IDS.has(d.id)).length;
+  const opportunities = (state?.opportunities || []).filter((o) => DEMO_OPP_IDS.has(o.id)).length;
+  const funding = (state?.funding || []).filter((f) => DEMO_FUNDING_IDS.has(f.id)).length;
+  const tasks = (state?.tasks || []).filter((t) => isDemoTask(t)).length;
+  return {
+    rentals,
+    flips,
+    developments,
+    opportunities,
+    funding,
+    tasks,
+    total: rentals + flips + developments + opportunities + funding + tasks,
+  };
+}
+
+export function hasAnyDemoItems(state?: DemoDetectablePortfolioState | null): boolean {
+  return countRemainingDemoItems(state).total > 0;
+}
+
+export function formatDemoItemsBreakdown(counts: RemainingDemoItemCounts): string {
+  const segments: string[] = [];
+  if (counts.rentals > 0) {
+    segments.push(counts.rentals === 1 ? '1 rental' : `${counts.rentals} rentals`);
+  }
+  if (counts.flips > 0) {
+    segments.push(counts.flips === 1 ? '1 flip' : `${counts.flips} flips`);
+  }
+  if (counts.developments > 0) {
+    segments.push(
+      counts.developments === 1 ? '1 development' : `${counts.developments} developments`
+    );
+  }
+  if (counts.opportunities > 0) {
+    segments.push(
+      counts.opportunities === 1 ? '1 opportunity' : `${counts.opportunities} opportunities`
+    );
+  }
+  if (counts.funding > 0) {
+    segments.push(
+      counts.funding === 1 ? '1 funding facility' : `${counts.funding} funding facilities`
+    );
+  }
+  if (counts.tasks > 0) {
+    segments.push(counts.tasks === 1 ? '1 task' : `${counts.tasks} tasks`);
+  }
+  return segments.join(', ');
+}
 
 export interface PortfolioStateSnapshot {
   rentals: RentalProperty[];

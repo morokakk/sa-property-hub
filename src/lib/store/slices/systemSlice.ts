@@ -1,6 +1,15 @@
 import { StateCreator } from 'zustand';
 import { PortfolioSummary } from '@/types';
-import type { PortfolioStateSnapshot } from '@/lib/db/mergePortfolioState';
+import {
+  DEMO_RENTAL_IDS,
+  DEMO_FLIP_IDS,
+  DEMO_DEV_IDS,
+  DEMO_OPP_IDS,
+  DEMO_FUNDING_IDS,
+  isDemoTask,
+  isDemoDealId,
+  type PortfolioStateSnapshot,
+} from '@/lib/db/mergePortfolioState';
 import { RootStoreState, SystemSlice } from '../types';
 import { normalizeAiModel } from '@/lib/ai/modelConfig';
 import { computePortfolioSummary } from '../selectors/portfolioSummarySelector';
@@ -114,6 +123,57 @@ export const createSystemSlice: StateCreator<
       // Preserve South African trade suppliers directory for immediate BOQ contractor selection
       suppliers: state.suppliers.length > 0 ? state.suppliers : INITIAL_SUPPLIERS,
     })),
+
+  clearDemoItemsOnly: () => {
+    const state = get();
+    const currentRentals = state.rentals || [];
+    const currentFlips = state.flips || [];
+    const currentDevelopments = state.developments || [];
+    const currentOpportunities = state.opportunities || [];
+    const currentFunding = state.funding || [];
+    const currentTasks = state.tasks || [];
+
+    const nextRentals = currentRentals.filter((r) => !DEMO_RENTAL_IDS.has(r.id));
+    const nextFlips = currentFlips.filter((f) => !DEMO_FLIP_IDS.has(f.id));
+    const nextDevelopments = currentDevelopments.filter((d) => !DEMO_DEV_IDS.has(d.id));
+    const nextOpportunities = currentOpportunities.filter((o) => !DEMO_OPP_IDS.has(o.id));
+    const nextFunding = currentFunding.filter((f) => !DEMO_FUNDING_IDS.has(f.id));
+    const nextTasks = currentTasks.filter((t) => !isDemoTask(t));
+
+    const removedCount =
+      (currentRentals.length - nextRentals.length) +
+      (currentFlips.length - nextFlips.length) +
+      (currentDevelopments.length - nextDevelopments.length) +
+      (currentOpportunities.length - nextOpportunities.length) +
+      (currentFunding.length - nextFunding.length) +
+      (currentTasks.length - nextTasks.length);
+
+    const currentOverrides = state.proposalOverridesByDealId || {};
+    let overridesChanged = false;
+    const nextOverrides: typeof currentOverrides = {};
+    for (const [dealId, override] of Object.entries(currentOverrides)) {
+      if (isDemoDealId(dealId)) {
+        overridesChanged = true;
+      } else {
+        nextOverrides[dealId] = override;
+      }
+    }
+
+    const patch: Partial<RootStoreState> = {};
+    if (nextRentals.length !== currentRentals.length) patch.rentals = nextRentals;
+    if (nextFlips.length !== currentFlips.length) patch.flips = nextFlips;
+    if (nextDevelopments.length !== currentDevelopments.length) patch.developments = nextDevelopments;
+    if (nextOpportunities.length !== currentOpportunities.length) patch.opportunities = nextOpportunities;
+    if (nextFunding.length !== currentFunding.length) patch.funding = nextFunding;
+    if (nextTasks.length !== currentTasks.length) patch.tasks = nextTasks;
+    if (overridesChanged) patch.proposalOverridesByDealId = nextOverrides;
+
+    if (Object.keys(patch).length > 0) {
+      set(patch);
+    }
+
+    return removedCount;
+  },
 
   importPortfolioJSON: (jsonString: string) => {
     try {

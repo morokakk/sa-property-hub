@@ -34,6 +34,7 @@ const mockPortfolioState = vi.hoisted(() => ({
   proposalOverridesByDealId: {} as Record<string, any>,
   resetToDemoData: vi.fn(),
   clearAllData: vi.fn(),
+  clearDemoItemsOnly: vi.fn(),
   importPortfolioJSON: vi.fn(),
 }));
 
@@ -81,24 +82,65 @@ describe('Reset Demo & Clear Demo visibility guards', () => {
     mockSyncState.error = null;
   });
 
-  it('shows both Reset Demo and Clear Demo when unauthenticated', () => {
+  it('shows both Reset Demo and Clear Demo when unauthenticated and hides Remove Demo Data', () => {
     const html = renderToString(<TopHeader title="Dashboard" />);
     expect(html).toContain('Reset Demo');
     expect(html).toContain('Clear Demo');
+    expect(html).not.toContain('Remove Demo Data');
+    expect(html).not.toContain('remove-demo-data-btn');
   });
 
-  it('hides Reset Demo and keeps Clear Demo when authenticated on unmodified stock demo data', () => {
+  it('hides Reset Demo and Clear Demo and shows Remove Demo Data when authenticated on unmodified stock demo data', () => {
     mockSyncState.isAuthenticated = true;
     mockSyncState.status = 'synced';
     const html = renderToString(<TopHeader title="Dashboard" />);
     expect(html).not.toContain('Reset Demo');
     expect(html).not.toContain('Reset Demo Data');
-    expect(html).toContain('Clear Demo');
+    expect(html).not.toContain('Clear Demo');
+    expect(html).not.toContain('Clear Demo Data');
+    expect(html).toContain('Remove Demo Data');
+    expect(html).toContain('remove-demo-data-btn');
   });
 
-  it('hides both Reset Demo and Clear Demo when authenticated with custom/real portfolio data', () => {
+  it('shows Remove Demo Data when authenticated on a mixed portfolio (real + remaining demo items)', () => {
     mockSyncState.isAuthenticated = true;
     mockSyncState.status = 'synced';
+    mockPortfolioState.investorProfile = {
+      ...INITIAL_INVESTOR_PROFILE,
+      entityName: 'Custom Holdings (Pty) Ltd',
+    };
+    mockPortfolioState.rentals = [
+      ...INITIAL_RENTALS,
+      {
+        ...INITIAL_RENTALS[0],
+        id: 'real-rental-1',
+        title: 'My Real Property',
+      },
+    ];
+    const html = renderToString(<TopHeader title="Dashboard" />);
+    expect(html).not.toContain('Reset Demo');
+    expect(html).not.toContain('Reset Demo Data');
+    expect(html).not.toContain('Clear Demo');
+    expect(html).not.toContain('Clear Demo Data');
+    expect(html).toContain('Remove Demo Data');
+    expect(html).toContain('remove-demo-data-btn');
+  });
+
+  it('hides Reset Demo, Clear Demo, and Remove Demo Data when authenticated with zero demo items remaining', () => {
+    mockSyncState.isAuthenticated = true;
+    mockSyncState.status = 'synced';
+    mockPortfolioState.rentals = [
+      {
+        ...INITIAL_RENTALS[0],
+        id: 'real-rental-1',
+        title: 'My Real Property',
+      },
+    ];
+    mockPortfolioState.flips = [];
+    mockPortfolioState.developments = [];
+    mockPortfolioState.opportunities = [];
+    mockPortfolioState.funding = [];
+    mockPortfolioState.tasks = [];
     mockPortfolioState.investorProfile = {
       ...INITIAL_INVESTOR_PROFILE,
       entityName: 'Custom Holdings (Pty) Ltd',
@@ -108,18 +150,24 @@ describe('Reset Demo & Clear Demo visibility guards', () => {
     expect(html).not.toContain('Reset Demo Data');
     expect(html).not.toContain('Clear Demo');
     expect(html).not.toContain('Clear Demo Data');
+    expect(html).not.toContain('Remove Demo Data');
+    expect(html).not.toContain('remove-demo-data-btn');
   });
 
-  it('guards mobile drawer Reset/Clear Demo controls and confirmation handlers in Sidebar.tsx', () => {
+  it('guards mobile drawer Reset/Clear Demo and Remove Demo Data controls in Sidebar.tsx', () => {
     const sidebarSource = readFileSync(
       resolve(process.cwd(), 'src/components/navigation/Sidebar.tsx'),
       'utf8'
     );
     expect(sidebarSource).toContain('const showResetDemo = !isAuthenticated;');
-    expect(sidebarSource).toContain('const showClearDemo = !isAuthenticated || isStockDemo;');
+    expect(sidebarSource).toContain('const showClearDemo = !isAuthenticated;');
+    expect(sidebarSource).toContain('const showRemoveDemoData = isAuthenticated && demoCounts.total > 0;');
     expect(sidebarSource).toContain('{showResetDemo && (');
     expect(sidebarSource).toContain('{showClearDemo && (');
-    expect(sidebarSource).toContain('if (isAuthenticated) return;');
-    expect(sidebarSource).toContain('if (isAuthenticated && !isStockDemo) return;');
+    expect(sidebarSource).toContain('{showRemoveDemoData && (');
+    expect(sidebarSource).toContain('data-testid="remove-demo-data-mobile-btn"');
+    expect(sidebarSource).toContain('clearDemoItemsOnly');
+    expect(sidebarSource).toMatch(/if \(action === 'reset'\) \{\s+if \(isAuthenticated\) return;/);
+    expect(sidebarSource).toMatch(/if \(action === 'clear'\) \{\s+if \(isAuthenticated\) return;/);
   });
 });

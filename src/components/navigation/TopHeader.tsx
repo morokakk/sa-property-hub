@@ -26,7 +26,10 @@ import {
 import Link from 'next/link';
 import { exportAccountantJournalCSV } from '@/lib/export/csvExport';
 import { useCloudSyncStore, retrySync } from '@/hooks/useAutoCloudSync';
-import { isStockDemoState } from '@/lib/db/migrateToCloud';
+import {
+  countRemainingDemoItems,
+  formatDemoItemsBreakdown,
+} from '@/lib/db/mergePortfolioState';
 import { trackPrivacySafeEvent } from '@/lib/analytics/posthogClient';
 import ConfirmActionModal from '@/components/common/ConfirmActionModal';
 import ImportAuthGateModal from '@/components/common/ImportAuthGateModal';
@@ -126,47 +129,33 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
   const opportunities = usePortfolioStore((state) => state.opportunities);
   const funding = usePortfolioStore((state) => state.funding);
   const tasks = usePortfolioStore((state) => state.tasks);
-  const suppliers = usePortfolioStore((state) => state.suppliers);
-  const investorProfile = usePortfolioStore((state) => state.investorProfile);
-  const proposalOverridesByDealId = usePortfolioStore((state) => state.proposalOverridesByDealId);
   const resetToDemoData = usePortfolioStore((state) => state.resetToDemoData);
   const clearAllData = usePortfolioStore((state) => state.clearAllData);
+  const clearDemoItemsOnly = usePortfolioStore((state) => state.clearDemoItemsOnly);
   const importPortfolioJSON = usePortfolioStore((state) => state.importPortfolioJSON);
 
-  const isStockDemo = useMemo(() => {
-    if (!isAuthenticated) return false;
-    return isStockDemoState({
-      rentals,
-      flips,
-      developments,
-      opportunities,
-      funding,
-      tasks,
-      suppliers,
-      investorProfile,
-      proposalOverridesByDealId,
-    });
-  }, [
-    isAuthenticated,
-    rentals,
-    flips,
-    developments,
-    opportunities,
-    funding,
-    tasks,
-    suppliers,
-    investorProfile,
-    proposalOverridesByDealId,
-  ]);
+  const demoCounts = useMemo(
+    () =>
+      countRemainingDemoItems({
+        rentals,
+        flips,
+        developments,
+        opportunities,
+        funding,
+        tasks,
+      }),
+    [rentals, flips, developments, opportunities, funding, tasks]
+  );
   const showResetDemo = !isAuthenticated;
-  const showClearDemo = !isAuthenticated || isStockDemo;
+  const showClearDemo = !isAuthenticated;
+  const showRemoveDemoData = isAuthenticated && demoCounts.total > 0;
 
   const [notification, setNotification] = useState<{ text: string; isError?: boolean } | null>(null);
   const [isMounted, setIsMounted] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [isAccountantDrawerOpen, setIsAccountantDrawerOpen] = useState(false);
   const [showJsonImportGate, setShowJsonImportGate] = useState(false);
-  const [pendingConfirmAction, setPendingConfirmAction] = useState<'reset' | 'clear' | null>(null);
+  const [pendingConfirmAction, setPendingConfirmAction] = useState<'reset' | 'clear' | 'remove-demo' | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -198,6 +187,10 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
     setPendingConfirmAction('clear');
   };
 
+  const handleRemoveDemoData = () => {
+    setPendingConfirmAction('remove-demo');
+  };
+
   const handleConfirmAction = () => {
     const action = pendingConfirmAction;
     setPendingConfirmAction(null);
@@ -206,9 +199,17 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
       resetToDemoData();
       showNotification('Portfolio reset to South African demo dataset.');
     } else if (action === 'clear') {
-      if (isAuthenticated && !isStockDemo) return;
+      if (isAuthenticated) return;
       clearAllData();
       showNotification('Portfolio cleared. Ready for your own properties and deals.');
+    } else if (action === 'remove-demo') {
+      if (!isAuthenticated) return;
+      const removed = clearDemoItemsOnly();
+      showNotification(
+        removed > 0
+          ? `Removed ${removed} demo ${removed === 1 ? 'item' : 'items'}. Your real portfolio data was kept intact.`
+          : 'No demo items remained to remove.'
+      );
     }
   };
 
@@ -371,6 +372,19 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
               </button>
             )}
 
+            {showRemoveDemoData && (
+              <button
+                type="button"
+                data-testid="remove-demo-data-btn"
+                onClick={handleRemoveDemoData}
+                title="Remove remaining starter demo items while keeping your own data intact"
+                className="px-2.5 py-1.5 text-amber-700 bg-amber-50/70 hover:bg-amber-100 border border-amber-200 rounded-md transition-colors flex items-center gap-1.5 text-xs font-semibold min-h-[36px] justify-center cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Remove Demo Data</span>
+              </button>
+            )}
+
             {/* Export Dropdown Menu */}
             <div className="relative" ref={exportMenuRef}>
               <button
@@ -462,6 +476,18 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
                 <Trash2 className="w-4 h-4" />
               </button>
             )}
+            {showRemoveDemoData && (
+              <button
+                type="button"
+                data-testid="remove-demo-data-tablet-btn"
+                onClick={handleRemoveDemoData}
+                title="Remove Demo Data"
+                aria-label="Remove Demo Data"
+                className="p-2 text-amber-700 bg-amber-50/70 hover:bg-amber-100 border border-amber-200 rounded-md transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
             <button
               onClick={handleExportExcel}
               title="Export to Excel"
@@ -501,14 +527,32 @@ export default function TopHeader({ title, subtitle, actionButton }: TopHeaderPr
 
       <ConfirmActionModal
         isOpen={pendingConfirmAction !== null}
-        title={pendingConfirmAction === 'clear' ? 'Clear All Demo Data' : 'Reset Demo Portfolio'}
-        message={
-          pendingConfirmAction === 'clear'
-            ? 'Clear all demo data and start with an empty portfolio? You can always restore the demo dataset anytime using Reset Demo.'
-            : 'Reset portfolio state to South African realistic demo data? This will restore sample rentals, flips, funding and tasks.'
+        title={
+          pendingConfirmAction === 'remove-demo'
+            ? 'Remove Demo Data'
+            : pendingConfirmAction === 'clear'
+              ? 'Clear All Demo Data'
+              : 'Reset Demo Portfolio'
         }
-        confirmLabel={pendingConfirmAction === 'clear' ? 'Clear Portfolio' : 'Reset Demo'}
-        tone={pendingConfirmAction === 'clear' ? 'danger' : 'primary'}
+        message={
+          pendingConfirmAction === 'remove-demo'
+            ? `Remove ${demoCounts.total} demo ${demoCounts.total === 1 ? 'item' : 'items'} (${formatDemoItemsBreakdown(demoCounts)})?\n\nYour own added properties, deals, funding facilities, tasks, suppliers, and settings will stay untouched. Note: if you renamed or edited a starter demo item to use as a real property, it will also be removed.`
+            : pendingConfirmAction === 'clear'
+              ? 'Clear all demo data and start with an empty portfolio? You can always restore the demo dataset anytime using Reset Demo.'
+              : 'Reset portfolio state to South African realistic demo data? This will restore sample rentals, flips, funding and tasks.'
+        }
+        confirmLabel={
+          pendingConfirmAction === 'remove-demo'
+            ? 'Remove Demo Data'
+            : pendingConfirmAction === 'clear'
+              ? 'Clear Portfolio'
+              : 'Reset Demo'
+        }
+        tone={
+          pendingConfirmAction === 'clear' || pendingConfirmAction === 'remove-demo'
+            ? 'danger'
+            : 'primary'
+        }
         onConfirm={handleConfirmAction}
         onCancel={() => setPendingConfirmAction(null)}
       />
